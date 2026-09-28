@@ -27,6 +27,7 @@ export function parseBody<T>(schema: ZodType<T>, body: unknown): ParsedRequest<T
 
 export const CollectionSchema = z.object({
   id: z.string().uuid(),
+  slug: z.string().trim().min(1),
   title: z.string().trim().min(1),
   description: z.string(),
   imageUrl: z.string().trim().min(1),

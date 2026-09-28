@@ -68,7 +68,7 @@ export interface Artist {
   originState?: string;
 }
 
-export interface Collection { id: string; title: string; description: string; imageUrl: string; artworkCount: number; }
+export interface Collection { id: string; slug: string; title: string; description: string; imageUrl: string; artworkCount: number; }
 export interface RoomPreset { id: string; name: string; imageUrl: string; }
 export interface BuyerRoom {
   id: string; buyerId: string; name: string; roomType: string; wallColor?: string; imageUrl?: string; createdAt: string;
