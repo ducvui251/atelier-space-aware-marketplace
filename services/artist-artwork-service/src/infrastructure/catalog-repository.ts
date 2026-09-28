@@ -198,7 +198,7 @@ export async function createPersistedArtwork(input: {
       type: "ArtworkPublished",
       aggregateId: artworkId,
       correlationId,
-      payload: { artworkId, artistId: input.artistId },
+      payload: { artworkId, artistId: input.artistId, title: input.title, artistName: artist.displayName },
     });
     return artworkId;
   });
@@ -207,9 +207,10 @@ export async function createPersistedArtwork(input: {
   return artwork;
 }
 
-export async function updatePersistedArtwork(id: string, input: Partial<Pick<Artwork, "title" | "description" | "medium" | "price" | "widthCm" | "heightCm" | "year" | "currency" | "orientation" | "dominantColors" | "style" | "imageUrl" | "packageWeightGrams" | "shippingMethod" | "flatRateAmount">>): Promise<Artwork | null> {
+export async function updatePersistedArtwork(id: string, input: Partial<Pick<Artwork, "title" | "description" | "medium" | "price" | "widthCm" | "heightCm" | "year" | "currency" | "orientation" | "dominantColors" | "style" | "imageUrl" | "packageWeightGrams" | "shippingMethod" | "flatRateAmount">>, correlationId: string): Promise<Artwork | null> {
   const current = await findPersistedArtwork(id);
   if (!current) return null;
+  const nextTitle = input.title ?? current.title;
   await transaction(async (client) => {
     // Re-submitting for review clears the prior decision (note/reviewer/
     // timestamp) from the projection — a fresh pending row must not display
@@ -219,7 +220,7 @@ export async function updatePersistedArtwork(id: string, input: Partial<Pick<Art
     // this only clears the projection's copy.
     await client.query(
       `update artist_artwork.artworks set title = $2, description = $3, medium = $4, price = $5, width_cm = $6, height_cm = $7, creation_year = $8, currency = $9, orientation = $10, dominant_colors = $11::jsonb, styles = $12::jsonb, package_weight_grams = $13, shipping_method = $14, flat_rate_amount = $15, verification_status = 'pending', verification_note = null, reviewed_by = null, reviewed_at = null, updated_at = now() where id::text = $1`,
-      [id, input.title ?? current.title, input.description ?? current.description ?? null, input.medium ?? current.medium, input.price ?? current.price, input.widthCm ?? current.widthCm, input.heightCm ?? current.heightCm, input.year ?? current.year, input.currency ?? current.currency, input.orientation ?? current.orientation, JSON.stringify(input.dominantColors ?? current.dominantColors), JSON.stringify(input.style ?? current.style), input.packageWeightGrams ?? current.packageWeightGrams ?? null, input.shippingMethod ?? current.shippingMethod, input.flatRateAmount ?? current.flatRateAmount ?? null],
+      [id, nextTitle, input.description ?? current.description ?? null, input.medium ?? current.medium, input.price ?? current.price, input.widthCm ?? current.widthCm, input.heightCm ?? current.heightCm, input.year ?? current.year, input.currency ?? current.currency, input.orientation ?? current.orientation, JSON.stringify(input.dominantColors ?? current.dominantColors), JSON.stringify(input.style ?? current.style), input.packageWeightGrams ?? current.packageWeightGrams ?? null, input.shippingMethod ?? current.shippingMethod, input.flatRateAmount ?? current.flatRateAmount ?? null],
     );
     // The primary image row always exists (createPersistedArtwork inserts
     // exactly one, and nothing else deletes it), so this is a plain update
@@ -230,6 +231,15 @@ export async function updatePersistedArtwork(id: string, input: Partial<Pick<Art
         [id, input.imageUrl],
       );
     }
+    // The reset above silently pulls a live listing back into the review
+    // queue with nothing to alert Admin — this event is what Admin's
+    // notification feed consumes to surface it (see admin-repository.ts).
+    await writeOutboxEvent(client, SCHEMA, {
+      type: "ArtworkResubmitted",
+      aggregateId: id,
+      correlationId,
+      payload: { artworkId: id, artistId: current.artistId, title: nextTitle, artistName: current.artist },
+    });
   });
   return findPersistedArtwork(id);
 }

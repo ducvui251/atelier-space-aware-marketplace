@@ -1,4 +1,4 @@
-import type { AdminStats, Artist, Artwork, Complaint, Order, Shipment } from "@atelier/contracts";
+import type { AdminNotification, AdminStats, Artist, Artwork, Complaint, Order, Shipment } from "@atelier/contracts";
 import { requestService } from "../http-client";
 
 export function getVerificationQueue() { return requestService<{ artists: unknown[]; artworks: unknown[] }>("admin", "/v1/admin/verification-queue"); }
@@ -22,3 +22,6 @@ export function getAdminArtists(params: { status?: string }) {
   if (params.status) query.set("status", params.status);
   return requestService<{ items: Artist[]; total: number }>("admin", `/v1/admin/artists?${query.toString()}`);
 }
+export function getAdminNotifications() { return requestService<{ items: AdminNotification[] }>("admin", "/v1/admin/notifications", { timeoutMs: 5000 }); }
+export function markNotificationRead(id: string) { return requestService<{ ok: boolean }>("admin", `/v1/admin/notifications/${encodeURIComponent(id)}/read`, { method: "POST" }); }
+export function markAllNotificationsRead() { return requestService<{ ok: boolean }>("admin", "/v1/admin/notifications/read-all", { method: "POST" }); }

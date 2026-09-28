@@ -154,4 +154,7 @@ export const ROUTES: RouteDefinition[] = [
   { method: "GET", path: "/v1/admin/orders", service: "admin", summary: "List every order platform-wide with shipment detail, paginated", auth: "internal", requestSchema: AdminOrdersQuerySchema, requestLocation: "query", successStatus: 200, errorStatuses: [400, 401] },
   { method: "GET", path: "/v1/admin/artworks", service: "admin", summary: "List every artwork platform-wide, optionally filtered by verification status, paginated", auth: "internal", requestSchema: AdminArtworksQuerySchema, requestLocation: "query", successStatus: 200, errorStatuses: [400, 401] },
   { method: "GET", path: "/v1/admin/artists", service: "admin", summary: "List every artist profile, optionally filtered by verification status", auth: "internal", requestSchema: AdminArtistsQuerySchema, requestLocation: "query", successStatus: 200, errorStatuses: [400, 401] },
+  { method: "GET", path: "/v1/admin/notifications", service: "admin", summary: "List the admin notification feed, newest first", auth: "internal", successStatus: 200, errorStatuses: [401] },
+  { method: "POST", path: "/v1/admin/notifications/read-all", service: "admin", summary: "Mark every unread admin notification as read", auth: "internal", successStatus: 200, errorStatuses: [401] },
+  { method: "POST", path: "/v1/admin/notifications/{id}/read", service: "admin", summary: "Mark one admin notification as read", auth: "internal", successStatus: 200, errorStatuses: [401] },
 ];

@@ -1,4 +1,4 @@
-import type { Complaint } from "@atelier/contracts";
+import type { AdminNotification, Complaint } from "@atelier/contracts";
 import { query } from "@atelier/persistence";
 import { requestInternalService } from "@atelier/config/service-client";
 
@@ -6,6 +6,43 @@ type ComplaintRow = { id: string; order_id: string; reporter_id: string; reason:
 
 function mapComplaint(row: ComplaintRow): Complaint {
   return { id: row.id, orderId: row.order_id, reporterId: row.reporter_id, reason: row.reason, status: row.status, ...(row.resolution_note ? { resolutionNote: row.resolution_note } : {}) };
+}
+
+type NotificationRow = { id: string; type: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string };
+
+function mapNotification(row: NotificationRow): AdminNotification {
+  return {
+    id: row.id, type: row.type, title: row.title,
+    ...(row.body ? { body: row.body } : {}),
+    ...(row.link ? { link: row.link } : {}),
+    ...(row.read_at ? { readAt: row.read_at } : {}),
+    createdAt: row.created_at,
+  };
+}
+
+/** Write side for admin.notifications — called from the event consumer (server.ts) and from createComplaint below. */
+export async function insertNotification(input: { type: string; title: string; body?: string; link?: string }): Promise<void> {
+  await query(
+    `insert into admin.notifications (type, title, body, link) values ($1, $2, $3, $4)`,
+    [input.type, input.title, input.body ?? null, input.link ?? null],
+  );
+}
+
+export async function listNotifications(limit = 30): Promise<AdminNotification[]> {
+  const rows = await query<NotificationRow>(
+    `select id::text, type, title, body, link, read_at::text, created_at::text
+     from admin.notifications order by created_at desc limit $1`,
+    [limit],
+  );
+  return rows.map(mapNotification);
+}
+
+export async function markNotificationRead(id: string): Promise<void> {
+  await query(`update admin.notifications set read_at = now() where id::text = $1 and read_at is null`, [id]);
+}
+
+export async function markAllNotificationsRead(): Promise<void> {
+  await query(`update admin.notifications set read_at = now() where read_at is null`);
 }
 
 /**
@@ -28,6 +65,16 @@ export async function createComplaint(input: { authUserId: string; orderId: stri
      returning id::text, order_id::text, reporter_id::text, reason, status, resolution_note`,
     [input.authUserId, input.orderId, input.reason, input.evidenceUrl ?? null],
   );
+  // No event round-trip needed here — Admin already owns this row (same
+  // request, same schema), unlike ArtworkPublished/ArtworkResubmitted which
+  // cross a service boundary and go through the event consumer instead.
+  const reasonPreview = input.reason.length > 80 ? `${input.reason.slice(0, 80)}…` : input.reason;
+  await insertNotification({
+    type: "ComplaintOpened",
+    title: "New complaint",
+    body: reasonPreview,
+    link: "/admin/complaints",
+  });
   return mapComplaint(rows[0]);
 }
 
