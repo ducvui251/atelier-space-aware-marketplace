@@ -25,9 +25,15 @@ export function ExhibitionLandingClient({ exhibition, creatorName, placedArtwork
         .filter((wall) => wall.levelId === activeLevel.id)
         .map(({ levelId: _levelId, ...wall }) => wall)
     : undefined;
-  const wallSegments = sceneWalls?.length ? sceneWalls : exhibition.wallSegments;
+  const wallSegments = exhibition.scene ? sceneWalls : exhibition.wallSegments;
   const sceneDoors = activeLevel
     ? exhibition.scene?.doors?.filter((door) => door.levelId === activeLevel.id)
+    : undefined;
+  const sceneWindows = activeLevel
+    ? exhibition.scene?.windows?.filter((window) => window.levelId === activeLevel.id)
+    : undefined;
+  const sceneStairs = activeLevel
+    ? exhibition.scene?.stairs?.filter((stair) => stair.levelId === activeLevel.id)
     : undefined;
   const roomWidth = activeLevel?.floor.width ?? exhibition.roomWidth;
   const roomDepth = activeLevel?.floor.depth ?? exhibition.roomDepth;
@@ -40,11 +46,15 @@ export function ExhibitionLandingClient({ exhibition, creatorName, placedArtwork
           roomTemplateId={exhibition.roomTemplateId}
           roomWidth={roomWidth}
           roomDepth={roomDepth}
+          levelElevation={activeLevel?.elevation ?? 0}
           wallColor={exhibition.wallColor}
           wallSegments={wallSegments}
           doors={sceneDoors}
+          windows={sceneWindows}
+          stairs={sceneStairs}
           style={exhibition.scene?.style}
           imagePlacements={exhibition.scene?.imagePlacements}
+          guidedPaths={exhibition.scene?.guidedPaths?.filter((path) => path.levelId === activeLevel?.id)}
           placedArtworks={placedArtworks}
           onExit={() => setEntered(false)}
         />

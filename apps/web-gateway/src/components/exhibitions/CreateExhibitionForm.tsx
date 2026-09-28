@@ -82,7 +82,7 @@ export function CreateExhibitionForm({
               ? "Choose the visual finish now, then define the room shape in Exhibition Editor V2 after creating the draft."
               : "Choose a visual style for the legacy 10 × 10 m exhibition room."}
           </p>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {EXHIBITION_ROOM_OPTIONS.map((option) => {
               const selected = roomTemplateId === option.id;
               return (

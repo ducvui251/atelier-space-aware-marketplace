@@ -1,5 +1,6 @@
 import type { ExhibitionSceneDocument, ExhibitionSceneLevel, ExhibitionSceneWall } from "@atelier/contracts";
-import { snapPoint, type Point2D } from "./editor-state";
+
+type Point2D = [number, number];
 
 export const DEFAULT_ROOF_SNAP_GRID_SIZE = 0.5;
 export const DEFAULT_ROOF_ENDPOINT_TOLERANCE = 0.1;
@@ -49,7 +50,10 @@ function isValidNumber(value: number): boolean {
 }
 
 function normalizeEndpoint(point: Point2D, snapGridSize: number, tolerance: number): Point2D {
-  const snapped = snapPoint(point, snapGridSize);
+  const snapped: Point2D = [
+    Math.round(point[0] / snapGridSize) * snapGridSize,
+    Math.round(point[1] / snapGridSize) * snapGridSize,
+  ];
   return distanceBetween(point, snapped) <= tolerance ? snapped : point;
 }
 

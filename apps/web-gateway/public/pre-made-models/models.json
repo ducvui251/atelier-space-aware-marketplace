@@ -1,0 +1,111 @@
+﻿{
+    "sourceDirectoryUrl":  "https://github.com/lbartworks/openvgal/tree/main/cdn/templates",
+    "models":  [
+                   {
+                       "title":  "Compact Gallery - Classic",
+                       "sourceFile":  "T_small_B.glb",
+                       "file":  "gallery-small-classic.glb",
+                       "dimensionsMeters":  [
+                                                30.04,
+                                                6.35,
+                                                30.03
+                                            ]
+                   },
+                   {
+                       "title":  "Compact Gallery - Dark",
+                       "sourceFile":  "T_small_dark_B.glb",
+                       "file":  "gallery-small-dark.glb",
+                       "dimensionsMeters":  [
+                                                30.04,
+                                                6.35,
+                                                30.03
+                                            ]
+                   },
+                   {
+                       "title":  "Open Gallery - Classic",
+                       "sourceFile":  "T_nopannels_B.glb",
+                       "file":  "gallery-open-classic.glb",
+                       "dimensionsMeters":  [
+                                                30.07,
+                                                6.35,
+                                                60.08
+                                            ]
+                   },
+                   {
+                       "title":  "Open Gallery - Dark",
+                       "sourceFile":  "T_nopannels_dark_B.glb",
+                       "file":  "gallery-open-dark.glb",
+                       "dimensionsMeters":  [
+                                                30.07,
+                                                6.35,
+                                                60.08
+                                            ]
+                   },
+                   {
+                       "title":  "Partition Gallery - Classic",
+                       "sourceFile":  "T_pannels_B.glb",
+                       "file":  "gallery-partition-classic.glb",
+                       "dimensionsMeters":  [
+                                                30.07,
+                                                6.35,
+                                                60.08
+                                            ]
+                   },
+                   {
+                       "title":  "Partition Gallery - Dark",
+                       "sourceFile":  "T_pannels_dark_B.glb",
+                       "file":  "gallery-partition-dark.glb",
+                       "dimensionsMeters":  [
+                                                30.07,
+                                                6.35,
+                                                60.08
+                                            ]
+                   },
+                   {
+                       "title":  "Skylight Gallery",
+                       "sourceFile":  "T_pannels_school_B.glb",
+                       "file":  "gallery-skylight-partition.glb",
+                       "dimensionsMeters":  [
+                                                18.6,
+                                                7.85,
+                                                34.6
+                                            ]
+                   },
+                   {
+                       "title":  "Rotunda Gallery - Classic",
+                       "sourceFile":  "T_root_B.glb",
+                       "file":  "gallery-rotunda-classic.glb",
+                       "dimensionsMeters":  [
+                                                29.37,
+                                                10.54,
+                                                30.72
+                                            ]
+                   },
+                   {
+                       "title":  "Rotunda Gallery - Dark",
+                       "sourceFile":  "T_root_dark_B.glb",
+                       "file":  "gallery-rotunda-dark.glb",
+                       "dimensionsMeters":  [
+                                                31.24,
+                                                10.56,
+                                                31.24
+                                            ]
+                   },
+                   {
+                       "title":  "Modern Entry Gallery",
+                       "sourceFile":  "T_root_modern_B.glb",
+                       "file":  "gallery-entry-modern.glb",
+                       "dimensionsMeters":  [
+                                                21,
+                                                11.1,
+                                                33
+                                            ]
+                   }
+               ],
+    "license":  "MIT",
+    "licenseFile":  "LICENSE-openvgal.txt",
+    "sourceUrl":  "https://github.com/lbartworks/openvgal",
+    "source":  "OpenVGAL gallery templates",
+    "licenseUrl":  "https://github.com/lbartworks/openvgal/blob/main/LICENSE",
+    "notes":  "The editor removes baked signs, sample artwork, logos, furniture, lights, and occupancy marker meshes. Placement guides use the template wall occupancy coordinates and floor-centered pivots."
+}

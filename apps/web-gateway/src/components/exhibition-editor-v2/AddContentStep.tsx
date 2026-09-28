@@ -1,9 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
-import { Canvas } from "@react-three/fiber";
-import { OrbitControls } from "@react-three/drei";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import * as THREE from "three";
+import { TransformControls } from "@react-three/drei";
 import { Check, Lock, Maximize2, Minimize2, Plus, Trash2 } from "lucide-react";
 import { IMAGE_UPLOAD_ALLOWED_MIME_TYPES, type Artwork, type ExhibitionPlacement, type ExhibitionSceneDocument, type ExhibitionSceneImagePlacement, type ExhibitionSceneLevel, type ExhibitionSceneStyle, type ExhibitionSceneWall, type SceneWall } from "@atelier/contracts";
 import type { ThreeEvent } from "@react-three/fiber";
@@ -13,11 +12,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Lighting } from "@/components/spatial/Lighting";
-import { RoomEnvironment } from "@/components/spatial/RoomEnvironment";
 import { ArtworkMesh } from "@/components/spatial/ArtworkMesh";
+import type { DerivedRoofLoop } from "@/components/spatial/roof-geometry";
 import { wallInwardNormal, wallLength, wallTransformFor, type WallPlacementTransform } from "./wall-placement-geometry";
-import { KeyboardCameraControls, type OrbitControlsHandle } from "./KeyboardCameraControls";
+import { ExhibitionEditorStepLayout } from "./ExhibitionEditorStepLayout";
+import { ExhibitionEditorV2Viewport } from "./ExhibitionEditorV2Viewport";
+import type { EditorCameraPose } from "./editor-state";
 
 /**
  * Placement wall IDs are opaque strings in CreateExhibitionPlacementRequestSchema.
@@ -44,7 +44,7 @@ interface UploadedImagePlacement {
   id: string;
   image: UploadedImage;
   wallId: string;
-  transform: WallPlacementTransform;
+  transform: WallPlacementTransform & { rotationX: number; rotationZ: number };
 }
 
 function fromSceneImagePlacement(placement: ExhibitionSceneImagePlacement): UploadedImagePlacement {
@@ -62,7 +62,9 @@ function fromSceneImagePlacement(placement: ExhibitionSceneImagePlacement): Uplo
       positionX: placement.positionX,
       positionY: placement.positionY,
       positionZ: placement.positionZ,
+      rotationX: placement.rotationX ?? 0,
       rotationY: placement.rotationY,
+      rotationZ: placement.rotationZ ?? 0,
     },
   };
 }
@@ -76,24 +78,109 @@ function toSceneImagePlacement(placement: UploadedImagePlacement): ExhibitionSce
     heightMeters: placement.image.heightMeters,
     wallId: placement.wallId,
     ...placement.transform,
+    rotationZ: placement.transform.rotationZ,
   };
 }
 
 interface PendingImagePlacement extends WallPlacementTransform {
   wallId: string;
+  rotationX?: number;
+  rotationZ?: number;
 }
 
 type WallPointerHandler = (event: ThreeEvent<PointerEvent>, wall: SceneWall) => void;
-type TransformField = "positionX" | "positionY" | "positionZ" | "rotationY" | "scale";
+type TransformField = "positionX" | "positionY" | "positionZ" | "scale";
 const TRANSFORM_FIELDS: Array<{ name: TransformField; label: string; min: number; max: number; step: number }> = [
   { name: "positionX", label: "X (m)", min: -25, max: 25, step: 0.05 },
-  { name: "positionY", label: "Y (m)", min: 0, max: 3.2, step: 0.05 },
+  { name: "positionY", label: "Y (m)", min: -25, max: 25, step: 0.05 },
   { name: "positionZ", label: "Z (m)", min: -25, max: 25, step: 0.05 },
-  { name: "rotationY", label: "Rotation Y (°)", min: -360, max: 360, step: 1 },
   { name: "scale", label: "Scale", min: 0.1, max: 5, step: 0.05 },
 ];
 
-function frameColorFor(frameStyle?: string) {
+function ArtworkRotationGizmo({
+  position,
+  rotation,
+  pivotPosition,
+  widthMeters,
+  heightMeters,
+  imageUrl,
+  frameColor,
+  onSelect,
+  onTransformChange,
+}: {
+  position: [number, number, number];
+  rotation: [number, number, number];
+  pivotPosition: [number, number, number];
+  widthMeters: number;
+  heightMeters: number;
+  imageUrl: string;
+  frameColor: string;
+  onSelect: () => void;
+  onTransformChange: (position: [number, number, number], rotation: [number, number, number]) => void;
+}) {
+  const pivotRef = useRef<THREE.Group>(null);
+  const artworkRef = useRef<THREE.Group>(null);
+  const changed = useRef(false);
+
+  function commitRotation() {
+    const pivot = pivotRef.current;
+    const artwork = artworkRef.current;
+    if (!pivot || !artwork || !changed.current) return;
+    changed.current = false;
+
+    pivot.updateWorldMatrix(true, true);
+    const worldPosition = artwork.getWorldPosition(new THREE.Vector3());
+    const worldQuaternion = artwork.getWorldQuaternion(new THREE.Quaternion());
+    pivot.rotation.set(0, 0, 0);
+    pivot.updateWorldMatrix(true, true);
+    artwork.position.copy(pivot.worldToLocal(worldPosition.clone()));
+    artwork.quaternion.copy(pivot.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(worldQuaternion));
+    artwork.updateMatrixWorld(true);
+
+    const euler = new THREE.Euler().setFromQuaternion(artwork.quaternion, "XYZ");
+    onTransformChange(
+      [worldPosition.x, worldPosition.y, worldPosition.z],
+      [euler.x, euler.y, euler.z],
+    );
+  }
+
+  return (
+    <TransformControls
+      object={pivotRef}
+      mode="rotate"
+      space="world"
+      showX
+      showY
+      showZ
+      rotationSnap={Math.PI / 180}
+      size={0.8}
+      onMouseDown={() => { changed.current = false; }}
+      onObjectChange={() => { changed.current = true; }}
+      onMouseUp={commitRotation}
+    >
+      <group ref={pivotRef} position={pivotPosition}>
+        <group ref={artworkRef} position={[
+          position[0] - pivotPosition[0],
+          position[1] - pivotPosition[1],
+          position[2] - pivotPosition[2],
+        ]} rotation={rotation}>
+          <ArtworkMesh
+            position={[0, 0, 0]}
+            rotation={[0, 0, 0]}
+            widthMeters={widthMeters}
+            heightMeters={heightMeters}
+            imageUrl={imageUrl}
+            frameColor={frameColor}
+            selected
+            onSelect={onSelect}
+          />
+        </group>
+      </group>
+    </TransformControls>
+  );
+}
+
+export function frameColorFor(frameStyle?: string) {
   return FRAME_STYLES.find((style) => style.id === frameStyle)?.color ?? "#2a2622";
 }
 
@@ -141,121 +228,29 @@ function verificationBadge(artwork: Artwork) {
   return <Badge variant="warning">Pending review</Badge>;
 }
 
-function GalleryPreview({
-  roomTemplateId,
-  roomWidth,
-  roomDepth,
-  walls,
-  style,
-  placedArtworks,
-  placedUploadedImages,
-  pendingImage,
-  pendingPlacement,
-  selectedUploadedImageId,
-  selectedPlacementId,
-  onSelect,
-  onSelectUploadedImage,
-  onWallPointerMove,
-  onWallPointerDown,
-  onPendingPointerMove,
-  onPendingPlace,
-}: {
-  roomTemplateId: string;
-  roomWidth: number;
-  roomDepth: number;
-  walls: ExhibitionSceneWall[];
-  style?: ExhibitionSceneStyle;
-  placedArtworks: Array<{ placement: ExhibitionPlacement; artwork: Artwork }>;
-  placedUploadedImages: UploadedImagePlacement[];
-  pendingImage: UploadedImage | null;
-  pendingPlacement: PendingImagePlacement | null;
-  selectedUploadedImageId: string | null;
-  selectedPlacementId: string | null;
-  onSelect: (placementId: string) => void;
-  onSelectUploadedImage: (placementId: string) => void;
-  onWallPointerMove: WallPointerHandler;
-  onWallPointerDown: WallPointerHandler;
-  onPendingPointerMove: (event: ThreeEvent<PointerEvent>) => void;
-  onPendingPlace: () => void;
-}) {
-  const controlsRef = useRef<OrbitControlsHandle | null>(null);
-  const setOrbitControlsRef = useCallback((instance: OrbitControlsHandle | null) => {
-    controlsRef.current = instance;
-  }, []);
-
-  return (
-    <Canvas dpr={[1, 1.5]} camera={{ position: [0, roomDepth, roomDepth * 1.3], fov: 50, near: 0.1, far: 200 }}>
-      <color attach="background" args={[style?.environmentColor ?? "#dbe4ee"]} />
-      <Lighting templateId={roomTemplateId} style={style} />
-      <RoomEnvironment
-        templateId={roomTemplateId}
-        width={roomWidth}
-        depth={roomDepth}
-        wallSegments={walls}
-        style={style}
-        onWallPointerMove={onWallPointerMove}
-        onWallPointerDown={onWallPointerDown}
-      />
-      {placedArtworks.map(({ placement, artwork }) => (
-        <ArtworkMesh
-          key={placement.id}
-          position={[placement.positionX, placement.positionY, placement.positionZ]}
-          rotationY={(placement.rotationY * Math.PI) / 180}
-          widthMeters={(artwork.widthCm / 100) * placement.scale}
-          heightMeters={(artwork.heightCm / 100) * placement.scale}
-          imageUrl={artwork.imageUrl}
-          frameColor={frameColorFor(placement.frameStyle)}
-          selected={placement.id === selectedPlacementId}
-          onSelect={() => onSelect(placement.id)}
-        />
-      ))}
-      {placedUploadedImages.map(({ id, image, transform }) => (
-        <ArtworkMesh
-          key={id}
-          position={[transform.positionX, transform.positionY, transform.positionZ]}
-          rotationY={(transform.rotationY * Math.PI) / 180}
-          widthMeters={image.widthMeters}
-          heightMeters={image.heightMeters}
-          imageUrl={image.imageUrl}
-          frameColor="#2a2622"
-          selected={id === selectedUploadedImageId}
-          onSelect={() => onSelectUploadedImage(id)}
-        />
-      ))}
-      {pendingImage && pendingPlacement ? (
-        <ArtworkMesh
-          key={pendingImage.id}
-          position={[pendingPlacement.positionX, pendingPlacement.positionY, pendingPlacement.positionZ]}
-          rotationY={(pendingPlacement.rotationY * Math.PI) / 180}
-          widthMeters={pendingImage.widthMeters}
-          heightMeters={pendingImage.heightMeters}
-          imageUrl={pendingImage.imageUrl}
-          frameColor="#c9a227"
-          onPointerMove={onPendingPointerMove}
-          onPlace={onPendingPlace}
-        />
-      ) : null}
-      <KeyboardCameraControls controlsRef={controlsRef} />
-      <OrbitControls ref={setOrbitControlsRef} enabled={!pendingImage} enableDamping enablePan enableZoom mouseButtons={{ MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE }} target={[0, 1.5, 0]} minDistance={2} maxDistance={40} />
-    </Canvas>
-  );
-}
-
 export function AddContentStep({
+  workflowNavigation,
   exhibitionId,
+  cameraPoseRef,
   roomTemplateId,
   level,
   walls,
+  placementOnlyWallIds = [],
+  roofLoops,
   style,
   scene,
   imagePlacements,
   onImagePlacementsChange,
   onSaveScene,
 }: {
+  workflowNavigation: ReactNode;
   exhibitionId: string;
+  cameraPoseRef?: { current: EditorCameraPose | null };
   roomTemplateId: string;
   level: ExhibitionSceneLevel;
   walls: ExhibitionSceneWall[];
+  placementOnlyWallIds?: string[];
+  roofLoops: DerivedRoofLoop[];
   style?: ExhibitionSceneStyle;
   scene: ExhibitionSceneDocument;
   imagePlacements?: ExhibitionSceneImagePlacement[];
@@ -308,6 +303,28 @@ export function AddContentStep({
   const [imageView, setImageView] = useState<"grid" | "list">("grid");
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const [isPreviewFullscreen, setIsPreviewFullscreen] = useState(false);
+  const [rotationPivot, setRotationPivot] = useState<[number, number, number] | null>(null);
+  const [isPickingRotationPivot, setIsPickingRotationPivot] = useState(false);
+
+  useEffect(() => {
+    setRotationPivot(null);
+    setIsPickingRotationPivot(false);
+  }, [selectedPlacementId, selectedUploadedImageId]);
+
+  useEffect(() => {
+    if (!isPickingRotationPivot) return undefined;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsPickingRotationPivot(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isPickingRotationPivot]);
+
+  const handleRotationPivotPick = useCallback((point: [number, number, number]) => {
+    setRotationPivot(point);
+    setIsPickingRotationPivot(false);
+    setSavedMessage("Rotation pivot set. Drag a rotation ring to rotate around it.");
+  }, []);
 
   useEffect(() => {
     if (!isPreviewFullscreen) return undefined;
@@ -334,9 +351,26 @@ export function AddContentStep({
     }),
     [allArtworkById, placements],
   );
+  const levelElevationByWallId = useMemo(() => {
+    const elevationByLevelId = new Map(scene.levels.map((sceneLevel) => [sceneLevel.id, sceneLevel.elevation]));
+    return new Map(scene.walls.map((wall) => [wall.id, elevationByLevelId.get(wall.levelId) ?? level.elevation]));
+  }, [level.elevation, scene.levels, scene.walls]);
   const selectedPlacement = placements.find((placement) => placement.id === selectedPlacementId) ?? null;
   const selectedArtwork = selectedPlacement ? allArtworkById.get(selectedPlacement.artworkId) ?? null : null;
   const selectedUploadedImage = placedUploadedImages.find((placement) => placement.id === selectedUploadedImageId) ?? null;
+  const rotationPivotPlanePoint = useMemo<[number, number, number] | undefined>(() => {
+    if (selectedPlacement) return [
+      selectedPlacement.positionX,
+      (levelElevationByWallId.get(selectedPlacement.wallId ?? "") ?? level.elevation) + selectedPlacement.positionY,
+      selectedPlacement.positionZ,
+    ];
+    if (selectedUploadedImage) return [
+      selectedUploadedImage.transform.positionX,
+      (levelElevationByWallId.get(selectedUploadedImage.wallId) ?? level.elevation) + selectedUploadedImage.transform.positionY,
+      selectedUploadedImage.transform.positionZ,
+    ];
+    return undefined;
+  }, [level.elevation, levelElevationByWallId, selectedPlacement, selectedUploadedImage]);
 
   function updateUploadedPlacements(next: UploadedImagePlacement[]) {
     setPlacedUploadedImages(next);
@@ -353,6 +387,8 @@ export function AddContentStep({
     }
     const transform = wallTransformFor(wall, wallLength(wall) / 2, walls);
     setSelectedUploadedImageId(null);
+    setRotationPivot(null);
+    setIsPickingRotationPivot(false);
     setMovingUploadedPlacement(null);
     setPendingImage(image);
     setPendingPlacement({ wallId: wall.id, ...transform, positionY: clampImageHeight(wall, image, transform.positionY) });
@@ -389,7 +425,7 @@ export function AddContentStep({
         id: placementId,
         image: pendingImage,
         wallId: placement.wallId,
-        transform: placement,
+        transform: { ...placement, rotationX: placement.rotationX ?? 0, rotationZ: placement.rotationZ ?? 0 },
       },
     ]);
     setSelectedUploadedImageId(placementId);
@@ -613,6 +649,8 @@ export function AddContentStep({
     if (!selectedPlacement) return;
     const wall = walls.find((candidate) => candidate.id === wallId);
     if (!wall) return;
+    setRotationPivot(null);
+    setIsPickingRotationPivot(false);
     updateSelected({
       ...wallTransformFor(wall, wallLength(wall) / 2, walls),
       positionY: selectedPlacement.positionY,
@@ -620,9 +658,8 @@ export function AddContentStep({
     });
   }
 
-  return (
-    <div className="grid gap-3 p-3 lg:grid-cols-[220px_minmax(0,1fr)_260px]">
-      <aside className="flex max-h-[560px] flex-col overflow-hidden rounded-lg border border-border bg-surface">
+  const artworkLibrary = (
+      <div className="flex max-h-[40vh] flex-col overflow-hidden border-b border-border pb-3">
         <div className="border-b border-border p-3">
           <div className="flex items-center justify-between">
             <h3 className="text-body-sm font-medium text-foreground">Artworks</h3>
@@ -712,56 +749,163 @@ export function AddContentStep({
             );
           }) : <p className="p-2 text-caption text-muted-foreground">No artworks found.</p>}
         </div>
-      </aside>
+      </div>
+  );
 
-      <section
-        className={`${isPreviewFullscreen ? "fixed inset-0 z-[60] h-screen min-h-0 w-screen rounded-none border-0" : "relative min-h-[420px] rounded-lg border border-border"} overflow-hidden bg-muted`}
-      >
-        <div className="pointer-events-none absolute right-3 top-3 z-10">
-          <Button
-            type="button"
-            size="icon"
-            variant="outline"
-            className="pointer-events-auto bg-surface/90"
-            aria-label={isPreviewFullscreen ? "Exit fullscreen preview" : "Open fullscreen preview"}
-            title={isPreviewFullscreen ? "Exit fullscreen preview" : "Fullscreen preview"}
-            onClick={() => setIsPreviewFullscreen((value) => !value)}
-          >
-            {isPreviewFullscreen ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
-          </Button>
-        </div>
-        {placementsResource.loading ? (
-          <div className="absolute inset-0 grid place-items-center text-caption text-muted-foreground">Loading gallery…</div>
-        ) : (
-          <GalleryPreview
-            roomTemplateId={roomTemplateId}
-            roomWidth={level.floor.width}
-            roomDepth={level.floor.depth}
+  return (
+    <ExhibitionEditorStepLayout
+      workflowNavigation={workflowNavigation}
+      canvas={
+        <div className={`${isPreviewFullscreen ? "fixed inset-0 z-[60]" : "absolute inset-0"} overflow-hidden bg-muted`}>
+          <ExhibitionEditorV2Viewport
+            level={level}
+            scene={scene}
             walls={walls}
+            placementOnlyWallIds={placementOnlyWallIds}
+            doors={scene.doors ?? []}
+            windows={scene.windows ?? []}
+            stairs={scene.stairs ?? []}
+            roofLoops={roofLoops}
+            showCeilings={false}
+            roomTemplateId={roomTemplateId}
             style={style}
-            placedArtworks={placedArtworks}
-            placedUploadedImages={placedUploadedImages}
-            pendingImage={pendingImage}
-            pendingPlacement={pendingPlacement}
-            selectedUploadedImageId={selectedUploadedImageId}
-            selectedPlacementId={selectedPlacementId}
-            onSelect={(placementId) => {
-              setSelectedPlacementId(placementId);
-              setSelectedUploadedImageId(null);
-            }}
-            onSelectUploadedImage={selectUploadedImage}
+            readOnly
+            cameraPoseRef={cameraPoseRef}
+            rotationPivotPicking={isPickingRotationPivot}
+            rotationPivotPlanePoint={rotationPivotPlanePoint}
+            onRotationPivotPick={handleRotationPivotPick}
             onWallPointerMove={handleWallPointerMove}
             onWallPointerDown={handleWallPointerDown}
-            onPendingPointerMove={handlePendingPointerMove}
-            onPendingPlace={() => placePendingImage()}
+            selectedWallId={null}
+            onSelectWall={() => undefined}
+            onGroundPointerDown={() => false}
+            onGroundPointerUp={() => undefined}
+            onGroundPointerCancel={() => undefined}
+            onBeginWallEndpointDrag={() => undefined}
+            onMoveWallEndpoint={() => undefined}
+            onEndWallEndpointDrag={() => undefined}
+            sceneContent={
+              <>
+                {placedArtworks.map(({ placement, artwork }) => {
+                  const position: [number, number, number] = [placement.positionX, (levelElevationByWallId.get(placement.wallId ?? "") ?? level.elevation) + placement.positionY, placement.positionZ];
+                  const rotation: [number, number, number] = [placement.rotationX, placement.rotationY, placement.rotationZ].map(THREE.MathUtils.degToRad) as [number, number, number];
+                  const onSelect = () => { setSelectedPlacementId(placement.id); setSelectedUploadedImageId(null); };
+                  const onTransformChange = (nextPosition: [number, number, number], nextRotation: [number, number, number]) => updateSelected({
+                    positionX: nextPosition[0],
+                    positionY: nextPosition[1] - (levelElevationByWallId.get(placement.wallId ?? "") ?? level.elevation),
+                    positionZ: nextPosition[2],
+                    rotationX: THREE.MathUtils.radToDeg(nextRotation[0]),
+                    rotationY: THREE.MathUtils.radToDeg(nextRotation[1]),
+                    rotationZ: THREE.MathUtils.radToDeg(nextRotation[2]),
+                  });
+                  return placement.id === selectedPlacementId && !isPickingRotationPivot ? (
+                    <ArtworkRotationGizmo
+                      key={placement.id}
+                      position={position}
+                      rotation={rotation}
+                      pivotPosition={rotationPivot ?? position}
+                      widthMeters={(artwork.widthCm / 100) * placement.scale}
+                      heightMeters={(artwork.heightCm / 100) * placement.scale}
+                      imageUrl={artwork.imageUrl}
+                      frameColor={frameColorFor(placement.frameStyle)}
+                      onSelect={onSelect}
+                      onTransformChange={onTransformChange}
+                    />
+                  ) : (
+                    <ArtworkMesh
+                      key={placement.id}
+                      position={position}
+                      rotation={rotation}
+                      widthMeters={(artwork.widthCm / 100) * placement.scale}
+                      heightMeters={(artwork.heightCm / 100) * placement.scale}
+                      imageUrl={artwork.imageUrl}
+                      frameColor={frameColorFor(placement.frameStyle)}
+                      selected={placement.id === selectedPlacementId}
+                      onSelect={isPickingRotationPivot ? undefined : onSelect}
+                    />
+                  );
+                })}
+                {placedUploadedImages.map(({ id, image, wallId, transform }) => {
+                  const position: [number, number, number] = [transform.positionX, (levelElevationByWallId.get(wallId) ?? level.elevation) + transform.positionY, transform.positionZ];
+                  const rotation: [number, number, number] = [transform.rotationX, transform.rotationY, transform.rotationZ].map(THREE.MathUtils.degToRad) as [number, number, number];
+                  const onTransformChange = (nextPosition: [number, number, number], nextRotation: [number, number, number]) => {
+                    updateUploadedPlacements(placedUploadedImages.map((placement) => placement.id === id
+                      ? { ...placement, transform: {
+                        ...placement.transform,
+                        positionX: nextPosition[0],
+                        positionY: nextPosition[1] - (levelElevationByWallId.get(placement.wallId) ?? level.elevation),
+                        positionZ: nextPosition[2],
+                        rotationX: THREE.MathUtils.radToDeg(nextRotation[0]),
+                        rotationY: THREE.MathUtils.radToDeg(nextRotation[1]),
+                        rotationZ: THREE.MathUtils.radToDeg(nextRotation[2]),
+                      } }
+                      : placement));
+                  };
+                  return id === selectedUploadedImageId && !isPickingRotationPivot ? (
+                    <ArtworkRotationGizmo
+                      key={id}
+                      position={position}
+                      rotation={rotation}
+                      pivotPosition={rotationPivot ?? position}
+                      widthMeters={image.widthMeters}
+                      heightMeters={image.heightMeters}
+                      imageUrl={image.imageUrl}
+                      frameColor="#2a2622"
+                      onSelect={() => selectUploadedImage(id)}
+                      onTransformChange={onTransformChange}
+                    />
+                  ) : (
+                    <ArtworkMesh
+                      key={id}
+                      position={position}
+                      rotation={rotation}
+                      widthMeters={image.widthMeters}
+                      heightMeters={image.heightMeters}
+                      imageUrl={image.imageUrl}
+                      frameColor="#2a2622"
+                      selected={id === selectedUploadedImageId}
+                      onSelect={isPickingRotationPivot ? undefined : () => selectUploadedImage(id)}
+                    />
+                  );
+                })}
+                {pendingImage && pendingPlacement ? (
+                  <ArtworkMesh
+                    key={pendingImage.id}
+                    position={[pendingPlacement.positionX, (levelElevationByWallId.get(pendingPlacement.wallId) ?? level.elevation) + pendingPlacement.positionY, pendingPlacement.positionZ]}
+                    rotationY={(pendingPlacement.rotationY * Math.PI) / 180}
+                    widthMeters={pendingImage.widthMeters}
+                    heightMeters={pendingImage.heightMeters}
+                    imageUrl={pendingImage.imageUrl}
+                    frameColor="#c9a227"
+                    onPointerMove={handlePendingPointerMove}
+                    onPlace={() => placePendingImage()}
+                  />
+                ) : null}
+              </>
+            }
           />
-        )}
-        <div className="pointer-events-none absolute bottom-3 left-3 rounded bg-surface/90 px-2.5 py-1.5 text-caption text-muted-foreground">
-          Left click select · Alt+left-drag orbit · middle-drag pan · right mouse + W/A/S/D fly · Q down / E up · hold Shift for 2× speed · scroll to zoom
+          {placementsResource.loading ? <div className="pointer-events-none absolute inset-0 grid place-items-center text-caption text-muted-foreground">Loading gallery…</div> : null}
+          <div className="pointer-events-none absolute right-3 top-3 z-10">
+            <Button
+              type="button"
+              size="icon"
+              variant="outline"
+              className="pointer-events-auto bg-surface/90"
+              aria-label={isPreviewFullscreen ? "Exit fullscreen preview" : "Open fullscreen preview"}
+              title={isPreviewFullscreen ? "Exit fullscreen preview" : "Fullscreen preview"}
+              onClick={() => setIsPreviewFullscreen((value) => !value)}
+            >
+              {isPreviewFullscreen ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+            </Button>
+          </div>
+          <div className="pointer-events-none absolute bottom-3 left-3 rounded bg-surface/90 px-2.5 py-1.5 text-caption text-muted-foreground">
+            {isPickingRotationPivot ? "Click a point in the editor to set the rotation center · Esc to cancel" : "Left click select · Alt+left-drag orbit · middle-drag pan · right mouse + W/A/S/D fly · Q down / E up · hold Shift for 2× speed · scroll to zoom"}
+          </div>
         </div>
-      </section>
-
-      <aside className="max-h-[560px] overflow-y-auto rounded-lg border border-border bg-surface p-3">
+      }
+    >
+      <div className="p-3">
+        {artworkLibrary}
         <div className="flex items-center justify-between border-b border-border pb-2">
           <div>
             <h3 className="text-body-sm font-medium text-foreground">Properties</h3>
@@ -771,6 +915,15 @@ export function AddContentStep({
             <Check className="size-3.5" /> {busy ? "Saving…" : "Save layout"}
           </Button>
         </div>
+
+        {selectedUploadedImage || selectedPlacement ? (
+          <div className="flex gap-2 pt-3">
+            <Button type="button" variant={isPickingRotationPivot ? "default" : "outline"} disabled={busy || Boolean(pendingImage)} onClick={() => setIsPickingRotationPivot((value) => !value)}>
+              {isPickingRotationPivot ? "Cancel pivot" : rotationPivot ? "Change rotation pivot" : "Set rotation pivot"}
+            </Button>
+            {rotationPivot ? <Button type="button" variant="outline" disabled={busy} onClick={() => setRotationPivot(null)}>Reset</Button> : null}
+          </div>
+        ) : null}
 
         {selectedUploadedImage ? (
           <div className="grid gap-3 pt-3">
@@ -811,7 +964,6 @@ export function AddContentStep({
                 </label>
               ))}
             </div>
-
             <label className="grid gap-1 text-caption font-medium text-foreground">
               Frame
               <select
@@ -844,7 +996,7 @@ export function AddContentStep({
         <p className="mt-3 border-t border-border pt-3 text-caption text-muted-foreground">
           {placements.length + placedUploadedImages.length} artwork{placements.length + placedUploadedImages.length === 1 ? "" : "s"} placed
         </p>
-      </aside>
-    </div>
+      </div>
+    </ExhibitionEditorStepLayout>
   );
 }

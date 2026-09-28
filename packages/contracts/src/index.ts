@@ -84,6 +84,7 @@ export interface SceneWall {
   end: [number, number];
   height: number;
   thickness: number;
+  wallpaper?: string | null;
 }
 
 export interface ExhibitionSceneLevel {
@@ -110,6 +111,10 @@ export interface ExhibitionSceneStyle {
   lightColor: string;
   wallMaterial: ExhibitionSurfaceMaterial;
   floorMaterial: ExhibitionSurfaceMaterial;
+  ceilingMaterial?: ExhibitionSurfaceMaterial;
+  wallWallpaper?: string | null;
+  floorWallpaper?: string | null;
+  ceilingWallpaper?: string | null;
   ambientLightIntensity: number;
   directionalLightIntensity: number;
 }
@@ -125,7 +130,9 @@ export interface ExhibitionSceneImagePlacement {
   positionX: number;
   positionY: number;
   positionZ: number;
+  rotationX?: number;
   rotationY: number;
+  rotationZ?: number;
 }
 
 export type ExhibitionDoorType = "single" | "double";
@@ -140,6 +147,46 @@ export interface ExhibitionSceneDoor {
   along: number;
 }
 
+export type ExhibitionSceneWindowType = "center" | "top" | "panoramic";
+
+/** A manually placed window opening on an exhibition wall. */
+export interface ExhibitionSceneWindow {
+  id: string;
+  levelId: string;
+  wallId: string;
+  type: ExhibitionSceneWindowType;
+  along: number;
+}
+
+export type ExhibitionSceneStairType = "straight" | "l-left" | "l-right" | "u-left" | "u-right";
+
+/** A stair model placed on an exhibition level. */
+export interface ExhibitionSceneStair {
+  id: string;
+  levelId: string;
+  type: ExhibitionSceneStairType;
+  position: [number, number];
+}
+
+export interface ExhibitionSceneGuidedPoint {
+  id: string;
+  title: string;
+  description?: string;
+  order: number;
+  visitDurationSeconds: number;
+  /** Floor position in metres; null means the point still needs placement. */
+  position: [number, number] | null;
+  audioUrl?: string;
+}
+
+export interface ExhibitionSceneGuidedPath {
+  id: string;
+  title: string;
+  levelId: string;
+  visible: boolean;
+  points: ExhibitionSceneGuidedPoint[];
+}
+
 /** Versioned scene document used by the Exhibition Editor V2. */
 export interface ExhibitionSceneDocument {
   version: 1;
@@ -147,8 +194,11 @@ export interface ExhibitionSceneDocument {
   levels: ExhibitionSceneLevel[];
   walls: ExhibitionSceneWall[];
   doors?: ExhibitionSceneDoor[];
+  windows?: ExhibitionSceneWindow[];
+  stairs?: ExhibitionSceneStair[];
   style?: ExhibitionSceneStyle;
   imagePlacements?: ExhibitionSceneImagePlacement[];
+  guidedPaths?: ExhibitionSceneGuidedPath[];
 }
 
 export interface ExhibitionRoomTemplate {

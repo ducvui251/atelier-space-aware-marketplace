@@ -1,36 +1,199 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useReducer, useState } from "react";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import type { ThreeEvent } from "@react-three/fiber";
-import { ArrowLeft, ExternalLink, Eye, EyeOff, Plus, Redo2, Save, Trash2, Undo2 } from "lucide-react";
-import type { Exhibition, ExhibitionDoorType, ExhibitionSceneDoor, ExhibitionSceneImagePlacement, ExhibitionSceneLevel, ExhibitionSceneStyle, ExhibitionSceneWall, ExhibitionSurfaceMaterial, SceneWall } from "@atelier/contracts";
+import { ArrowLeft, Box, Brush, CirclePlus, DoorOpen, ExternalLink, Eye, Grid2X2, MousePointer2, Plus, Redo2, Rocket, Route, Save, Trash2, Undo2, X } from "lucide-react";
+import { IMAGE_UPLOAD_ALLOWED_MIME_TYPES, IMAGE_UPLOAD_MAX_BYTES, type Artwork, type Exhibition, type ExhibitionDoorType, type ExhibitionPlacement, type ExhibitionRoomTemplateId, type ExhibitionSceneDocument, type ExhibitionSceneDoor, type ExhibitionSceneGuidedPath, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneLevel, type ExhibitionSceneStair, type ExhibitionSceneStairType, type ExhibitionSceneStyle, type ExhibitionSceneWall, type ExhibitionSceneWindow, type ExhibitionSceneWindowType, type ExhibitionSurfaceMaterial, type SceneWall } from "@atelier/contracts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { apiFetch, ApiError } from "@/lib/client/api";
+import { useApiResource } from "@/lib/client/hooks";
+import { ArtworkMesh } from "@/components/spatial/ArtworkMesh";
 import {
   createSceneFromExhibition,
+  createDefaultScene,
   createInitialEditorState,
   clampPointToWorkspace,
   editorReducer,
   snapPoint,
+  type EditorCameraPose,
   type EditorTool,
   type WallEndpoint,
 } from "./editor-state";
-import { deriveRoofLoops } from "./roof-geometry";
-import type { DerivedRoofLoop } from "./roof-geometry";
+import { deriveRoofLoops } from "@/components/spatial/roof-geometry";
+import type { DerivedRoofLoop } from "@/components/spatial/roof-geometry";
 import { ExhibitionEditorV2Viewport } from "./ExhibitionEditorV2Viewport";
-import { AddContentStep } from "./AddContentStep";
-import { resolveSceneStyle } from "./scene-style";
-import { getExhibitionRoomName } from "@/components/exhibitions/exhibition-room-options";
+import { ExhibitionEditorStepLayout } from "./ExhibitionEditorStepLayout";
+import { LevelControls } from "./LevelControls";
+import { AddContentStep, frameColorFor } from "./AddContentStep";
+import { CreatePathsStep } from "./CreatePathsStep";
+import { resolveSceneStyle } from "@/components/spatial/scene-style";
+import { EXHIBITION_ROOM_OPTIONS, getExhibitionRoomName } from "@/components/exhibitions/exhibition-room-options";
 import { wallLength } from "@/components/spatial/door-geometry";
+import { SURFACE_WALLPAPERS, surfaceWallpaperTextureSource } from "@/components/spatial/surface-textures";
 
 interface ExhibitionEditorV2Props {
   id: string;
 }
 
 const WORKFLOW_STEPS = ["Define Space", "Shape Style", "Add Content", "Create Paths", "Publish & Share"];
+const WORKFLOW_ICONS = [Box, Brush, CirclePlus, Route, Rocket];
+type WallModel = {
+  id: string;
+  name: string;
+  description: string;
+  walls: readonly (readonly [number, number, number, number])[];
+};
+
+const WALL_MODELS: readonly WallModel[] = [
+  {
+    id: "u-gallery",
+    name: "Open gallery",
+    description: "Three walls form an open display bay.",
+    walls: [[-4, -3, -4, 3], [-4, 3, 4, 3], [4, 3, 4, -3]],
+  },
+  {
+    id: "parallel-panels",
+    name: "Parallel panels",
+    description: "Three freestanding walls create a central aisle.",
+    walls: [[-3, -3, -3, 3], [0, 3, 0, -3], [3, -3, 3, 3]],
+  },
+];
+const PREMADE_STRUCTURE_MODELS = EXHIBITION_ROOM_OPTIONS.filter((option) => option.modelFile).sort((a, b) => a.name.localeCompare(b.name));
+type PremadeStructureModel = (typeof PREMADE_STRUCTURE_MODELS)[number];
+type PlacementOnlyWall = ExhibitionSceneWall & {
+  placementOnly: true;
+  inwardNormal?: [number, number];
+};
+
+function createPremadePlacementWalls(model: PremadeStructureModel, levelId: string): PlacementOnlyWall[] {
+  const height = model.dimensionsMeters?.[1] ?? 3.2;
+  if (model.placementSurfaces) {
+    return model.placementSurfaces.map((surface, index) => {
+      const [centerX, centerZ] = surface.center;
+      const halfWidth = surface.width / 2;
+      const start: [number, number] = surface.axis === "x" ? [centerX - halfWidth, centerZ] : [centerX, centerZ - halfWidth];
+      const end: [number, number] = surface.axis === "x" ? [centerX + halfWidth, centerZ] : [centerX, centerZ + halfWidth];
+      return {
+        id: `premade-${model.id}-${index}`,
+        levelId,
+        start,
+        end,
+        height,
+        thickness: 0.1,
+        placementOnly: true,
+        inwardNormal: [...surface.normal] as [number, number],
+      };
+    });
+  }
+
+  if (model.placementRadiusMeters) {
+    const [radiusX, radiusZ] = model.placementRadiusMeters;
+    const segmentCount = 40;
+    const segmentAngle = (Math.PI * 2) / segmentCount;
+    return Array.from({ length: segmentCount }, (_, index) => index)
+      .filter((index) => index % 4 !== 0)
+      .map((index) => {
+        const centerAngle = index * segmentAngle;
+        const startAngle = centerAngle - segmentAngle / 2;
+        const endAngle = centerAngle + segmentAngle / 2;
+        const inward: [number, number] = [-Math.cos(centerAngle) / radiusX, -Math.sin(centerAngle) / radiusZ];
+        const normalLength = Math.hypot(...inward);
+        const normal: [number, number] = [inward[0] / normalLength, inward[1] / normalLength];
+        const start: [number, number] = [radiusX * Math.cos(startAngle), radiusZ * Math.sin(startAngle)];
+        const end: [number, number] = [radiusX * Math.cos(endAngle), radiusZ * Math.sin(endAngle)];
+        return {
+          id: `premade-${model.id}-${index}`,
+          levelId,
+          start,
+          end,
+          height,
+          thickness: 0.1,
+          placementOnly: true,
+          inwardNormal: normal,
+        };
+      });
+  }
+
+  const [width, , depth] = model.dimensionsMeters ?? [10, 3.2, 10];
+  const x = width / 2;
+  const z = depth / 2;
+  return [
+    { id: `premade-${model.id}-front`, levelId, start: [-x, -z], end: [x, -z], height, thickness: 0.1, placementOnly: true },
+    { id: `premade-${model.id}-right`, levelId, start: [x, -z], end: [x, z], height, thickness: 0.1, placementOnly: true },
+    { id: `premade-${model.id}-back`, levelId, start: [x, z], end: [-x, z], height, thickness: 0.1, placementOnly: true },
+    { id: `premade-${model.id}-left`, levelId, start: [-x, z], end: [-x, -z], height, thickness: 0.1, placementOnly: true },
+  ];
+}
+const WINDOW_OPTIONS = [
+  { type: "center", name: "Center" },
+  { type: "top", name: "Top" },
+  { type: "panoramic", name: "Panoramic" },
+] as const satisfies readonly { type: ExhibitionSceneWindowType; name: string }[];
+const STAIR_OPTIONS = [
+  { type: "straight", name: "Straight", path: "M22 45h13v-7h13v-7h13v-7h13v-7h13" },
+  { type: "l-left", name: "L left", path: "M30 60V25h27v-8h27" },
+  { type: "l-right", name: "L right", path: "M70 60V25H43v-8H16" },
+  { type: "u-left", name: "U left", path: "M25 60V23h46v37" },
+  { type: "u-right", name: "U right", path: "M75 60V23H29v37" },
+] as const satisfies readonly { type: ExhibitionSceneStairType; name: string; path: string }[];
+
+function findWallModelOrigin(model: WallModel, level: ExhibitionSceneLevel, walls: ExhibitionSceneWall[]) {
+  const points = model.walls.flatMap(([x1, z1, x2, z2]) => [[x1, z1], [x2, z2]]);
+  const bounds = {
+    minX: Math.min(...points.map(([x]) => x)),
+    maxX: Math.max(...points.map(([x]) => x)),
+    minZ: Math.min(...points.map(([, z]) => z)),
+    maxZ: Math.max(...points.map(([, z]) => z)),
+  };
+  const minX = -level.floor.width / 2 - bounds.minX;
+  const maxX = level.floor.width / 2 - bounds.maxX;
+  const minZ = -level.floor.depth / 2 - bounds.minZ;
+  const maxZ = level.floor.depth / 2 - bounds.maxZ;
+  if (minX > maxX || minZ > maxZ) return null;
+
+  const candidates: [number, number][] = [];
+  for (let z = Math.ceil(minZ * 2) / 2; z <= maxZ; z += 1) {
+    for (let x = Math.ceil(minX * 2) / 2; x <= maxX; x += 1) candidates.push([x, z]);
+  }
+  candidates.sort(([ax, az], [bx, bz]) => Math.hypot(ax, az) - Math.hypot(bx, bz));
+
+  return candidates.find(([x, z]) => !walls.some((wall) => {
+    const wallMinX = Math.min(wall.start[0], wall.end[0]) - 0.5;
+    const wallMaxX = Math.max(wall.start[0], wall.end[0]) + 0.5;
+    const wallMinZ = Math.min(wall.start[1], wall.end[1]) - 0.5;
+    const wallMaxZ = Math.max(wall.start[1], wall.end[1]) + 0.5;
+    return x + bounds.minX < wallMaxX && x + bounds.maxX > wallMinX && z + bounds.minZ < wallMaxZ && z + bounds.maxZ > wallMinZ;
+  })) ?? null;
+}
+
+function WorkflowNavigation({ activeStep, busy, onSelect }: { activeStep: number; busy: boolean; onSelect: (step: number) => void }) {
+  return (
+    <nav aria-label="Exhibition workflow" className="grid grid-cols-5 gap-1 border-b border-slate-200 p-2">
+      {WORKFLOW_STEPS.map((label, index) => {
+        const Icon = WORKFLOW_ICONS[index];
+        return (
+        <button
+          key={label}
+          type="button"
+          onClick={() => onSelect(index)}
+          disabled={busy}
+          aria-current={index === activeStep ? "step" : undefined}
+          className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-md px-1 py-2 text-center text-[10px] leading-tight transition-colors ${index === activeStep ? "bg-[#36a2f6] font-semibold text-white shadow-sm" : "text-slate-500 hover:bg-slate-200 hover:text-slate-900"}`}
+        >
+          <Icon className="size-5" strokeWidth={1.8} />
+          <span>{label}</span>
+        </button>
+        );
+      })}
+    </nav>
+  );
+}
 
 function errorMessage(error: unknown): string {
   return error instanceof ApiError ? error.message : "The exhibition editor is unavailable.";
@@ -76,6 +239,7 @@ function IntensityField({ label, value, max, onChange }: { label: string; value:
 }
 
 export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
+  const router = useRouter();
   const [state, dispatch] = useReducer(editorReducer, undefined, () => createInitialEditorState());
   const [savedScene, setSavedScene] = useState(state.scene);
   const [loading, setLoading] = useState(true);
@@ -83,12 +247,27 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
+  const failedAutoSaveScene = useRef<ExhibitionSceneDocument | null>(null);
   const [exhibitionTitle, setExhibitionTitle] = useState("Exhibition");
   const [exhibition, setExhibition] = useState<Exhibition | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
-  const [showCeilings, setShowCeilings] = useState(true);
-  const [activeStep, setActiveStep] = useState(0);
+  const [activeStep, setActiveStep] = useState(1);
+  const [defineSpaceMode, setDefineSpaceMode] = useState<"premade" | "custom">("custom");
+  const [selectedPremadeModel, setSelectedPremadeModel] = useState<PremadeStructureModel | null>(null);
+  const [confirmingRoomReplacement, setConfirmingRoomReplacement] = useState(false);
+  const [confirmReplaceChecked, setConfirmReplaceChecked] = useState(false);
+  const [customComponent, setCustomComponent] = useState<"walls" | "doors" | "windows" | "stairs">("walls");
   const [doorType, setDoorType] = useState<ExhibitionDoorType>("single");
+  const [windowType, setWindowType] = useState<ExhibitionSceneWindowType>("center");
+  const [stairType, setStairType] = useState<ExhibitionSceneStairType>("straight");
+  const [previewMode, setPreviewMode] = useState(false);
+  const [selectedPathId, setSelectedPathId] = useState<string | null>(null);
+  const [placementTarget, setPlacementTarget] = useState<{ pathId: string; pointId: string } | null>(null);
+  const cameraPoseRef = useRef<EditorCameraPose | null>(null);
+  const sharedPlacementsResource = useApiResource<{ items: ExhibitionPlacement[]; total: number }>(
+    activeStep === 2 ? null : `/api/exhibitions/${encodeURIComponent(id)}/placements`,
+  );
+  const sharedArtworksResource = useApiResource<{ items: Artwork[]; total: number }>(activeStep === 2 ? null : "/api/exhibitions/artworks");
 
   useEffect(() => {
     let cancelled = false;
@@ -99,6 +278,8 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
         if (cancelled) return;
         const scene = loaded.scene ?? createSceneFromExhibition(loaded);
         dispatch({ type: "load", scene });
+        setSelectedPathId(scene.guidedPaths?.find((path) => path.levelId === scene.activeLevelId)?.id ?? null);
+        setPlacementTarget(null);
         setSavedScene(scene);
         setExhibitionTitle(loaded.title);
         setExhibition(loaded);
@@ -129,6 +310,7 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
       }
       if (activeStep === 0 && event.key.toLowerCase() === "c" && !editingText) {
         event.preventDefault();
+        setCustomComponent("walls");
         dispatch({ type: "set-tool", tool: "wall" });
       }
       if (activeStep === 0 && event.key === "Delete" && !editingText) {
@@ -145,6 +327,12 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
     () => state.scene.walls.filter((wall) => wall.levelId === activeLevel?.id),
     [activeLevel?.id, state.scene.walls],
   );
+  const premadeModel = PREMADE_STRUCTURE_MODELS.find((model) => model.id === exhibition?.roomTemplateId);
+  const placementOnlyWalls = useMemo(
+    () => premadeModel && activeLevel ? createPremadePlacementWalls(premadeModel, activeLevel.id) : [],
+    [activeLevel?.id, premadeModel],
+  );
+  const contentWalls = useMemo(() => [...activeWalls, ...placementOnlyWalls], [activeWalls, placementOnlyWalls]);
   const activeDoors = useMemo(
     () => (state.scene.doors ?? []).filter((door) => door.levelId === activeLevel?.id),
     [activeLevel?.id, state.scene.doors],
@@ -153,12 +341,76 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
     () => activeLevel ? deriveRoofLoops(state.scene).filter((loop) => loop.levelId === activeLevel.id) : [],
     [activeLevel, state.scene],
   );
+  const allRoofLoops = useMemo(() => deriveRoofLoops(state.scene), [state.scene]);
+  const sharedArtworkContent = useMemo(() => {
+    const artworks = new Map((sharedArtworksResource.data?.items ?? []).map((artwork) => [artwork.id, artwork]));
+    const elevationByLevelId = new Map(state.scene.levels.map((level) => [level.id, level.elevation]));
+    const elevationByWallId = new Map(state.scene.walls.map((wall) => [wall.id, elevationByLevelId.get(wall.levelId) ?? activeLevel?.elevation ?? 0]));
+    return (
+      <>
+        {(sharedPlacementsResource.data?.items ?? []).flatMap((placement) => {
+          const artwork = artworks.get(placement.artworkId);
+          return artwork ? (
+            <ArtworkMesh
+              key={placement.id}
+              position={[placement.positionX, (elevationByWallId.get(placement.wallId ?? "") ?? activeLevel?.elevation ?? 0) + placement.positionY, placement.positionZ]}
+              rotation={[
+                (placement.rotationX * Math.PI) / 180,
+                (placement.rotationY * Math.PI) / 180,
+                (placement.rotationZ * Math.PI) / 180,
+              ]}
+              widthMeters={(artwork.widthCm / 100) * placement.scale}
+              heightMeters={(artwork.heightCm / 100) * placement.scale}
+              imageUrl={artwork.imageUrl}
+              frameColor={frameColorFor(placement.frameStyle)}
+            />
+          ) : [];
+        })}
+        {(state.scene.imagePlacements ?? []).map((image) => (
+          <ArtworkMesh
+            key={`uploaded-${image.id}`}
+            position={[image.positionX, (elevationByWallId.get(image.wallId) ?? activeLevel?.elevation ?? 0) + image.positionY, image.positionZ]}
+            rotation={[(image.rotationX ?? 0) * Math.PI / 180, image.rotationY * Math.PI / 180, (image.rotationZ ?? 0) * Math.PI / 180]}
+            widthMeters={image.widthMeters}
+            heightMeters={image.heightMeters}
+            imageUrl={image.imageUrl}
+            frameColor="#2a2622"
+          />
+        ))}
+      </>
+    );
+  }, [activeLevel?.elevation, sharedArtworksResource.data, sharedPlacementsResource.data, state.scene.imagePlacements, state.scene.levels, state.scene.walls]);
+  const sharedArtworkCount = sharedPlacementsResource.data?.items.length ?? exhibition?.artworkCount ?? 0;
   const selectedWall = activeWalls.find((wall) => wall.id === state.selectedWallId) ?? null;
-  const sceneStyle = useMemo(() => resolveSceneStyle(state.scene.style), [state.scene.style]);
+  const sceneStyle = useMemo(
+    () => resolveSceneStyle(state.scene.style, exhibition?.roomTemplateId),
+    [exhibition?.roomTemplateId, state.scene.style],
+  );
+  const activeWindows = useMemo(
+    () => (state.scene.windows ?? []).filter((window) => window.levelId === activeLevel?.id),
+    [activeLevel?.id, state.scene.windows],
+  );
+  const activeStairs = useMemo(
+    () => (state.scene.stairs ?? []).filter((stair) => stair.levelId === activeLevel?.id),
+    [activeLevel?.id, state.scene.stairs],
+  );
   const dirty = JSON.stringify(state.scene) !== JSON.stringify(savedScene);
 
   function selectTool(tool: EditorTool) {
     dispatch({ type: "set-tool", tool });
+    if (tool === "wall" || tool === "door" || tool === "window" || tool === "stair") {
+      setCustomComponent(tool === "wall" ? "walls" : tool === "door" ? "doors" : tool === "window" ? "windows" : "stairs");
+    }
+    setSavedMessage(null);
+  }
+
+  function removeActiveLevel() {
+    if (!activeLevel || activeLevel.id === state.scene.levels[0]?.id) return;
+    const hasContent = state.scene.walls.some((wall) => wall.levelId === activeLevel.id)
+      || state.scene.stairs?.some((stair) => stair.levelId === activeLevel.id)
+      || state.scene.guidedPaths?.some((path) => path.levelId === activeLevel.id);
+    if (hasContent && !window.confirm(`Remove ${activeLevel.name} and its walls and content?`)) return;
+    dispatch({ type: "remove-active-level" });
     setSavedMessage(null);
   }
 
@@ -168,12 +420,18 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
     setSavedMessage(null);
   }
 
-  function updateSceneStyle(patch: Partial<ExhibitionSceneStyle>) {
-    dispatch({ type: "update-style", patch });
+  function paintWallWallpaper(wallId: string, wallpaper: string) {
+    if (state.scene.walls.find((wall) => wall.id === wallId)?.wallpaper === wallpaper) return;
+    dispatch({ type: "update-wall", wallId, patch: { wallpaper } });
     setSavedMessage(null);
   }
 
-  async function saveScene(sceneOverride = state.scene): Promise<boolean> {
+  function updateSceneStyle(patch: Partial<ExhibitionSceneStyle>) {
+    dispatch({ type: "update-style", patch: { ...sceneStyle, ...patch } });
+    setSavedMessage(null);
+  }
+
+  const saveScene = useCallback(async (sceneOverride = state.scene): Promise<boolean> => {
     setBusy(true);
     setError(null);
     setSavedMessage(null);
@@ -186,17 +444,58 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
       setSavedScene(persistedScene);
       setExhibition(updated);
       setSavedMessage("Space saved");
+      failedAutoSaveScene.current = null;
       return true;
     } catch (saveError) {
       setError(errorMessage(saveError));
+      failedAutoSaveScene.current = sceneOverride;
       return false;
     } finally {
       setBusy(false);
     }
-  }
+  }, [id, state.scene]);
+
+  useEffect(() => {
+    if (loading || busy || !dirty || failedAutoSaveScene.current === state.scene) return;
+    const timer = window.setTimeout(() => void saveScene(state.scene), 700);
+    return () => window.clearTimeout(timer);
+  }, [busy, dirty, loading, saveScene, state.scene]);
 
   function updateImagePlacements(imagePlacements: ExhibitionSceneImagePlacement[]) {
     dispatch({ type: "update-image-placements", imagePlacements });
+    setSavedMessage(null);
+  }
+
+  function createGuidedPath(path: ExhibitionSceneGuidedPath) {
+    dispatch({ type: "add-guided-path", path });
+    setSavedMessage(null);
+  }
+
+  function updateGuidedPath(pathId: string, patch: Partial<Pick<ExhibitionSceneGuidedPath, "title" | "visible">>) {
+    dispatch({ type: "update-guided-path", pathId, patch });
+    setSavedMessage(null);
+  }
+
+  function deleteGuidedPath(pathId: string) {
+    dispatch({ type: "delete-guided-path", pathId });
+    if (selectedPathId === pathId) setSelectedPathId(null);
+    if (placementTarget?.pathId === pathId) setPlacementTarget(null);
+    setSavedMessage(null);
+  }
+
+  function createGuidedPoint(pathId: string, point: ExhibitionSceneGuidedPoint) {
+    dispatch({ type: "add-guided-point", pathId, point });
+    setSavedMessage(null);
+  }
+
+  function updateGuidedPoint(pathId: string, pointId: string, patch: Partial<ExhibitionSceneGuidedPoint>) {
+    dispatch({ type: "update-guided-point", pathId, pointId, patch });
+    setSavedMessage(null);
+  }
+
+  function deleteGuidedPoint(pathId: string, pointId: string) {
+    dispatch({ type: "delete-guided-point", pathId, pointId });
+    if (placementTarget?.pathId === pathId && placementTarget.pointId === pointId) setPlacementTarget(null);
     setSavedMessage(null);
   }
 
@@ -206,13 +505,109 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
     setActiveStep(step);
   }
 
+  async function leaveEditor() {
+    if (busy || (dirty && !(await saveScene()))) return;
+    router.push("/exhibitions/manage");
+  }
+
   function handleGroundPointerDown(point: [number, number]) {
     const workspacePoint = clampPointToWorkspace(snapPoint(point));
+    if (activeStep === 3 && placementTarget) {
+      dispatch({ type: "place-guided-point", ...placementTarget, position: workspacePoint });
+      setPlacementTarget(null);
+      setSavedMessage(null);
+      return false;
+    }
+    if (state.tool === "stair") {
+      dispatch({ type: "place-stair", point: workspacePoint, stairType });
+      setSavedMessage(null);
+      return false;
+    }
     if (state.tool === "wall") {
-      dispatch({ type: "place-wall-point", point: workspacePoint });
+      dispatch({ type: "begin-wall-draw", point: workspacePoint });
+      setSavedMessage(null);
+      return true;
     } else {
       dispatch({ type: "select-wall", wallId: null });
     }
+    setSavedMessage(null);
+    return false;
+  }
+
+  async function updateRoomTemplate(roomTemplateId: ExhibitionRoomTemplateId) {
+    if (!exhibition || exhibition.roomTemplateId === roomTemplateId || busy) return;
+    setBusy(true);
+    setError(null);
+    setSavedMessage(null);
+    try {
+      const updated = await apiFetch<Exhibition>(`/api/exhibitions/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ roomTemplateId }),
+      });
+      setExhibition(updated);
+      setSavedMessage("Room template saved");
+    } catch (saveError) {
+      setError(errorMessage(saveError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function replaceWithPremadeRoom(model: PremadeStructureModel) {
+    if (!exhibition || busy || !confirmReplaceChecked) return;
+    const initialScene = createDefaultScene();
+    const replacementScene: ExhibitionSceneDocument = {
+      ...initialScene,
+      levels: initialScene.levels.map((level) => ({
+        ...level,
+        floor: {
+          width: model.dimensionsMeters?.[0] ?? level.floor.width,
+          depth: model.dimensionsMeters?.[2] ?? level.floor.depth,
+        },
+      })),
+    };
+    setBusy(true);
+    setError(null);
+    setSavedMessage(null);
+    try {
+      const placements = await apiFetch<{ items: ExhibitionPlacement[] }>(`/api/exhibitions/${encodeURIComponent(id)}/placements`);
+      const updated = await apiFetch<Exhibition>(`/api/exhibitions/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ roomTemplateId: model.id, scene: replacementScene, wallSegments: [] }),
+      });
+      dispatch({ type: "load", scene: replacementScene });
+      setSavedScene(replacementScene);
+      setExhibition(updated);
+      failedAutoSaveScene.current = null;
+
+      const deletions = await Promise.allSettled(placements.items.map((placement) =>
+        apiFetch(`/api/exhibitions/${encodeURIComponent(id)}/placements/${encodeURIComponent(placement.id)}`, { method: "DELETE" }),
+      ));
+      sharedPlacementsResource.refresh();
+      setSelectedPremadeModel(null);
+      setConfirmingRoomReplacement(false);
+      setConfirmReplaceChecked(false);
+      if (deletions.some((result) => result.status === "rejected")) {
+        setError("Room replaced, but some placed artworks could not be removed. Review Add Content.");
+      } else {
+        setSavedMessage("Room replaced");
+      }
+    } catch (replaceError) {
+      setError(errorMessage(replaceError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handleGroundPointerUp(point: [number, number]) {
+    if (state.tool === "wall") {
+      dispatch({ type: "finish-wall-draw", point: clampPointToWorkspace(snapPoint(point)) });
+    }
+    setSavedMessage(null);
+  }
+
+  function handleGroundPointerCancel() {
+    dispatch({ type: "cancel-wall" });
     setSavedMessage(null);
   }
 
@@ -239,6 +634,36 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
     dispatch({ type: "end-wall-drag" });
   }
 
+  function addWallModel(model: WallModel) {
+    if (!activeLevel) return;
+    const origin = findWallModelOrigin(model, activeLevel, activeWalls);
+    if (!origin) {
+      setError("There is no clear space on this level for that model.");
+      return;
+    }
+    const walls = model.walls.map(([x1, z1, x2, z2]) => ({
+      id: `${model.id}-${crypto.randomUUID()}`,
+      levelId: activeLevel.id,
+      start: [origin[0] + x1, origin[1] + z1] as [number, number],
+      end: [origin[0] + x2, origin[1] + z2] as [number, number],
+      height: 4,
+      thickness: 0.15,
+    }));
+    dispatch({ type: "add-walls", walls });
+    setError(null);
+    setSavedMessage(null);
+  }
+
+  function handlePlaceWindow(event: ThreeEvent<PointerEvent>, wall: SceneWall) {
+    const length = wallLength(wall);
+    if (!length) return;
+    const directionX = (wall.end[0] - wall.start[0]) / length;
+    const directionZ = (wall.end[1] - wall.start[1]) / length;
+    const along = (event.point.x - wall.start[0]) * directionX + (event.point.z - wall.start[1]) * directionZ;
+    dispatch({ type: "place-window", wallId: wall.id, along, windowType });
+    setSavedMessage(null);
+  }
+
   if (loading) {
     return <div className="rounded-xl border border-border bg-surface p-8 text-body-sm text-muted-foreground">Loading exhibition editor…</div>;
   }
@@ -253,106 +678,136 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
   }
 
   return (
-    <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
-      <header className="border-b border-border bg-background px-4 py-3 sm:px-6">
-        <div className="flex flex-wrap items-center gap-3">
-          <Button asChild size="icon" variant="ghost" aria-label="Back to exhibitions">
-            <Link href="/exhibitions/manage"><ArrowLeft className="size-4" /></Link>
-          </Button>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-body-sm font-medium text-foreground">{exhibitionTitle}</p>
-            <p className="text-caption text-muted-foreground">Exhibition Editor</p>
-          </div>
-          <Button variant="outline" size="sm" disabled={!state.past.length} onClick={() => dispatch({ type: "undo" })} aria-label="Undo">
-            <Undo2 className="size-4" />
-          </Button>
-          <Button variant="outline" size="sm" disabled={!state.future.length} onClick={() => dispatch({ type: "redo" })} aria-label="Redo">
-            <Redo2 className="size-4" />
-          </Button>
-          <Button size="sm" disabled={busy || !dirty} onClick={() => void saveScene()}>
-            <Save className="size-4" />
-            {busy ? "Saving…" : "Save"}
-          </Button>
+    <section className="fixed inset-0 z-[100] flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#999ba1] text-slate-900">
+      <div className={`flex h-9 shrink-0 items-center justify-center gap-3 bg-[#11143d] px-3 text-xs text-white ${previewMode ? "hidden" : ""}`}>
+        <span className="font-semibold tracking-wide">EXHIBITION STUDIO</span>
+        <span className="text-white/50">·</span>
+        <span className="text-white/75">{busy ? "Saving…" : error ? "Save failed" : dirty ? "Changes pending" : savedMessage ?? "Draft workspace"}</span>
+      </div>
+      <header className={`z-10 flex min-h-[68px] shrink-0 flex-wrap items-center gap-3 border-b border-black/10 bg-[#f3f3f5] px-3 py-2 shadow-sm sm:px-5 ${previewMode ? "hidden" : ""}`}>
+        <Button type="button" size="icon" variant="ghost" aria-label="Back to exhibitions" disabled={busy} onClick={() => void leaveEditor()} className="text-slate-700 hover:bg-slate-200">
+          <ArrowLeft className="size-4" />
+        </Button>
+        <div className="flex items-center gap-2 border-r border-slate-300 pr-4">
+          <span className="grid size-9 place-items-center rounded-lg bg-[#168fe2] text-white"><Box className="size-5" /></span>
+          <span className="text-lg font-semibold tracking-tight text-slate-800">atelier</span>
         </div>
-        <nav aria-label="Exhibition workflow" className="mt-4 flex gap-2 overflow-x-auto pb-1">
-          {WORKFLOW_STEPS.map((step, index) => (
-            <button
-              key={step}
-              type="button"
-              onClick={() => void selectWorkflowStep(index)}
-              disabled={busy}
-              aria-current={index === activeStep ? "step" : undefined}
-              className={`whitespace-nowrap rounded-full border px-3 py-1.5 text-caption transition-colors ${index === activeStep ? "border-primary bg-primary/10 font-medium text-primary" : "border-border text-muted-foreground hover:text-foreground"}`}
-            >
-              {index + 1}. {step}
-            </button>
-          ))}
-        </nav>
+        <div className="flex min-w-0 flex-1 items-center justify-center gap-2 sm:flex-none">
+          <div className="flex min-w-0 max-w-64 items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 shadow-inner">
+            <span className="truncate text-sm font-medium text-slate-800">{exhibitionTitle}</span>
+            <Badge variant="outline" className="shrink-0 border-amber-300 bg-amber-50 px-1.5 py-0 text-[10px] text-amber-700">{exhibition?.status ?? "Draft"}</Badge>
+          </div>
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          <Button variant="outline" size="sm" disabled={!state.past.length} onClick={() => dispatch({ type: "undo" })} aria-label="Undo" className="border-slate-300 bg-white text-slate-700"><Undo2 className="size-4" /></Button>
+          <Button variant="outline" size="sm" disabled={!state.future.length} onClick={() => dispatch({ type: "redo" })} aria-label="Redo" className="border-slate-300 bg-white text-slate-700"><Redo2 className="size-4" /></Button>
+          <Button variant="outline" size="sm" disabled={activeStep > 1} onClick={() => setPreviewMode(true)} className="border-slate-300 bg-white text-slate-700"><Eye className="size-4" />Preview</Button>
+          <Button size="sm" disabled={busy || !dirty} onClick={() => void saveScene()} className="bg-[#168fe2] text-white hover:bg-[#087bc8]"><Save className="size-4" />{busy ? "Saving…" : "Save"}</Button>
+        </div>
       </header>
 
       {activeStep === 0 ? (
-        <div className="grid lg:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="relative min-h-[620px] bg-muted">
+        <ExhibitionEditorStepLayout
+          workflowNavigation={<WorkflowNavigation activeStep={activeStep} busy={busy} onSelect={(step) => void selectWorkflowStep(step)} />}
+          previewMode={previewMode}
+          canvas={
+            <>
             {activeLevel ? (
               <ExhibitionEditorV2Viewport
                 level={activeLevel}
+                scene={state.scene}
+                sceneContent={sharedArtworkContent}
                 walls={activeWalls}
                 doors={activeDoors}
-                roofLoops={roofLoops}
-                showCeilings={showCeilings}
+                windows={activeWindows}
+                stairs={activeStairs}
+                roofLoops={allRoofLoops}
+                showCeilings={false}
+                roomTemplateId={exhibition?.roomTemplateId}
                 style={sceneStyle}
+                cameraPoseRef={cameraPoseRef}
                 tool={state.tool}
+                readOnly={previewMode}
                 selectedWallId={state.selectedWallId}
                 onSelectWall={(wallId) => dispatch({ type: "select-wall", wallId })}
                 onGroundPointerDown={handleGroundPointerDown}
+                onGroundPointerUp={handleGroundPointerUp}
+                onGroundPointerCancel={handleGroundPointerCancel}
                 onPlaceDoor={handlePlaceDoor}
+                onPlaceWindow={handlePlaceWindow}
                 onBeginWallEndpointDrag={handleBeginWallEndpointDrag}
                 onMoveWallEndpoint={handleMoveWallEndpoint}
                 onEndWallEndpointDrag={handleEndWallEndpointDrag}
               />
             ) : null}
-            <div className="pointer-events-none absolute left-4 top-4 rounded-md border border-border bg-surface/90 px-3 py-2 text-caption text-muted-foreground">
-              <p>{state.tool === "wall" ? "Click two points on the grid to create a wall" : state.tool === "door" ? "Select a door type, then click a wall to place it" : "Select a wall to edit it"}{state.pendingWallStart ? " · Choose the end point" : ""}</p>
+            {!previewMode ? <div className="pointer-events-none absolute left-4 top-4 rounded-md border border-border bg-surface/90 px-3 py-2 text-caption text-muted-foreground">
+              <p>{state.tool === "wall" ? "Click and drag on the grid to create a wall" : state.tool === "door" ? "Select a door type, then click a wall to place it" : state.tool === "window" ? "Select a wall to add a window" : state.tool === "stair" ? "Click the grid to place stairs" : "Select a wall to edit it"}{state.pendingWallStart ? " · Release to create the wall" : ""}</p>
               <p className="mt-1">Left click select · Alt+left-drag orbit · middle-drag pan · right mouse + W/A/S/D fly · Q down / E up · Shift for 2× speed</p>
-            </div>
-          </div>
+            </div> : null}
 
-          <aside className="border-t border-border bg-background p-4 lg:border-l lg:border-t-0">
+            {previewMode ? <button type="button" onClick={() => setPreviewMode(false)} className="absolute right-4 top-4 rounded-full bg-slate-900/80 px-4 py-2 text-sm font-medium text-white shadow-lg">Exit preview</button> : <div className="absolute left-1/2 top-4 flex -translate-x-1/2 items-center divide-x divide-white/10 rounded-full border border-white/10 bg-[#3d3e43]/85 p-1 text-white shadow-xl backdrop-blur">
+              <button type="button" aria-label="Select tool" aria-pressed={state.tool === "select"} disabled={previewMode} onClick={() => selectTool("select")} className={`grid size-10 place-items-center rounded-full disabled:opacity-40 ${state.tool === "select" ? "text-sky-400" : "text-white/70 hover:text-white"}`}><MousePointer2 className="size-5" /></button>
+              <button type="button" aria-label="Wall tool" aria-pressed={state.tool === "wall"} disabled={previewMode} onClick={() => selectTool("wall")} className={`grid size-10 place-items-center disabled:opacity-40 ${state.tool === "wall" ? "text-sky-400" : "text-white/70 hover:text-white"}`}><Box className="size-5" /></button>
+              <button type="button" aria-label="Door tool" aria-pressed={state.tool === "door"} disabled={previewMode} onClick={() => selectTool("door")} className={`grid size-10 place-items-center disabled:opacity-40 ${state.tool === "door" ? "text-sky-400" : "text-white/70 hover:text-white"}`}><DoorOpen className="size-5" /></button>
+              <button type="button" aria-label="Delete selected wall" disabled={!selectedWall || previewMode} onClick={() => dispatch({ type: "delete-selected" })} className="grid size-10 place-items-center text-white/65 hover:text-white disabled:opacity-30"><Trash2 className="size-5" /></button>
+            </div>}
+
+            </>
+          }
+        >
+            <div className="p-4">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="font-medium text-foreground">Define Space</h2>
-                <p className="mt-1 text-caption text-muted-foreground">Use the full 50 × 50 m workspace to draw walls. Select a wall and drag its orange endpoints to reshape it.</p>
+                <p className="mt-1 text-caption text-muted-foreground">{defineSpaceMode === "premade" ? "Choose a room model or add a wall layout." : "Draw and edit walls on the workspace."}</p>
               </div>
               <Badge variant="outline" className="capitalize">{exhibition?.status ?? "draft"}</Badge>
             </div>
 
-            <div className="mt-5 rounded-lg border border-border bg-muted/40 p-3">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-body-sm font-medium text-foreground">Levels</p>
-                  <p className="text-caption text-muted-foreground">Choose the active floor.</p>
+            <div className="mt-4 grid grid-cols-2 rounded-md border border-slate-300 bg-white p-1" role="tablist" aria-label="Space setup mode">
+              {(["premade", "custom"] as const).map((mode) => <button key={mode} type="button" role="tab" aria-selected={defineSpaceMode === mode} onClick={() => setDefineSpaceMode(mode)} className={`rounded px-3 py-2 text-caption ${defineSpaceMode === mode ? "bg-[#11143d] text-white" : "text-slate-600 hover:bg-slate-100"}`}>{mode === "premade" ? "Select Pre-made" : "Create Custom"}</button>)}
+            </div>
+
+            {defineSpaceMode === "premade" ? (
+              <div className="mt-4 grid gap-3">
+                <p className="text-caption text-muted-foreground">Choose a local room model to preview it in the editor and exhibition.</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {PREMADE_STRUCTURE_MODELS.map((model) => {
+                    const selected = exhibition?.roomTemplateId === model.id;
+                    return <button key={model.id} type="button" aria-pressed={selected} disabled={busy} onClick={() => { setSelectedPremadeModel(model); setConfirmingRoomReplacement(false); }} className={`overflow-hidden rounded-lg border text-left transition-colors disabled:opacity-50 ${selected ? "border-sky-500 ring-2 ring-sky-300" : "border-slate-200 hover:border-sky-300"}`}>
+                      {model.thumbnailFile ? <span className="relative block h-24 bg-slate-100"><Image src={`/pre-made-models/${model.thumbnailFile}`} alt="" fill sizes="180px" className="object-cover" /></span> : null}
+                      <span className="block p-2"><span className="block text-body-sm font-medium text-foreground">{model.name}</span><span className="mt-1 block text-caption text-muted-foreground">{model.description}</span></span>
+                    </button>;
+                  })}
                 </div>
-                <Button size="sm" variant="outline" onClick={() => dispatch({ type: "add-level" })}>
-                  <Plus className="size-4" /> Add level
-                </Button>
+                <p className="mt-2 text-caption font-medium text-foreground">Quick wall layouts</p>
+                {WALL_MODELS.map((model) => {
+                  const origin = activeLevel ? findWallModelOrigin(model, activeLevel, activeWalls) : null;
+                  return <article key={model.id} className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                    <svg aria-hidden="true" viewBox="0 0 100 80" className="h-28 w-full bg-slate-100 p-3">
+                      <path d="M12 12h76v56H12z" fill="none" stroke="#cbd5e1" strokeDasharray="3 3" />
+                      {model.walls.map(([x1, z1, x2, z2], index) => <line key={index} x1={50 + x1 * 7} y1={40 - z1 * 7} x2={50 + x2 * 7} y2={40 - z2 * 7} stroke="#64748b" strokeWidth="5" strokeLinecap="round" />)}
+                    </svg>
+                    <div className="grid gap-2 p-3"><div><h3 className="text-body-sm font-medium text-foreground">{model.name}</h3><p className="mt-1 text-caption text-muted-foreground">{model.description}</p>{!origin ? <p className="mt-1 text-caption text-amber-700">No clear area on this level.</p> : null}</div><Button size="sm" disabled={!origin || busy} onClick={() => addWallModel(model)} className="bg-[#168fe2] text-white hover:bg-[#087bc8]"><Plus className="size-4" />Add model</Button></div>
+                  </article>;
+                })}
               </div>
-              <select
-                className="mt-3 h-9 w-full rounded-md border border-input bg-background px-3 text-body-sm text-foreground"
-                value={state.scene.activeLevelId}
-                aria-label="Active level"
-                onChange={(event) => dispatch({ type: "set-active-level", levelId: event.target.value })}
-              >
-                {state.scene.levels.map((level) => <option key={level.id} value={level.id}>{level.name}</option>)}
-              </select>
-            </div>
+            ) : (
+              <>
+              <div className="mt-4">
+                <LevelControls
+                  levels={state.scene.levels}
+                  activeLevelId={state.scene.activeLevelId}
+                  onSelect={(levelId) => dispatch({ type: "set-active-level", levelId })}
+                  onAdd={() => dispatch({ type: "add-level" })}
+                  onRemove={removeActiveLevel}
+                />
+              </div>
+              <div className="mt-4 grid grid-cols-4 gap-1" role="tablist" aria-label="Space components">
+                {(["walls", "doors", "windows", "stairs"] as const).map((component) => <button key={component} type="button" role="tab" aria-selected={customComponent === component} onClick={() => { setCustomComponent(component); selectTool(component === "walls" ? "wall" : component === "doors" ? "door" : "select"); }} className={`rounded-md border px-1 py-2 text-caption capitalize ${customComponent === component ? "border-sky-400 bg-sky-50 text-sky-800" : "border-slate-200 bg-white text-slate-600"}`}>{component}</button>)}
+              </div>
 
-            <div className="mt-4 grid grid-cols-3 gap-2">
-              <Button variant={state.tool === "select" ? "primary" : "outline"} onClick={() => selectTool("select")}>Select</Button>
-              <Button variant={state.tool === "wall" ? "primary" : "outline"} onClick={() => selectTool("wall")}>Wall</Button>
-              <Button variant={state.tool === "door" ? "primary" : "outline"} onClick={() => selectTool("door")}>Door</Button>
-            </div>
-
-            {state.tool === "door" ? (
+            {customComponent === "doors" ? (
               <div className="mt-4 rounded-lg border border-border bg-muted/40 p-3">
                 <p className="text-body-sm font-medium text-foreground">Door type</p>
                 <p className="mt-1 text-caption text-muted-foreground">Doors snap to the wall under the cursor.</p>
@@ -373,25 +828,47 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
               </div>
             ) : null}
 
+            {customComponent === "walls" ? (
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <button type="button" aria-pressed={state.tool === "select"} onClick={() => selectTool("select")} className={`rounded-lg border bg-white p-3 text-left ${state.tool === "select" ? "border-sky-400 ring-1 ring-sky-400" : "border-slate-200"}`}><MousePointer2 className="size-4 text-sky-600" /><span className="mt-2 block text-body-sm font-medium">Select walls</span><span className="text-caption text-muted-foreground">Edit or remove</span></button>
+                <button type="button" aria-pressed={state.tool === "wall"} onClick={() => selectTool("wall")} className={`rounded-lg border bg-white p-3 text-left ${state.tool === "wall" ? "border-sky-400 ring-1 ring-sky-400" : "border-slate-200"}`}><Plus className="size-4 text-sky-600" /><span className="mt-2 block text-body-sm font-medium">Draw wall</span><span className="text-caption text-muted-foreground">0.5 m snap</span></button>
+              </div>
+            ) : null}
+
+            {customComponent === "windows" ? (
+              <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
+                <p className="text-caption text-muted-foreground">Select a window type, then click a wall to place it.</p>
+                <div className="mt-3 grid grid-cols-3 gap-2">
+                  {WINDOW_OPTIONS.map((option) => (
+                    <button key={option.type} type="button" aria-pressed={windowType === option.type && state.tool === "window"} onClick={() => { setWindowType(option.type); selectTool("window"); }} className={`rounded-md border p-2 text-center ${windowType === option.type && state.tool === "window" ? "border-sky-400 ring-2 ring-sky-400" : "border-slate-200"}`}>
+                      <svg aria-hidden="true" viewBox="0 0 64 52" className="mx-auto h-12 w-14">
+                        <path d="M9 8h46v38H9z" fill="#f1f2f3" stroke="#cbd5e1" />
+                        <rect x={option.type === "panoramic" ? 15 : option.type === "top" ? 19 : 25} y={option.type === "top" ? 12 : option.type === "panoramic" ? 20 : 17} width={option.type === "panoramic" ? 34 : option.type === "top" ? 26 : 14} height={option.type === "top" ? 8 : option.type === "panoramic" ? 15 : 20} fill="#cbdde4" stroke="#a98f75" strokeWidth="2" />
+                      </svg>
+                      <span className="mt-1 block text-caption">{option.name}</span>
+                    </button>
+                  ))}
+                </div>
+                {activeWindows.length ? <div className="mt-3 grid gap-1 border-t border-slate-200 pt-2">{activeWindows.map((window, index) => <div key={window.id} className="flex items-center justify-between text-caption"><span className="capitalize text-slate-700">{window.type} · Wall {activeWalls.findIndex((wall) => wall.id === window.wallId) + 1}</span><button type="button" aria-label={`Remove ${window.type} window`} onClick={() => dispatch({ type: "delete-window", windowId: window.id })} className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Trash2 className="size-4" /></button></div>)}</div> : null}
+              </div>
+            ) : null}
+            {customComponent === "stairs" ? (
+              <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
+                <p className="text-caption text-muted-foreground">Select a stair type, then click the grid to place it.</p>
+                <div className="mt-3 grid grid-cols-3 gap-2">
+                  {STAIR_OPTIONS.map((option) => (
+                    <button key={option.type} type="button" aria-pressed={stairType === option.type && state.tool === "stair"} onClick={() => { setStairType(option.type); selectTool("stair"); }} className={`rounded-md border p-2 text-center ${stairType === option.type && state.tool === "stair" ? "border-sky-400 ring-2 ring-sky-400" : "border-slate-200"}`}>
+                      <svg aria-hidden="true" viewBox="0 0 100 72" className="mx-auto h-12 w-16"><path d={option.path} fill="none" stroke="#8798a5" strokeWidth="6" strokeLinejoin="round" strokeLinecap="round" /></svg>
+                      <span className="mt-1 block text-caption">{option.name}</span>
+                    </button>
+                  ))}
+                </div>
+                {activeStairs.length ? <div className="mt-3 grid gap-1 border-t border-slate-200 pt-2">{activeStairs.map((stair) => <div key={stair.id} className="flex items-center justify-between text-caption"><span className="capitalize text-slate-700">{STAIR_OPTIONS.find((option) => option.type === stair.type)?.name ?? stair.type}</span><button type="button" aria-label={`Remove ${stair.type} stairs`} onClick={() => dispatch({ type: "delete-stair", stairId: stair.id })} className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Trash2 className="size-4" /></button></div>)}</div> : null}
+              </div>
+            ) : null}
+
             <div className="mt-4 rounded-lg border border-border bg-muted/40 p-3 text-caption text-muted-foreground">
               Fixed workspace: <span className="font-medium text-foreground">50 × 50 m</span> · 5 m grid sections · 0.5 m snap
-            </div>
-
-            <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 p-3">
-              <div>
-                <p className="text-body-sm font-medium text-foreground">Ceiling preview</p>
-                <p className="text-caption text-muted-foreground">{roofLoops.length ? `${roofLoops.length} enclosed room${roofLoops.length === 1 ? "" : "s"}` : "Close a wall loop to add a ceiling"}</p>
-              </div>
-              <Button
-                size="sm"
-                variant="outline"
-                aria-pressed={showCeilings}
-                aria-label={showCeilings ? "Hide ceiling preview" : "Show ceiling preview"}
-                onClick={() => setShowCeilings((visible) => !visible)}
-              >
-                {showCeilings ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
-                {showCeilings ? "Visible" : "Hidden"}
-              </Button>
             </div>
 
             {state.pendingWallStart ? (
@@ -401,7 +878,7 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
               </div>
             ) : null}
 
-            {selectedWall ? (
+            {customComponent === "walls" || customComponent === "doors" ? (selectedWall ? (
               <div className="mt-5 border-t border-border pt-4">
                 <div className="flex items-center justify-between">
                   <div>
@@ -425,121 +902,407 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
               <div className="mt-5 border-t border-border pt-4 text-caption text-muted-foreground">
                 Select a wall to edit its endpoints, height, or thickness.
               </div>
+            )) : null}
+              </>
             )}
 
             {error ? <p className="mt-4 text-caption text-destructive-foreground">{error}</p> : null}
             {savedMessage ? <p className="mt-4 text-caption text-primary">{savedMessage}</p> : null}
             <p className="mt-5 text-caption text-muted-foreground">{activeWalls.length} wall{activeWalls.length === 1 ? "" : "s"} · {activeDoors.length} door{activeDoors.length === 1 ? "" : "s"} on this level · 50 × 50 m workspace · 0.5 m snap</p>
-          </aside>
-        </div>
+            </div>
+        </ExhibitionEditorStepLayout>
       ) : activeStep === 1 ? (
         activeLevel ? (
-          <ShapeStyleStep level={activeLevel} walls={activeWalls} doors={activeDoors} roofLoops={roofLoops} style={sceneStyle} onChange={updateSceneStyle} />
+          <ShapeStyleStep
+            scene={state.scene}
+            sceneContent={sharedArtworkContent}
+            level={activeLevel}
+            walls={activeWalls}
+            doors={activeDoors}
+            windows={activeWindows}
+            stairs={activeStairs}
+            roofLoops={allRoofLoops}
+            roomTemplateId={exhibition?.roomTemplateId ?? "white-cube"}
+            style={sceneStyle}
+            cameraPoseRef={cameraPoseRef}
+            onRoomTemplateChange={updateRoomTemplate}
+            onChange={updateSceneStyle}
+            onPaintWall={paintWallWallpaper}
+            activeStep={activeStep}
+            busy={busy}
+            onSelectStep={selectWorkflowStep}
+            previewMode={previewMode}
+            onExitPreview={() => setPreviewMode(false)}
+          />
         ) : null
       ) : activeStep === 2 ? (
         activeLevel ? (
           <AddContentStep
-            exhibitionId={id}
-            roomTemplateId={exhibition?.roomTemplateId ?? "white-cube"}
-            level={activeLevel}
-            walls={activeWalls}
-            style={state.scene.style}
-            imagePlacements={state.scene.imagePlacements}
-            scene={state.scene}
-            onImagePlacementsChange={updateImagePlacements}
-            onSaveScene={saveScene}
-          />
+              workflowNavigation={<WorkflowNavigation activeStep={activeStep} busy={busy} onSelect={(step) => void selectWorkflowStep(step)} />}
+              exhibitionId={id}
+              cameraPoseRef={cameraPoseRef}
+              roomTemplateId={exhibition?.roomTemplateId ?? "white-cube"}
+              level={activeLevel}
+              walls={contentWalls}
+              placementOnlyWallIds={placementOnlyWalls.map((wall) => wall.id)}
+              roofLoops={allRoofLoops}
+              style={state.scene.style}
+              imagePlacements={state.scene.imagePlacements}
+              scene={state.scene}
+              onImagePlacementsChange={updateImagePlacements}
+              onSaveScene={saveScene}
+            />
+        ) : null
+      ) : activeStep === 3 ? (
+        activeLevel ? (
+          <ExhibitionEditorStepLayout
+            workflowNavigation={<WorkflowNavigation activeStep={activeStep} busy={busy} onSelect={(step) => void selectWorkflowStep(step)} />}
+            canvas={
+              <ExhibitionEditorV2Viewport
+                level={activeLevel}
+                scene={state.scene}
+                sceneContent={sharedArtworkContent}
+                walls={activeWalls}
+                doors={activeDoors}
+                windows={activeWindows}
+                stairs={activeStairs}
+                roofLoops={allRoofLoops}
+                showCeilings={false}
+                roomTemplateId={exhibition?.roomTemplateId}
+                style={sceneStyle}
+                readOnly
+                cameraPoseRef={cameraPoseRef}
+                groundPlacementEnabled={Boolean(placementTarget)}
+                guidedPoints={(state.scene.guidedPaths ?? []).filter((path) => path.levelId === activeLevel.id).flatMap((path) => path.points.flatMap((point) => point.position ? [{ id: point.id, title: point.title, order: point.order, position: point.position, selected: placementTarget?.pointId === point.id }] : []))}
+                selectedWallId={null}
+                onSelectWall={() => undefined}
+                onGroundPointerDown={handleGroundPointerDown}
+                onGroundPointerUp={() => undefined}
+                onGroundPointerCancel={() => undefined}
+                onBeginWallEndpointDrag={() => undefined}
+                onMoveWallEndpoint={() => undefined}
+                onEndWallEndpointDrag={() => undefined}
+              />
+            }
+          >
+              <CreatePathsStep
+                exhibitionId={id}
+                paths={state.scene.guidedPaths ?? []}
+                levelId={activeLevel.id}
+                selectedPathId={selectedPathId}
+                placementTarget={placementTarget}
+                onSelectPath={setSelectedPathId}
+                onCreatePath={createGuidedPath}
+                onUpdatePath={updateGuidedPath}
+                onDeletePath={deleteGuidedPath}
+                onCreatePoint={createGuidedPoint}
+                onUpdatePoint={updateGuidedPoint}
+                onDeletePoint={deleteGuidedPoint}
+                onRequestPlace={(pathId, pointId) => setPlacementTarget({ pathId, pointId })}
+                onCancelPlacement={() => setPlacementTarget(null)}
+              />
+          </ExhibitionEditorStepLayout>
         ) : null
       ) : activeStep === 4 ? (
-        <PublishStep exhibition={exhibition} onPublished={setExhibition} />
+        activeLevel ? (
+          <ExhibitionEditorStepLayout
+            workflowNavigation={<WorkflowNavigation activeStep={activeStep} busy={busy} onSelect={(step) => void selectWorkflowStep(step)} />}
+            canvas={
+              <ExhibitionEditorV2Viewport
+                level={activeLevel}
+                scene={state.scene}
+                sceneContent={sharedArtworkContent}
+                walls={activeWalls}
+                doors={activeDoors}
+                windows={activeWindows}
+                stairs={activeStairs}
+                roofLoops={roofLoops}
+                showCeilings={false}
+                roomTemplateId={exhibition?.roomTemplateId}
+                style={sceneStyle}
+                readOnly
+                cameraPoseRef={cameraPoseRef}
+                selectedWallId={null}
+                onSelectWall={() => undefined}
+                onGroundPointerDown={() => false}
+                onGroundPointerUp={() => undefined}
+                onGroundPointerCancel={() => undefined}
+                onBeginWallEndpointDrag={() => undefined}
+                onMoveWallEndpoint={() => undefined}
+                onEndWallEndpointDrag={() => undefined}
+              />
+            }
+          >
+            <PublishStep exhibition={exhibition} artworkCount={sharedArtworkCount} onPublished={setExhibition} />
+          </ExhibitionEditorStepLayout>
+        ) : null
       ) : (
         <div className="p-8 text-body-sm text-muted-foreground">
           {WORKFLOW_STEPS[activeStep]} isn&apos;t available yet — check back after Define Space, Shape Style, and Add Content.
         </div>
       )}
+      {selectedPremadeModel ? (
+        <DialogPrimitive.Root
+          open
+          onOpenChange={(open) => {
+            if (open || busy) return;
+            setSelectedPremadeModel(null);
+            setConfirmingRoomReplacement(false);
+            setConfirmReplaceChecked(false);
+          }}
+        >
+          <DialogPrimitive.Portal>
+            <DialogPrimitive.Overlay className="fixed inset-0 z-[120] bg-slate-950/60 backdrop-blur-[2px]" />
+            <DialogPrimitive.Content className="fixed left-1/2 top-1/2 z-[121] max-h-[92dvh] w-[min(92vw,900px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl sm:p-7">
+              <DialogPrimitive.Close className="absolute right-4 top-4 grid size-9 place-items-center rounded-md text-slate-500 hover:bg-slate-100" aria-label={confirmingRoomReplacement ? "Close room replacement confirmation" : "Close room details"}>
+                <X className="size-5" />
+              </DialogPrimitive.Close>
+              {confirmingRoomReplacement ? (
+                <>
+                  <DialogPrimitive.Title className="pr-10 text-xl font-semibold text-rose-950 sm:text-2xl">Replace your current room?</DialogPrimitive.Title>
+                  <DialogPrimitive.Description className="mt-4 max-w-2xl text-sm leading-6 text-slate-700">
+                    Replacing it permanently removes the current room layout, custom walls and finishes, doors, windows, stairs, uploaded images, tour paths, and placed artworks. This cannot be undone.
+                  </DialogPrimitive.Description>
+                  {error ? <p role="alert" className="mt-3 text-sm text-rose-700">{error}</p> : null}
+                  <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800">
+                    <input type="checkbox" className="mt-0.5 size-4 accent-sky-600" checked={confirmReplaceChecked} onChange={(event) => setConfirmReplaceChecked(event.target.checked)} />
+                    <span>I understand this will permanently delete my current room and its content.</span>
+                  </label>
+                  <div className="mt-6 flex flex-wrap justify-end gap-2">
+                    <Button type="button" variant="outline" disabled={busy} onClick={() => { setSelectedPremadeModel(null); setConfirmingRoomReplacement(false); setConfirmReplaceChecked(false); }}>Keep current</Button>
+                    <Button type="button" disabled={!confirmReplaceChecked || busy} onClick={() => void replaceWithPremadeRoom(selectedPremadeModel)} className="bg-rose-700 text-white hover:bg-rose-800">
+                      {busy ? "Replacing…" : "Delete and Replace"}
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <DialogPrimitive.Title className="pr-10 text-2xl font-semibold text-sky-600">Space details</DialogPrimitive.Title>
+                  <div className="mt-4 grid gap-6 md:grid-cols-[1.25fr_1fr]">
+                    <div className="relative aspect-[16/10] overflow-hidden rounded-lg bg-slate-100">
+                      {selectedPremadeModel.thumbnailFile ? (
+                        <Image src={`/pre-made-models/${selectedPremadeModel.thumbnailFile}`} alt={`${selectedPremadeModel.name} room preview`} fill priority sizes="(max-width: 768px) 90vw, 55vw" className="object-cover" />
+                      ) : null}
+                    </div>
+                    <div className="flex flex-col">
+                      <h2 className="text-lg font-semibold">{selectedPremadeModel.name}</h2>
+                      <DialogPrimitive.Description className="mt-3 text-sm leading-6 text-slate-700"><span className="font-medium">Description:</span> {selectedPremadeModel.description}</DialogPrimitive.Description>
+                      <div className="mt-auto pt-6">
+                        <h3 className="text-sm font-semibold">Available sizes</h3>
+                        <div className="mt-2 rounded-md border border-sky-400 p-3">
+                          <p className="font-medium">Default</p>
+                          {selectedPremadeModel.dimensionsMeters ? <p className="mt-1 text-sm text-slate-600">{selectedPremadeModel.dimensionsMeters[0]} × {selectedPremadeModel.dimensionsMeters[1]} × {selectedPremadeModel.dimensionsMeters[2]} m</p> : null}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="mt-6 flex justify-end">
+                    <Button type="button" disabled={busy} onClick={() => { setConfirmReplaceChecked(false); setConfirmingRoomReplacement(true); }} className="bg-[#168fe2] text-white hover:bg-[#087bc8]">Place</Button>
+                  </div>
+                </>
+              )}
+            </DialogPrimitive.Content>
+          </DialogPrimitive.Portal>
+        </DialogPrimitive.Root>
+      ) : null}
     </section>
   );
 }
 
 function ShapeStyleStep({
+  scene,
+  sceneContent,
   level,
   walls,
   doors,
+  windows,
+  stairs,
   roofLoops,
+  roomTemplateId,
   style,
+  onRoomTemplateChange,
   onChange,
+  onPaintWall,
+  activeStep,
+  busy,
+  onSelectStep,
+  previewMode,
+  cameraPoseRef,
+  onExitPreview,
 }: {
+  scene: ExhibitionSceneDocument;
+  sceneContent: ReactNode;
   level: ExhibitionSceneLevel;
   walls: ExhibitionSceneWall[];
   doors: ExhibitionSceneDoor[];
+  windows: ExhibitionSceneWindow[];
+  stairs: ExhibitionSceneStair[];
   roofLoops: DerivedRoofLoop[];
+  roomTemplateId: string;
   style: ExhibitionSceneStyle;
+  onRoomTemplateChange: (roomTemplateId: ExhibitionRoomTemplateId) => void;
   onChange: (patch: Partial<ExhibitionSceneStyle>) => void;
+  onPaintWall: (wallId: string, wallpaper: string) => void;
+  activeStep: number;
+  busy: boolean;
+  onSelectStep: (step: number) => Promise<void>;
+  previewMode: boolean;
+  cameraPoseRef: { current: EditorCameraPose | null };
+  onExitPreview: () => void;
 }) {
+  const [category, setCategory] = useState("Surfaces");
+  const [surfaceTool, setSurfaceTool] = useState("Tint");
+  const [surfaceTarget, setSurfaceTarget] = useState<"wall" | "floor" | "ceiling">("wall");
+  const [wallpaperBusy, setWallpaperBusy] = useState(false);
+  const [wallpaperError, setWallpaperError] = useState<string | null>(null);
+  const [wallpaperBrush, setWallpaperBrush] = useState<string | null>(null);
+  const wallpaperInputRef = useRef<HTMLInputElement>(null);
+  const [eraseProperties, setEraseProperties] = useState({ tint: true, wallpaper: false, material: true });
+  const selectedSurface = ({
+    wall: { label: "Wall", color: "wallColor", material: "wallMaterial", wallpaper: "wallWallpaper" },
+    floor: { label: "Floor", color: "floorColor", material: "floorMaterial", wallpaper: "floorWallpaper" },
+    ceiling: { label: "Ceiling", color: "ceilingColor", material: "ceilingMaterial", wallpaper: "ceilingWallpaper" },
+  } as const)[surfaceTarget];
   const materialOptions: Array<{ value: ExhibitionSurfaceMaterial; label: string }> = [
     { value: "matte", label: "Matte" },
     { value: "satin", label: "Satin" },
     { value: "polished", label: "Polished" },
   ];
+  const tintColors = [
+    "#ffffff", "#090909", "#333333", "#666666", "#999999", "#d2d2d2", "#ff1717", "#14e52a",
+    "#1000ff", "#075a7a", "#1da9dc", "#83cfe3", "#173c78", "#286dde", "#83a8df",
+    "#29205f", "#5848b5", "#9080ce", "#562259", "#8c3da2", "#a574b1", "#842858",
+    "#f04fb7", "#e89bc4", "#8d0642", "#df3667", "#f47eb2", "#8c120b", "#ed1b25",
+    "#ff7d7d", "#99500c", "#ff9019", "#ffc17a", "#777500", "#ffdf00", "#f1e68d",
+    "#4a641f", "#8bbd2d", "#b2d777", "#2d6628", "#59c849", "#a0d68d", "#176c4c",
+    "#2bbf91", "#8bd8bd",
+  ];
+  const environmentPresets = [
+    { name: "Neutral", color: "#bfc3c6", light: "#fff4e6", ambient: 0.8, key: 1 },
+    { name: "Daylight", color: "#9fc5e8", light: "#ffffff", ambient: 1.2, key: 1.4 },
+    { name: "Warm", color: "#b9aa96", light: "#ffe6bf", ambient: 0.7, key: 0.9 },
+    { name: "Night", color: "#17181b", light: "#d2dcff", ambient: 0.28, key: 0.65 },
+  ];
+
+  async function uploadWallpaper(file?: File) {
+    if (!file) return;
+    setWallpaperError(null);
+    if (!IMAGE_UPLOAD_ALLOWED_MIME_TYPES.includes(file.type as (typeof IMAGE_UPLOAD_ALLOWED_MIME_TYPES)[number])) {
+      setWallpaperError("Choose a JPG, PNG, WebP, or AVIF image.");
+      return;
+    }
+    if (file.size > IMAGE_UPLOAD_MAX_BYTES) {
+      setWallpaperError("Wallpaper images must be 5 MB or smaller.");
+      return;
+    }
+
+    setWallpaperBusy(true);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const target = surfaceTarget;
+      const response = await fetch("/api/uploads/image", { method: "POST", body });
+      const payload = await response.json().catch(() => null) as { url?: string; error?: string } | null;
+      if (!response.ok || !payload?.url) throw new Error(payload?.error ?? "Image upload failed.");
+      if (target === "wall") setWallpaperBrush(payload.url);
+      else onChange({ [selectedSurface.wallpaper]: payload.url });
+    } catch (cause) {
+      setWallpaperError(cause instanceof Error ? cause.message : "Image upload failed.");
+    } finally {
+      setWallpaperBusy(false);
+    }
+  }
+
+  function chooseWallpaper(wallpaper: string) {
+    if (surfaceTarget === "wall") setWallpaperBrush(wallpaper);
+    else {
+      setWallpaperBrush(null);
+      onChange({ [selectedSurface.wallpaper]: wallpaper });
+    }
+  }
+
+  function clearSurface() {
+    const defaults = resolveSceneStyle(undefined, roomTemplateId);
+    const patch: Partial<ExhibitionSceneStyle> = {};
+    if (eraseProperties.tint) Object.assign(patch, { [selectedSurface.color]: defaults[selectedSurface.color as keyof ExhibitionSceneStyle] });
+    if (eraseProperties.material) Object.assign(patch, { [selectedSurface.material]: defaults[selectedSurface.material as keyof ExhibitionSceneStyle] ?? defaults.wallMaterial });
+    if (eraseProperties.wallpaper) Object.assign(patch, { [selectedSurface.wallpaper]: null });
+    onChange(patch);
+  }
 
   return (
-    <div className="grid lg:grid-cols-[minmax(0,1fr)_340px]">
-      <div className="relative min-h-[620px] bg-muted">
+    <ExhibitionEditorStepLayout
+      workflowNavigation={<WorkflowNavigation activeStep={activeStep} busy={busy} onSelect={(step) => void onSelectStep(step)} />}
+      previewMode={previewMode}
+      canvas={
+        <>
         <ExhibitionEditorV2Viewport
+          scene={scene}
+          sceneContent={sceneContent}
           level={level}
           walls={walls}
           doors={doors}
+          windows={windows}
+          stairs={stairs}
           roofLoops={roofLoops}
-          showCeilings
+          showCeilings={false}
+          roomTemplateId={roomTemplateId}
           style={style}
           readOnly
+          cameraPoseRef={cameraPoseRef}
+          onPaintWallpaper={wallpaperBrush && surfaceTarget === "wall" && !previewMode ? (wallId) => onPaintWall(wallId, wallpaperBrush) : undefined}
           selectedWallId={null}
           onSelectWall={() => undefined}
-          onGroundPointerDown={() => undefined}
+          onGroundPointerDown={() => false}
+          onGroundPointerUp={() => undefined}
+          onGroundPointerCancel={() => undefined}
           onBeginWallEndpointDrag={() => undefined}
           onMoveWallEndpoint={() => undefined}
           onEndWallEndpointDrag={() => undefined}
         />
-        <div className="pointer-events-none absolute left-4 top-4 rounded-md border border-border bg-surface/90 px-3 py-2 text-caption text-muted-foreground">Orbit, pan, and zoom to preview your room style.</div>
-      </div>
+        {wallpaperBrush && !previewMode ? <div className="pointer-events-none absolute left-4 top-4 flex items-center gap-2 rounded-md border border-sky-300/40 bg-slate-900/80 px-3 py-2 text-xs text-white shadow-lg"><Brush className="size-4 text-sky-300" />Wallpaper brush active · Click a wall to paint both sides</div> : <div className="pointer-events-none absolute left-4 top-4 rounded-md border border-white/30 bg-slate-900/70 px-3 py-2 text-xs text-white shadow-lg">Orbit, pan, and zoom to preview your room style.</div>}
+        {previewMode ? <button type="button" onClick={onExitPreview} className="absolute right-4 top-4 rounded-full bg-slate-900/80 px-4 py-2 text-sm font-medium text-white shadow-lg">Exit preview</button> : <div className="absolute left-1/2 top-4 flex -translate-x-1/2 items-center divide-x divide-white/10 rounded-full border border-white/10 bg-[#3d3e43]/85 p-1 text-white shadow-xl backdrop-blur">
+          {[MousePointer2, Box, DoorOpen, Undo2, Redo2].map((Icon, index) => <button key={index} type="button" disabled title="Available in Define Space" className="grid size-10 place-items-center text-white/65 disabled:opacity-70"><Icon className="size-5" /></button>)}
+        </div>}
+        {!previewMode ? <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-full border border-white/10 bg-[#38393e]/90 px-4 py-3 text-white shadow-xl backdrop-blur">
+          <Grid2X2 className="size-4 text-white/70" />
+          <span className="text-xs font-medium">{level.name}</span>
+          <span className="h-5 w-px bg-white/15" />
+          <span className="text-[11px] text-white/60">{walls.length} walls · {doors.length} doors</span>
+        </div> : null}
+        </>
+      }
+    >
+        <nav aria-label="Style categories" className="grid grid-cols-4 gap-1 border-b border-slate-300 bg-[#e6e7ea] p-2">
+          {["Environment", "Building blocks", "Decorations", "Surfaces"].map((item) => <button key={item} type="button" aria-pressed={category === item} onClick={() => setCategory(item)} className={`rounded-md px-1 py-2 text-[10px] leading-tight ${category === item ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:bg-white/60"}`}>{item}</button>)}
+        </nav>
+        <div className="p-4 text-slate-700">
+          {category === "Environment" ? <div className="grid gap-4">
+            <div><h2 className="text-base font-semibold text-slate-900">Environment</h2><p className="mt-1 text-xs text-slate-500">Set the space background and gallery lighting.</p></div>
+            <div className="grid grid-cols-2 gap-2">{environmentPresets.map((preset) => <button key={preset.name} type="button" onClick={() => onChange({ environmentColor: preset.color, lightColor: preset.light, ambientLightIntensity: preset.ambient, directionalLightIntensity: preset.key })} className="flex items-center gap-2 rounded-md border border-slate-200 bg-white p-2 text-left text-xs text-slate-700 hover:border-sky-400"><span className="size-7 rounded-full border border-slate-200" style={{ backgroundColor: preset.color }} />{preset.name}</button>)}</div>
+            <div className="grid gap-4 rounded-lg border border-slate-200 bg-white p-3"><ColorField label="Environment color" value={style.environmentColor} onChange={(environmentColor) => onChange({ environmentColor })} /><ColorField label="Light color" value={style.lightColor} onChange={(lightColor) => onChange({ lightColor })} /><IntensityField label="Ambient light" value={style.ambientLightIntensity} max={4} onChange={(ambientLightIntensity) => onChange({ ambientLightIntensity })} /><IntensityField label="Key light" value={style.directionalLightIntensity} max={8} onChange={(directionalLightIntensity) => onChange({ directionalLightIntensity })} /></div>
+          </div> : null}
 
-      <aside className="border-t border-border bg-background p-4 lg:border-l lg:border-t-0">
-        <h2 className="font-medium text-foreground">Shape Style</h2>
-        <p className="mt-1 text-caption text-muted-foreground">Set the room finishes, lighting, and environment. Save from the workflow header when you are done.</p>
+          {category === "Building blocks" ? <div className="grid gap-4"><div><h2 className="text-base font-semibold text-slate-900">Building blocks</h2><p className="mt-1 text-xs text-slate-500">Choose the gallery architecture and room finishes.</p></div><label className="grid gap-1 text-xs text-slate-600"><span>Gallery architecture</span><select className="h-10 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-800" value={roomTemplateId} aria-label="Gallery architecture" onChange={(event) => onRoomTemplateChange(event.target.value as ExhibitionRoomTemplateId)}>{EXHIBITION_ROOM_OPTIONS.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label><div className="rounded-lg border border-slate-200 bg-white p-3"><ColorField label="Ceiling color" value={style.ceilingColor} onChange={(ceilingColor) => onChange({ ceilingColor })} /></div><p className="text-xs text-slate-500">{walls.length} walls · {doors.length} doors · {roofLoops.length} enclosed rooms</p></div> : null}
 
-        <div className="mt-5 grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/40 p-3">
-          <ColorField label="Wall color" value={style.wallColor} onChange={(wallColor) => onChange({ wallColor })} />
-          <ColorField label="Floor color" value={style.floorColor} onChange={(floorColor) => onChange({ floorColor })} />
-          <ColorField label="Ceiling color" value={style.ceilingColor} onChange={(ceilingColor) => onChange({ ceilingColor })} />
-          <ColorField label="Environment" value={style.environmentColor} onChange={(environmentColor) => onChange({ environmentColor })} />
+          {category === "Decorations" ? <div className="rounded-lg border border-slate-200 bg-white p-4"><h2 className="text-base font-semibold text-slate-900">Decorations</h2><p className="mt-1 text-xs text-slate-500">Decorative objects and placement controls will appear here.</p><div className="my-5 grid size-14 place-items-center rounded-xl bg-sky-50 text-sky-600"><CirclePlus className="size-7" /></div><p className="text-sm text-slate-700">Decoration library coming soon</p><p className="mt-1 text-xs text-slate-500">Share the decoration examples and placement behavior you want, and I will build this panel around them.</p></div> : null}
+
+          {category === "Surfaces" ? <>
+            <nav aria-label="Surface tools" className="grid grid-cols-4 gap-1 rounded-lg bg-[#e4e5e8] p-1">{["Material", "Wallpaper", "Tint", "Eraser"].map((item) => <button key={item} type="button" aria-pressed={surfaceTool === item} onClick={() => setSurfaceTool(item)} className={`rounded-md px-1 py-2 text-xs ${surfaceTool === item ? "bg-white font-medium text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>{item}</button>)}</nav>
+            <div className="mt-4 grid grid-cols-3 gap-2">{(["wall", "floor", "ceiling"] as const).map((target) => <button key={target} type="button" aria-pressed={surfaceTarget === target} onClick={() => setSurfaceTarget(target)} className={`rounded-md border px-2 py-2 text-xs ${surfaceTarget === target ? "border-sky-400 bg-sky-50 font-medium text-sky-800" : "border-slate-200 bg-white text-slate-600"}`}>{target[0].toUpperCase() + target.slice(1)}</button>)}</div>
+            <div className="mt-4">
+              {surfaceTool === "Material" ? <div><p className="text-sm font-medium text-slate-800">Choose a material for the {selectedSurface.label.toLowerCase()}</p><div className="mt-3 grid grid-cols-3 gap-2">{materialOptions.map((option) => <button key={option.value} type="button" aria-pressed={(style[selectedSurface.material] ?? "matte") === option.value} aria-label={`Apply ${option.label} material to ${selectedSurface.label.toLowerCase()}`} onClick={() => onChange({ [selectedSurface.material]: option.value })} className={`grid justify-items-center gap-2 rounded-md border bg-white p-3 text-xs text-slate-700 ${(style[selectedSurface.material] ?? "matte") === option.value ? "border-sky-400 ring-1 ring-sky-400" : "border-slate-200"}`}><span className={`size-10 rounded-full border border-black/10 ${option.value === "matte" ? "bg-[radial-gradient(circle_at_35%_30%,#f8f8f8,#b8b8b8_70%)]" : option.value === "satin" ? "bg-[radial-gradient(circle_at_30%_25%,#ffffff,#9ca3af_45%,#475569)]" : "bg-[radial-gradient(circle_at_30%_25%,#ffffff,#d1d5db_28%,#334155_72%)]"}`} />{option.label}</button>)}</div></div> : null}
+              {surfaceTool === "Wallpaper" ? <div><p className="text-sm font-medium text-slate-800">{surfaceTarget === "wall" ? "Choose a wallpaper, then click walls to paint both sides" : `Choose a wallpaper to apply to the ${selectedSurface.label.toLowerCase()}`}</p><div className="mt-3 grid grid-cols-4 gap-2">{SURFACE_WALLPAPERS.map((wallpaper) => { const selectedWallpaper = surfaceTarget === "wall" ? wallpaperBrush ?? style[selectedSurface.wallpaper] : style[selectedSurface.wallpaper]; return <button key={wallpaper.id} type="button" aria-label={surfaceTarget === "wall" ? `Select ${wallpaper.name} wallpaper brush` : `Apply ${wallpaper.name} wallpaper to ${selectedSurface.label.toLowerCase()}`} aria-pressed={selectedWallpaper === wallpaper.id} title={wallpaper.name} onClick={() => chooseWallpaper(wallpaper.id)} className={`aspect-square rounded-md border bg-cover bg-center ${selectedWallpaper === wallpaper.id ? "border-sky-500 ring-2 ring-sky-400" : "border-slate-200"}`} style={{ backgroundColor: wallpaper.color, backgroundImage: `url("${surfaceWallpaperTextureSource(wallpaper.id)}")` }} />;})}</div><input ref={wallpaperInputRef} type="file" accept={IMAGE_UPLOAD_ALLOWED_MIME_TYPES.join(",")} className="hidden" onChange={(event) => { void uploadWallpaper(event.currentTarget.files?.[0]); event.currentTarget.value = ""; }} /><button type="button" disabled={wallpaperBusy} onClick={() => wallpaperInputRef.current?.click()} className="mt-3 grid size-9 place-items-center rounded bg-[#168fe2] text-2xl leading-none text-white disabled:opacity-50" aria-label="Upload wallpaper">{wallpaperBusy ? "…" : "+"}</button>{typeof (wallpaperBrush ?? style[selectedSurface.wallpaper]) === "string" && !SURFACE_WALLPAPERS.some((wallpaper) => wallpaper.id === (wallpaperBrush ?? style[selectedSurface.wallpaper])) ? <p className="mt-2 truncate text-xs text-slate-500">Custom wallpaper selected</p> : null}{wallpaperError ? <p role="alert" className="mt-2 text-xs text-red-700">{wallpaperError}</p> : null}</div> : null}
+              {surfaceTool === "Tint" ? <div><p className="text-sm font-medium text-slate-800">Choose a tint for a surface</p><div className="mt-3 grid grid-cols-7 gap-2">{tintColors.map((color) => <button key={color} type="button" aria-label={`Apply ${color} tint to ${selectedSurface.label.toLowerCase()}`} title={color} onClick={() => onChange({ [selectedSurface.color]: color })} className={`aspect-square rounded-md border border-slate-300 shadow-sm ${style[selectedSurface.color] === color ? "ring-2 ring-sky-500 ring-offset-1" : ""}`} style={{ backgroundColor: color }} />)}</div><div className="mt-4 rounded-lg border border-slate-200 bg-white p-3"><ColorField label={`${selectedSurface.label} tint`} value={style[selectedSurface.color]} onChange={(color) => onChange({ [selectedSurface.color]: color })} /></div></div> : null}
+              {surfaceTool === "Eraser" ? <div className="rounded-lg bg-[#7c8795] p-3 text-white"><p className="text-sm">Select what the Eraser clears off a surface</p><div className="mt-3 grid gap-3">{([{ key: "tint", label: "Tint" }, { key: "wallpaper", label: "Wallpaper" }, { key: "material", label: "Material" }] as const).map(({ key, label }) => <label key={key} className="flex cursor-pointer items-center gap-2 text-xs"><input type="checkbox" checked={eraseProperties[key]} onChange={(event) => setEraseProperties((current) => ({ ...current, [key]: event.target.checked }))} className="size-4 accent-sky-500" />{label}</label>)}</div><Button className="mt-4 w-full bg-[#168fe2] text-white hover:bg-[#087bc8]" disabled={!Object.values(eraseProperties).some(Boolean)} onClick={clearSurface}>Clear selected {selectedSurface.label.toLowerCase()}</Button></div> : null}
+            </div>
+          </> : null}
         </div>
-
-        <div className="mt-4 grid gap-3 rounded-lg border border-border bg-muted/40 p-3">
-          <label className="grid gap-1 text-caption text-muted-foreground">
-            <span>Wall finish</span>
-            <select className="h-9 rounded-md border border-input bg-background px-3 text-body-sm text-foreground" value={style.wallMaterial} aria-label="Wall finish" onChange={(event) => onChange({ wallMaterial: event.target.value as ExhibitionSurfaceMaterial })}>
-              {materialOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
-          </label>
-          <label className="grid gap-1 text-caption text-muted-foreground">
-            <span>Floor finish</span>
-            <select className="h-9 rounded-md border border-input bg-background px-3 text-body-sm text-foreground" value={style.floorMaterial} aria-label="Floor finish" onChange={(event) => onChange({ floorMaterial: event.target.value as ExhibitionSurfaceMaterial })}>
-              {materialOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
-          </label>
-        </div>
-
-        <div className="mt-4 grid gap-3 rounded-lg border border-border bg-muted/40 p-3">
-          <ColorField label="Light color" value={style.lightColor} onChange={(lightColor) => onChange({ lightColor })} />
-          <IntensityField label="Ambient light" value={style.ambientLightIntensity} max={4} onChange={(ambientLightIntensity) => onChange({ ambientLightIntensity })} />
-          <IntensityField label="Key light" value={style.directionalLightIntensity} max={8} onChange={(directionalLightIntensity) => onChange({ directionalLightIntensity })} />
-        </div>
-      </aside>
-    </div>
+    </ExhibitionEditorStepLayout>
   );
 }
 
-function PublishStep({ exhibition, onPublished }: { exhibition: Exhibition | null; onPublished: (exhibition: Exhibition) => void }) {
+function PublishStep({ exhibition, artworkCount, onPublished }: { exhibition: Exhibition | null; artworkCount: number; onPublished: (exhibition: Exhibition) => void }) {
   const [slug, setSlug] = useState(exhibition?.slug ?? "");
   const [description, setDescription] = useState(exhibition?.description ?? "");
   const [busy, setBusy] = useState(false);
@@ -578,7 +1341,7 @@ function PublishStep({ exhibition, onPublished }: { exhibition: Exhibition | nul
       <div className="flex items-center justify-between">
         <div>
           <h2 className="font-medium text-foreground">Publish & Share</h2>
-          <p className="mt-1 text-caption text-muted-foreground">{roomName} room · {exhibition.artworkCount ?? 0} artwork{(exhibition.artworkCount ?? 0) === 1 ? "" : "s"}</p>
+          <p className="mt-1 text-caption text-muted-foreground">{roomName} room · {artworkCount} artwork{artworkCount === 1 ? "" : "s"}</p>
         </div>
         <Badge variant="outline" className="capitalize">{exhibition.status}</Badge>
       </div>

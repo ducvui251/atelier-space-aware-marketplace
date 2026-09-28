@@ -5,6 +5,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 
 export interface OrbitControlsHandle {
+  object: THREE.Camera;
   mouseButtons: {
     LEFT?: number;
     MIDDLE?: number;

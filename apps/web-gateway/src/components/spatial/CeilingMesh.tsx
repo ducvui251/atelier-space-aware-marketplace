@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import * as THREE from "three";
-import type { DerivedRoofLoop } from "@/components/exhibition-editor-v2/roof-geometry";
+import type { DerivedRoofLoop } from "./roof-geometry";
 
 const DEFAULT_CEILING_THICKNESS = 0.08;
 const ignoreRaycast: THREE.Mesh["raycast"] = () => undefined;
@@ -38,10 +38,11 @@ interface CeilingMeshProps {
   thickness?: number;
   roughness?: number;
   metalness?: number;
+  map?: THREE.Texture | null;
 }
 
 /** Renders a non-interactive, double-sided ceiling for one derived room loop. */
-export function CeilingMesh({ loop, color = "#f7fafc", thickness = DEFAULT_CEILING_THICKNESS, roughness = 0.9, metalness = 0 }: CeilingMeshProps) {
+export function CeilingMesh({ loop, color = "#f7fafc", thickness = DEFAULT_CEILING_THICKNESS, roughness = 0.9, metalness = 0, map }: CeilingMeshProps) {
   const geometry = useMemo(() => createCeilingGeometry(loop.points, thickness), [loop.points, thickness]);
   if (!geometry) return null;
 
@@ -53,7 +54,7 @@ export function CeilingMesh({ loop, color = "#f7fafc", thickness = DEFAULT_CEILI
       raycast={ignoreRaycast}
       receiveShadow
     >
-      <meshStandardMaterial color={color} side={THREE.DoubleSide} roughness={roughness} metalness={metalness} />
+      <meshStandardMaterial color={color} map={map ?? undefined} side={THREE.DoubleSide} roughness={roughness} metalness={metalness} />
     </mesh>
   );
 }

@@ -5,7 +5,82 @@ interface ExhibitionRoomOption {
   name: string;
   description: string;
   swatches: readonly [string, string, string];
+  modelFile?: string;
+  thumbnailFile?: string;
+  dimensionsMeters?: readonly [number, number, number];
+  placementSurfaces?: readonly PlacementSurface[];
+  placementRadiusMeters?: readonly [number, number];
 }
+
+interface PlacementSurface {
+  center: readonly [number, number];
+  width: number;
+  axis: "x" | "z";
+  normal: readonly [number, number];
+}
+
+const COMPACT_GALLERY_SURFACES = [
+  { center: [-14.92, -0.02], width: 29.05, axis: "z", normal: [1, 0] },
+  { center: [14.93, -0.02], width: 29.05, axis: "z", normal: [-1, 0] },
+  { center: [-8.02, 14.92], width: 13.02, axis: "x", normal: [0, -1] },
+  { center: [8.08, 14.91], width: 13.02, axis: "x", normal: [0, -1] },
+  { center: [-8.02, -14.93], width: 13.02, axis: "x", normal: [0, 1] },
+  { center: [8.08, -14.93], width: 13.02, axis: "x", normal: [0, 1] },
+] as const satisfies readonly PlacementSurface[];
+
+const OPEN_GALLERY_SURFACES = [
+  { center: [-14.96, 0], width: 59.04, axis: "z", normal: [1, 0] },
+  { center: [14.97, 0], width: 59.04, axis: "z", normal: [-1, 0] },
+  { center: [7.90, -29.94], width: 13.12, axis: "x", normal: [0, 1] },
+  { center: [-8.06, -29.94], width: 13.12, axis: "x", normal: [0, 1] },
+  { center: [-7.93, 29.95], width: 13.03, axis: "x", normal: [0, -1] },
+  { center: [7.85, 29.95], width: 13.03, axis: "x", normal: [0, -1] },
+] as const satisfies readonly PlacementSurface[];
+
+const PARTITION_GALLERY_SURFACES = [
+  ...OPEN_GALLERY_SURFACES,
+  { center: [-6.32, -14.84], width: 14.27, axis: "z", normal: [-1, 0] },
+  { center: [-6.32, 15.01], width: 14.27, axis: "z", normal: [-1, 0] },
+  { center: [5.67, -14.84], width: 14.27, axis: "z", normal: [-1, 0] },
+  { center: [5.66, 15.01], width: 14.27, axis: "z", normal: [-1, 0] },
+  { center: [-5.67, -14.84], width: 14.27, axis: "z", normal: [1, 0] },
+  { center: [-5.67, 15.01], width: 14.27, axis: "z", normal: [1, 0] },
+  { center: [6.34, -14.84], width: 14.27, axis: "z", normal: [1, 0] },
+  { center: [6.34, 15.01], width: 14.27, axis: "z", normal: [1, 0] },
+  { center: [0, -2.34], width: 8, axis: "x", normal: [0, 1] },
+  { center: [0, -2.66], width: 8, axis: "x", normal: [0, -1] },
+] as const satisfies readonly PlacementSurface[];
+
+const SKYLIGHT_GALLERY_SURFACES = [
+  { center: [-8.99, 15.1], width: 2.8, axis: "z", normal: [1, 0] },
+  { center: [-8.99, 8], width: 4.6, axis: "z", normal: [1, 0] },
+  { center: [-8.99, 0], width: 4.6, axis: "z", normal: [1, 0] },
+  { center: [-8.99, -8], width: 4.6, axis: "z", normal: [1, 0] },
+  { center: [-8.99, -15.1], width: 2.8, axis: "z", normal: [1, 0] },
+  { center: [8.99, 12.75], width: 7, axis: "z", normal: [-1, 0] },
+  { center: [8.99, 4.25], width: 7, axis: "z", normal: [-1, 0] },
+  { center: [8.99, -4.25], width: 7, axis: "z", normal: [-1, 0] },
+  { center: [8.99, -12.75], width: 7, axis: "z", normal: [-1, 0] },
+  { center: [-5.2, 16.99], width: 6, axis: "x", normal: [0, -1] },
+  { center: [5.2, 16.99], width: 6, axis: "x", normal: [0, -1] },
+  { center: [-4.3, -16.99], width: 7.8, axis: "x", normal: [0, 1] },
+  { center: [2.9, -16.99], width: 4.2, axis: "x", normal: [0, 1] },
+  { center: [0, -2.34], width: 8, axis: "x", normal: [0, 1] },
+  { center: [0, -2.66], width: 8, axis: "x", normal: [0, -1] },
+] as const satisfies readonly PlacementSurface[];
+
+const MODERN_ENTRY_SURFACES = [
+  { center: [-10.5, -13.85], width: 5.3, axis: "z", normal: [1, 0] },
+  { center: [-10.5, -4.8], width: 6.4, axis: "z", normal: [1, 0] },
+  { center: [-10.5, 4.8], width: 6.4, axis: "z", normal: [1, 0] },
+  { center: [-10.5, 13.85], width: 5.3, axis: "z", normal: [1, 0] },
+  { center: [10.5, -13.85], width: 5.3, axis: "z", normal: [-1, 0] },
+  { center: [10.5, -4.8], width: 6.4, axis: "z", normal: [-1, 0] },
+  { center: [10.5, 4.8], width: 6.4, axis: "z", normal: [-1, 0] },
+  { center: [10.5, 13.85], width: 5.3, axis: "z", normal: [-1, 0] },
+  { center: [0, -16.5], width: 21, axis: "x", normal: [0, 1] },
+  { center: [0, 16.5], width: 21, axis: "x", normal: [0, -1] },
+] as const satisfies readonly PlacementSurface[];
 
 export const EXHIBITION_ROOM_OPTIONS = [
   {
@@ -26,8 +101,118 @@ export const EXHIBITION_ROOM_OPTIONS = [
     description: "Charcoal walls, dark flooring, and gallery track lights.",
     swatches: ["bg-zinc-800", "bg-zinc-950", "bg-zinc-700"],
   },
+  {
+    id: "industrial-gallery",
+    name: "Industrial Gallery",
+    description: "White gallery walls, a concrete finish, exposed beams, and a grid window.",
+    swatches: ["bg-stone-100", "bg-stone-400", "bg-zinc-500"],
+  },
+  {
+    id: "art-gallery-two-room",
+    name: "Open Gallery · Classic",
+    description: "A long, open gallery with clean walls and a neutral finish.",
+    swatches: ["bg-stone-50", "bg-amber-100", "bg-stone-200"],
+    modelFile: "gallery-open-classic.glb",
+    thumbnailFile: "gallery-open-classic.png",
+    dimensionsMeters: [30.07, 6.35, 60.08],
+    placementSurfaces: OPEN_GALLERY_SURFACES,
+  },
+  {
+    id: "art-gallery-single-room",
+    name: "Compact Gallery · Classic",
+    description: "A compact square gallery with uncluttered display walls.",
+    swatches: ["bg-stone-50", "bg-stone-200", "bg-stone-300"],
+    modelFile: "gallery-small-classic.glb",
+    thumbnailFile: "gallery-small-classic.png",
+    dimensionsMeters: [30.04, 6.35, 30.03],
+    placementSurfaces: COMPACT_GALLERY_SURFACES,
+  },
+  {
+    id: "space-gallery-classroom",
+    name: "Partition Gallery · Classic",
+    description: "A long gallery with freestanding display partitions.",
+    swatches: ["bg-slate-100", "bg-blue-200", "bg-slate-300"],
+    modelFile: "gallery-partition-classic.glb",
+    thumbnailFile: "gallery-partition-classic.png",
+    dimensionsMeters: [30.07, 6.35, 60.08],
+    placementSurfaces: PARTITION_GALLERY_SURFACES,
+  },
+  {
+    id: "moon-landing-hall",
+    name: "Open Gallery · Dark",
+    description: "An open gallery with charcoal walls and low contrast trim.",
+    swatches: ["bg-slate-100", "bg-indigo-900", "bg-slate-300"],
+    modelFile: "gallery-open-dark.glb",
+    thumbnailFile: "gallery-open-dark.png",
+    dimensionsMeters: [30.07, 6.35, 60.08],
+    placementSurfaces: OPEN_GALLERY_SURFACES,
+  },
+  {
+    id: "museum-conservation-studio",
+    name: "Partition Gallery · Dark",
+    description: "A partitioned gallery with a dark exhibition finish.",
+    swatches: ["bg-stone-100", "bg-emerald-100", "bg-stone-300"],
+    modelFile: "gallery-partition-dark.glb",
+    thumbnailFile: "gallery-partition-dark.png",
+    dimensionsMeters: [30.07, 6.35, 60.08],
+    placementSurfaces: PARTITION_GALLERY_SURFACES,
+  },
+  {
+    id: "aquarium-gallery",
+    name: "Skylight Gallery",
+    description: "A simple exhibition hall with a high roof and skylight framing.",
+    swatches: ["bg-cyan-100", "bg-blue-500", "bg-slate-800"],
+    modelFile: "gallery-skylight-partition.glb",
+    thumbnailFile: "gallery-skylight-partition.png",
+    dimensionsMeters: [18.6, 7.85, 34.6],
+    placementSurfaces: SKYLIGHT_GALLERY_SURFACES,
+  },
+  {
+    id: "office-lobby-model",
+    name: "Rotunda Gallery · Classic",
+    description: "A circular gallery with an open central foyer and curved display walls.",
+    swatches: ["bg-slate-100", "bg-blue-100", "bg-slate-400"],
+    modelFile: "gallery-rotunda-classic.glb",
+    thumbnailFile: "gallery-rotunda-classic.png",
+    dimensionsMeters: [29.37, 10.54, 30.72],
+    placementRadiusMeters: [14.68, 15.36],
+  },
+  {
+    id: "hotel-lobby-model",
+    name: "Modern Entry Gallery",
+    description: "A tall, clean-lined entrance hall with a skylit ceiling structure.",
+    swatches: ["bg-amber-50", "bg-amber-200", "bg-stone-400"],
+    modelFile: "gallery-entry-modern.glb",
+    thumbnailFile: "gallery-entry-modern.png",
+    dimensionsMeters: [21, 11.1, 33],
+    placementSurfaces: MODERN_ENTRY_SURFACES,
+  },
+  {
+    id: "covered-market-hall",
+    name: "Rotunda Gallery · Dark",
+    description: "A circular gallery with a dark, restrained exhibition finish.",
+    swatches: ["bg-amber-100", "bg-stone-300", "bg-orange-900"],
+    modelFile: "gallery-rotunda-dark.glb",
+    thumbnailFile: "gallery-rotunda-dark.png",
+    dimensionsMeters: [31.24, 10.56, 31.24],
+    placementRadiusMeters: [15.225, 15.26],
+  },
+  {
+    id: "modern-showroom",
+    name: "Compact Gallery · Dark",
+    description: "A compact square gallery with dark walls and clean surfaces.",
+    swatches: ["bg-slate-100", "bg-sky-200", "bg-slate-300"],
+    modelFile: "gallery-small-dark.glb",
+    thumbnailFile: "gallery-small-dark.png",
+    dimensionsMeters: [30.04, 6.35, 30.03],
+    placementSurfaces: COMPACT_GALLERY_SURFACES,
+  },
 ] satisfies readonly ExhibitionRoomOption[];
 
 export function getExhibitionRoomName(templateId: string) {
   return EXHIBITION_ROOM_OPTIONS.find((option) => option.id === templateId)?.name ?? "White Cube";
+}
+
+export function getExhibitionRoomOption(templateId?: string) {
+  return EXHIBITION_ROOM_OPTIONS.find((option) => option.id === templateId);
 }

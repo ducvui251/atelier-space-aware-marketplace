@@ -3525,7 +3525,18 @@
                     "enum": [
                       "white-cube",
                       "warm-gallery",
-                      "black-box"
+                      "black-box",
+                      "industrial-gallery",
+                      "art-gallery-two-room",
+                      "art-gallery-single-room",
+                      "space-gallery-classroom",
+                      "moon-landing-hall",
+                      "museum-conservation-studio",
+                      "aquarium-gallery",
+                      "office-lobby-model",
+                      "hotel-lobby-model",
+                      "covered-market-hall",
+                      "modern-showroom"
                     ]
                   },
                   "roomWidth": {
@@ -3699,7 +3710,18 @@
                     "enum": [
                       "white-cube",
                       "warm-gallery",
-                      "black-box"
+                      "black-box",
+                      "industrial-gallery",
+                      "art-gallery-two-room",
+                      "art-gallery-single-room",
+                      "space-gallery-classroom",
+                      "moon-landing-hall",
+                      "museum-conservation-studio",
+                      "aquarium-gallery",
+                      "office-lobby-model",
+                      "hotel-lobby-model",
+                      "covered-market-hall",
+                      "modern-showroom"
                     ]
                   },
                   "roomWidth": {

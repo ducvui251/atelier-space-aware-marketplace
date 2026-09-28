@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
-import type { Artwork, ExhibitionPlacement, ExhibitionSceneDoor, ExhibitionSceneImagePlacement, ExhibitionSceneStyle, SceneWall } from "@atelier/contracts";
+import { useEffect, useRef, useState } from "react";
+import type { Artwork, ExhibitionPlacement, ExhibitionSceneDoor, ExhibitionSceneGuidedPoint, ExhibitionSceneImagePlacement, ExhibitionSceneStair, ExhibitionSceneStyle, ExhibitionSceneWindow, SceneWall } from "@atelier/contracts";
 import { PointerLockControls } from "@react-three/drei";
-import { Lighting } from "../Lighting";
-import { RoomEnvironment } from "../RoomEnvironment";
+import { useFrame, useThree } from "@react-three/fiber";
+import * as THREE from "three";
+import { ROOM_DEPTH, ROOM_WIDTH, RoomEnvironment } from "../RoomEnvironment";
 import { ArtworkMesh } from "../ArtworkMesh";
 import { Player } from "./Player";
+import { getExhibitionRoomOption } from "../../exhibitions/exhibition-room-options";
 
 const METERS_PER_CM = 0.01;
 const DEGREES_TO_RADIANS = Math.PI / 180;
@@ -16,18 +18,77 @@ export interface PlacedArtwork {
   artwork: Artwork;
 }
 
+export interface GuidedTourTarget {
+  point: ExhibitionSceneGuidedPoint & { position: [number, number] };
+  nextPosition?: [number, number];
+}
+
+function GuidedTourCamera({ target, elevation }: { target: GuidedTourTarget | null; elevation: number }) {
+  const { camera } = useThree();
+  const transition = useRef<{
+    fromPosition: THREE.Vector3;
+    toPosition: THREE.Vector3;
+    fromQuaternion: THREE.Quaternion;
+    toQuaternion: THREE.Quaternion;
+    elapsed: number;
+  } | null>(null);
+
+  const pointId = target?.point.id;
+  const x = target?.point.position[0];
+  const z = target?.point.position[1];
+  const nextX = target?.nextPosition?.[0];
+  const nextZ = target?.nextPosition?.[1];
+
+  useEffect(() => {
+    if (!pointId || x === undefined || z === undefined) return;
+    const y = elevation + 1.6;
+    const toPosition = new THREE.Vector3(x, y, z);
+    const lookAt = nextX !== undefined && nextZ !== undefined
+      ? new THREE.Vector3(nextX, y, nextZ)
+      : new THREE.Vector3(0, y, 0);
+    if (lookAt.distanceToSquared(toPosition) < 0.1) lookAt.z -= 1;
+    const lookObject = new THREE.Object3D();
+    lookObject.position.copy(toPosition);
+    lookObject.lookAt(lookAt);
+    transition.current = {
+      fromPosition: camera.position.clone(),
+      toPosition,
+      fromQuaternion: camera.quaternion.clone(),
+      toQuaternion: lookObject.quaternion,
+      elapsed: 0,
+    };
+  }, [camera, elevation, pointId, x, z, nextX, nextZ]);
+
+  useFrame((_, delta) => {
+    const motion = transition.current;
+    if (!motion) return;
+    motion.elapsed += delta;
+    const progress = Math.min(motion.elapsed / 1.25, 1);
+    const eased = progress * progress * (3 - 2 * progress);
+    camera.position.lerpVectors(motion.fromPosition, motion.toPosition, eased);
+    camera.quaternion.slerpQuaternions(motion.fromQuaternion, motion.toQuaternion, eased);
+    if (progress >= 1) transition.current = null;
+  });
+
+  return null;
+}
+
 interface ExhibitionLiveSceneProps {
   roomTemplateId?: string;
   roomWidth?: number;
   roomDepth?: number;
+  levelElevation?: number;
   wallColor?: string;
   wallSegments?: SceneWall[];
   doors?: ExhibitionSceneDoor[];
+  windows?: ExhibitionSceneWindow[];
+  stairs?: ExhibitionSceneStair[];
   style?: ExhibitionSceneStyle;
   imagePlacements?: ExhibitionSceneImagePlacement[];
   placedArtworks: PlacedArtwork[];
   onLockChange?: (locked: boolean) => void;
   onArtworkSelect?: (artwork: Artwork) => void;
+  guidedTourTarget?: GuidedTourTarget | null;
   /** Freezes WASD movement, e.g. while an artwork detail panel is open. */
   paused?: boolean;
 }
@@ -41,18 +102,25 @@ export function ExhibitionLiveScene({
   roomTemplateId = "white-cube",
   roomWidth,
   roomDepth,
+  levelElevation = 0,
   wallColor,
   wallSegments,
   doors,
+  windows,
+  stairs,
   style,
   imagePlacements,
   placedArtworks,
   onLockChange,
   onArtworkSelect,
+  guidedTourTarget = null,
   paused = false,
 }: ExhibitionLiveSceneProps) {
   const [isLocked, setIsLocked] = useState(false);
   const [openDoorIds, setOpenDoorIds] = useState<Set<string>>(() => new Set());
+  const modelDimensions = getExhibitionRoomOption(roomTemplateId)?.dimensionsMeters;
+  const resolvedRoomWidth = Math.max(roomWidth ?? ROOM_WIDTH, modelDimensions?.[0] ?? 0);
+  const resolvedRoomDepth = Math.max(roomDepth ?? ROOM_DEPTH, modelDimensions?.[2] ?? 0);
 
   function toggleDoor(doorId: string) {
     setOpenDoorIds((current) => {
@@ -70,32 +138,36 @@ export function ExhibitionLiveScene({
 
   return (
     <>
-      {style ? <color attach="background" args={[style.environmentColor]} /> : null}
-      <Lighting templateId={roomTemplateId} style={style} />
       <PointerLockControls
+        enabled={!guidedTourTarget}
         onLock={() => handleLockChange(true)}
         onUnlock={() => handleLockChange(false)}
       />
 
-      <Player paused={paused} roomWidth={roomWidth} roomDepth={roomDepth} wallSegments={wallSegments} doors={doors} openDoorIds={openDoorIds} />
+      <GuidedTourCamera target={guidedTourTarget} elevation={levelElevation} />
+
+      <Player paused={paused || Boolean(guidedTourTarget)} elevation={levelElevation} roomWidth={resolvedRoomWidth} roomDepth={resolvedRoomDepth} wallSegments={wallSegments} doors={doors} openDoorIds={openDoorIds} />
 
       <RoomEnvironment
         templateId={roomTemplateId}
-        width={roomWidth}
-        depth={roomDepth}
+        width={resolvedRoomWidth}
+        depth={resolvedRoomDepth}
+        elevation={levelElevation}
         wallColor={wallColor}
         wallSegments={wallSegments}
         doors={doors}
+        windows={windows}
+        stairs={stairs}
         openDoorIds={openDoorIds}
         onDoorToggle={toggleDoor}
-        doorInteractionsEnabled={!paused}
+        doorInteractionsEnabled={!paused && !guidedTourTarget}
         style={style}
       />
 
       {placedArtworks.map(({ placement, artwork }) => (
         <ArtworkMesh
           key={placement.id}
-          position={[placement.positionX, placement.positionY, placement.positionZ]}
+          position={[placement.positionX, levelElevation + placement.positionY, placement.positionZ]}
           rotation={[
             placement.rotationX * DEGREES_TO_RADIANS,
             placement.rotationY * DEGREES_TO_RADIANS,
@@ -117,8 +189,8 @@ export function ExhibitionLiveScene({
       {imagePlacements?.map((image) => (
         <ArtworkMesh
           key={`uploaded-${image.id}`}
-          position={[image.positionX, image.positionY, image.positionZ]}
-          rotationY={(image.rotationY * DEGREES_TO_RADIANS)}
+          position={[image.positionX, levelElevation + image.positionY, image.positionZ]}
+          rotation={[(image.rotationX ?? 0) * DEGREES_TO_RADIANS, image.rotationY * DEGREES_TO_RADIANS, (image.rotationZ ?? 0) * DEGREES_TO_RADIANS]}
           widthMeters={image.widthMeters}
           heightMeters={image.heightMeters}
           imageUrl={image.imageUrl}

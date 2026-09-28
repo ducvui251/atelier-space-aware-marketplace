@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight, Plus, RefreshCw } from "lucide-react";
+import { ArrowUpRight, Plus, RefreshCw, Trash2 } from "lucide-react";
 import type { Exhibition } from "@atelier/contracts";
+import { ApiError, apiFetch } from "@/lib/client/api";
 import { useApiResource } from "@/lib/client/hooks";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useState } from "react";
 
 function statusClass(status: Exhibition["status"]) {
   if (status === "published") return "border-success/30 bg-success-soft text-success-foreground";
@@ -16,7 +18,23 @@ function statusClass(status: Exhibition["status"]) {
 
 export function ExhibitionManager() {
   const { data, loading, error, refresh } = useApiResource<{ items: Exhibition[]; total: number }>("/api/exhibitions");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const exhibitions = data?.items ?? [];
+
+  async function deleteExhibition(exhibition: Exhibition) {
+    if (!window.confirm(`Permanently delete “${exhibition.title}” and all of its artwork placements? This cannot be undone.`)) return;
+    setDeletingId(exhibition.id);
+    setDeleteError(null);
+    try {
+      await apiFetch(`/api/exhibitions/${encodeURIComponent(exhibition.id)}`, { method: "DELETE" });
+      refresh();
+    } catch (error) {
+      setDeleteError(error instanceof ApiError ? error.message : "Couldn’t delete this exhibition.");
+    } finally {
+      setDeletingId(null);
+    }
+  }
 
   return (
     <>
@@ -64,6 +82,15 @@ export function ExhibitionManager() {
                     </Button>
                   ) : null}
                   <Button asChild size="sm" variant="outline"><Link href={`/exhibitions/manage/${exhibition.id}`}>Edit</Link></Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="border-destructive/40 text-destructive hover:bg-destructive-soft"
+                    disabled={deletingId !== null}
+                    onClick={() => deleteExhibition(exhibition)}
+                  >
+                    <Trash2 className="size-3.5" /> {deletingId === exhibition.id ? "Deleting…" : "Delete"}
+                  </Button>
                 </div>
               </div>
             </article>
@@ -78,6 +105,8 @@ export function ExhibitionManager() {
           />
         </div>
       ) : null}
+
+      {deleteError ? <p role="alert" className="mt-4 text-body-sm text-destructive">{deleteError}</p> : null}
     </>
   );
 }
