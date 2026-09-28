@@ -167,6 +167,7 @@ describe("exhibition builder Gateway inputs", () => {
 describe("CollectionsListResponseSchema", () => {
   const validCollection = {
     id: uuid1,
+    slug: "warm-minimal",
     title: "Warm Minimal",
     description: "Quiet, sunlit works in bone, clay, and sand for calm, spacious rooms.",
     imageUrl: "/img/col-warm.jpg",

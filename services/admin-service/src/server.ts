@@ -1,10 +1,10 @@
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import { AdminArtistsQuerySchema, AdminArtworksQuerySchema, AdminOrdersQuerySchema, CreateComplaintRequestSchema, ResolveComplaintRequestSchema, parseBody } from "@atelier/contracts";
-import { OrderCreatedPayloadSchema, OrderShippedPayloadSchema, PaymentFailedPayloadSchema, PaymentSucceededPayloadSchema } from "@atelier/contracts/events";
+import { ArtworkPublishedPayloadSchema, ArtworkResubmittedPayloadSchema, OrderCreatedPayloadSchema, OrderShippedPayloadSchema, PaymentFailedPayloadSchema, PaymentSucceededPayloadSchema } from "@atelier/contracts/events";
 import { consumeEvents, type ConsumedEvent } from "@atelier/events";
 import { ping } from "@atelier/persistence";
 import { health } from "./health.ts";
-import { createComplaint, getAdminArtists, getAdminArtworks, getAdminOrders, getStats, listComplaints, markOrderFeedFailed, markOrderFeedPaid, markOrderFeedShipped, resolveComplaint, upsertOrderFeedCreated } from "./infrastructure/admin-repository.ts";
+import { createComplaint, getAdminArtists, getAdminArtwork, getAdminArtworks, getAdminOrders, getStats, insertNotification, listComplaints, listNotifications, markAllNotificationsRead, markNotificationRead, markOrderFeedFailed, markOrderFeedPaid, markOrderFeedShipped, resolveComplaint, upsertOrderFeedCreated } from "./infrastructure/admin-repository.ts";
 
 async function source<T>(path: string): Promise<T> {
   const baseUrl = process.env.ARTIST_ARTWORK_SERVICE_URL ?? "http://localhost:4103";
@@ -23,7 +23,7 @@ const routes: Record<string, ServiceRouteHandler> = {
   "POST /v1/admin/complaints": async ({ request, response, correlationId }) => {
     const parsed = parseBody(CreateComplaintRequestSchema, await readJson(request));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
-    return writeServiceJson(response, 201, await createComplaint({ authUserId: parsed.data.reporterId, orderId: parsed.data.orderId, reason: parsed.data.reason, evidenceUrl: parsed.data.evidenceUrl }), correlationId);
+    return writeServiceJson(response, 201, await createComplaint({ authUserId: parsed.data.reporterId, orderId: parsed.data.orderId, artworkId: parsed.data.artworkId, reason: parsed.data.reason, evidenceUrl: parsed.data.evidenceUrl }), correlationId);
   },
   "POST /v1/admin/complaints/:id/resolve": async ({ request, url, response, correlationId }) => {
     const parsed = parseBody(ResolveComplaintRequestSchema, await readJson(request));
@@ -41,10 +41,30 @@ const routes: Record<string, ServiceRouteHandler> = {
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
     return writeServiceJson(response, 200, await getAdminArtworks(parsed.data), correlationId);
   },
+  "GET /v1/admin/artworks/:id": async ({ url, response, correlationId }) => {
+    const id = url.pathname.split("/")[4] ?? "";
+    try {
+      return writeServiceJson(response, 200, await getAdminArtwork(id), correlationId);
+    } catch {
+      return writeServiceError(response, 404, { code: "NOT_FOUND", message: "Artwork not found", correlationId, retryable: false });
+    }
+  },
   "GET /v1/admin/artists": async ({ url, response, correlationId }) => {
     const parsed = parseBody(AdminArtistsQuerySchema, Object.fromEntries(url.searchParams.entries()));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
     return writeServiceJson(response, 200, await getAdminArtists(parsed.data), correlationId);
+  },
+  "GET /v1/admin/notifications": async ({ response, correlationId }) => {
+    const items = await listNotifications();
+    return writeServiceJson(response, 200, { items }, correlationId);
+  },
+  "POST /v1/admin/notifications/read-all": async ({ response, correlationId }) => {
+    await markAllNotificationsRead();
+    return writeServiceJson(response, 200, { ok: true }, correlationId);
+  },
+  "POST /v1/admin/notifications/:id/read": async ({ url, response, correlationId }) => {
+    await markNotificationRead(url.pathname.split("/")[4] ?? "");
+    return writeServiceJson(response, 200, { ok: true }, correlationId);
   },
 };
 
@@ -56,7 +76,7 @@ async function ready() {
 createServiceServer({ name: "admin", version: "v1", port: getPort("ADMIN_PORT", 4108), health, ready, routes, internalToken: process.env.ATELIER_INTERNAL_SERVICE_TOKEN }).listen(getPort("ADMIN_PORT", 4108));
 
 /**
- * Admin never re-publishes under either type after applying them (no
+ * Admin never re-publishes under any of these types after applying them (no
  * writeOutboxEvent call here), so unlike the earlier G-22 path there is no
  * risk of this consumer feeding its own queue.
  *
@@ -69,7 +89,7 @@ createServiceServer({ name: "admin", version: "v1", port: getPort("ADMIN_PORT", 
  * before this was caught (order_feed stuck at "pending" despite a
  * genuinely paid order).
  */
-async function handleCommerceEvent(event: ConsumedEvent): Promise<void> {
+async function handleAdminEvent(event: ConsumedEvent): Promise<void> {
   if (event.type === "OrderCreated") {
     const created = OrderCreatedPayloadSchema.safeParse(event.payload);
     if (created.success) await upsertOrderFeedCreated(created.data);
@@ -88,6 +108,36 @@ async function handleCommerceEvent(event: ConsumedEvent): Promise<void> {
   if (event.type === "PaymentFailed") {
     const failed = PaymentFailedPayloadSchema.safeParse(event.payload);
     if (failed.success) await markOrderFeedFailed(failed.data);
+    return;
+  }
+  // Notification feed (header bell) — Artist & Artwork is the producer for
+  // both; a payload without a title/artistName (an older producer) is
+  // dropped rather than shown with blank copy, since there's nothing
+  // meaningful to notify with.
+  if (event.type === "ArtworkPublished") {
+    const published = ArtworkPublishedPayloadSchema.safeParse(event.payload);
+    if (published.success && published.data.title && published.data.artistName) {
+      await insertNotification({
+        type: "ArtworkPublished",
+        title: "New artwork submitted",
+        body: `"${published.data.title}" by ${published.data.artistName}`,
+        link: `/admin/artworks/pending?artwork=${published.data.artworkId}`,
+      });
+    }
+    return;
+  }
+  if (event.type === "ArtworkResubmitted") {
+    const resubmitted = ArtworkResubmittedPayloadSchema.safeParse(event.payload);
+    if (resubmitted.success) {
+      const count = resubmitted.data.changedFieldsCount;
+      const changeNote = count ? ` · ${count} change${count === 1 ? "" : "s"}` : "";
+      await insertNotification({
+        type: "ArtworkResubmitted",
+        title: "Artwork resubmitted for review",
+        body: `"${resubmitted.data.title}" by ${resubmitted.data.artistName}${changeNote}`,
+        link: `/admin/artworks/pending?artwork=${resubmitted.data.artworkId}`,
+      });
+    }
   }
 }
 
@@ -96,8 +146,8 @@ if (process.env.EVENT_BROKER_URL) {
     brokerUrl: process.env.EVENT_BROKER_URL,
     exchange: process.env.EVENT_EXCHANGE ?? "atelier.events.v1",
     queue: "atelier.admin.v1",
-    routingKeys: ["order.created", "payment.succeeded", "payment.failed", "order.shipped"],
+    routingKeys: ["order.created", "payment.succeeded", "payment.failed", "order.shipped", "artwork.published", "artwork.resubmitted"],
     dedupSchema: "admin",
-    handler: handleCommerceEvent,
+    handler: handleAdminEvent,
   }).catch(() => undefined);
 }

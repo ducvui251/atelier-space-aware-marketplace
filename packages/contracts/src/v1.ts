@@ -29,6 +29,7 @@ export function parseBody<T>(schema: ZodType<T>, body: unknown): ParsedRequest<T
 
 export const CollectionSchema = z.object({
   id: z.string().uuid(),
+  slug: z.string().trim().min(1),
   title: z.string().trim().min(1),
   description: z.string(),
   imageUrl: z.string().trim().min(1),
@@ -713,12 +714,18 @@ export const UpdateExhibitionBuilderPlacementRequestSchema = z.object({
 
 // --- Admin -----------------------------------------------------------------------
 
-export const CreateComplaintRequestSchema = z.object({
-  reporterId: z.string().uuid(),
-  orderId: z.string().uuid(),
-  reason: z.string().trim().min(1),
-  evidenceUrl: z.string().trim().optional(),
-});
+export const CreateComplaintRequestSchema = z
+  .object({
+    reporterId: z.string().uuid(),
+    orderId: z.string().uuid().optional(),
+    artworkId: z.string().uuid().optional(),
+    reason: z.string().trim().min(1),
+    evidenceUrl: z.string().trim().optional(),
+  })
+  .refine((data) => data.orderId !== undefined || data.artworkId !== undefined, {
+    message: "Either orderId or artworkId is required",
+    path: ["orderId"],
+  });
 
 export const ResolveComplaintRequestSchema = z.object({
   status: z.enum(["resolved", "rejected"]),

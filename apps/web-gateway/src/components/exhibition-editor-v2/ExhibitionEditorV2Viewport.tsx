@@ -91,13 +91,13 @@ function Ground({
         onPointerDown([event.point.x, event.point.z]);
       }}
       onPointerUp={(event) => {
-        if (!releasePointer(event)) return;
         event.stopPropagation();
+        if (!releasePointer(event)) return;
         onPointerUp([event.point.x, event.point.z]);
       }}
       onPointerCancel={(event) => {
-        if (!releasePointer(event)) return;
         event.stopPropagation();
+        if (!releasePointer(event)) return;
         onPointerCancel();
       }}
     >

@@ -32,8 +32,7 @@ export default async function ExhibitionDemoPage() {
   return (
     <PageContainer className="py-10">
       <div>
-        <p className="eyebrow">Walkable gallery MVP</p>
-        <h1 className="mt-2 font-display text-h1 text-foreground">3D Exhibition Renderer</h1>
+        <h1 className="font-display text-h1 text-foreground">3D Exhibition Renderer</h1>
         <p className="mt-3 max-w-2xl text-body text-muted-foreground">
           Internal-only preview of a procedural gallery room with real artwork images and
           dimensions. Click the scene to look around, use WASD to walk, and click a highlighted

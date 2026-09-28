@@ -6,7 +6,7 @@ import { consumeEvents } from "@atelier/events";
 import { ping } from "@atelier/persistence";
 import { health } from "./health.ts";
 import { searchArtworks } from "./domain/search-rules.ts";
-import { listCollections } from "./infrastructure/collections-repository.ts";
+import { findCollectionBySlug, listCollectionArtworkIds, listCollections } from "./infrastructure/collections-repository.ts";
 import { listReadModel, removeReadModelArtwork, syncReadModel, upsertReadModelArtwork } from "./infrastructure/read-model-repository.ts";
 
 async function sourceArtworks(): Promise<Artwork[]> {
@@ -104,6 +104,18 @@ const routes: Record<string, ServiceRouteHandler> = {
       return writeServiceError(response, 500, { code: "CONTRACT_VIOLATION", message: "Collections response did not match its contract", correlationId, retryable: false });
     }
     return writeServiceJson(response, 200, validated.data, correlationId);
+  },
+  "GET /v1/catalog/collections/:slug": async ({ url, response, correlationId }) => {
+    const slug = url.pathname.split("/").pop() ?? "";
+    const collection = await findCollectionBySlug(slug);
+    if (!collection) return writeServiceError(response, 404, { code: "NOT_FOUND", message: "Collection not found", correlationId, retryable: false });
+    const itemIds = await listCollectionArtworkIds(collection.id);
+    const byId = new Map((await listReadModel()).map((artwork) => [artwork.id, artwork]));
+    // Preserves collection_items.sort_order (the curated order); an id with
+    // no read-model match (artwork since unverified/removed) is dropped
+    // rather than surfaced as a broken card.
+    const artworks = itemIds.map((id) => byId.get(id)).filter((artwork): artwork is Artwork => artwork !== undefined);
+    return writeServiceJson(response, 200, { collection, artworks }, correlationId);
   },
 };
 

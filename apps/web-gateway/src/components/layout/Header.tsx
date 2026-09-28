@@ -13,7 +13,8 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { AccountMenu } from "@/components/layout/AccountMenu";
-import { useCart, useSaved } from "@/lib/client/hooks";
+import { AdminNotificationsMenu } from "@/components/layout/AdminNotificationsMenu";
+import { useAuth, useCart, useSaved } from "@/lib/client/hooks";
 
 function isActive(href: string, pathname: string) {
   if (href === "/") return pathname === "/";
@@ -25,6 +26,7 @@ export function Header() {
   const pathname = usePathname();
   const { cartArtworkIds } = useCart();
   const { savedArtworkIds } = useSaved();
+  const { currentUser } = useAuth();
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-sm">
@@ -106,6 +108,7 @@ export function Header() {
           <IconAction label="Cart" href="/cart" badge={cartArtworkIds.length || undefined}>
             <ShoppingBag className="size-5" />
           </IconAction>
+          {currentUser?.role === "admin" ? <AdminNotificationsMenu /> : null}
           <AccountMenu className="hidden sm:inline-flex" />
         </div>
       </div>

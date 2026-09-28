@@ -40,9 +40,7 @@ export function ExhibitionManager() {
     <>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="eyebrow">Exhibitions</p>
-          <h1 className="mt-2 font-display text-h2 text-foreground">Your exhibitions</h1>
-          <p className="mt-2 max-w-2xl text-body-sm text-muted-foreground">Arrange artwork in a gallery, then publish a link to share it.</p>
+          <h1 className="font-display text-h2 text-foreground">Your exhibitions</h1>
         </div>
         <Button asChild>
           <Link href="/exhibitions/manage/new"><Plus className="size-4" /> New exhibition</Link>

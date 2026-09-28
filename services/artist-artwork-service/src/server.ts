@@ -96,7 +96,7 @@ const routes: Record<string, ServiceRouteHandler> = {
   "PATCH /v1/artist-artwork/artworks/:id": async ({ request, url, response, correlationId }) => {
     const parsed = parseBody(ArtworkUpdateRequestSchema, await readJson(request));
     if (!parsed.success) return validationError(response, correlationId, parsed);
-    const artwork = await updatePersistedArtwork(url.pathname.split("/").pop() ?? "", parsed.data);
+    const artwork = await updatePersistedArtwork(url.pathname.split("/").pop() ?? "", parsed.data, correlationId);
     return artwork ? writeServiceJson(response, 200, artwork, correlationId) : writeServiceError(response, 404, { code: "NOT_FOUND", message: "Artwork not found", correlationId, retryable: false });
   },
   "POST /v1/artist-artwork/reservations": async ({ request, response, correlationId }) => {

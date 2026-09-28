@@ -290,8 +290,7 @@ function Field({
 export default function CheckoutPage() {
   return (
     <PageContainer className="py-10">
-      <p className="eyebrow">Checkout</p>
-      <h1 className="mt-2 font-display text-h1 text-foreground">Checkout</h1>
+      <h1 className="font-display text-h1 text-foreground">Checkout</h1>
       <div className="mt-8">
         <RequireRole role={["buyer", "artist", "admin"]}>
           <Suspense fallback={null}>

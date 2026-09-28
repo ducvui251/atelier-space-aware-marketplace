@@ -20,8 +20,7 @@ export default async function ArtistsPage() {
 
   return (
     <PageContainer className="py-10">
-      <p className="eyebrow">Artists</p>
-      <h1 className="mt-2 font-display text-h1 text-foreground">
+      <h1 className="font-display text-h1 text-foreground">
         The makers
       </h1>
       <p className="mt-4 max-w-xl text-body text-muted-foreground">

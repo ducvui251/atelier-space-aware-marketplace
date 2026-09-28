@@ -17,8 +17,7 @@ export function ExhibitionWorkspace({
     <div className="grid gap-4">
       <div className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 sm:flex-row sm:items-end sm:justify-between sm:p-5">
         <div>
-          <p className="eyebrow">Exhibition Studio</p>
-          <h1 className="mt-2 font-display text-h3 text-foreground">{id ? "Define your exhibition space" : "Start a new exhibition"}</h1>
+          <h1 className="font-display text-h3 text-foreground">{id ? "Define your exhibition space" : "Start a new exhibition"}</h1>
           <p className="mt-1 max-w-2xl text-body-sm text-muted-foreground">
             {id
               ? "Edit the exhibition space with the unified Define Space editor."

@@ -124,8 +124,7 @@ function ArtistDashboard() {
     <>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="eyebrow">Artist dashboard</p>
-          <h1 className="mt-2 font-display text-h2 text-foreground">{currentArtist.displayName}</h1>
+          <h1 className="font-display text-h2 text-foreground">{currentArtist.displayName}</h1>
           <Badge variant={verificationVariant(currentArtist.verificationStatus)} className="mt-2">
             {verificationLabel(currentArtist.verificationStatus)}
           </Badge>

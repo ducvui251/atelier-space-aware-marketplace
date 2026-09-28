@@ -30,6 +30,22 @@ export interface Artwork {
   packageWeightGrams?: number;
   shippingMethod: ShippingMethod;
   flatRateAmount?: number;
+  /**
+   * createdAt/updatedAt are set from the same `now()` in a single INSERT
+   * (catalog-repository.ts's createPersistedArtwork), so they're identical
+   * at creation — `createdAt === updatedAt` is how the admin queue tells a
+   * first-time submission apart from a resubmission-after-edit (any PATCH
+   * bumps updatedAt and resets verification_status to pending) without a
+   * separate "reason" column.
+   */
+  createdAt: string;
+  updatedAt: string;
+  /**
+   * Field-level diff from the artist's last edit, set by updatePersistedArtwork
+   * and cleared once an admin reviews it (updatePersistedArtworkVerification) —
+   * absent for a first-time submission (nothing to diff against yet).
+   */
+  pendingChanges?: { field: string; label: string; from: string; to: string }[];
 }
 
 export interface Artist {
@@ -52,7 +68,7 @@ export interface Artist {
   originState?: string;
 }
 
-export interface Collection { id: string; title: string; description: string; imageUrl: string; artworkCount: number; }
+export interface Collection { id: string; slug: string; title: string; description: string; imageUrl: string; artworkCount: number; }
 export interface RoomPreset { id: string; name: string; imageUrl: string; }
 export interface BuyerRoom {
   id: string; buyerId: string; name: string; roomType: string; wallColor?: string; imageUrl?: string; createdAt: string;
@@ -329,7 +345,24 @@ export interface AdminStats {
   complaintStatusCounts: Record<string, number>;
 }
 export type ComplaintStatus = "open" | "resolved" | "rejected";
-export interface Complaint { id: string; orderId: string; reporterId: string; reason: string; status: ComplaintStatus; resolutionNote?: string; }
+export interface Complaint { id: string; orderId?: string; artworkId?: string; reporterId: string; reason: string; status: ComplaintStatus; resolutionNote?: string; }
+
+/**
+ * Admin's notification feed (§ notification gap fix): individual,
+ * timestamped, readable/unreadable rows — admin.notifications — populated
+ * by admin-service's event consumer (ArtworkPublished, ArtworkResubmitted)
+ * plus a same-request insert when it creates its own complaint row. Not an
+ * aggregate count; this is the row-level feed behind the header bell.
+ */
+export interface AdminNotification {
+  id: string;
+  type: string;
+  title: string;
+  body?: string;
+  link?: string;
+  readAt?: string;
+  createdAt: string;
+}
 
 /**
  * Commerce's per-artist earnings aggregate (§4.7 of the defect audit).

@@ -72,6 +72,7 @@ export const ROUTES: RouteDefinition[] = [
   // catalog-discovery
   { method: "GET", path: "/v1/catalog/artworks", service: "catalog-discovery", summary: "Search the catalog read model", auth: "internal", requestSchema: ArtworkSearchQuerySchema, requestLocation: "query", successStatus: 200, errorStatuses: [400, 401] },
   { method: "GET", path: "/v1/catalog/collections", service: "catalog-discovery", summary: "List curated collections with live artwork counts", auth: "internal", successStatus: 200, errorStatuses: [401, 500] },
+  { method: "GET", path: "/v1/catalog/collections/{slug}", service: "catalog-discovery", summary: "Get one curated collection with its artworks", auth: "internal", successStatus: 200, errorStatuses: [401, 404] },
 
   // artist-artwork
   { method: "GET", path: "/v1/artist-artwork/artworks", service: "artist-artwork", summary: "List canonical artworks", auth: "internal", successStatus: 200, errorStatuses: [401] },
@@ -149,9 +150,13 @@ export const ROUTES: RouteDefinition[] = [
   { method: "GET", path: "/v1/admin/verification-queue", service: "admin", summary: "List artists/artworks pending verification", auth: "internal", successStatus: 200, errorStatuses: [401] },
   { method: "GET", path: "/v1/admin/stats", service: "admin", summary: "Aggregate operational stats across services", auth: "internal", successStatus: 200, errorStatuses: [401] },
   { method: "GET", path: "/v1/admin/complaints", service: "admin", summary: "List complaints", auth: "internal", successStatus: 200, errorStatuses: [401] },
-  { method: "POST", path: "/v1/admin/complaints", service: "admin", summary: "File a complaint against an order", auth: "internal", requestSchema: CreateComplaintRequestSchema, requestLocation: "body", successStatus: 201, errorStatuses: [400, 401] },
+  { method: "POST", path: "/v1/admin/complaints", service: "admin", summary: "File a complaint against an order or a reported artwork", auth: "internal", requestSchema: CreateComplaintRequestSchema, requestLocation: "body", successStatus: 201, errorStatuses: [400, 401] },
   { method: "POST", path: "/v1/admin/complaints/{id}/resolve", service: "admin", summary: "Resolve or reject a complaint", auth: "internal", requestSchema: ResolveComplaintRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401, 404] },
   { method: "GET", path: "/v1/admin/orders", service: "admin", summary: "List every order platform-wide with shipment detail, paginated", auth: "internal", requestSchema: AdminOrdersQuerySchema, requestLocation: "query", successStatus: 200, errorStatuses: [400, 401] },
   { method: "GET", path: "/v1/admin/artworks", service: "admin", summary: "List every artwork platform-wide, optionally filtered by verification status, paginated", auth: "internal", requestSchema: AdminArtworksQuerySchema, requestLocation: "query", successStatus: 200, errorStatuses: [400, 401] },
+  { method: "GET", path: "/v1/admin/artworks/{id}", service: "admin", summary: "Get one artwork by id, any verification status (the admin detail view)", auth: "internal", successStatus: 200, errorStatuses: [401, 404] },
   { method: "GET", path: "/v1/admin/artists", service: "admin", summary: "List every artist profile, optionally filtered by verification status", auth: "internal", requestSchema: AdminArtistsQuerySchema, requestLocation: "query", successStatus: 200, errorStatuses: [400, 401] },
+  { method: "GET", path: "/v1/admin/notifications", service: "admin", summary: "List the admin notification feed, newest first", auth: "internal", successStatus: 200, errorStatuses: [401] },
+  { method: "POST", path: "/v1/admin/notifications/read-all", service: "admin", summary: "Mark every unread admin notification as read", auth: "internal", successStatus: 200, errorStatuses: [401] },
+  { method: "POST", path: "/v1/admin/notifications/{id}/read", service: "admin", summary: "Mark one admin notification as read", auth: "internal", successStatus: 200, errorStatuses: [401] },
 ];

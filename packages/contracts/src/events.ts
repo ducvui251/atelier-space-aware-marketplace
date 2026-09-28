@@ -3,6 +3,7 @@ import { CorrelationIdSchema } from "./transport.ts";
 
 export const DomainEventTypeSchema = z.enum([
   "ArtworkPublished",
+  "ArtworkResubmitted",
   "ArtworkVerified",
   "ArtistVerified",
   "ArtworkReserved",
@@ -36,6 +37,29 @@ export type DomainEvent = z.infer<typeof DomainEventSchema>;
 export const ArtworkPublishedPayloadSchema = z.object({
   artworkId: z.string().uuid(),
   artistId: z.string().uuid(),
+  // Added for Admin's notification feed (G-notif) — the title/artist name
+  // let a "new submission" notification render without Admin calling back
+  // into Artist & Artwork for display copy. Optional so the schema still
+  // accepts an older producer/payload that only ever sent the two ids.
+  title: z.string().optional(),
+  artistName: z.string().optional(),
+});
+
+// Fired by updatePersistedArtwork (catalog-repository.ts) whenever an
+// artist edits an already-reviewed artwork — that PATCH unconditionally
+// resets verification_status back to 'pending', pulling a live listing
+// back into the review queue with nothing surfacing that to Admin before
+// this event existed. Same shape as ArtworkPublished (Admin's consumer
+// renders both as "needs review", just with different copy).
+export const ArtworkResubmittedPayloadSchema = z.object({
+  artworkId: z.string().uuid(),
+  artistId: z.string().uuid(),
+  title: z.string(),
+  artistName: z.string(),
+  // How many fields actually changed (buildArtworkChanges in
+  // catalog-repository.ts) — lets the notification say "3 changes" instead
+  // of just "resubmitted", without Admin re-fetching the artwork to know.
+  changedFieldsCount: z.number().int().min(0).optional(),
 });
 
 export const ArtworkVerifiedPayloadSchema = z.object({
@@ -112,6 +136,7 @@ export const PaymentFailedPayloadSchema = z.object({
 });
 
 export type ArtworkPublishedPayload = z.infer<typeof ArtworkPublishedPayloadSchema>;
+export type ArtworkResubmittedPayload = z.infer<typeof ArtworkResubmittedPayloadSchema>;
 export type ArtworkVerifiedPayload = z.infer<typeof ArtworkVerifiedPayloadSchema>;
 export type ArtistVerifiedPayload = z.infer<typeof ArtistVerifiedPayloadSchema>;
 export type ArtworkSoldPayload = z.infer<typeof ArtworkSoldPayloadSchema>;

@@ -33,8 +33,7 @@ export default async function ExhibitionsPage() {
     return (
       <PageContainer className="py-12">
         <section aria-labelledby="exhibitions-title" className="max-w-2xl">
-          <p className="eyebrow">Explore</p>
-          <h1 id="exhibitions-title" className="mt-2 font-display text-h1 text-foreground">
+          <h1 id="exhibitions-title" className="font-display text-h1 text-foreground">
             Exhibitions
           </h1>
           <p role="status" className="mt-4 text-body text-muted-foreground">
@@ -50,8 +49,7 @@ export default async function ExhibitionsPage() {
   return (
     <PageContainer className="py-12">
       <section aria-labelledby="exhibitions-title">
-        <p className="eyebrow">Explore</p>
-        <h1 id="exhibitions-title" className="mt-2 font-display text-h1 text-foreground">
+        <h1 id="exhibitions-title" className="font-display text-h1 text-foreground">
           Exhibitions
         </h1>
         <p className="mt-3 max-w-2xl text-body-lg text-muted-foreground">
