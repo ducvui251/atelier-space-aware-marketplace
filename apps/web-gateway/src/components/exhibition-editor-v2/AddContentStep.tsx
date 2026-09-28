@@ -118,7 +118,7 @@ function ArtworkRotationGizmo({
   onSelect: () => void;
   onTransformChange: (position: [number, number, number], rotation: [number, number, number]) => void;
 }) {
-  const pivotRef = useRef<THREE.Group>(null);
+  const pivotRef = useRef<THREE.Group>(null!);
   const artworkRef = useRef<THREE.Group>(null);
   const changed = useRef(false);
 
@@ -918,7 +918,7 @@ export function AddContentStep({
 
         {selectedUploadedImage || selectedPlacement ? (
           <div className="flex gap-2 pt-3">
-            <Button type="button" variant={isPickingRotationPivot ? "default" : "outline"} disabled={busy || Boolean(pendingImage)} onClick={() => setIsPickingRotationPivot((value) => !value)}>
+            <Button type="button" variant={isPickingRotationPivot ? "primary" : "outline"} disabled={busy || Boolean(pendingImage)} onClick={() => setIsPickingRotationPivot((value) => !value)}>
               {isPickingRotationPivot ? "Cancel pivot" : rotationPivot ? "Change rotation pivot" : "Set rotation pivot"}
             </Button>
             {rotationPivot ? <Button type="button" variant="outline" disabled={busy} onClick={() => setRotationPivot(null)}>Reset</Button> : null}

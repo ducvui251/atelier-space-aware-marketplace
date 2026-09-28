@@ -155,7 +155,7 @@ export function CreatePathsStep({
           <span className="block truncate text-sm font-medium text-slate-800">{point.title}</span>
           <span className="text-xs text-slate-500">{durationLabel(point.visitDurationSeconds)}{point.audioUrl ? " · audio" : ""}</span>
         </button>
-        <Button type="button" size="sm" variant={pendingPlacement ? "default" : "outline"} onClick={() => pendingPlacement ? onCancelPlacement() : onRequestPlace(currentPath!.id, point.id)}>
+        <Button type="button" size="sm" variant={pendingPlacement ? "primary" : "outline"} onClick={() => pendingPlacement ? onCancelPlacement() : onRequestPlace(currentPath!.id, point.id)}>
           <MapPin /> {pendingPlacement ? "Cancel" : placed ? "Move" : "Place"}
         </Button>
         <Button type="button" size="icon" variant="ghost" aria-label={`Edit ${point.title}`} onClick={() => editPoint(point)}><Pencil /></Button>

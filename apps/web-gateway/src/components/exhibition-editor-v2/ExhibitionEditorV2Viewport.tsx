@@ -352,11 +352,13 @@ function ExhibitionEditorScene({
           normal,
           new THREE.Vector3(...rotationPivotPlanePoint),
         );
-        point = raycaster.current.ray.intersectPlane(plane, new THREE.Vector3());
+        const planePoint = raycaster.current.ray.intersectPlane(plane, new THREE.Vector3());
+        if (planePoint) point = planePoint;
       }
       if (!point) {
         groundPlane.current.set(new THREE.Vector3(0, 1, 0), -level.elevation);
-        point = raycaster.current.ray.intersectPlane(groundPlane.current, new THREE.Vector3());
+        const groundPoint = raycaster.current.ray.intersectPlane(groundPlane.current, new THREE.Vector3());
+        if (groundPoint) point = groundPoint;
       }
       if (!point) return;
 
