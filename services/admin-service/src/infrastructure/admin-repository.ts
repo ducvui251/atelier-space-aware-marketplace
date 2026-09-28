@@ -217,6 +217,18 @@ export async function getAdminArtworks(query_: { status?: string; q?: string; pa
 }
 
 /**
+ * Single-artwork admin detail view — unlike the Gateway's public
+ * /api/artworks/{id} (verified-only, so a pending row 404s there on
+ * purpose), this proxies straight to Artist & Artwork's plain
+ * findPersistedArtwork with no status filter, so admin can open a
+ * pending/rejected artwork's full detail (including pendingChanges) from
+ * the review queue or a notification link.
+ */
+export async function getAdminArtwork(id: string) {
+  return requestInternalService<unknown>("artist-artwork", `/v1/artist-artwork/artworks/${encodeURIComponent(id)}`);
+}
+
+/**
  * Artist verification browser — unlike artworks, the artist roster is small
  * enough (dozens, not thousands) that Artist & Artwork's own unpaginated
  * "everyone" endpoint is fine; filter to the requested status here rather

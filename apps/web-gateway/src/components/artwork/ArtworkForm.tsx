@@ -61,12 +61,20 @@ type ArtworkFormValues = z.output<typeof artworkSchema>;
 
 interface ArtworkFormProps {
   initial?: Artwork;
-  submitLabel: string;
-  onSubmit: (input: ArtworkFormInput) => Promise<{ error: string } | { success: true; id?: string }>;
-  onSuccess: () => void;
+  submitLabel?: string;
+  onSubmit?: (input: ArtworkFormInput) => Promise<{ error: string } | { success: true; id?: string }>;
+  onSuccess?: () => void;
+  /**
+   * Renders the exact same field layout the artist fills in, disabled and
+   * with no submit button — the admin "view in detail" destination, so an
+   * admin reviewing a submission sees precisely what the artist saw/typed
+   * (including fields the curated summary page doesn't surface, like the
+   * COA URL) instead of a second, differently-shaped read-out of the data.
+   */
+  readOnly?: boolean;
 }
 
-export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess }: ArtworkFormProps) {
+export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnly = false }: ArtworkFormProps) {
   const [formError, setFormError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
@@ -157,19 +165,20 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess }: Artwo
       flatRateAmount: values.shippingMethod === "flat_rate" ? (values.flatRateAmount || undefined) : undefined,
     };
     try {
+      if (!onSubmit) return;
       const result = await onSubmit(input);
       if ("error" in result) {
         setFormError(result.error);
         return;
       }
-      onSuccess();
+      onSuccess?.();
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit(submit)} className="flex max-w-2xl flex-col gap-4">
+    <form onSubmit={readOnly ? (e) => e.preventDefault() : handleSubmit(submit)} className="flex max-w-2xl flex-col gap-4">
       {formError ? (
         <p
           role="alert"
@@ -179,6 +188,11 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess }: Artwo
         </p>
       ) : null}
 
+      {/* A native <fieldset disabled> greys out and disables every
+          descendant control in one shot — no per-field readOnly prop
+          needed. `display: contents` keeps it invisible to the form's own
+          flex layout. */}
+      <fieldset disabled={readOnly} className="contents">
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Title *" error={errors.title?.message}>
           <Input {...register("title")} className={cn(errors.title && "border-destructive")} />
@@ -289,10 +303,13 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess }: Artwo
           className="focus-ring w-full rounded-md border border-border bg-surface px-4 py-2.5 text-body text-foreground"
         />
       </Field>
+      </fieldset>
 
-      <Button type="submit" className="mt-2 w-fit" disabled={submitting}>
-        {submitting ? "Saving…" : submitLabel}
-      </Button>
+      {readOnly ? null : (
+        <Button type="submit" className="mt-2 w-fit" disabled={submitting}>
+          {submitting ? "Saving…" : submitLabel}
+        </Button>
+      )}
     </form>
   );
 }

@@ -40,6 +40,12 @@ export interface Artwork {
    */
   createdAt: string;
   updatedAt: string;
+  /**
+   * Field-level diff from the artist's last edit, set by updatePersistedArtwork
+   * and cleared once an admin reviews it (updatePersistedArtworkVerification) —
+   * absent for a first-time submission (nothing to diff against yet).
+   */
+  pendingChanges?: { field: string; label: string; from: string; to: string }[];
 }
 
 export interface Artist {

@@ -12,8 +12,10 @@ type ArtworkRow = {
   creation_year: number | null; description: string | null;
   verification_note: string | null; reviewed_by: string | null; reviewed_at: string | null;
   package_weight_grams: string | null; shipping_method: Artwork["shippingMethod"]; flat_rate_amount: string | null;
-  created_at: string; updated_at: string;
+  created_at: string; updated_at: string; pending_changes: ArtworkChange[] | null;
 };
+
+type ArtworkChange = { field: string; label: string; from: string; to: string };
 
 type ArtistRow = {
   id: string; user_id: string | null; display_name: string; location: string | null; nationality: string | null;
@@ -29,7 +31,7 @@ const artworkSql = `
          ai.image_url, a.orientation, a.creation_year, a.description,
          a.verification_note, a.reviewed_by::text, a.reviewed_at::text,
          a.package_weight_grams::text, a.shipping_method, a.flat_rate_amount::text,
-         a.created_at::text, a.updated_at::text
+         a.created_at::text, a.updated_at::text, a.pending_changes
   from artist_artwork.artworks a
   join artist_artwork.artist_profiles ap on ap.id = a.artist_id
   left join lateral (
@@ -54,6 +56,7 @@ function mapArtwork(row: ArtworkRow): Artwork {
     ...(row.package_weight_grams ? { packageWeightGrams: Number(row.package_weight_grams) } : {}),
     ...(row.flat_rate_amount ? { flatRateAmount: Number(row.flat_rate_amount) } : {}),
     createdAt: row.created_at, updatedAt: row.updated_at,
+    ...(row.pending_changes && row.pending_changes.length > 0 ? { pendingChanges: row.pending_changes } : {}),
   };
 }
 
@@ -210,20 +213,61 @@ export async function createPersistedArtwork(input: {
   return artwork;
 }
 
-export async function updatePersistedArtwork(id: string, input: Partial<Pick<Artwork, "title" | "description" | "medium" | "price" | "widthCm" | "heightCm" | "year" | "currency" | "orientation" | "dominantColors" | "style" | "imageUrl" | "packageWeightGrams" | "shippingMethod" | "flatRateAmount">>, correlationId: string): Promise<Artwork | null> {
+function formatMoney(amount: number, currency: string): string {
+  try { return new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 0 }).format(amount); }
+  catch { return `${currency} ${amount}`; }
+}
+
+type ArtworkUpdateInput = Partial<Pick<Artwork, "title" | "description" | "medium" | "price" | "widthCm" | "heightCm" | "year" | "currency" | "orientation" | "dominantColors" | "style" | "imageUrl" | "packageWeightGrams" | "shippingMethod" | "flatRateAmount">>;
+
+/**
+ * The row-level "resubmitted after edit" signal (createdAt !== updatedAt)
+ * says THAT something changed but not what — easy to forget the substance
+ * if an admin doesn't review it right away. This builds a field-level diff
+ * against the pre-update row so the queue can show it verbatim instead.
+ * Only fields the artist actually included in this PATCH are considered,
+ * and only kept if the formatted value truly differs (re-sending the same
+ * price/description as a no-op edit shouldn't show up as a change).
+ */
+function buildArtworkChanges(current: Artwork, input: ArtworkUpdateInput): ArtworkChange[] {
+  const changes: ArtworkChange[] = [];
+  const push = (field: string, label: string, from: string, to: string) => { if (from !== to) changes.push({ field, label, from, to }); };
+
+  if (input.title !== undefined) push("title", "Title", current.title, input.title);
+  if (input.description !== undefined) push("description", "Description", current.description || "—", input.description || "—");
+  if (input.medium !== undefined) push("medium", "Medium", current.medium, input.medium);
+  if (input.price !== undefined) push("price", "Price", formatMoney(current.price, current.currency), formatMoney(input.price, input.currency ?? current.currency));
+  if (input.widthCm !== undefined || input.heightCm !== undefined) {
+    push("dimensions", "Dimensions", `${current.widthCm} × ${current.heightCm} cm`, `${input.widthCm ?? current.widthCm} × ${input.heightCm ?? current.heightCm} cm`);
+  }
+  if (input.year !== undefined) push("year", "Year", String(current.year), String(input.year));
+  if (input.orientation !== undefined) push("orientation", "Orientation", current.orientation, input.orientation);
+  if (input.style !== undefined) push("style", "Style", current.style.join(", ") || "—", input.style.join(", ") || "—");
+  if (input.dominantColors !== undefined) push("dominantColors", "Colors", current.dominantColors.join(", ") || "—", input.dominantColors.join(", ") || "—");
+  if (input.imageUrl !== undefined) push("imageUrl", "Photo", "Previous photo", "New photo");
+  if (input.packageWeightGrams !== undefined) push("packageWeightGrams", "Package weight", current.packageWeightGrams ? `${current.packageWeightGrams} g` : "—", input.packageWeightGrams ? `${input.packageWeightGrams} g` : "—");
+  if (input.shippingMethod !== undefined) push("shippingMethod", "Shipping method", current.shippingMethod, input.shippingMethod);
+  if (input.flatRateAmount !== undefined) push("flatRateAmount", "Flat rate", current.flatRateAmount ? formatMoney(current.flatRateAmount, current.currency) : "—", input.flatRateAmount ? formatMoney(input.flatRateAmount, input.currency ?? current.currency) : "—");
+  return changes;
+}
+
+export async function updatePersistedArtwork(id: string, input: ArtworkUpdateInput, correlationId: string): Promise<Artwork | null> {
   const current = await findPersistedArtwork(id);
   if (!current) return null;
   const nextTitle = input.title ?? current.title;
+  const changes = buildArtworkChanges(current, input);
   await transaction(async (client) => {
     // Re-submitting for review clears the prior decision (note/reviewer/
     // timestamp) from the projection — a fresh pending row must not display
     // a rejection reason left over from before this edit as if it belonged
     // to the new submission. The decision itself stays intact in
     // Verification's own audit trail (verification.artwork_verifications),
-    // this only clears the projection's copy.
+    // this only clears the projection's copy. pending_changes is the diff
+    // an admin sees until the next review decision clears it (see
+    // updatePersistedArtworkVerification).
     await client.query(
-      `update artist_artwork.artworks set title = $2, description = $3, medium = $4, price = $5, width_cm = $6, height_cm = $7, creation_year = $8, currency = $9, orientation = $10, dominant_colors = $11::jsonb, styles = $12::jsonb, package_weight_grams = $13, shipping_method = $14, flat_rate_amount = $15, verification_status = 'pending', verification_note = null, reviewed_by = null, reviewed_at = null, updated_at = now() where id::text = $1`,
-      [id, nextTitle, input.description ?? current.description ?? null, input.medium ?? current.medium, input.price ?? current.price, input.widthCm ?? current.widthCm, input.heightCm ?? current.heightCm, input.year ?? current.year, input.currency ?? current.currency, input.orientation ?? current.orientation, JSON.stringify(input.dominantColors ?? current.dominantColors), JSON.stringify(input.style ?? current.style), input.packageWeightGrams ?? current.packageWeightGrams ?? null, input.shippingMethod ?? current.shippingMethod, input.flatRateAmount ?? current.flatRateAmount ?? null],
+      `update artist_artwork.artworks set title = $2, description = $3, medium = $4, price = $5, width_cm = $6, height_cm = $7, creation_year = $8, currency = $9, orientation = $10, dominant_colors = $11::jsonb, styles = $12::jsonb, package_weight_grams = $13, shipping_method = $14, flat_rate_amount = $15, verification_status = 'pending', verification_note = null, reviewed_by = null, reviewed_at = null, pending_changes = $16::jsonb, updated_at = now() where id::text = $1`,
+      [id, nextTitle, input.description ?? current.description ?? null, input.medium ?? current.medium, input.price ?? current.price, input.widthCm ?? current.widthCm, input.heightCm ?? current.heightCm, input.year ?? current.year, input.currency ?? current.currency, input.orientation ?? current.orientation, JSON.stringify(input.dominantColors ?? current.dominantColors), JSON.stringify(input.style ?? current.style), input.packageWeightGrams ?? current.packageWeightGrams ?? null, input.shippingMethod ?? current.shippingMethod, input.flatRateAmount ?? current.flatRateAmount ?? null, JSON.stringify(changes)],
     );
     // The primary image row always exists (createPersistedArtwork inserts
     // exactly one, and nothing else deletes it), so this is a plain update
@@ -241,7 +285,7 @@ export async function updatePersistedArtwork(id: string, input: Partial<Pick<Art
       type: "ArtworkResubmitted",
       aggregateId: id,
       correlationId,
-      payload: { artworkId: id, artistId: current.artistId, title: nextTitle, artistName: current.artist },
+      payload: { artworkId: id, artistId: current.artistId, title: nextTitle, artistName: current.artist, changedFieldsCount: changes.length },
     });
   });
   return findPersistedArtwork(id);
@@ -341,7 +385,7 @@ export async function updatePersistedArtworkVerification(
   const updated = await transaction(async (client) => {
     const rows = await client.query<{ id: string }>(
       `update artist_artwork.artworks
-       set verification_status = $2, verification_note = $3, reviewed_by = $4::uuid, reviewed_at = now(), updated_at = now()
+       set verification_status = $2, verification_note = $3, reviewed_by = $4::uuid, reviewed_at = now(), pending_changes = null, updated_at = now()
        where id::text = $1 returning id::text`,
       [id, input.status, input.note ?? null, input.reviewerId ?? null],
     );

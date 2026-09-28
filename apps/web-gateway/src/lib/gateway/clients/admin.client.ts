@@ -17,6 +17,7 @@ export function getAdminArtworks(params: { status?: string; q?: string; page: nu
   if (params.q) query.set("q", params.q);
   return requestService<{ items: Artwork[]; total: number }>("admin", `/v1/admin/artworks?${query.toString()}`);
 }
+export function getAdminArtwork(id: string) { return requestService<Artwork>("admin", `/v1/admin/artworks/${encodeURIComponent(id)}`, { timeoutMs: 5000 }); }
 export function getAdminArtists(params: { status?: string }) {
   const query = new URLSearchParams();
   if (params.status) query.set("status", params.status);

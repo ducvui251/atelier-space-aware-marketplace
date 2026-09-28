@@ -56,6 +56,10 @@ export const ArtworkResubmittedPayloadSchema = z.object({
   artistId: z.string().uuid(),
   title: z.string(),
   artistName: z.string(),
+  // How many fields actually changed (buildArtworkChanges in
+  // catalog-repository.ts) — lets the notification say "3 changes" instead
+  // of just "resubmitted", without Admin re-fetching the artwork to know.
+  changedFieldsCount: z.number().int().min(0).optional(),
 });
 
 export const ArtworkVerifiedPayloadSchema = z.object({

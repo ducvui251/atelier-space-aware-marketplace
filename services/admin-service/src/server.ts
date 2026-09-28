@@ -4,7 +4,7 @@ import { ArtworkPublishedPayloadSchema, ArtworkResubmittedPayloadSchema, OrderCr
 import { consumeEvents, type ConsumedEvent } from "@atelier/events";
 import { ping } from "@atelier/persistence";
 import { health } from "./health.ts";
-import { createComplaint, getAdminArtists, getAdminArtworks, getAdminOrders, getStats, insertNotification, listComplaints, listNotifications, markAllNotificationsRead, markNotificationRead, markOrderFeedFailed, markOrderFeedPaid, markOrderFeedShipped, resolveComplaint, upsertOrderFeedCreated } from "./infrastructure/admin-repository.ts";
+import { createComplaint, getAdminArtists, getAdminArtwork, getAdminArtworks, getAdminOrders, getStats, insertNotification, listComplaints, listNotifications, markAllNotificationsRead, markNotificationRead, markOrderFeedFailed, markOrderFeedPaid, markOrderFeedShipped, resolveComplaint, upsertOrderFeedCreated } from "./infrastructure/admin-repository.ts";
 
 async function source<T>(path: string): Promise<T> {
   const baseUrl = process.env.ARTIST_ARTWORK_SERVICE_URL ?? "http://localhost:4103";
@@ -40,6 +40,14 @@ const routes: Record<string, ServiceRouteHandler> = {
     const parsed = parseBody(AdminArtworksQuerySchema, Object.fromEntries(url.searchParams.entries()));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
     return writeServiceJson(response, 200, await getAdminArtworks(parsed.data), correlationId);
+  },
+  "GET /v1/admin/artworks/:id": async ({ url, response, correlationId }) => {
+    const id = url.pathname.split("/")[4] ?? "";
+    try {
+      return writeServiceJson(response, 200, await getAdminArtwork(id), correlationId);
+    } catch {
+      return writeServiceError(response, 404, { code: "NOT_FOUND", message: "Artwork not found", correlationId, retryable: false });
+    }
   },
   "GET /v1/admin/artists": async ({ url, response, correlationId }) => {
     const parsed = parseBody(AdminArtistsQuerySchema, Object.fromEntries(url.searchParams.entries()));
@@ -113,7 +121,7 @@ async function handleAdminEvent(event: ConsumedEvent): Promise<void> {
         type: "ArtworkPublished",
         title: "New artwork submitted",
         body: `"${published.data.title}" by ${published.data.artistName}`,
-        link: `/admin/artworks/pending?artwork=${published.data.artworkId}`,
+        link: `/admin/artworks/${published.data.artworkId}`,
       });
     }
     return;
@@ -121,11 +129,13 @@ async function handleAdminEvent(event: ConsumedEvent): Promise<void> {
   if (event.type === "ArtworkResubmitted") {
     const resubmitted = ArtworkResubmittedPayloadSchema.safeParse(event.payload);
     if (resubmitted.success) {
+      const count = resubmitted.data.changedFieldsCount;
+      const changeNote = count ? ` · ${count} change${count === 1 ? "" : "s"}` : "";
       await insertNotification({
         type: "ArtworkResubmitted",
         title: "Artwork resubmitted for review",
-        body: `"${resubmitted.data.title}" by ${resubmitted.data.artistName}`,
-        link: `/admin/artworks/pending?artwork=${resubmitted.data.artworkId}`,
+        body: `"${resubmitted.data.title}" by ${resubmitted.data.artistName}${changeNote}`,
+        link: `/admin/artworks/${resubmitted.data.artworkId}`,
       });
     }
   }
