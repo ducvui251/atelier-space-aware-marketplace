@@ -44,8 +44,7 @@ function NewArtworkView() {
 
   return (
     <>
-      <p className="eyebrow">Artist dashboard</p>
-      <h1 className="mt-2 font-display text-h2 text-foreground">New listing</h1>
+      <h1 className="font-display text-h2 text-foreground">New listing</h1>
       <p className="mt-3 max-w-xl text-body text-muted-foreground">
         Your artwork will be <strong>pending</strong> until an admin reviews it.
       </p>

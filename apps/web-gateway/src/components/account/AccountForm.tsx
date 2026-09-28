@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { Info } from "lucide-react";
 import { IMAGE_UPLOAD_ALLOWED_MIME_TYPES } from "@atelier/contracts";
 import { useAuth } from "@/lib/client/hooks";
 import { Input } from "@/components/ui/input";
@@ -138,8 +139,7 @@ export function AccountForm() {
   return (
     <div className={cn("grid gap-10", avatar && "lg:grid-cols-2")}>
       <div>
-        <p className="eyebrow">Account</p>
-        <h1 className="mt-2 font-display text-h2 text-foreground">Your account</h1>
+        <h1 className="font-display text-h2 text-foreground">Your account</h1>
         <div className="mt-3 flex items-center gap-2">
           <Badge variant="outline" className="capitalize">
             {currentUser.role}
@@ -229,9 +229,14 @@ export function AccountForm() {
                   />
                 </Field>
               </div>
-              <p className="-mt-2 text-caption text-muted-foreground">
-                Used to calculate real shipping rates and print a shipping label — required by some carriers (e.g. USPS) to purchase a label.
-              </p>
+              {!watch("originPhone") || !watch("originEmail") ? (
+                <div className="-mt-2 flex items-start gap-2 rounded-md border border-warning-soft bg-warning-soft/50 px-3 py-2.5 text-caption text-warning-foreground">
+                  <Info className="mt-0.5 size-3.5 shrink-0" />
+                  <p>
+                    Add a shipping origin phone and email — some carriers (e.g. USPS) require both to calculate real rates and purchase a label.
+                  </p>
+                </div>
+              ) : null}
             </>
           ) : null}
 

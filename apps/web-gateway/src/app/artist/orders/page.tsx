@@ -95,8 +95,7 @@ function ArtistOrdersView() {
 
   return (
     <>
-      <p className="eyebrow">Artist dashboard</p>
-      <h1 className="mt-2 font-display text-h2 text-foreground">Your orders</h1>
+      <h1 className="font-display text-h2 text-foreground">Your orders</h1>
 
       {loading ? (
         <div className="mt-10 flex flex-col gap-4">

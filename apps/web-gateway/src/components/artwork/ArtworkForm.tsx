@@ -44,7 +44,11 @@ const artworkSchema = z
     orientation: z.enum(["portrait", "landscape", "square"]),
     editionType: z.enum(["original", "limited-edition"]),
     year: z.coerce.number().int().min(1900).max(new Date().getFullYear() + 1),
-    imageUrl: z.string().trim().url("Upload an image before saving"),
+    // Accepts both a fresh absolute upload URL and the relative paths
+    // (e.g. "/img/met-import/...") that existing artworks were seeded
+    // with — z.string().url() rejects the latter outright, which forced
+    // an artist to pick a brand new image just to save an unrelated edit.
+    imageUrl: z.string().trim().min(1, "Upload an image before saving").refine((value) => /^https?:\/\//.test(value) || value.startsWith("/"), "Upload an image before saving"),
     coaUrl: z.string().trim().url("Invalid URL").optional().or(z.literal("")),
     description: z.string().trim().optional(),
     packageWeightGrams: z.coerce.number().positive("Must be greater than 0").optional().or(z.literal("")),
@@ -61,12 +65,20 @@ type ArtworkFormValues = z.output<typeof artworkSchema>;
 
 interface ArtworkFormProps {
   initial?: Artwork;
-  submitLabel: string;
-  onSubmit: (input: ArtworkFormInput) => Promise<{ error: string } | { success: true; id?: string }>;
-  onSuccess: () => void;
+  submitLabel?: string;
+  onSubmit?: (input: ArtworkFormInput) => Promise<{ error: string } | { success: true; id?: string }>;
+  onSuccess?: () => void;
+  /**
+   * Renders the exact same field layout the artist fills in, disabled and
+   * with no submit button — the admin "view in detail" destination, so an
+   * admin reviewing a submission sees precisely what the artist saw/typed
+   * (including fields the curated summary page doesn't surface, like the
+   * COA URL) instead of a second, differently-shaped read-out of the data.
+   */
+  readOnly?: boolean;
 }
 
-export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess }: ArtworkFormProps) {
+export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnly = false }: ArtworkFormProps) {
   const [formError, setFormError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
@@ -157,19 +169,31 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess }: Artwo
       flatRateAmount: values.shippingMethod === "flat_rate" ? (values.flatRateAmount || undefined) : undefined,
     };
     try {
+      if (!onSubmit) return;
       const result = await onSubmit(input);
       if ("error" in result) {
         setFormError(result.error);
         return;
       }
-      onSuccess();
+      onSuccess?.();
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit(submit)} className="flex max-w-2xl flex-col gap-4">
+    <form
+      onSubmit={readOnly ? (e) => e.preventDefault() : handleSubmit(submit)}
+      onKeyDown={(e) => {
+        // Enter inside a text/number field submits the form natively;
+        // require the actual Save/Create button so a stray Enter (e.g.
+        // while typing dominant colors) can't fire an early submit.
+        if (e.key === "Enter" && e.target instanceof HTMLElement && e.target.tagName !== "TEXTAREA") {
+          e.preventDefault();
+        }
+      }}
+      className="flex max-w-2xl flex-col gap-4"
+    >
       {formError ? (
         <p
           role="alert"
@@ -179,6 +203,11 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess }: Artwo
         </p>
       ) : null}
 
+      {/* A native <fieldset disabled> greys out and disables every
+          descendant control in one shot — no per-field readOnly prop
+          needed. `display: contents` keeps it invisible to the form's own
+          flex layout. */}
+      <fieldset disabled={readOnly} className="contents">
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Title *" error={errors.title?.message}>
           <Input {...register("title")} className={cn(errors.title && "border-destructive")} />
@@ -187,13 +216,13 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess }: Artwo
           <Input {...register("medium")} className={cn(errors.medium && "border-destructive")} />
         </Field>
         <Field label="Width (cm) *" error={errors.widthCm?.message}>
-          <Input type="number" step="1" {...register("widthCm")} className={cn(errors.widthCm && "border-destructive")} />
+          <Input type="number" step="0.01" {...register("widthCm")} className={cn(errors.widthCm && "border-destructive")} />
         </Field>
         <Field label="Height (cm) *" error={errors.heightCm?.message}>
-          <Input type="number" step="1" {...register("heightCm")} className={cn(errors.heightCm && "border-destructive")} />
+          <Input type="number" step="0.01" {...register("heightCm")} className={cn(errors.heightCm && "border-destructive")} />
         </Field>
         <Field label="Price *" error={errors.price?.message}>
-          <Input type="number" step="1" {...register("price")} className={cn(errors.price && "border-destructive")} />
+          <Input type="number" step="0.01" {...register("price")} className={cn(errors.price && "border-destructive")} />
         </Field>
         <Field label="Currency *" error={errors.currency?.message}>
           <Input {...register("currency")} className={cn(errors.currency && "border-destructive")} />
@@ -241,7 +270,7 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess }: Artwo
       <p className="eyebrow mt-2">Shipping</p>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Packed weight (grams)" error={errors.packageWeightGrams?.message}>
-          <Input type="number" step="1" {...register("packageWeightGrams")} placeholder="e.g. 1500" />
+          <Input type="number" step="0.01" {...register("packageWeightGrams")} placeholder="e.g. 1500" />
         </Field>
         <Field label="Shipping method *" error={errors.shippingMethod?.message}>
           <select
@@ -254,7 +283,7 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess }: Artwo
         </Field>
         {shippingMethod === "flat_rate" ? (
           <Field label="Flat shipping amount *" error={errors.flatRateAmount?.message}>
-            <Input type="number" step="1" {...register("flatRateAmount")} />
+            <Input type="number" step="0.01" {...register("flatRateAmount")} />
           </Field>
         ) : null}
       </div>
@@ -289,10 +318,13 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess }: Artwo
           className="focus-ring w-full rounded-md border border-border bg-surface px-4 py-2.5 text-body text-foreground"
         />
       </Field>
+      </fieldset>
 
-      <Button type="submit" className="mt-2 w-fit" disabled={submitting}>
-        {submitting ? "Saving…" : submitLabel}
-      </Button>
+      {readOnly ? null : (
+        <Button type="submit" className="mt-2 w-fit" disabled={submitting}>
+          {submitting ? "Saving…" : submitLabel}
+        </Button>
+      )}
     </form>
   );
 }

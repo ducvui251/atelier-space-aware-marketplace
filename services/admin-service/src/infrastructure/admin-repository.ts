@@ -1,11 +1,56 @@
-import type { Complaint } from "@atelier/contracts";
+import type { AdminNotification, Complaint } from "@atelier/contracts";
 import { query } from "@atelier/persistence";
 import { requestInternalService } from "@atelier/config/service-client";
 
-type ComplaintRow = { id: string; order_id: string; reporter_id: string; reason: string; status: Complaint["status"]; resolution_note: string | null };
+type ComplaintRow = { id: string; order_id: string | null; artwork_id: string | null; reporter_id: string; reason: string; status: Complaint["status"]; resolution_note: string | null };
 
 function mapComplaint(row: ComplaintRow): Complaint {
-  return { id: row.id, orderId: row.order_id, reporterId: row.reporter_id, reason: row.reason, status: row.status, ...(row.resolution_note ? { resolutionNote: row.resolution_note } : {}) };
+  return {
+    id: row.id,
+    reporterId: row.reporter_id,
+    reason: row.reason,
+    status: row.status,
+    ...(row.order_id ? { orderId: row.order_id } : {}),
+    ...(row.artwork_id ? { artworkId: row.artwork_id } : {}),
+    ...(row.resolution_note ? { resolutionNote: row.resolution_note } : {}),
+  };
+}
+
+type NotificationRow = { id: string; type: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string };
+
+function mapNotification(row: NotificationRow): AdminNotification {
+  return {
+    id: row.id, type: row.type, title: row.title,
+    ...(row.body ? { body: row.body } : {}),
+    ...(row.link ? { link: row.link } : {}),
+    ...(row.read_at ? { readAt: row.read_at } : {}),
+    createdAt: row.created_at,
+  };
+}
+
+/** Write side for admin.notifications — called from the event consumer (server.ts) and from createComplaint below. */
+export async function insertNotification(input: { type: string; title: string; body?: string; link?: string }): Promise<void> {
+  await query(
+    `insert into admin.notifications (type, title, body, link) values ($1, $2, $3, $4)`,
+    [input.type, input.title, input.body ?? null, input.link ?? null],
+  );
+}
+
+export async function listNotifications(limit = 30): Promise<AdminNotification[]> {
+  const rows = await query<NotificationRow>(
+    `select id::text, type, title, body, link, read_at::text, created_at::text
+     from admin.notifications order by created_at desc limit $1`,
+    [limit],
+  );
+  return rows.map(mapNotification);
+}
+
+export async function markNotificationRead(id: string): Promise<void> {
+  await query(`update admin.notifications set read_at = now() where id::text = $1 and read_at is null`, [id]);
+}
+
+export async function markAllNotificationsRead(): Promise<void> {
+  await query(`update admin.notifications set read_at = now() where read_at is null`);
 }
 
 /**
@@ -15,19 +60,29 @@ function mapComplaint(row: ComplaintRow): Complaint {
  */
 export async function listComplaints(): Promise<Complaint[]> {
   const rows = await query<ComplaintRow>(
-    `select id::text, order_id::text, reporter_id::text, reason, status, resolution_note
+    `select id::text, order_id::text, artwork_id::text, reporter_id::text, reason, status, resolution_note
      from admin.complaints order by (status = 'open') desc, created_at desc`,
   );
   return rows.map(mapComplaint);
 }
 
-export async function createComplaint(input: { authUserId: string; orderId: string; reason: string; evidenceUrl?: string }): Promise<Complaint> {
+export async function createComplaint(input: { authUserId: string; orderId?: string; artworkId?: string; reason: string; evidenceUrl?: string }): Promise<Complaint> {
   const rows = await query<ComplaintRow>(
-    `insert into admin.complaints (order_id, reporter_id, reason, evidence_url)
-     values ($2::uuid, $1::uuid, $3, $4)
-     returning id::text, order_id::text, reporter_id::text, reason, status, resolution_note`,
-    [input.authUserId, input.orderId, input.reason, input.evidenceUrl ?? null],
+    `insert into admin.complaints (order_id, artwork_id, reporter_id, reason, evidence_url)
+     values ($2::uuid, $3::uuid, $1::uuid, $4, $5)
+     returning id::text, order_id::text, artwork_id::text, reporter_id::text, reason, status, resolution_note`,
+    [input.authUserId, input.orderId ?? null, input.artworkId ?? null, input.reason, input.evidenceUrl ?? null],
   );
+  // No event round-trip needed here — Admin already owns this row (same
+  // request, same schema), unlike ArtworkPublished/ArtworkResubmitted which
+  // cross a service boundary and go through the event consumer instead.
+  const reasonPreview = input.reason.length > 80 ? `${input.reason.slice(0, 80)}…` : input.reason;
+  await insertNotification({
+    type: "ComplaintOpened",
+    title: input.artworkId && !input.orderId ? "Item reported" : "New complaint",
+    body: reasonPreview,
+    link: "/admin/complaints",
+  });
   return mapComplaint(rows[0]);
 }
 
@@ -167,6 +222,18 @@ export async function getAdminArtworks(query_: { status?: string; q?: string; pa
   if (query_.status) params.set("status", query_.status);
   if (query_.q) params.set("q", query_.q);
   return requestInternalService<{ items: unknown[]; total: number }>("artist-artwork", `/v1/artist-artwork/artworks/admin?${params.toString()}`);
+}
+
+/**
+ * Single-artwork admin detail view — unlike the Gateway's public
+ * /api/artworks/{id} (verified-only, so a pending row 404s there on
+ * purpose), this proxies straight to Artist & Artwork's plain
+ * findPersistedArtwork with no status filter, so admin can open a
+ * pending/rejected artwork's full detail (including pendingChanges) from
+ * the review queue or a notification link.
+ */
+export async function getAdminArtwork(id: string) {
+  return requestInternalService<unknown>("artist-artwork", `/v1/artist-artwork/artworks/${encodeURIComponent(id)}`);
 }
 
 /**

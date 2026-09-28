@@ -13,8 +13,7 @@ export function SavedView() {
 
   return (
     <>
-      <p className="eyebrow">Your collection</p>
-      <h1 className="mt-2 font-display text-h1 text-foreground">Saved</h1>
+      <h1 className="font-display text-h1 text-foreground">Saved</h1>
       <p className="mt-4 max-w-xl text-body text-muted-foreground">
         Artworks you have set aside, saved on this device.
       </p>

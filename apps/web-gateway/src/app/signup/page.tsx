@@ -12,8 +12,7 @@ export default function SignupPage() {
   return (
     <PageContainer className="py-16">
       <div className="mx-auto w-full max-w-md">
-        <p className="eyebrow">Join Atelier</p>
-        <h1 className="mt-2 font-display text-h2 text-foreground">Create account</h1>
+        <h1 className="font-display text-h2 text-foreground">Create account</h1>
         <p className="mt-3 text-body text-muted-foreground">
           Discover art for your space, or open your studio to buyers.
         </p>
