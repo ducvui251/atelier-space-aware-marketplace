@@ -183,6 +183,10 @@
   h1, h2, h3, h4 {
     font-family: var(--font-display);
     font-weight: 500;
+    /* Cormorant Garamond's old-style figures make "1" read as a capital I
+       at these weights — lining figures keep every digit unambiguous
+       wherever the display face wraps a number (stat counts, headings). */
+    font-variant-numeric: lining-nums;
   }
 
   a {
@@ -220,6 +224,14 @@
     .container-page {
       padding-inline: 3rem;
     }
+  }
+
+  /* Tailwind auto-generates .font-display from the --font-display theme
+     token above (font-family only); merge in the same lining-figure fix
+     applied to h1-h4 so every other font-display usage (stat values, the
+     revenue chart's bar labels) gets unambiguous digits too. */
+  .font-display {
+    font-variant-numeric: lining-nums;
   }
 
   /* Editorial display text */

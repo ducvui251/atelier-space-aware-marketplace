@@ -72,7 +72,11 @@ export function RevenueTrendChart({ series, currency, from, to }: RevenueTrendCh
           const barHeight = ratio * (barsHeight - 8);
           const x = i * (barWidth + gap);
           const y = baselineY - barHeight;
-          const isCallout = i === peakIndex || i === latestIndex;
+          // Sparse data (a handful of active days) gets every bar labeled —
+          // nothing unwritten to mistake for a placeholder. Once there are
+          // more points than the axis itself thins to, fall back to
+          // labeling just the peak and the most recent bar.
+          const isCallout = series.length <= maxTicks || i === peakIndex || i === latestIndex;
           return (
             <g key={point.period}>
               <rect
