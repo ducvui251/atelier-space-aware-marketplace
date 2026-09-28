@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { UpdateExhibitionBuilderRequestSchema } from "@atelier/contracts";
-import { updateManagedExhibition } from "@/lib/gateway/clients/exhibition.client";
+import { deleteManagedExhibition, updateManagedExhibition } from "@/lib/gateway/clients/exhibition.client";
 import { exhibitionServiceError, requireExhibitionAccess } from "@/lib/server/exhibition-access";
 import { errorResponse, json } from "@/lib/server/respond";
 
@@ -22,6 +22,18 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   }
   try {
     return json(await updateManagedExhibition(id, access.actor, parsed.data));
+  } catch (error) {
+    return exhibitionServiceError(error);
+  }
+}
+
+export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const access = await requireExhibitionAccess(request, id);
+  if (!access.ok) return access.response;
+  try {
+    const result = await deleteManagedExhibition(id, access.actor);
+    return result.removed ? json(result) : errorResponse("Exhibition not found", 404);
   } catch (error) {
     return exhibitionServiceError(error);
   }

@@ -10,6 +10,8 @@ export interface ParsedRequestOk<T> { success: true; data: T; }
 export interface ParsedRequestError { success: false; code: "VALIDATION_ERROR"; message: string; field?: string; }
 export type ParsedRequest<T> = ParsedRequestOk<T> | ParsedRequestError;
 
+export const MAX_EXHIBITION_LEVELS = 6;
+
 export function parseBody<T>(schema: ZodType<T>, body: unknown): ParsedRequest<T> {
   const result = schema.safeParse(body);
   if (result.success) return { success: true, data: result.data };
@@ -409,6 +411,17 @@ export const EXHIBITION_ROOM_TEMPLATE_IDS = [
   "white-cube",
   "warm-gallery",
   "black-box",
+  "industrial-gallery",
+  "art-gallery-two-room",
+  "art-gallery-single-room",
+  "space-gallery-classroom",
+  "moon-landing-hall",
+  "museum-conservation-studio",
+  "aquarium-gallery",
+  "office-lobby-model",
+  "hotel-lobby-model",
+  "covered-market-hall",
+  "modern-showroom",
 ] as const;
 export const ExhibitionRoomTemplateIdSchema = z.enum(EXHIBITION_ROOM_TEMPLATE_IDS);
 export type ExhibitionRoomTemplateId = z.infer<typeof ExhibitionRoomTemplateIdSchema>;
@@ -418,6 +431,7 @@ export type ExhibitionRoomTemplateId = z.infer<typeof ExhibitionRoomTemplateIdSc
 // valid without also having to widen those.
 const exhibitionRoomDimensionSchema = z.coerce.number().finite().min(6).max(10);
 const exhibitionWallColorSchema = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, "wallColor must be a 6-digit hex color, e.g. #f5f3ee");
+const exhibitionSceneWallpaperSchema = z.enum(["linen", "brick", "dots", "stripes", "geometric", "floral", "mosaic", "terrazzo"]).or(z.string().url().max(2048)).nullable().optional();
 
 /** One wall segment in an Artsteps-style custom floor plan. */
 const sceneWallSchema = z.object({
@@ -426,6 +440,7 @@ const sceneWallSchema = z.object({
   end: z.tuple([z.number(), z.number()]),
   height: z.number().positive().default(3.2),
   thickness: z.number().positive().default(0.15),
+  wallpaper: exhibitionSceneWallpaperSchema,
 });
 
 const exhibitionSceneLevelSchema = z.object({
@@ -445,6 +460,7 @@ const exhibitionSceneWallSchema = z.object({
   end: z.tuple([z.number().finite(), z.number().finite()]),
   height: z.number().finite().positive().max(20),
   thickness: z.number().finite().positive().max(2),
+  wallpaper: exhibitionSceneWallpaperSchema,
 }).strict();
 
 const exhibitionSceneColorSchema = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, "must be a 6-digit hex color");
@@ -456,6 +472,10 @@ const exhibitionSceneStyleSchema = z.object({
   lightColor: exhibitionSceneColorSchema,
   wallMaterial: z.enum(["matte", "satin", "polished"]),
   floorMaterial: z.enum(["matte", "satin", "polished"]),
+  ceilingMaterial: z.enum(["matte", "satin", "polished"]).optional(),
+  wallWallpaper: exhibitionSceneWallpaperSchema,
+  floorWallpaper: exhibitionSceneWallpaperSchema,
+  ceilingWallpaper: exhibitionSceneWallpaperSchema,
   ambientLightIntensity: z.number().finite().min(0).max(4),
   directionalLightIntensity: z.number().finite().min(0).max(8),
 }).strict();
@@ -467,9 +487,11 @@ const exhibitionSceneImagePlacementSchema = z.object({
   heightMeters: z.number().finite().positive().max(50),
   wallId: z.string().trim().min(1).max(64),
   positionX: z.number().finite(),
-  positionY: z.number().finite().min(0).max(20),
+  positionY: z.number().finite(),
   positionZ: z.number().finite(),
+  rotationX: z.number().finite().min(-360).max(360).optional(),
   rotationY: z.number().finite().min(-360).max(360),
+  rotationZ: z.number().finite().min(-360).max(360).optional(),
 }).strict();
 const exhibitionSceneDoorSchema = z.object({
   id: z.string().trim().min(1).max(64),
@@ -478,15 +500,47 @@ const exhibitionSceneDoorSchema = z.object({
   type: z.enum(["single", "double"]),
   along: z.number().finite().nonnegative(),
 }).strict();
+const exhibitionSceneWindowSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  levelId: z.string().trim().min(1).max(64),
+  wallId: z.string().trim().min(1).max(64),
+  type: z.enum(["center", "top", "panoramic"]),
+  along: z.number().finite().min(0).max(71),
+}).strict();
+const exhibitionSceneStairSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  levelId: z.string().trim().min(1).max(64),
+  type: z.enum(["straight", "l-left", "l-right", "u-left", "u-right"]),
+  position: z.tuple([z.number().finite().min(-25).max(25), z.number().finite().min(-25).max(25)]),
+}).strict();
+const exhibitionSceneGuidedPointSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  title: z.string().trim().min(1).max(120),
+  description: z.string().max(2000).optional(),
+  order: z.number().int().min(1).max(100),
+  visitDurationSeconds: z.number().int().min(1).max(3600),
+  position: z.tuple([z.number().finite().min(-25).max(25), z.number().finite().min(-25).max(25)]).nullable(),
+  audioUrl: z.string().url().max(2048).optional(),
+}).strict();
+const exhibitionSceneGuidedPathSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  title: z.string().trim().min(1).max(120),
+  levelId: z.string().trim().min(1).max(64),
+  visible: z.boolean(),
+  points: z.array(exhibitionSceneGuidedPointSchema).max(100),
+}).strict();
 
 export const ExhibitionSceneDocumentSchema = z.object({
   version: z.literal(1),
   activeLevelId: z.string().trim().min(1).max(64),
-  levels: z.array(exhibitionSceneLevelSchema).min(1).max(20),
+  levels: z.array(exhibitionSceneLevelSchema).min(1).max(MAX_EXHIBITION_LEVELS),
   walls: z.array(exhibitionSceneWallSchema).max(500),
   doors: z.array(exhibitionSceneDoorSchema).max(500).optional(),
+  windows: z.array(exhibitionSceneWindowSchema).max(200).optional(),
+  stairs: z.array(exhibitionSceneStairSchema).max(100).optional(),
   style: exhibitionSceneStyleSchema.optional(),
   imagePlacements: z.array(exhibitionSceneImagePlacementSchema).max(200).optional(),
+  guidedPaths: z.array(exhibitionSceneGuidedPathSchema).max(30).optional(),
 }).strict().superRefine((scene, context) => {
   const levelIds = new Set(scene.levels.map((level) => level.id));
   if (!levelIds.has(scene.activeLevelId)) {
@@ -506,6 +560,27 @@ export const ExhibitionSceneDocumentSchema = z.object({
       context.addIssue({ code: "custom", path: ["doors", index, "wallId"], message: "door wallId must reference a wall" });
     } else if (wall.levelId !== door.levelId) {
       context.addIssue({ code: "custom", path: ["doors", index, "levelId"], message: "door levelId must match its wall" });
+    }
+  });
+  scene.windows?.forEach((window, index) => {
+    if (!levelIds.has(window.levelId)) {
+      context.addIssue({ code: "custom", path: ["windows", index, "levelId"], message: "window levelId must reference a level" });
+    }
+    const wall = scene.walls.find((candidate) => candidate.id === window.wallId);
+    if (!wall) {
+      context.addIssue({ code: "custom", path: ["windows", index, "wallId"], message: "window wallId must reference a wall" });
+    } else if (wall.levelId !== window.levelId) {
+      context.addIssue({ code: "custom", path: ["windows", index, "levelId"], message: "window levelId must match its wall" });
+    }
+  });
+  scene.stairs?.forEach((stair, index) => {
+    if (!levelIds.has(stair.levelId)) {
+      context.addIssue({ code: "custom", path: ["stairs", index, "levelId"], message: "stair levelId must reference a level" });
+    }
+  });
+  scene.guidedPaths?.forEach((path, pathIndex) => {
+    if (!levelIds.has(path.levelId)) {
+      context.addIssue({ code: "custom", path: ["guidedPaths", pathIndex, "levelId"], message: "path levelId must reference a level" });
     }
   });
 });
@@ -592,6 +667,7 @@ export const UpdateExhibitionBuilderRequestSchema = z.object({
   title: z.string().trim().min(1).max(120).optional(),
   slug: exhibitionSlugSchema.optional(),
   description: z.string().trim().max(2000).optional(),
+  roomTemplateId: ExhibitionRoomTemplateIdSchema.optional(),
   roomWidth: exhibitionRoomDimensionSchema.optional(),
   roomDepth: exhibitionRoomDimensionSchema.optional(),
   wallColor: exhibitionWallColorSchema.optional(),

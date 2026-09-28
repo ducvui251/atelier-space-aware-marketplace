@@ -79,6 +79,15 @@ export async function updateManagedExhibition(id: string, actor: ExhibitionActor
   });
 }
 
+export async function deleteManagedExhibition(id: string, actor: ExhibitionActor): Promise<{ removed: boolean }> {
+  const query = new URLSearchParams({ requesterId: actor.id, requesterRole: actor.role });
+  return requestService<{ removed: boolean }>(
+    "room-preview",
+    `/v1/room-preview/exhibitions/${encodeURIComponent(id)}?${query}`,
+    { method: "DELETE" },
+  );
+}
+
 export async function createManagedExhibitionPlacement(
   id: string,
   actor: ExhibitionActor,

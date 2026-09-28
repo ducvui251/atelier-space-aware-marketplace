@@ -3,7 +3,6 @@
 import { useState } from "react";
 import type { Artwork } from "@atelier/contracts";
 import { PointerLockControls } from "@react-three/drei";
-import { Lighting } from "../Lighting";
 import { RoomEnvironment, ROOM_DEPTH, ROOM_HEIGHT, ROOM_WIDTH } from "../RoomEnvironment";
 import { ArtworkMesh } from "../ArtworkMesh";
 import { Player } from "./Player";
@@ -55,7 +54,6 @@ export function ExhibitionScene({
 
   return (
     <>
-      <Lighting />
       <PointerLockControls
         onLock={() => handleLockChange(true)}
         onUnlock={() => handleLockChange(false)}

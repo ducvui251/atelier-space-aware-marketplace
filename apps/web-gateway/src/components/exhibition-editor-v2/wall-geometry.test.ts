@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SceneWall } from "@atelier/contracts";
-import { getWallMeshTransform } from "./wall-geometry";
+import { getWallMeshTransform } from "../spatial/wall-geometry";
 
 function wall(overrides: Partial<SceneWall> = {}): SceneWall {
   return {

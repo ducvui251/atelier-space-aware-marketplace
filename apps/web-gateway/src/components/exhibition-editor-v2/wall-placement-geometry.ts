@@ -1,5 +1,5 @@
 import type { SceneWall } from "@atelier/contracts";
-import { MIN_RENDERABLE_WALL_LENGTH } from "./wall-geometry";
+import { MIN_RENDERABLE_WALL_LENGTH } from "../spatial/wall-geometry";
 
 export const WALL_INSET = 0.1;
 export const DEFAULT_ARTWORK_HEIGHT = 1.6;
@@ -20,6 +20,9 @@ export function wallLength(wall: SceneWall) {
  * single convex room; concave or multi-room layouts need loop-aware normals.
  */
 export function wallInwardNormal(wall: SceneWall, levelWalls: SceneWall[]): [number, number] {
+  const explicitNormal = (wall as SceneWall & { inwardNormal?: [number, number] }).inwardNormal;
+  if (explicitNormal && explicitNormal.every(Number.isFinite)) return explicitNormal;
+
   const length = wallLength(wall);
   if (!Number.isFinite(length) || length < MIN_RENDERABLE_WALL_LENGTH) return [0, 1];
 

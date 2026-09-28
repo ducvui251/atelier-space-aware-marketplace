@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useReducer, useState } from "react";
+import Image from "next/image";
 import type { ThreeEvent } from "@react-three/fiber";
 import { Eye, EyeOff, Plus, Trash2 } from "lucide-react";
 import type { ExhibitionDoorType, ExhibitionRoomTemplateId, ExhibitionSceneWall, SceneWall } from "@atelier/contracts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ExhibitionEditorV2Viewport } from "@/components/exhibition-editor-v2/ExhibitionEditorV2Viewport";
+import { LevelControls } from "@/components/exhibition-editor-v2/LevelControls";
 import {
   createDefaultScene,
   createInitialEditorState,
@@ -16,7 +18,7 @@ import {
   type EditorTool,
   type WallEndpoint,
 } from "@/components/exhibition-editor-v2/editor-state";
-import { deriveRoofLoops } from "@/components/exhibition-editor-v2/roof-geometry";
+import { deriveRoofLoops } from "@/components/spatial/roof-geometry";
 import { CreateExhibitionForm } from "./CreateExhibitionForm";
 import { EXHIBITION_ROOM_OPTIONS } from "./exhibition-room-options";
 import { wallLength } from "@/components/spatial/door-geometry";
@@ -57,10 +59,8 @@ export function ExhibitionCreationStudio({ mode }: { mode: "premade" | "custom" 
     () => (state.scene.doors ?? []).filter((door) => door.levelId === activeLevel?.id),
     [activeLevel?.id, state.scene.doors],
   );
-  const roofLoops = useMemo(
-    () => activeLevel ? deriveRoofLoops(state.scene).filter((loop) => loop.levelId === activeLevel.id) : [],
-    [activeLevel, state.scene],
-  );
+  const allRoofLoops = useMemo(() => deriveRoofLoops(state.scene), [state.scene]);
+  const roofLoops = allRoofLoops.filter((loop) => loop.levelId === activeLevel?.id);
   const [showCeilings, setShowCeilings] = useState(true);
   const selectedWall = activeWalls.find((wall) => wall.id === state.selectedWallId) ?? null;
   const [doorType, setDoorType] = useState<ExhibitionDoorType>("single");
@@ -124,6 +124,15 @@ export function ExhibitionCreationStudio({ mode }: { mode: "premade" | "custom" 
     dispatch({ type: "cancel-wall" });
   }
 
+  function removeActiveLevel() {
+    if (!activeLevel || activeLevel.id === state.scene.levels[0]?.id) return;
+    const hasContent = state.scene.walls.some((wall) => wall.levelId === activeLevel.id)
+      || state.scene.stairs?.some((stair) => stair.levelId === activeLevel.id)
+      || state.scene.guidedPaths?.some((path) => path.levelId === activeLevel.id);
+    if (hasContent && !window.confirm(`Remove ${activeLevel.name} and its walls and content?`)) return;
+    dispatch({ type: "remove-active-level" });
+  }
+
   function handlePlaceDoor(event: ThreeEvent<PointerEvent>, wall: SceneWall) {
     const length = wallLength(wall);
     if (!length) return;
@@ -148,10 +157,12 @@ export function ExhibitionCreationStudio({ mode }: { mode: "premade" | "custom" 
           {activeLevel ? (
             <ExhibitionEditorV2Viewport
               level={activeLevel}
+              scene={mode === "custom" ? state.scene : undefined}
               walls={activeWalls}
               doors={activeDoors}
-              roofLoops={roofLoops}
+              roofLoops={mode === "custom" ? allRoofLoops : roofLoops}
               showCeilings={showCeilings}
+              roomTemplateId={roomTemplateId}
               tool={state.tool}
               selectedWallId={state.selectedWallId}
               onSelectWall={(wallId) => dispatch({ type: "select-wall", wallId })}
@@ -190,8 +201,8 @@ export function ExhibitionCreationStudio({ mode }: { mode: "premade" | "custom" 
                     className={`grid gap-2 rounded-lg border p-3 text-left transition-colors ${selected ? "border-primary bg-primary/5" : "border-border hover:bg-muted/40"}`}
                     onClick={() => choosePremade(option.id)}
                   >
-                    <span aria-hidden="true" className="flex h-16 overflow-hidden rounded-md border border-border">
-                      {option.swatches.map((swatch, index) => <span key={`${option.id}-${index}`} className={`flex-1 ${swatch}`} />)}
+                    <span aria-hidden="true" className="relative flex h-16 overflow-hidden rounded-md border border-border bg-slate-100">
+                      {option.thumbnailFile ? <Image src={`/pre-made-models/${option.thumbnailFile}`} alt="" fill sizes="320px" className="object-cover" /> : option.swatches.map((swatch, index) => <span key={`${option.id}-${index}`} className={`flex-1 ${swatch}`} />)}
                     </span>
                     <span className="text-body-sm font-medium text-foreground">{option.name}</span>
                     <span className="text-caption text-muted-foreground">{option.description}</span>
@@ -228,23 +239,13 @@ export function ExhibitionCreationStudio({ mode }: { mode: "premade" | "custom" 
                   </div>
                 </div>
               ) : null}
-              <div className="rounded-md border border-border bg-muted/30 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <p className="text-body-sm font-medium text-foreground">Levels</p>
-                    <p className="text-caption text-muted-foreground">Choose the active floor.</p>
-                  </div>
-                  <Button size="sm" variant="outline" onClick={() => dispatch({ type: "add-level" })}><Plus className="size-4" /> Add level</Button>
-                </div>
-                <select
-                  className="mt-3 h-9 w-full rounded-md border border-input bg-background px-3 text-body-sm text-foreground"
-                  value={state.scene.activeLevelId}
-                  aria-label="Active level"
-                  onChange={(event) => dispatch({ type: "set-active-level", levelId: event.target.value })}
-                >
-                  {state.scene.levels.map((level) => <option key={level.id} value={level.id}>{level.name}</option>)}
-                </select>
-              </div>
+              <LevelControls
+                levels={state.scene.levels}
+                activeLevelId={state.scene.activeLevelId}
+                onSelect={(levelId) => dispatch({ type: "set-active-level", levelId })}
+                onAdd={() => dispatch({ type: "add-level" })}
+                onRemove={removeActiveLevel}
+              />
               {selectedWall ? (
                 <div className="grid gap-3 rounded-md border border-border p-3">
                   <div className="flex items-center justify-between gap-2">

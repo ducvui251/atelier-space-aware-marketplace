@@ -10,7 +10,6 @@ import { collisionWallsForDoors } from "../door-geometry";
 const MOVE_SPEED = 3.2;
 const PLAYER_RADIUS = 0.35;
 const EYE_HEIGHT = 1.6;
-const SPAWN_POSITION: [number, number, number] = [0, EYE_HEIGHT, 2.5];
 
 type MoveDirection = "forward" | "backward" | "left" | "right";
 
@@ -30,6 +29,7 @@ const pressedKeys = new Set<MoveDirection>();
 interface PlayerProps {
   /** Freezes WASD movement (e.g. while an artwork detail panel is open). */
   paused?: boolean;
+  elevation?: number;
   /** Room footprint for the collision bounds — must match the RoomEnvironment rendered alongside this Player. */
   roomWidth?: number;
   roomDepth?: number;
@@ -74,9 +74,9 @@ function segmentIntersectsWall(
  * segment using line-segment distance checks. Falls back to rectangular
  * bounding-box clamping when no segments are given.
  */
-export function Player({ paused = false, roomWidth = ROOM_WIDTH, roomDepth = ROOM_DEPTH, wallSegments, doors, openDoorIds = new Set<string>() }: PlayerProps) {
+export function Player({ paused = false, elevation = 0, roomWidth = ROOM_WIDTH, roomDepth = ROOM_DEPTH, wallSegments, doors, openDoorIds = new Set<string>() }: PlayerProps) {
   const { camera } = useThree();
-  const position = useRef(new THREE.Vector3(...SPAWN_POSITION));
+  const position = useRef(new THREE.Vector3(0, elevation + EYE_HEIGHT, 2.5));
   const boundsX = roomWidth / 2 - PLAYER_RADIUS;
   const boundsZ = roomDepth / 2 - PLAYER_RADIUS;
   // Cache wall segment endpoints in Three.js vectors to avoid reallocation.
@@ -84,8 +84,9 @@ export function Player({ paused = false, roomWidth = ROOM_WIDTH, roomDepth = ROO
   const collisionWalls = useMemo(() => collisionWallsForDoors(wallSegments, doors, openDoorIds), [doors, openDoorIds, wallSegments]);
 
   useEffect(() => {
+    position.current.set(0, elevation + EYE_HEIGHT, 2.5);
     camera.position.copy(position.current);
-  }, [camera]);
+  }, [camera, elevation]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {

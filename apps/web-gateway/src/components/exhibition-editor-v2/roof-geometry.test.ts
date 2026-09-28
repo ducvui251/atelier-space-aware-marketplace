@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ExhibitionSceneDocument, ExhibitionSceneWall } from "@atelier/contracts";
 import { createSceneFromExhibition } from "./editor-state";
-import { deriveRoofLoops } from "./roof-geometry";
+import { deriveRoofLoops } from "../spatial/roof-geometry";
 
 const level = { id: "ground-level", name: "Ground level", elevation: 2, floor: { width: 20, depth: 20 } };
 

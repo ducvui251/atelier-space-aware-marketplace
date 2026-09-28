@@ -2,18 +2,25 @@
 
 import type { ExhibitionSceneDoor, SceneWall } from "@atelier/contracts";
 import type { ThreeEvent } from "@react-three/fiber";
-import { getWallMeshTransform } from "@/components/exhibition-editor-v2/wall-geometry";
+import { getWallMeshTransform } from "./wall-geometry";
 import { doorOpening } from "./door-geometry";
+import type { GalleryWindow } from "./gallery-window";
+import { getWallTextureMaps } from "./concrete-texture";
+import type { Texture } from "three";
 
 interface WallMeshProps {
   wall: SceneWall;
+  placementOnly?: boolean;
   wallColor: string;
+  wallpaperMap?: Texture;
+  onPaintWallpaper?: (wall: SceneWall) => void;
   selected?: boolean;
   onSelect?: () => void;
   onWallPointerMove?: (event: ThreeEvent<PointerEvent>, wall: SceneWall) => void;
   onWallPointerDown?: (event: ThreeEvent<PointerEvent>, wall: SceneWall) => void;
   onBeginEndpointDrag?: (endpoint: "start" | "end") => void;
   doors?: ExhibitionSceneDoor[];
+  windows?: GalleryWindow[];
   baseY?: number;
   roughness?: number;
   metalness?: number;
@@ -29,6 +36,55 @@ interface WallMeshProps {
  *
  * Position is the midpoint. The wall is extruded upward from y=0.
  */
+function WindowFrame({ window, wall }: { window: GalleryWindow; wall: SceneWall }) {
+  const length = Math.hypot(wall.end[0] - wall.start[0], wall.end[1] - wall.start[1]);
+  const centerX = window.along - length / 2;
+  const centerY = window.bottom + window.height / 2 - wall.height / 2;
+  const frame = 0.07;
+  const depth = wall.thickness + 0.06;
+  const mullionCount = 5;
+  const crossbarCount = 4;
+
+  return (
+    <group>
+      <mesh position={[centerX, centerY, 0]}>
+        <boxGeometry args={[window.width, window.height, wall.thickness * 0.6]} />
+        <meshStandardMaterial color="#78909a" roughness={0.18} metalness={0.08} transparent opacity={0.28} depthWrite={false} side={2} />
+      </mesh>
+      {[-window.width / 2, window.width / 2].map((x) => (
+        <mesh key={`frame-x:${x}`} position={[centerX + x, centerY, depth / 2]}>
+          <boxGeometry args={[frame, window.height + frame, depth]} />
+          <meshStandardMaterial color="#111315" metalness={0.45} roughness={0.42} />
+        </mesh>
+      ))}
+      {[-window.height / 2, window.height / 2].map((y) => (
+        <mesh key={`frame-y:${y}`} position={[centerX, centerY + y, depth / 2]}>
+          <boxGeometry args={[window.width + frame, frame, depth]} />
+          <meshStandardMaterial color="#111315" metalness={0.45} roughness={0.42} />
+        </mesh>
+      ))}
+      {Array.from({ length: mullionCount - 1 }, (_, index) => {
+        const x = -window.width / 2 + (window.width * (index + 1)) / mullionCount;
+        return (
+          <mesh key={`mullion:${index}`} position={[centerX + x, centerY, depth / 2]}>
+            <boxGeometry args={[0.045, window.height, depth * 0.8]} />
+            <meshStandardMaterial color="#111315" metalness={0.45} roughness={0.42} />
+          </mesh>
+        );
+      })}
+      {Array.from({ length: crossbarCount - 1 }, (_, index) => {
+        const y = -window.height / 2 + (window.height * (index + 1)) / crossbarCount;
+        return (
+          <mesh key={`crossbar:${index}`} position={[centerX, centerY + y, depth / 2]}>
+            <boxGeometry args={[window.width, 0.045, depth * 0.8]} />
+            <meshStandardMaterial color="#111315" metalness={0.45} roughness={0.42} />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+}
+
 function EndpointHandle({
   position,
   endpoint,
@@ -52,23 +108,42 @@ function EndpointHandle({
   );
 }
 
-export function WallMesh({ wall, wallColor, selected = false, onSelect, onWallPointerMove, onWallPointerDown, onBeginEndpointDrag, doors = [], baseY = 0, roughness = 0.9, metalness = 0 }: WallMeshProps) {
+export function WallMesh({ wall, placementOnly = false, wallColor, wallpaperMap, onPaintWallpaper, selected = false, onSelect, onWallPointerMove, onWallPointerDown, onBeginEndpointDrag, doors = [], windows = [], baseY = 0, roughness = 0.9, metalness = 0 }: WallMeshProps) {
   const transform = getWallMeshTransform(wall, baseY);
   if (!transform) return null;
+  const wallTexture = getWallTextureMaps();
 
   const openings = doors
     .map((door) => doorOpening(wall, door))
     .filter((opening) => opening.end > opening.start)
     .sort((a, b) => a.start - b.start);
-  const wallPieces: Array<{ x: number; y: number; width: number; height: number }> = [];
-  let cursor = 0;
-  openings.forEach((opening) => {
-    if (opening.start > cursor) wallPieces.push({ x: (cursor + opening.start) / 2, y: 0, width: opening.start - cursor, height: wall.height });
-    if (opening.height < wall.height) wallPieces.push({ x: (opening.start + opening.end) / 2, y: opening.height / 2, width: opening.end - opening.start, height: wall.height - opening.height });
-    cursor = Math.max(cursor, opening.end);
+  const wallOpenings = openings.map((opening) => ({ start: opening.start, end: opening.end, bottom: 0, top: opening.height }));
+  windows.forEach((window) => {
+    const start = Math.max(0, window.along - window.width / 2);
+    const end = Math.min(transform.length, window.along + window.width / 2);
+    if (end > start) wallOpenings.push({ start, end, bottom: window.bottom, top: window.bottom + window.height });
   });
-  if (cursor < transform.length) wallPieces.push({ x: (cursor + transform.length) / 2, y: 0, width: transform.length - cursor, height: wall.height });
-  if (!wallPieces.length) wallPieces.push({ x: transform.length / 2, y: 0, width: transform.length, height: wall.height });
+
+  const breakpoints = [...new Set([0, transform.length, ...wallOpenings.flatMap(({ start, end }) => [start, end])])].sort((a, b) => a - b);
+  const wallPieces: Array<{ x: number; y: number; width: number; height: number }> = [];
+  for (let index = 0; index < breakpoints.length - 1; index += 1) {
+    const start = breakpoints[index];
+    const end = breakpoints[index + 1];
+    if (end - start < 0.001) continue;
+    const middle = (start + end) / 2;
+    const cuts = wallOpenings
+      .filter((opening) => middle > opening.start && middle < opening.end)
+      .map((opening) => ({ bottom: Math.max(0, opening.bottom), top: Math.min(wall.height, opening.top) }))
+      .filter((opening) => opening.top > opening.bottom)
+      .sort((a, b) => a.bottom - b.bottom);
+    let y = 0;
+    cuts.forEach((cut) => {
+      if (cut.bottom > y) wallPieces.push({ x: middle, y: (y + cut.bottom) / 2 - wall.height / 2, width: end - start, height: cut.bottom - y });
+      y = Math.max(y, cut.top);
+    });
+    if (y < wall.height) wallPieces.push({ x: middle, y: (y + wall.height) / 2 - wall.height / 2, width: end - start, height: wall.height - y });
+  }
+  if (!wallPieces.length && !wallOpenings.length) wallPieces.push({ x: transform.length / 2, y: 0, width: transform.length, height: wall.height });
 
   return (
     <>
@@ -78,6 +153,7 @@ export function WallMesh({ wall, wallColor, selected = false, onSelect, onWallPo
         onPointerDown={(event) => {
           event.stopPropagation();
           onWallPointerDown?.(event, wall);
+          onPaintWallpaper?.(wall);
           onSelect?.();
         }}
         onPointerMove={onWallPointerMove ? (event) => {
@@ -88,9 +164,10 @@ export function WallMesh({ wall, wallColor, selected = false, onSelect, onWallPo
         {wallPieces.map((piece, index) => (
           <mesh key={`${wall.id}:piece:${index}`} position={[piece.x - transform.length / 2, piece.y, 0]} receiveShadow castShadow>
             <boxGeometry args={[piece.width, piece.height, transform.size[2]]} />
-            <meshStandardMaterial color={selected ? "#2563eb" : wallColor} side={2 /* THREE.DoubleSide */} roughness={roughness} metalness={metalness} />
+            <meshStandardMaterial color={selected ? "#2563eb" : wallColor} map={wallpaperMap ?? wallTexture.map} bumpMap={wallTexture.bumpMap} bumpScale={0.018} side={2 /* THREE.DoubleSide */} roughness={roughness} metalness={metalness} transparent={placementOnly} opacity={placementOnly ? 0 : 1} depthWrite={!placementOnly} />
           </mesh>
         ))}
+        {windows.map((window, index) => <WindowFrame key={`${window.wallId}:${index}`} window={window} wall={wall} />)}
       </group>
       {selected && onBeginEndpointDrag ? (
         <>
