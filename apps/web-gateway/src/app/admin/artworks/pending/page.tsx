@@ -175,7 +175,7 @@ function ArtworkReviewModal({
               </div>
             ) : (
               <div className="flex flex-wrap gap-2">
-                <Button variant="ghost" asChild>
+                <Button variant="secondary" asChild>
                   <Link href={`/admin/artworks/${encodeURIComponent(artwork.id)}/form`}>View in detail</Link>
                 </Button>
                 <Button onClick={onApprove}>Approve</Button>
