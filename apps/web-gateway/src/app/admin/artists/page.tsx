@@ -104,8 +104,7 @@ function AdminArtistsView() {
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="eyebrow">Admin</p>
-          <h1 className="mt-2 font-display text-h2 text-foreground">Artists</h1>
+          <h1 className="font-display text-h2 text-foreground">Artists</h1>
           <p className="mt-1 text-body-sm text-muted-foreground">{total} artist{total === 1 ? "" : "s"}{status !== "all" ? ` · ${status}` : ""}</p>
         </div>
         <select

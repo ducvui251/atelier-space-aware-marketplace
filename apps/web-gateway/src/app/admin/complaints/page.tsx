@@ -86,8 +86,7 @@ function ComplaintsQueue() {
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="eyebrow">Admin</p>
-          <h1 className="mt-2 font-display text-h2 text-foreground">Complaints</h1>
+          <h1 className="font-display text-h2 text-foreground">Complaints</h1>
         </div>
         <select
           value={status}

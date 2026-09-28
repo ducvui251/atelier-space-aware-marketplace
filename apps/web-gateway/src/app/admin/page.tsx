@@ -172,8 +172,7 @@ function AdminOverview() {
 
   return (
     <>
-      <p className="eyebrow">Admin</p>
-      <h1 className="mt-2 font-display text-h2 text-foreground">Admin overview</h1>
+      <h1 className="font-display text-h2 text-foreground">Admin overview</h1>
       <div className="mt-4 flex flex-wrap gap-2">
         <Button asChild variant="outline">
           <Link href="/admin/orders">Manage orders</Link>

@@ -31,8 +31,7 @@ function PendingArtworksQueue() {
         Back to admin overview
       </Link>
 
-      <p className="eyebrow mt-6">Admin</p>
-      <h1 className="mt-2 font-display text-h2 text-foreground">
+      <h1 className="mt-6 font-display text-h2 text-foreground">
         Artworks pending review {loading ? "" : `(${pendingArtworks.length})`}
       </h1>
 

@@ -239,8 +239,7 @@ function AdminOrdersView() {
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="eyebrow">Admin</p>
-          <h1 className="mt-2 font-display text-h2 text-foreground">Orders</h1>
+          <h1 className="font-display text-h2 text-foreground">Orders</h1>
           <p className="mt-1 text-body-sm text-muted-foreground">{total} order{total === 1 ? "" : "s"}{status !== "all" ? ` · ${status}` : ""} · click an order for full detail</p>
         </div>
         <select
