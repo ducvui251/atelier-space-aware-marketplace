@@ -38,9 +38,11 @@ export function RevenueTrendChart({ series, currency, from, to }: RevenueTrendCh
   const peakIndex = series.reduce((best, point, i) => (point.amount > series[best].amount ? i : best), 0);
   const latestIndex = series.length - 1;
   const width = 600;
-  const height = 180;
   const labelSpace = 22; // headroom above bars for direct value labels
-  const chartHeight = height - labelSpace;
+  const axisSpace = 18; // headroom below bars for the date axis
+  const barsHeight = 158;
+  const height = labelSpace + barsHeight + axisSpace;
+  const baselineY = labelSpace + barsHeight;
   const gap = 4;
   const barWidth = (width - gap * (series.length - 1)) / series.length;
   const summary = `Revenue trend from ${fromLabel} to ${toLabel}: total ${formatPrice(total, currency)} across ${series.length} day${series.length === 1 ? "" : "s"}.`;
@@ -49,20 +51,27 @@ export function RevenueTrendChart({ series, currency, from, to }: RevenueTrendCh
     return new Date(period).toLocaleDateString("en-US", { month: "short", day: "numeric" });
   }
 
+  // Thin axis ticks so labels never collide: past ~8 bars, only every Nth
+  // date is drawn (always keeping the first and last), same as a
+  // y-axis rounding to clean values rather than labeling every point.
+  const maxTicks = 8;
+  const tickStride = Math.max(1, Math.ceil(series.length / maxTicks));
+  const isTick = (i: number) => i === 0 || i === latestIndex || i % tickStride === 0;
+
   return (
     <div className="flex flex-col gap-2">
-      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={summary} className="h-44 w-full overflow-visible">
+      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={summary} className="h-48 w-full overflow-visible">
         {/* Baseline — recessive, grounds the bars instead of letting them float. */}
-        <line x1={0} y1={height} x2={width} y2={height} className="stroke-border" strokeWidth={1} />
+        <line x1={0} y1={baselineY} x2={width} y2={baselineY} className="stroke-border" strokeWidth={1} />
         {series.map((point, i) => {
           const ratio = point.amount / max;
           // Sequential ramp within one hue: light tint at low values, full
           // strength at the peak, never fully transparent so a $0 day still
           // registers as a mark rather than disappearing.
           const opacity = point.amount > 0 ? 0.28 + 0.72 * ratio : 0.12;
-          const barHeight = ratio * (chartHeight - 8);
+          const barHeight = ratio * (barsHeight - 8);
           const x = i * (barWidth + gap);
-          const y = height - barHeight;
+          const y = baselineY - barHeight;
           const isCallout = i === peakIndex || i === latestIndex;
           return (
             <g key={point.period}>
@@ -79,11 +88,21 @@ export function RevenueTrendChart({ series, currency, from, to }: RevenueTrendCh
               {isCallout && point.amount > 0 ? (
                 <text
                   x={x + barWidth / 2}
-                  y={Math.max(y - 6, 10)}
+                  y={Math.max(y - 6, labelSpace - 12)}
                   textAnchor="middle"
-                  className="fill-foreground text-[10px] font-medium"
+                  className="fill-foreground font-display text-[11px] font-medium"
                 >
                   {formatPrice(point.amount, currency)}
+                </text>
+              ) : null}
+              {isTick(i) ? (
+                <text
+                  x={x + barWidth / 2}
+                  y={baselineY + 13}
+                  textAnchor="middle"
+                  className="fill-muted-foreground text-[9px]"
+                >
+                  {dayLabel(point.period)}
                 </text>
               ) : null}
             </g>
