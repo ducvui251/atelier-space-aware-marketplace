@@ -1,3 +1,6 @@
+"use client";
+
+import * as React from "react";
 import { formatPrice } from "@/lib/utils";
 
 interface RevenueTrendChartProps {
@@ -20,8 +23,14 @@ interface RevenueTrendChartProps {
  * at the peak. The peak and most-recent bar get a direct value label
  * (selective, not one on every bar) so the headline numbers don't require
  * hovering to read.
+ *
+ * Every bar also carries its own hover/focus tooltip (interaction.md):
+ * the mark itself is the hit target, sized past the visible bar so short
+ * bars are still easy to land on, and the hovered/focused bar lifts to
+ * full opacity so the reader sees it respond.
  */
 export function RevenueTrendChart({ series, currency, from, to }: RevenueTrendChartProps) {
+  const [activeIndex, setActiveIndex] = React.useState<number | null>(null);
   const fromLabel = new Date(from).toLocaleDateString("en-US", { month: "short", day: "numeric" });
   const toLabel = new Date(to).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
@@ -58,6 +67,13 @@ export function RevenueTrendChart({ series, currency, from, to }: RevenueTrendCh
   const tickStride = Math.max(1, Math.ceil(series.length / maxTicks));
   const isTick = (i: number) => i === 0 || i === latestIndex || i % tickStride === 0;
 
+  const active = activeIndex !== null ? series[activeIndex] : null;
+  const tooltipWidth = 96;
+  const tooltipHeight = 34;
+  const tooltipX = activeIndex !== null
+    ? Math.min(Math.max(activeIndex * (barWidth + gap) + barWidth / 2 - tooltipWidth / 2, 0), width - tooltipWidth)
+    : 0;
+
   return (
     <div className="flex flex-col gap-2">
       <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={summary} className="h-48 w-full overflow-visible">
@@ -65,10 +81,12 @@ export function RevenueTrendChart({ series, currency, from, to }: RevenueTrendCh
         <line x1={0} y1={baselineY} x2={width} y2={baselineY} className="stroke-border" strokeWidth={1} />
         {series.map((point, i) => {
           const ratio = point.amount / max;
+          const isActive = activeIndex === i;
           // Sequential ramp within one hue: light tint at low values, full
           // strength at the peak, never fully transparent so a $0 day still
-          // registers as a mark rather than disappearing.
-          const opacity = point.amount > 0 ? 0.28 + 0.72 * ratio : 0.12;
+          // registers as a mark rather than disappearing. The active bar
+          // lifts to full strength so hover/focus reads as a response.
+          const opacity = isActive ? 1 : point.amount > 0 ? 0.28 + 0.72 * ratio : 0.12;
           const barHeight = ratio * (barsHeight - 8);
           const x = i * (barWidth + gap);
           const y = baselineY - barHeight;
@@ -85,10 +103,8 @@ export function RevenueTrendChart({ series, currency, from, to }: RevenueTrendCh
                 width={barWidth}
                 height={Math.max(barHeight, point.amount > 0 ? 2 : 0)}
                 rx={2}
-                style={{ fill: "var(--primary)", fillOpacity: opacity }}
-              >
-                <title>{`${dayLabel(point.period)}: ${formatPrice(point.amount, currency)}`}</title>
-              </rect>
+                style={{ fill: "var(--primary)", fillOpacity: opacity, transition: "fill-opacity 120ms ease" }}
+              />
               {isCallout && point.amount > 0 ? (
                 <text
                   x={x + barWidth / 2}
@@ -109,9 +125,39 @@ export function RevenueTrendChart({ series, currency, from, to }: RevenueTrendCh
                   {dayLabel(point.period)}
                 </text>
               ) : null}
+              {/* Hit target — the full column height, not just the visible
+                  bar, so a near-empty day is still easy to hover/focus
+                  (interaction.md: the mark's hit area extends past its
+                  painted pixels). Transparent; the rect above carries the
+                  paint. */}
+              <rect
+                x={x}
+                y={labelSpace}
+                width={barWidth}
+                height={barsHeight}
+                fill="transparent"
+                tabIndex={0}
+                role="img"
+                aria-label={`${dayLabel(point.period)}: ${formatPrice(point.amount, currency)}`}
+                className="cursor-pointer outline-none"
+                onPointerEnter={() => setActiveIndex(i)}
+                onPointerLeave={() => setActiveIndex((current) => (current === i ? null : current))}
+                onFocus={() => setActiveIndex(i)}
+                onBlur={() => setActiveIndex((current) => (current === i ? null : current))}
+              />
             </g>
           );
         })}
+        {active ? (
+          <foreignObject x={tooltipX} y={0} width={tooltipWidth} height={tooltipHeight} className="pointer-events-none overflow-visible">
+            <div className="flex flex-col items-center gap-0.5 rounded-md border border-border bg-surface px-2 py-1 text-center shadow-md">
+              <span className="font-display text-[11px] font-medium leading-none text-foreground">
+                {formatPrice(active.amount, currency)}
+              </span>
+              <span className="text-[9px] leading-none text-muted-foreground">{dayLabel(active.period)}</span>
+            </div>
+          </foreignObject>
+        ) : null}
       </svg>
       <div className="flex items-center justify-between text-caption text-muted-foreground">
         <span>{summary}</span>
