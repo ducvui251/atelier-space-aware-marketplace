@@ -44,7 +44,11 @@ const artworkSchema = z
     orientation: z.enum(["portrait", "landscape", "square"]),
     editionType: z.enum(["original", "limited-edition"]),
     year: z.coerce.number().int().min(1900).max(new Date().getFullYear() + 1),
-    imageUrl: z.string().trim().url("Upload an image before saving"),
+    // Accepts both a fresh absolute upload URL and the relative paths
+    // (e.g. "/img/met-import/...") that existing artworks were seeded
+    // with — z.string().url() rejects the latter outright, which forced
+    // an artist to pick a brand new image just to save an unrelated edit.
+    imageUrl: z.string().trim().min(1, "Upload an image before saving").refine((value) => /^https?:\/\//.test(value) || value.startsWith("/"), "Upload an image before saving"),
     coaUrl: z.string().trim().url("Invalid URL").optional().or(z.literal("")),
     description: z.string().trim().optional(),
     packageWeightGrams: z.coerce.number().positive("Must be greater than 0").optional().or(z.literal("")),
@@ -178,7 +182,18 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
   }
 
   return (
-    <form onSubmit={readOnly ? (e) => e.preventDefault() : handleSubmit(submit)} className="flex max-w-2xl flex-col gap-4">
+    <form
+      onSubmit={readOnly ? (e) => e.preventDefault() : handleSubmit(submit)}
+      onKeyDown={(e) => {
+        // Enter inside a text/number field submits the form natively;
+        // require the actual Save/Create button so a stray Enter (e.g.
+        // while typing dominant colors) can't fire an early submit.
+        if (e.key === "Enter" && e.target instanceof HTMLElement && e.target.tagName !== "TEXTAREA") {
+          e.preventDefault();
+        }
+      }}
+      className="flex max-w-2xl flex-col gap-4"
+    >
       {formError ? (
         <p
           role="alert"
@@ -201,13 +216,13 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
           <Input {...register("medium")} className={cn(errors.medium && "border-destructive")} />
         </Field>
         <Field label="Width (cm) *" error={errors.widthCm?.message}>
-          <Input type="number" step="1" {...register("widthCm")} className={cn(errors.widthCm && "border-destructive")} />
+          <Input type="number" step="0.01" {...register("widthCm")} className={cn(errors.widthCm && "border-destructive")} />
         </Field>
         <Field label="Height (cm) *" error={errors.heightCm?.message}>
-          <Input type="number" step="1" {...register("heightCm")} className={cn(errors.heightCm && "border-destructive")} />
+          <Input type="number" step="0.01" {...register("heightCm")} className={cn(errors.heightCm && "border-destructive")} />
         </Field>
         <Field label="Price *" error={errors.price?.message}>
-          <Input type="number" step="1" {...register("price")} className={cn(errors.price && "border-destructive")} />
+          <Input type="number" step="0.01" {...register("price")} className={cn(errors.price && "border-destructive")} />
         </Field>
         <Field label="Currency *" error={errors.currency?.message}>
           <Input {...register("currency")} className={cn(errors.currency && "border-destructive")} />
@@ -255,7 +270,7 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
       <p className="eyebrow mt-2">Shipping</p>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Packed weight (grams)" error={errors.packageWeightGrams?.message}>
-          <Input type="number" step="1" {...register("packageWeightGrams")} placeholder="e.g. 1500" />
+          <Input type="number" step="0.01" {...register("packageWeightGrams")} placeholder="e.g. 1500" />
         </Field>
         <Field label="Shipping method *" error={errors.shippingMethod?.message}>
           <select
@@ -268,7 +283,7 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
         </Field>
         {shippingMethod === "flat_rate" ? (
           <Field label="Flat shipping amount *" error={errors.flatRateAmount?.message}>
-            <Input type="number" step="1" {...register("flatRateAmount")} />
+            <Input type="number" step="0.01" {...register("flatRateAmount")} />
           </Field>
         ) : null}
       </div>
