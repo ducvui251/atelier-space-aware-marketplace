@@ -265,8 +265,7 @@ function OrdersView() {
 export default function OrdersPage() {
   return (
     <PageContainer className="py-10">
-      <p className="eyebrow">Your orders</p>
-      <h1 className="mt-2 font-display text-h1 text-foreground">Orders</h1>
+      <h1 className="font-display text-h1 text-foreground">Orders</h1>
       <div className="mt-8">
         <RequireRole role={["buyer", "artist", "admin"]}>
           <Suspense fallback={null}>

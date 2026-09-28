@@ -82,8 +82,7 @@ export default async function ArtworksPage({ searchParams }: ArtworksPageProps) 
     <PageContainer className="py-10">
       <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
         <div>
-          <p className="eyebrow">Catalog</p>
-          <h1 className="mt-2 font-display text-h1 text-foreground">
+          <h1 className="font-display text-h1 text-foreground">
             Artworks
           </h1>
         </div>

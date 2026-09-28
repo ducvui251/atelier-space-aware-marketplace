@@ -97,8 +97,7 @@ function CartView() {
 export default function CartPage() {
   return (
     <PageContainer className="py-10">
-      <p className="eyebrow">Cart</p>
-      <h1 className="mt-2 font-display text-h1 text-foreground">Cart</h1>
+      <h1 className="font-display text-h1 text-foreground">Cart</h1>
       <div className="mt-8">
         <RequireRole role={["buyer", "artist", "admin"]}>
           <CartView />
