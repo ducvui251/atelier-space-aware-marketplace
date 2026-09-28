@@ -47,22 +47,71 @@ function ReasonBadge({ artwork }: { artwork: Artwork }) {
   );
 }
 
-function ArtworkRow({ artwork, onOpen }: { artwork: Artwork; onOpen: () => void }) {
+/**
+ * The thumbnail/title/badge area opens the detail modal; Approve/Reject
+ * sit beside it as their own buttons (not nested inside that trigger —
+ * nested <button>s are invalid HTML and would fight over the click) so an
+ * admin who doesn't need the detail view can still review in one click
+ * without opening anything.
+ */
+function ArtworkRow({
+  artwork,
+  onOpen,
+  onApprove,
+  onReject,
+}: {
+  artwork: Artwork;
+  onOpen: () => void;
+  onApprove: () => void;
+  onReject: (reason: string) => void;
+}) {
+  const [rejecting, setRejecting] = React.useState(false);
+  const [reason, setReason] = React.useState("");
+
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="focus-ring flex w-full flex-wrap items-center gap-4 rounded-lg border border-border bg-surface p-4 text-left transition-colors hover:bg-muted/40"
-    >
-      <div className="relative size-16 shrink-0 overflow-hidden rounded-md bg-muted">
-        <ArtworkImage src={artwork.imageUrl} alt={artwork.title} fill sizes="64px" className="object-cover" />
-      </div>
-      <div className="min-w-[180px] flex-1">
-        <p className="text-body font-medium text-foreground">{artwork.title}</p>
-        <p className="text-caption text-muted-foreground">{artwork.artist} · {artwork.medium}</p>
-      </div>
-      <ReasonBadge artwork={artwork} />
-    </button>
+    <div className="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-surface p-4">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="focus-ring flex min-w-[220px] flex-1 items-center gap-4 rounded-md text-left"
+      >
+        <div className="relative size-16 shrink-0 overflow-hidden rounded-md bg-muted">
+          <ArtworkImage src={artwork.imageUrl} alt={artwork.title} fill sizes="64px" className="object-cover" />
+        </div>
+        <div className="min-w-[140px] flex-1">
+          <p className="text-body font-medium text-foreground">{artwork.title}</p>
+          <p className="text-caption text-muted-foreground">{artwork.artist} · {artwork.medium}</p>
+        </div>
+        <ReasonBadge artwork={artwork} />
+      </button>
+
+      {rejecting ? (
+        <div className="flex min-w-[260px] flex-1 flex-wrap items-center gap-2">
+          <Input
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Rejection reason"
+            className="h-9 flex-1"
+            autoFocus
+          />
+          <Button size="sm" variant="outline" disabled={!reason.trim()} onClick={() => onReject(reason.trim())}>
+            Confirm reject
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setRejecting(false)}>
+            Cancel
+          </Button>
+        </div>
+      ) : (
+        <div className="flex shrink-0 gap-2">
+          <Button size="sm" onClick={onApprove}>
+            Approve
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setRejecting(true)}>
+            Reject
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -227,7 +276,13 @@ function PendingArtworksQueue() {
       ) : (
         <div className="mt-8 flex flex-col gap-3">
           {pendingArtworks.map((artwork) => (
-            <ArtworkRow key={artwork.id} artwork={artwork} onOpen={() => setSelectedId(artwork.id)} />
+            <ArtworkRow
+              key={artwork.id}
+              artwork={artwork}
+              onOpen={() => setSelectedId(artwork.id)}
+              onApprove={() => reviewArtwork(artwork.id, "verified")}
+              onReject={(reason) => reviewArtwork(artwork.id, "rejected", reason)}
+            />
           ))}
         </div>
       )}
