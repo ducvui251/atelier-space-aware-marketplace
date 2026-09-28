@@ -121,7 +121,7 @@ async function handleAdminEvent(event: ConsumedEvent): Promise<void> {
         type: "ArtworkPublished",
         title: "New artwork submitted",
         body: `"${published.data.title}" by ${published.data.artistName}`,
-        link: `/admin/artworks/${published.data.artworkId}`,
+        link: `/admin/artworks/pending?artwork=${published.data.artworkId}`,
       });
     }
     return;
@@ -135,7 +135,7 @@ async function handleAdminEvent(event: ConsumedEvent): Promise<void> {
         type: "ArtworkResubmitted",
         title: "Artwork resubmitted for review",
         body: `"${resubmitted.data.title}" by ${resubmitted.data.artistName}${changeNote}`,
-        link: `/admin/artworks/${resubmitted.data.artworkId}`,
+        link: `/admin/artworks/pending?artwork=${resubmitted.data.artworkId}`,
       });
     }
   }

@@ -27,11 +27,11 @@ function ArtworkFormView() {
   return (
     <>
       <Link
-        href={`/admin/artworks/${encodeURIComponent(params.id)}`}
+        href={`/admin/artworks/pending?artwork=${encodeURIComponent(params.id)}`}
         className="focus-ring inline-flex items-center gap-2 text-body-sm text-muted-foreground transition-colors hover:text-foreground"
       >
         <ArrowLeft className="size-4" />
-        Back to review detail
+        Back to review popup
       </Link>
 
       <h1 className="mt-6 font-display text-h2 text-foreground">{loading ? "Artwork form" : artwork?.title ?? "Artwork form"}</h1>
