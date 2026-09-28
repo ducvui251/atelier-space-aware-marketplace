@@ -12,7 +12,7 @@ interface CollectionCardProps {
 export function CollectionCard({ collection, className }: CollectionCardProps) {
   return (
     <Link
-      href="/artworks"
+      href={`/collections/${collection.slug}`}
       className={cn(
         "group focus-ring relative flex aspect-[4/5] w-full flex-col justify-end overflow-hidden rounded-lg bg-muted",
         className,

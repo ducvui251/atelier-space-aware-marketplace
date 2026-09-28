@@ -72,6 +72,7 @@ export const ROUTES: RouteDefinition[] = [
   // catalog-discovery
   { method: "GET", path: "/v1/catalog/artworks", service: "catalog-discovery", summary: "Search the catalog read model", auth: "internal", requestSchema: ArtworkSearchQuerySchema, requestLocation: "query", successStatus: 200, errorStatuses: [400, 401] },
   { method: "GET", path: "/v1/catalog/collections", service: "catalog-discovery", summary: "List curated collections with live artwork counts", auth: "internal", successStatus: 200, errorStatuses: [401, 500] },
+  { method: "GET", path: "/v1/catalog/collections/{slug}", service: "catalog-discovery", summary: "Get one curated collection with its artworks", auth: "internal", successStatus: 200, errorStatuses: [401, 404] },
 
   // artist-artwork
   { method: "GET", path: "/v1/artist-artwork/artworks", service: "artist-artwork", summary: "List canonical artworks", auth: "internal", successStatus: 200, errorStatuses: [401] },
