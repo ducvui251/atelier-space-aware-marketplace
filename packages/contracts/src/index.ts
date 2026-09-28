@@ -30,6 +30,16 @@ export interface Artwork {
   packageWeightGrams?: number;
   shippingMethod: ShippingMethod;
   flatRateAmount?: number;
+  /**
+   * createdAt/updatedAt are set from the same `now()` in a single INSERT
+   * (catalog-repository.ts's createPersistedArtwork), so they're identical
+   * at creation — `createdAt === updatedAt` is how the admin queue tells a
+   * first-time submission apart from a resubmission-after-edit (any PATCH
+   * bumps updatedAt and resets verification_status to pending) without a
+   * separate "reason" column.
+   */
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface Artist {

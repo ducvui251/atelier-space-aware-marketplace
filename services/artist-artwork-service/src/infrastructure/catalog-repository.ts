@@ -12,6 +12,7 @@ type ArtworkRow = {
   creation_year: number | null; description: string | null;
   verification_note: string | null; reviewed_by: string | null; reviewed_at: string | null;
   package_weight_grams: string | null; shipping_method: Artwork["shippingMethod"]; flat_rate_amount: string | null;
+  created_at: string; updated_at: string;
 };
 
 type ArtistRow = {
@@ -27,7 +28,8 @@ const artworkSql = `
          a.styles, a.dominant_colors, a.edition_type, a.availability, a.verification_status,
          ai.image_url, a.orientation, a.creation_year, a.description,
          a.verification_note, a.reviewed_by::text, a.reviewed_at::text,
-         a.package_weight_grams::text, a.shipping_method, a.flat_rate_amount::text
+         a.package_weight_grams::text, a.shipping_method, a.flat_rate_amount::text,
+         a.created_at::text, a.updated_at::text
   from artist_artwork.artworks a
   join artist_artwork.artist_profiles ap on ap.id = a.artist_id
   left join lateral (
@@ -51,6 +53,7 @@ function mapArtwork(row: ArtworkRow): Artwork {
     ...(row.reviewed_at ? { reviewedAt: row.reviewed_at } : {}),
     ...(row.package_weight_grams ? { packageWeightGrams: Number(row.package_weight_grams) } : {}),
     ...(row.flat_rate_amount ? { flatRateAmount: Number(row.flat_rate_amount) } : {}),
+    createdAt: row.created_at, updatedAt: row.updated_at,
   };
 }
 
