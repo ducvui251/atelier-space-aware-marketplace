@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   BadgeCheck,
   FileCheck,
+  Flag,
   Heart,
   ShieldCheck,
   ShoppingBag,
@@ -29,7 +30,74 @@ import { Badge } from "@/components/ui/badge";
 import { cn, formatPrice } from "@/lib/utils";
 import { artworkAspect } from "@/lib/artwork-aspect";
 import { useAuth, useCart, useSaved } from "@/lib/client/hooks";
+import { apiFetch } from "@/lib/client/api";
 import type { Artist, Artwork } from "@/types";
+
+/** Etsy-style "Report this item" — sits right under the artwork, open to
+ * any visitor regardless of whether they've ever bought anything, unlike
+ * the post-purchase complaint form on the orders page. */
+function ReportArtworkForm({ artworkId, onRequireAuth }: { artworkId: string; onRequireAuth: () => boolean }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  if (submitted) {
+    return <p className="text-caption text-warning-foreground">Thanks — our team will take a look.</p>;
+  }
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          if (!onRequireAuth()) return;
+          setOpen(true);
+        }}
+        className="focus-ring inline-flex items-center gap-1.5 rounded-sm text-caption text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground"
+      >
+        <Flag className="size-3.5" />
+        Report this item
+      </button>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <textarea
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        rows={2}
+        placeholder="What's wrong with this listing? (e.g. copyright, misleading, inappropriate…)"
+        className="focus-ring w-full rounded-md border border-border bg-surface px-3 py-2 text-body-sm text-foreground"
+      />
+      <div className="flex gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!reason.trim() || submitting}
+          onClick={async () => {
+            setSubmitting(true);
+            try {
+              await apiFetch(`/api/artworks/${encodeURIComponent(artworkId)}/complaints`, {
+                method: "POST",
+                body: JSON.stringify({ reason: reason.trim() }),
+              });
+              setSubmitted(true);
+            } finally {
+              setSubmitting(false);
+            }
+          }}
+        >
+          {submitting ? "Submitting…" : "Submit report"}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 interface ArtworkDetailClientProps {
   artwork: Artwork;
@@ -77,6 +145,14 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
       return;
     }
     action();
+  }
+
+  function ensureAuth(): boolean {
+    if (!currentUser) {
+      router.push("/login");
+      return false;
+    }
+    return true;
   }
 
   return (
@@ -235,6 +311,10 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
                   </a>
                 </InfoRow>
               ) : null}
+            </div>
+
+            <div className="mt-4">
+              <ReportArtworkForm artworkId={artwork.id} onRequireAuth={ensureAuth} />
             </div>
           </div>
         </div>

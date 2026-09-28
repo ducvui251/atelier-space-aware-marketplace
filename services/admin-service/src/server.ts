@@ -23,7 +23,7 @@ const routes: Record<string, ServiceRouteHandler> = {
   "POST /v1/admin/complaints": async ({ request, response, correlationId }) => {
     const parsed = parseBody(CreateComplaintRequestSchema, await readJson(request));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
-    return writeServiceJson(response, 201, await createComplaint({ authUserId: parsed.data.reporterId, orderId: parsed.data.orderId, reason: parsed.data.reason, evidenceUrl: parsed.data.evidenceUrl }), correlationId);
+    return writeServiceJson(response, 201, await createComplaint({ authUserId: parsed.data.reporterId, orderId: parsed.data.orderId, artworkId: parsed.data.artworkId, reason: parsed.data.reason, evidenceUrl: parsed.data.evidenceUrl }), correlationId);
   },
   "POST /v1/admin/complaints/:id/resolve": async ({ request, url, response, correlationId }) => {
     const parsed = parseBody(ResolveComplaintRequestSchema, await readJson(request));

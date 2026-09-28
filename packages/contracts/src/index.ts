@@ -295,7 +295,7 @@ export interface AdminStats {
   complaintStatusCounts: Record<string, number>;
 }
 export type ComplaintStatus = "open" | "resolved" | "rejected";
-export interface Complaint { id: string; orderId: string; reporterId: string; reason: string; status: ComplaintStatus; resolutionNote?: string; }
+export interface Complaint { id: string; orderId?: string; artworkId?: string; reporterId: string; reason: string; status: ComplaintStatus; resolutionNote?: string; }
 
 /**
  * Admin's notification feed (§ notification gap fix): individual,

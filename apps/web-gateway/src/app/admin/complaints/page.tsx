@@ -3,7 +3,8 @@
 import * as React from "react";
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, Flag } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { Badge } from "@/components/ui/badge";
@@ -43,7 +44,17 @@ function ComplaintRow({ complaint, onChanged }: { complaint: Complaint; onChange
     <div className="rounded-lg border border-border bg-surface p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-body font-medium text-foreground">Order {complaint.orderId}</p>
+          {complaint.orderId ? (
+            <p className="text-body font-medium text-foreground">Order {complaint.orderId}</p>
+          ) : (
+            <p className="flex items-center gap-1.5 text-body font-medium text-foreground">
+              <Flag className="size-4 text-warning-foreground" />
+              Reported artwork —{" "}
+              <Link href={`/artworks/${complaint.artworkId}`} target="_blank" className="underline underline-offset-2 hover:text-foreground">
+                view listing
+              </Link>
+            </p>
+          )}
         </div>
         <Badge variant={complaint.status === "open" ? "warning" : complaint.status === "resolved" ? "success" : "destructive"} className="capitalize">
           {complaint.status}

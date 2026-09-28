@@ -2,10 +2,18 @@ import type { AdminNotification, Complaint } from "@atelier/contracts";
 import { query } from "@atelier/persistence";
 import { requestInternalService } from "@atelier/config/service-client";
 
-type ComplaintRow = { id: string; order_id: string; reporter_id: string; reason: string; status: Complaint["status"]; resolution_note: string | null };
+type ComplaintRow = { id: string; order_id: string | null; artwork_id: string | null; reporter_id: string; reason: string; status: Complaint["status"]; resolution_note: string | null };
 
 function mapComplaint(row: ComplaintRow): Complaint {
-  return { id: row.id, orderId: row.order_id, reporterId: row.reporter_id, reason: row.reason, status: row.status, ...(row.resolution_note ? { resolutionNote: row.resolution_note } : {}) };
+  return {
+    id: row.id,
+    reporterId: row.reporter_id,
+    reason: row.reason,
+    status: row.status,
+    ...(row.order_id ? { orderId: row.order_id } : {}),
+    ...(row.artwork_id ? { artworkId: row.artwork_id } : {}),
+    ...(row.resolution_note ? { resolutionNote: row.resolution_note } : {}),
+  };
 }
 
 type NotificationRow = { id: string; type: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string };
@@ -52,18 +60,18 @@ export async function markAllNotificationsRead(): Promise<void> {
  */
 export async function listComplaints(): Promise<Complaint[]> {
   const rows = await query<ComplaintRow>(
-    `select id::text, order_id::text, reporter_id::text, reason, status, resolution_note
+    `select id::text, order_id::text, artwork_id::text, reporter_id::text, reason, status, resolution_note
      from admin.complaints order by (status = 'open') desc, created_at desc`,
   );
   return rows.map(mapComplaint);
 }
 
-export async function createComplaint(input: { authUserId: string; orderId: string; reason: string; evidenceUrl?: string }): Promise<Complaint> {
+export async function createComplaint(input: { authUserId: string; orderId?: string; artworkId?: string; reason: string; evidenceUrl?: string }): Promise<Complaint> {
   const rows = await query<ComplaintRow>(
-    `insert into admin.complaints (order_id, reporter_id, reason, evidence_url)
-     values ($2::uuid, $1::uuid, $3, $4)
-     returning id::text, order_id::text, reporter_id::text, reason, status, resolution_note`,
-    [input.authUserId, input.orderId, input.reason, input.evidenceUrl ?? null],
+    `insert into admin.complaints (order_id, artwork_id, reporter_id, reason, evidence_url)
+     values ($2::uuid, $3::uuid, $1::uuid, $4, $5)
+     returning id::text, order_id::text, artwork_id::text, reporter_id::text, reason, status, resolution_note`,
+    [input.authUserId, input.orderId ?? null, input.artworkId ?? null, input.reason, input.evidenceUrl ?? null],
   );
   // No event round-trip needed here — Admin already owns this row (same
   // request, same schema), unlike ArtworkPublished/ArtworkResubmitted which
@@ -71,7 +79,7 @@ export async function createComplaint(input: { authUserId: string; orderId: stri
   const reasonPreview = input.reason.length > 80 ? `${input.reason.slice(0, 80)}…` : input.reason;
   await insertNotification({
     type: "ComplaintOpened",
-    title: "New complaint",
+    title: input.artworkId && !input.orderId ? "Item reported" : "New complaint",
     body: reasonPreview,
     link: "/admin/complaints",
   });
