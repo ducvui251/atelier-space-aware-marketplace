@@ -1,9 +1,9 @@
 "use client";
 
-import { Component, Suspense, useLayoutEffect, useState, type ReactNode } from "react";
-import { useTexture, Html } from "@react-three/drei";
+import { useEffect, useState } from "react";
+import { Html } from "@react-three/drei";
 import type { ThreeEvent } from "@react-three/fiber";
-import { SRGBColorSpace } from "three";
+import { SRGBColorSpace, TextureLoader, type Texture } from "three";
 import { textureImageUrl } from "@/lib/image-hosts";
 
 interface ArtworkMeshProps {
@@ -49,43 +49,37 @@ function TexturedPanel({
   widthMeters,
   heightMeters,
   textureUrl,
+  color,
 }: {
   widthMeters: number;
   heightMeters: number;
   textureUrl: string;
+  color: string;
 }) {
-  const texture = useTexture(textureUrl);
-  // Photos are sRGB; left at the loader's default (no colour space) they
-  // render washed out under the renderer's sRGB output.
-  useLayoutEffect(() => {
-    texture.colorSpace = SRGBColorSpace;
-    texture.needsUpdate = true;
-  }, [texture]);
-  return (
-    <mesh position={[0, 0, FRAME_DEPTH / 2 + 0.001]}>
-      <planeGeometry args={[widthMeters, heightMeters]} />
-      <meshStandardMaterial map={texture} />
-    </mesh>
-  );
-}
+  const [texture, setTexture] = useState<Texture | null>(null);
+  useEffect(() => {
+    let active = true;
+    let loadedTexture: Texture | null = null;
+    new TextureLoader().load(textureUrl, (loaded) => {
+      if (!active) {
+        loaded.dispose();
+        return;
+      }
+      loaded.colorSpace = SRGBColorSpace;
+      loaded.needsUpdate = true;
+      loadedTexture = loaded;
+      setTexture(loaded);
+    }, undefined, () => {
+      if (active) setTexture(null);
+    });
+    return () => {
+      active = false;
+      loadedTexture?.dispose();
+    };
+  }, [textureUrl]);
 
-/**
- * useTexture surfaces a failed image load by throwing, and without a boundary
- * that unmounts the whole Canvas (the builder/viewer page died to a single
- * un-loadable image). Fall back to the placeholder panel for just this one
- * artwork instead. Keyed on the URL by the caller so a new image gets a fresh
- * attempt.
- */
-class TextureErrorBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-
-  render() {
-    return this.state.failed ? this.props.fallback : this.props.children;
-  }
+  if (!texture) return <ColorPanel widthMeters={widthMeters} heightMeters={heightMeters} color={color} />;
+  return <mesh position={[0, 0, FRAME_DEPTH / 2 + 0.001]}><planeGeometry args={[widthMeters, heightMeters]} /><meshStandardMaterial map={texture} /></mesh>;
 }
 
 /**
@@ -151,11 +145,7 @@ export function ArtworkMesh({
         />
       </mesh>
       {textureUrl ? (
-        <TextureErrorBoundary key={textureUrl} fallback={placeholder}>
-          <Suspense fallback={placeholder}>
-            <TexturedPanel widthMeters={widthMeters} heightMeters={heightMeters} textureUrl={textureUrl} />
-          </Suspense>
-        </TextureErrorBoundary>
+        <TexturedPanel key={textureUrl} widthMeters={widthMeters} heightMeters={heightMeters} textureUrl={textureUrl} color={color} />
       ) : (
         placeholder
       )}

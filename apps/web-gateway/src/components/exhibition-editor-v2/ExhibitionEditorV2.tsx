@@ -262,6 +262,7 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
   const [stairType, setStairType] = useState<ExhibitionSceneStairType>("straight");
   const [previewMode, setPreviewMode] = useState(false);
   const [selectedPathId, setSelectedPathId] = useState<string | null>(null);
+  const [selectedGuidedPointId, setSelectedGuidedPointId] = useState<string | null>(null);
   const [placementTarget, setPlacementTarget] = useState<{ pathId: string; pointId: string } | null>(null);
   const cameraPoseRef = useRef<EditorCameraPose | null>(null);
   const sharedPlacementsResource = useApiResource<{ items: ExhibitionPlacement[]; total: number }>(
@@ -394,6 +395,22 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
     () => (state.scene.stairs ?? []).filter((stair) => stair.levelId === activeLevel?.id),
     [activeLevel?.id, state.scene.stairs],
   );
+  const levelGuidedPaths = (state.scene.guidedPaths ?? []).filter((path) => path.levelId === activeLevel?.id);
+  const activeGuidedPath = levelGuidedPaths.find((path) => path.id === selectedPathId) ?? levelGuidedPaths[0] ?? null;
+  const placedGuidedPoints = [...(activeGuidedPath?.points ?? [])].filter((point) => point.position).sort((a, b) => a.order - b.order);
+  const selectedGuidedPoint = placedGuidedPoints.find((point) => point.id === selectedGuidedPointId) ?? placedGuidedPoints[0] ?? null;
+  const selectedGuidedPointIndex = selectedGuidedPoint ? placedGuidedPoints.findIndex((point) => point.id === selectedGuidedPoint.id) : -1;
+  const nextGuidedPointPosition = placedGuidedPoints[selectedGuidedPointIndex + 1]?.position;
+  const defaultCameraYaw = selectedGuidedPoint?.position
+    ? Math.atan2(selectedGuidedPoint.position[0] - (nextGuidedPointPosition?.[0] ?? 0), selectedGuidedPoint.position[1] - (nextGuidedPointPosition?.[1] ?? 0))
+    : 0;
+  const selectedGuidedCamera = selectedGuidedPoint?.position ? {
+    id: selectedGuidedPoint.id,
+    title: selectedGuidedPoint.title,
+    position: selectedGuidedPoint.position,
+    yaw: selectedGuidedPoint.cameraYaw ?? defaultCameraYaw,
+    pitch: selectedGuidedPoint.cameraPitch ?? 0,
+  } : undefined;
   const dirty = JSON.stringify(state.scene) !== JSON.stringify(savedScene);
 
   function selectTool(tool: EditorTool) {
@@ -440,8 +457,7 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
         method: "PATCH",
         body: JSON.stringify({ scene: sceneOverride }),
       });
-      const persistedScene = updated.scene ?? sceneOverride;
-      setSavedScene(persistedScene);
+      setSavedScene(sceneOverride);
       setExhibition(updated);
       setSavedMessage("Space saved");
       failedAutoSaveScene.current = null;
@@ -493,6 +509,16 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
     setSavedMessage(null);
   }
 
+  function selectGuidedPoint(pathId: string, pointId: string) {
+    setSelectedPathId(pathId);
+    setSelectedGuidedPointId(pointId);
+  }
+
+  function commitGuidedCameraRotation(pointId: string, yaw: number, pitch: number) {
+    const path = (state.scene.guidedPaths ?? []).find((candidate) => candidate.points.some((point) => point.id === pointId));
+    if (path) updateGuidedPoint(path.id, pointId, { cameraYaw: yaw, cameraPitch: pitch });
+  }
+
   function deleteGuidedPoint(pathId: string, pointId: string) {
     dispatch({ type: "delete-guided-point", pathId, pointId });
     if (placementTarget?.pathId === pathId && placementTarget.pointId === pointId) setPlacementTarget(null);
@@ -511,20 +537,20 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
   }
 
   function handleGroundPointerDown(point: [number, number]) {
-    const workspacePoint = clampPointToWorkspace(snapPoint(point));
     if (activeStep === 3 && placementTarget) {
-      dispatch({ type: "place-guided-point", ...placementTarget, position: workspacePoint });
+      dispatch({ type: "place-guided-point", ...placementTarget, position: clampPointToWorkspace(snapPoint(point)) });
+      setSelectedGuidedPointId(placementTarget.pointId);
       setPlacementTarget(null);
       setSavedMessage(null);
       return false;
     }
     if (state.tool === "stair") {
-      dispatch({ type: "place-stair", point: workspacePoint, stairType });
+      dispatch({ type: "place-stair", point: clampPointToWorkspace(snapPoint(point)), stairType });
       setSavedMessage(null);
       return false;
     }
     if (state.tool === "wall") {
-      dispatch({ type: "begin-wall-draw", point: workspacePoint });
+      dispatch({ type: "begin-wall-draw", point: clampPointToWorkspace(point) });
       setSavedMessage(null);
       return true;
     } else {
@@ -601,7 +627,7 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
 
   function handleGroundPointerUp(point: [number, number]) {
     if (state.tool === "wall") {
-      dispatch({ type: "finish-wall-draw", point: clampPointToWorkspace(snapPoint(point)) });
+      dispatch({ type: "finish-wall-draw", point: clampPointToWorkspace(point) });
     }
     setSavedMessage(null);
   }
@@ -722,7 +748,7 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
                 windows={activeWindows}
                 stairs={activeStairs}
                 roofLoops={allRoofLoops}
-                showCeilings={false}
+                showCeilings={previewMode}
                 roomTemplateId={exhibition?.roomTemplateId}
                 style={sceneStyle}
                 cameraPoseRef={cameraPoseRef}
@@ -741,7 +767,7 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
               />
             ) : null}
             {!previewMode ? <div className="pointer-events-none absolute left-4 top-4 rounded-md border border-border bg-surface/90 px-3 py-2 text-caption text-muted-foreground">
-              <p>{state.tool === "wall" ? "Click and drag on the grid to create a wall" : state.tool === "door" ? "Select a door type, then click a wall to place it" : state.tool === "window" ? "Select a wall to add a window" : state.tool === "stair" ? "Click the grid to place stairs" : "Select a wall to edit it"}{state.pendingWallStart ? " · Release to create the wall" : ""}</p>
+              <p>{state.tool === "wall" ? "Click and drag on the grid or a wall endpoint to connect walls" : state.tool === "door" ? "Select a door type, then click a wall to place it" : state.tool === "window" ? "Select a wall to add a window" : state.tool === "stair" ? "Click the grid to place stairs" : "Select a wall to edit it"}{state.pendingWallStart ? " · Release to create the wall" : ""}</p>
               <p className="mt-1">Left click select · Alt+left-drag orbit · middle-drag pan · right mouse + W/A/S/D fly · Q down / E up · Shift for 2× speed</p>
             </div> : null}
 
@@ -973,7 +999,10 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
                 readOnly
                 cameraPoseRef={cameraPoseRef}
                 groundPlacementEnabled={Boolean(placementTarget)}
-                guidedPoints={(state.scene.guidedPaths ?? []).filter((path) => path.levelId === activeLevel.id).flatMap((path) => path.points.flatMap((point) => point.position ? [{ id: point.id, title: point.title, order: point.order, position: point.position, selected: placementTarget?.pointId === point.id }] : []))}
+                guidedPoints={levelGuidedPaths.flatMap((path) => path.points.flatMap((point) => point.position ? [{ id: point.id, pathId: path.id, title: point.title, order: point.order, position: point.position, selected: placementTarget?.pointId === point.id || selectedGuidedPoint?.id === point.id }] : []))}
+                guidedCameraPoint={selectedGuidedCamera}
+                onSelectGuidedPoint={placementTarget ? undefined : selectGuidedPoint}
+                onGuidedCameraRotationCommit={commitGuidedCameraRotation}
                 selectedWallId={null}
                 onSelectWall={() => undefined}
                 onGroundPointerDown={handleGroundPointerDown}
@@ -990,6 +1019,7 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
                 paths={state.scene.guidedPaths ?? []}
                 levelId={activeLevel.id}
                 selectedPathId={selectedPathId}
+                selectedPointId={selectedGuidedPoint?.id ?? null}
                 placementTarget={placementTarget}
                 onSelectPath={setSelectedPathId}
                 onCreatePath={createGuidedPath}
@@ -998,6 +1028,7 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
                 onCreatePoint={createGuidedPoint}
                 onUpdatePoint={updateGuidedPoint}
                 onDeletePoint={deleteGuidedPoint}
+                onSelectPoint={(pointId) => selectGuidedPoint(activeGuidedPath?.id ?? "", pointId)}
                 onRequestPlace={(pathId, pointId) => setPlacementTarget({ pathId, pointId })}
                 onCancelPlacement={() => setPlacementTarget(null)}
               />
@@ -1245,7 +1276,7 @@ function ShapeStyleStep({
           windows={windows}
           stairs={stairs}
           roofLoops={roofLoops}
-          showCeilings={false}
+          showCeilings={previewMode}
           roomTemplateId={roomTemplateId}
           style={style}
           readOnly

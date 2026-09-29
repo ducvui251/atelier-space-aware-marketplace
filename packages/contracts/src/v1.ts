@@ -520,6 +520,8 @@ const exhibitionSceneGuidedPointSchema = z.object({
   order: z.number().int().min(1).max(100),
   visitDurationSeconds: z.number().int().min(1).max(3600),
   position: z.tuple([z.number().finite().min(-25).max(25), z.number().finite().min(-25).max(25)]).nullable(),
+  cameraPitch: z.number().finite().min(-Math.PI / 2).max(Math.PI / 2).optional(),
+  cameraYaw: z.number().finite().min(-Math.PI * 2).max(Math.PI * 2).optional(),
   audioUrl: z.string().url().max(2048).optional(),
 }).strict();
 const exhibitionSceneGuidedPathSchema = z.object({

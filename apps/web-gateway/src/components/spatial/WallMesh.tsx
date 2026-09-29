@@ -18,6 +18,7 @@ interface WallMeshProps {
   onSelect?: () => void;
   onWallPointerMove?: (event: ThreeEvent<PointerEvent>, wall: SceneWall) => void;
   onWallPointerDown?: (event: ThreeEvent<PointerEvent>, wall: SceneWall) => void;
+  allowPointerThrough?: boolean;
   onBeginEndpointDrag?: (endpoint: "start" | "end") => void;
   doors?: ExhibitionSceneDoor[];
   windows?: GalleryWindow[];
@@ -99,6 +100,7 @@ function EndpointHandle({
       position={position}
       onPointerDown={(event) => {
         event.stopPropagation();
+        if (event.button === 0 && event.altKey) return;
         onBeginEndpointDrag(endpoint);
       }}
     >
@@ -108,7 +110,7 @@ function EndpointHandle({
   );
 }
 
-export function WallMesh({ wall, placementOnly = false, wallColor, wallpaperMap, onPaintWallpaper, selected = false, onSelect, onWallPointerMove, onWallPointerDown, onBeginEndpointDrag, doors = [], windows = [], baseY = 0, roughness = 0.9, metalness = 0 }: WallMeshProps) {
+export function WallMesh({ wall, placementOnly = false, wallColor, wallpaperMap, onPaintWallpaper, selected = false, onSelect, onWallPointerMove, onWallPointerDown, allowPointerThrough = false, onBeginEndpointDrag, doors = [], windows = [], baseY = 0, roughness = 0.9, metalness = 0 }: WallMeshProps) {
   const transform = getWallMeshTransform(wall, baseY);
   if (!transform) return null;
   const wallTexture = getWallTextureMaps();
@@ -150,8 +152,9 @@ export function WallMesh({ wall, placementOnly = false, wallColor, wallpaperMap,
       <group
         position={transform.position}
         rotation={transform.rotation}
-        onPointerDown={(event) => {
+        onPointerDown={allowPointerThrough ? undefined : (event) => {
           event.stopPropagation();
+          if (event.button === 0 && event.altKey) return;
           onWallPointerDown?.(event, wall);
           onPaintWallpaper?.(wall);
           onSelect?.();

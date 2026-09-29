@@ -36,6 +36,8 @@ function GuidedTourCamera({ target, elevation }: { target: GuidedTourTarget | nu
   const pointId = target?.point.id;
   const x = target?.point.position[0];
   const z = target?.point.position[1];
+  const cameraYaw = target?.point.cameraYaw;
+  const cameraPitch = target?.point.cameraPitch;
   const nextX = target?.nextPosition?.[0];
   const nextZ = target?.nextPosition?.[1];
 
@@ -43,13 +45,18 @@ function GuidedTourCamera({ target, elevation }: { target: GuidedTourTarget | nu
     if (!pointId || x === undefined || z === undefined) return;
     const y = elevation + 1.6;
     const toPosition = new THREE.Vector3(x, y, z);
-    const lookAt = nextX !== undefined && nextZ !== undefined
-      ? new THREE.Vector3(nextX, y, nextZ)
-      : new THREE.Vector3(0, y, 0);
-    if (lookAt.distanceToSquared(toPosition) < 0.1) lookAt.z -= 1;
     const lookObject = new THREE.Object3D();
     lookObject.position.copy(toPosition);
-    lookObject.lookAt(lookAt);
+    if (cameraYaw !== undefined || cameraPitch !== undefined) {
+      lookObject.rotation.order = "YXZ";
+      lookObject.rotation.set(cameraPitch ?? 0, cameraYaw ?? 0, 0);
+    } else {
+      const lookAt = nextX !== undefined && nextZ !== undefined
+        ? new THREE.Vector3(nextX, y, nextZ)
+        : new THREE.Vector3(0, y, 0);
+      if (lookAt.distanceToSquared(toPosition) < 0.1) lookAt.z -= 1;
+      lookObject.lookAt(lookAt);
+    }
     transition.current = {
       fromPosition: camera.position.clone(),
       toPosition,
@@ -57,7 +64,7 @@ function GuidedTourCamera({ target, elevation }: { target: GuidedTourTarget | nu
       toQuaternion: lookObject.quaternion,
       elapsed: 0,
     };
-  }, [camera, elevation, pointId, x, z, nextX, nextZ]);
+  }, [camera, cameraPitch, cameraYaw, elevation, pointId, x, z, nextX, nextZ]);
 
   useFrame((_, delta) => {
     const motion = transition.current;
@@ -138,11 +145,13 @@ export function ExhibitionLiveScene({
 
   return (
     <>
-      <PointerLockControls
-        enabled={!guidedTourTarget}
-        onLock={() => handleLockChange(true)}
-        onUnlock={() => handleLockChange(false)}
-      />
+      {!guidedTourTarget ? (
+        <PointerLockControls
+          selector="canvas"
+          onLock={() => handleLockChange(true)}
+          onUnlock={() => handleLockChange(false)}
+        />
+      ) : null}
 
       <GuidedTourCamera target={guidedTourTarget} elevation={levelElevation} />
 

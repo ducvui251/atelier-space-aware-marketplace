@@ -192,6 +192,9 @@ export interface ExhibitionSceneGuidedPoint {
   visitDurationSeconds: number;
   /** Floor position in metres; null means the point still needs placement. */
   position: [number, number] | null;
+  /** Camera pitch (X) and yaw (Y), in radians. */
+  cameraPitch?: number;
+  cameraYaw?: number;
   audioUrl?: string;
 }
 

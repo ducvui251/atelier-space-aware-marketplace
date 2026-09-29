@@ -1,8 +1,8 @@
 "use client";
 
-import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Canvas, useThree } from "@react-three/fiber";
-import { Billboard, Grid, Html, Line, OrbitControls, Text } from "@react-three/drei";
+import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Billboard, Grid, Line, OrbitControls, Text, TransformControls } from "@react-three/drei";
 import * as THREE from "three";
 import type { ExhibitionSceneDocument, ExhibitionSceneDoor, ExhibitionSceneLevel, ExhibitionSceneStair, ExhibitionSceneStyle, ExhibitionSceneWall, ExhibitionSceneWindow, SceneWall } from "@atelier/contracts";
 import type { ThreeEvent } from "@react-three/fiber";
@@ -35,7 +35,11 @@ interface ExhibitionEditorV2ViewportProps {
   rotationPivotPlanePoint?: [number, number, number];
   onRotationPivotPick?: (point: [number, number, number]) => void;
   groundPlacementEnabled?: boolean;
-  guidedPoints?: { id: string; title: string; order: number; position: [number, number]; selected?: boolean }[];
+  guidedPoints?: { id: string; pathId: string; title: string; order: number; position: [number, number]; selected?: boolean }[];
+  guidedCameraPoint?: { id: string; title: string; position: [number, number]; yaw: number; pitch: number };
+  guidedCameraRotationRef?: { current: { pointId: string; yaw: number; pitch: number } };
+  onSelectGuidedPoint?: (pathId: string, pointId: string) => void;
+  onGuidedCameraRotationCommit?: (pointId: string, yaw: number, pitch: number) => void;
   selectedWallId: string | null;
   onSelectWall: (wallId: string) => void;
   onPaintWallpaper?: (wallId: string) => void;
@@ -66,8 +70,8 @@ function Ground({
   onPointerCancel,
 }: {
   elevation: number;
-  onPointerDown: (point: [number, number]) => void;
-  onPointerUp: (point: [number, number]) => void;
+  onPointerDown: (point: [number, number], clientX: number, clientY: number) => void;
+  onPointerUp: (point: [number, number], clientX: number, clientY: number) => void;
   onPointerCancel: () => void;
 }) {
   const activePointerId = useRef<number | null>(null);
@@ -85,15 +89,19 @@ function Ground({
       rotation={[-Math.PI / 2, 0, 0]}
       onPointerDown={(event) => {
         if (event.button !== 0) return;
+        if (event.altKey) {
+          event.stopPropagation();
+          return;
+        }
         event.stopPropagation();
         activePointerId.current = event.pointerId;
         getPointerCaptureTarget(event.target)?.setPointerCapture(event.pointerId);
-        onPointerDown([event.point.x, event.point.z]);
+        onPointerDown([event.point.x, event.point.z], event.clientX, event.clientY);
       }}
       onPointerUp={(event) => {
         event.stopPropagation();
         if (!releasePointer(event)) return;
-        onPointerUp([event.point.x, event.point.z]);
+        onPointerUp([event.point.x, event.point.z], event.clientX, event.clientY);
       }}
       onPointerCancel={(event) => {
         event.stopPropagation();
@@ -126,39 +134,239 @@ function WorkspaceBoundary({ elevation }: { elevation: number }) {
   );
 }
 
-function GuidedPointMarkers({ points, elevation }: { points: NonNullable<ExhibitionEditorV2ViewportProps["guidedPoints"]>; elevation: number }) {
+function GuidedPointMarkers({ points, elevation, onSelectPoint }: { points: NonNullable<ExhibitionEditorV2ViewportProps["guidedPoints"]>; elevation: number; onSelectPoint?: (pathId: string, pointId: string) => void }) {
   return points.map((point) => (
-    <group key={point.id} position={[point.position[0], elevation + 0.08, point.position[1]]}>
+    <group key={point.id} position={[point.position[0], elevation + 0.08, point.position[1]]} onPointerDown={onSelectPoint ? (event) => { if (event.button === 0) { event.stopPropagation(); onSelectPoint(point.pathId, point.id); } } : undefined}>
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[0.28, 24]} />
         <meshBasicMaterial color={point.selected ? "#0284c7" : "#ffffff"} depthTest={false} />
       </mesh>
-      <Html center position={[0, 0.08, 0]} distanceFactor={12}>
-        <div className="pointer-events-none flex flex-col items-center">
-          <div className={`grid size-6 place-items-center rounded-full border-2 text-xs font-semibold shadow ${point.selected ? "border-sky-700 bg-sky-500 text-white" : "border-sky-500 bg-white text-sky-700"}`}>
-            {point.order}
-          </div>
-          <div className="mt-1 whitespace-nowrap rounded bg-slate-900/80 px-1.5 py-0.5 text-[10px] text-white">
-            {point.title}
-          </div>
-        </div>
-      </Html>
+      <Billboard position={[0, 0.08, 0]}>
+        <mesh position={[0, 0.13, 0]} renderOrder={30}>
+          <circleGeometry args={[0.14, 24]} />
+          <meshBasicMaterial color={point.selected ? "#0ea5e9" : "#ffffff"} depthTest={false} depthWrite={false} />
+        </mesh>
+        <Text position={[0, 0.13, 0.01]} fontSize={0.16} color={point.selected ? "#ffffff" : "#0369a1"} anchorX="center" anchorY="middle" renderOrder={31}>
+          {point.order}
+        </Text>
+        <mesh position={[0, -0.12, 0]} renderOrder={30}>
+          <planeGeometry args={[Math.max(0.55, point.title.length * 0.1), 0.19]} />
+          <meshBasicMaterial color="#0f172a" transparent opacity={0.82} depthTest={false} depthWrite={false} />
+        </mesh>
+        <Text position={[0, -0.12, 0.01]} fontSize={0.12} color="#ffffff" anchorX="center" anchorY="middle" renderOrder={31}>
+          {point.title}
+        </Text>
+      </Billboard>
     </group>
   ));
 }
 
-function DimensionLabel({ position, value }: { position: [number, number, number]; value: string }) {
+function GuidedCameraGizmo({
+  point,
+  elevation,
+  rotationRef,
+  onCommit,
+}: {
+  point: NonNullable<ExhibitionEditorV2ViewportProps["guidedCameraPoint"]>;
+  elevation: number;
+  rotationRef: { current: { pointId: string; yaw: number; pitch: number } };
+  onCommit?: (pointId: string, yaw: number, pitch: number) => void;
+}) {
+  const changed = useRef(false);
+  const cameraObject = useMemo(() => {
+    const object = new THREE.Object3D();
+    object.position.set(point.position[0], elevation + 1.6, point.position[1]);
+    object.rotation.order = "YXZ";
+    object.rotation.set(point.pitch, point.yaw, 0);
+    return object;
+  }, [elevation, point.id, point.pitch, point.position, point.yaw]);
+
+  function updatePreview() {
+    changed.current = true;
+    const pitch = THREE.MathUtils.clamp(cameraObject.rotation.x, -Math.PI / 2, Math.PI / 2);
+    const yaw = THREE.MathUtils.clamp(cameraObject.rotation.y, -Math.PI * 2, Math.PI * 2);
+    cameraObject.rotation.set(pitch, yaw, 0);
+    rotationRef.current = { pointId: point.id, yaw, pitch };
+  }
+
   return (
-    <Billboard position={position}>
-      <mesh renderOrder={20}>
-        <planeGeometry args={[Math.max(0.9, value.length * 0.2), 0.48]} />
-        <meshBasicMaterial color="#0f172a" transparent opacity={0.9} depthTest={false} depthWrite={false} />
+    <TransformControls
+      object={cameraObject}
+      mode="rotate"
+      space="world"
+      showX
+      showY
+      showZ={false}
+      size={0.8}
+      onObjectChange={updatePreview}
+      onMouseDown={() => { changed.current = false; }}
+      onMouseUp={() => {
+        if (changed.current) onCommit?.(point.id, rotationRef.current.yaw, rotationRef.current.pitch);
+        changed.current = false;
+      }}
+    >
+      <primitive object={cameraObject} />
+    </TransformControls>
+  );
+}
+
+function GuidedCameraPreview({
+  point,
+  level,
+  scene,
+  walls,
+  placementOnlyWallIds,
+  doors,
+  windows,
+  stairs,
+  roomTemplateId,
+  style,
+  roofLoops,
+  rotationRef,
+  sceneContent,
+}: {
+  point: NonNullable<ExhibitionEditorV2ViewportProps["guidedCameraPoint"]>;
+  level: ExhibitionSceneLevel;
+  scene?: ExhibitionSceneDocument;
+  walls: ExhibitionSceneWall[];
+  placementOnlyWallIds?: string[];
+  doors: ExhibitionSceneDoor[];
+  windows?: ExhibitionSceneWindow[];
+  stairs?: ExhibitionSceneStair[];
+  roomTemplateId?: string;
+  style?: ExhibitionSceneStyle;
+  roofLoops: DerivedRoofLoop[];
+  rotationRef: { current: { pointId: string; yaw: number; pitch: number } };
+  sceneContent?: ReactNode;
+}) {
+  const { camera } = useThree();
+  useFrame(() => {
+    const rotation = rotationRef.current.pointId === point.id ? rotationRef.current : point;
+    camera.position.set(point.position[0], level.elevation + 1.6, point.position[1]);
+    camera.rotation.order = "YXZ";
+    camera.rotation.set(rotation.pitch, rotation.yaw, 0);
+    camera.updateMatrixWorld();
+  });
+
+  return (
+    <>
+      <ExhibitionSceneRenderer
+        level={level}
+        levels={scene?.levels}
+        activeLevelId={level.id}
+        walls={scene ? [...scene.walls, ...walls.filter((wall) => placementOnlyWallIds?.includes(wall.id))] : walls}
+        placementOnlyWallIds={placementOnlyWallIds}
+        doors={scene?.doors ?? doors}
+        windows={scene?.windows ?? windows}
+        stairs={scene?.stairs ?? stairs}
+        templateId={roomTemplateId}
+        style={style}
+        roofLoops={roofLoops}
+        showCeilings={false}
+      />
+      {sceneContent}
+    </>
+  );
+}
+
+function WallSnapMarker({ point, elevation }: { point: [number, number]; elevation: number }) {
+  return (
+    <Billboard position={[point[0], elevation + 0.12, point[1]]}>
+      <mesh renderOrder={40}>
+        <ringGeometry args={[0.18, 0.26, 24]} />
+        <meshBasicMaterial color="#16a34a" depthTest={false} depthWrite={false} />
       </mesh>
-      <Text fontSize={0.32} color="#ffffff" anchorX="center" anchorY="middle" renderOrder={21}>
-        {value}
-      </Text>
     </Billboard>
   );
+}
+
+function DimensionLabel({
+  position,
+  lineStart,
+  lineEnd,
+  value,
+}: {
+  position: [number, number, number];
+  lineStart: [number, number, number];
+  lineEnd: [number, number, number];
+  value: string;
+}) {
+  const labelRef = useRef<HTMLDivElement | null>(null);
+  const projectedPosition = useMemo(() => new THREE.Vector3(), []);
+  const projectedStart = useMemo(() => new THREE.Vector3(), []);
+  const projectedEnd = useMemo(() => new THREE.Vector3(), []);
+  const { camera, gl } = useThree();
+
+  useEffect(() => {
+    const container = gl.domElement.parentElement;
+    if (!container) return undefined;
+
+    const label = document.createElement("div");
+    Object.assign(label.style, {
+      position: "absolute",
+      zIndex: "20",
+      transform: "translate(-50%, -50%)",
+      padding: "4px 8px",
+      borderRadius: "2px",
+      background: "#087bc8",
+      color: "#ffffff",
+      font: "600 14px/1.2 ui-sans-serif, system-ui, sans-serif",
+      whiteSpace: "nowrap",
+      pointerEvents: "none",
+      boxShadow: "0 1px 3px rgba(0, 0, 0, 0.35)",
+    });
+    container.appendChild(label);
+    labelRef.current = label;
+
+    return () => {
+      label.remove();
+      labelRef.current = null;
+    };
+  }, [gl]);
+
+  useEffect(() => {
+    if (labelRef.current) labelRef.current.textContent = value;
+  }, [value]);
+
+  useFrame(() => {
+    const label = labelRef.current;
+    const container = gl.domElement.parentElement;
+    if (!label || !container) return;
+
+    projectedPosition.set(...position).project(camera);
+    projectedStart.set(...lineStart).project(camera);
+    projectedEnd.set(...lineEnd).project(camera);
+    const visible = projectedPosition.z >= -1 && projectedPosition.z <= 1
+      && Math.abs(projectedPosition.x) <= 1
+      && Math.abs(projectedPosition.y) <= 1;
+    label.style.display = visible ? "block" : "none";
+    if (!visible) return;
+
+    const canvasBounds = gl.domElement.getBoundingClientRect();
+    const containerBounds = container.getBoundingClientRect();
+    let normalX = (projectedEnd.y - projectedStart.y) * canvasBounds.height / 2;
+    let normalY = (projectedEnd.x - projectedStart.x) * canvasBounds.width / 2;
+    const normalLength = Math.hypot(normalX, normalY);
+    if (normalLength > 0.001) {
+      normalX /= normalLength;
+      normalY /= normalLength;
+    } else {
+      normalX = 0;
+      normalY = 1;
+    }
+    if (normalY < -0.05 || (Math.abs(normalY) <= 0.05 && normalX < 0)) {
+      normalX *= -1;
+      normalY *= -1;
+    }
+
+    const offset = Math.abs(normalX) * label.offsetWidth / 2 + Math.abs(normalY) * label.offsetHeight / 2 + 6;
+    const centerX = (projectedPosition.x + 1) * canvasBounds.width / 2 + normalX * offset;
+    const centerY = (1 - projectedPosition.y) * canvasBounds.height / 2 + normalY * offset;
+    label.style.left = `${canvasBounds.left - containerBounds.left + centerX}px`;
+    label.style.top = `${canvasBounds.top - containerBounds.top + centerY}px`;
+  });
+
+  return null;
 }
 
 function WallDrawPreview({ start, end, baseY }: { start: [number, number]; end: [number, number]; baseY: number }) {
@@ -193,13 +401,13 @@ function WallDrawPreview({ start, end, baseY }: { start: [number, number]; end: 
 
   return (
     <group renderOrder={11}>
-      <Line points={[wallStart, wallEnd]} color="#1da1ff" lineWidth={4} depthTest={false} />
-      <Line points={[startCapA, startCapB]} color="#ffffff" lineWidth={3} depthTest={false} />
-      <Line points={[endCapA, endCapB]} color="#ffffff" lineWidth={3} depthTest={false} />
-      <Line points={[dimensionStart, dimensionEnd]} color="#ffffff" lineWidth={2.5} depthTest={false} />
-      <Line points={[dimensionStartA, dimensionStartB]} color="#ffffff" lineWidth={2.5} depthTest={false} />
-      <Line points={[dimensionEndA, dimensionEndB]} color="#ffffff" lineWidth={2.5} depthTest={false} />
-      <DimensionLabel position={labelPosition} value={`${length.toFixed(1)} m`} />
+      <Line points={[wallStart, wallEnd]} color="#1da1ff" lineWidth={4} depthTest={false} renderOrder={10} />
+      <Line points={[startCapA, startCapB]} color="#ffffff" lineWidth={3} depthTest={false} renderOrder={10} />
+      <Line points={[endCapA, endCapB]} color="#ffffff" lineWidth={3} depthTest={false} renderOrder={10} />
+      <Line points={[dimensionStart, dimensionEnd]} color="#ffffff" lineWidth={2.5} depthTest={false} renderOrder={10} />
+      <Line points={[dimensionStartA, dimensionStartB]} color="#ffffff" lineWidth={2.5} depthTest={false} renderOrder={10} />
+      <Line points={[dimensionEndA, dimensionEndB]} color="#ffffff" lineWidth={2.5} depthTest={false} renderOrder={10} />
+      <DimensionLabel position={labelPosition} lineStart={dimensionStart} lineEnd={dimensionEnd} value={`${length.toFixed(1)} m`} />
     </group>
   );
 }
@@ -224,14 +432,14 @@ function DimensionOverlay({ wall, baseY }: { wall: ExhibitionSceneWall; baseY: n
   const startTickB: [number, number, number] = [dimensionStart[0] + normalX * tickHalfLength, y, dimensionStart[2] + normalZ * tickHalfLength];
   const endTickA: [number, number, number] = [dimensionEnd[0] - normalX * tickHalfLength, y, dimensionEnd[2] - normalZ * tickHalfLength];
   const endTickB: [number, number, number] = [dimensionEnd[0] + normalX * tickHalfLength, y, dimensionEnd[2] + normalZ * tickHalfLength];
-  const labelPosition: [number, number, number] = [(dimensionStart[0] + dimensionEnd[0]) / 2, y + 0.04, (dimensionStart[2] + dimensionEnd[2]) / 2];
+  const labelPosition: [number, number, number] = [(dimensionStart[0] + dimensionEnd[0]) / 2, y + 0.08, (dimensionStart[2] + dimensionEnd[2]) / 2];
 
   return (
     <group renderOrder={10}>
-      <Line points={[dimensionStart, dimensionEnd]} color="#ffffff" lineWidth={2.5} depthTest={false} />
-      <Line points={[startTickA, startTickB]} color="#ffffff" lineWidth={2.5} depthTest={false} />
-      <Line points={[endTickA, endTickB]} color="#ffffff" lineWidth={2.5} depthTest={false} />
-      <DimensionLabel position={labelPosition} value={`${length.toFixed(1)} m`} />
+      <Line points={[dimensionStart, dimensionEnd]} color="#ffffff" lineWidth={2.5} depthTest={false} renderOrder={10} />
+      <Line points={[startTickA, startTickB]} color="#ffffff" lineWidth={2.5} depthTest={false} renderOrder={10} />
+      <Line points={[endTickA, endTickB]} color="#ffffff" lineWidth={2.5} depthTest={false} renderOrder={10} />
+      <DimensionLabel position={labelPosition} lineStart={dimensionStart} lineEnd={dimensionEnd} value={`${length.toFixed(1)} m`} />
     </group>
   );
 }
@@ -263,6 +471,10 @@ function ExhibitionEditorScene({
   onRotationPivotPick,
   groundPlacementEnabled = false,
   guidedPoints = [],
+  guidedCameraPoint,
+  guidedCameraRotationRef,
+  onSelectGuidedPoint,
+  onGuidedCameraRotationCommit,
   selectedWallId,
   onSelectWall,
   onPaintWallpaper,
@@ -279,9 +491,11 @@ function ExhibitionEditorScene({
   const cameraTargetY = scene?.levels.length
     ? (scene.levels[0]!.elevation + scene.levels[scene.levels.length - 1]!.elevation) / 2
     : level.elevation;
+  const orbitTarget = useMemo<[number, number, number]>(() => [0, cameraTargetY, 0], [cameraTargetY]);
   const [dragTarget, setDragTarget] = useState<DragTarget | null>(null);
   const [groundDragging, setGroundDragging] = useState(false);
   const [groundDrawPreview, setGroundDrawPreview] = useState<{ start: [number, number]; end: [number, number] } | null>(null);
+  const [wallSnapPreview, setWallSnapPreview] = useState<[number, number] | null>(null);
   const groundDrawingRef = useRef(false);
   const dragTargetRef = useRef<DragTarget | null>(null);
   const orbitControlsRef = useRef<OrbitControlsHandle | null>(null);
@@ -289,6 +503,7 @@ function ExhibitionEditorScene({
   const pointer = useRef(new THREE.Vector2());
   const groundPlane = useRef(new THREE.Plane());
   const intersection = useRef(new THREE.Vector3());
+  const projectedEndpoint = useRef(new THREE.Vector3());
   const cameraPoseInitialized = useRef(false);
 
   const setOrbitControlsRef = useCallback((instance: OrbitControlsHandle | null) => {
@@ -331,6 +546,30 @@ function ExhibitionEditorScene({
     const point = raycaster.current.ray.intersectPlane(groundPlane.current, intersection.current);
     return point ? [point.x, point.z] : null;
   }, [camera, gl, level.elevation]);
+
+  const findWallSnapCandidate = useCallback((clientX: number, clientY: number) => {
+    const bounds = gl.domElement.getBoundingClientRect();
+    if (clientX < bounds.left || clientX > bounds.right || clientY < bounds.top || clientY > bounds.bottom) return null;
+    camera.updateMatrixWorld();
+
+    let nearestPoint: [number, number] | null = null;
+    let nearestDistance = 18;
+    for (const wall of walls) {
+      if (wall.levelId !== level.id) continue;
+      for (const endpoint of [wall.start, wall.end]) {
+        projectedEndpoint.current.set(endpoint[0], level.elevation + 0.12, endpoint[1]).project(camera);
+        if (projectedEndpoint.current.z < -1 || projectedEndpoint.current.z > 1) continue;
+        const x = bounds.left + (projectedEndpoint.current.x + 1) * bounds.width / 2;
+        const y = bounds.top + (1 - projectedEndpoint.current.y) * bounds.height / 2;
+        const distance = Math.hypot(clientX - x, clientY - y);
+        if (distance < nearestDistance) {
+          nearestDistance = distance;
+          nearestPoint = endpoint;
+        }
+      }
+    }
+    return nearestPoint ? { point: nearestPoint } : null;
+  }, [camera, gl, level.elevation, level.id, walls]);
 
   useEffect(() => {
     if (!rotationPivotPicking || !onRotationPivotPick) return undefined;
@@ -395,18 +634,24 @@ function ExhibitionEditorScene({
   }, [dragTarget, getGroundPoint, onEndWallEndpointDrag, onMoveWallEndpoint]);
 
   useEffect(() => {
-    if (!groundDragging) return undefined;
-
+    if (readOnly || tool !== "wall") {
+      setWallSnapPreview(null);
+      return undefined;
+    }
     const handlePointerMove = (event: PointerEvent) => {
+      const candidate = event.altKey ? null : findWallSnapCandidate(event.clientX, event.clientY);
+      setWallSnapPreview(candidate?.point ?? null);
+      if (!groundDragging) return;
+
       const point = getGroundPoint(event);
       if (!point) return;
-      const snappedPoint = clampPointToWorkspace(snapPoint(point));
+      const snappedPoint = clampPointToWorkspace(candidate?.point ?? snapPoint(point));
       setGroundDrawPreview((preview) => preview ? { ...preview, end: snappedPoint } : preview);
     };
 
     window.addEventListener("pointermove", handlePointerMove);
     return () => window.removeEventListener("pointermove", handlePointerMove);
-  }, [getGroundPoint, groundDragging]);
+  }, [findWallSnapCandidate, getGroundPoint, groundDragging, readOnly, tool]);
 
   function beginEndpointDrag(wallId: string, endpoint: WallEndpoint) {
     const target = { wallId, endpoint };
@@ -415,19 +660,25 @@ function ExhibitionEditorScene({
     onBeginWallEndpointDrag(wallId, endpoint);
   }
 
-  function beginGroundDrag(point: [number, number]) {
-    const snappedPoint = clampPointToWorkspace(snapPoint(point));
-    groundDrawingRef.current = onGroundPointerDown(point);
+  function beginGroundDrag(point: [number, number], clientX: number, clientY: number) {
+    const drawingWall = !readOnly && tool === "wall";
+    const candidate = drawingWall ? findWallSnapCandidate(clientX, clientY) : null;
+    const snappedPoint = clampPointToWorkspace(candidate?.point ?? snapPoint(point));
+    groundDrawingRef.current = onGroundPointerDown(drawingWall ? snappedPoint : point);
     setGroundDragging(groundDrawingRef.current);
     setGroundDrawPreview(groundDrawingRef.current ? { start: snappedPoint, end: snappedPoint } : null);
+    setWallSnapPreview(candidate?.point ?? null);
   }
 
-  function finishGroundDrag(point: [number, number]) {
+  function finishGroundDrag(point: [number, number], clientX: number, clientY: number) {
     const drawing = groundDrawingRef.current;
     groundDrawingRef.current = false;
     setGroundDragging(false);
     setGroundDrawPreview(null);
-    if (drawing) onGroundPointerUp(point);
+    if (drawing) {
+      const candidate = tool === "wall" && !readOnly ? findWallSnapCandidate(clientX, clientY) : null;
+      onGroundPointerUp(clampPointToWorkspace(candidate?.point ?? snapPoint(point)));
+    }
   }
 
   function cancelGroundDrag() {
@@ -454,11 +705,12 @@ function ExhibitionEditorScene({
         roofLoops={roofLoops}
         showCeilings={showCeilings}
         selectedWallId={readOnly ? null : selectedWallId}
-        onSelectWall={readOnly || tool === "door" || rotationPivotPicking ? undefined : onSelectWall}
+        wallDrawingEnabled={!readOnly && tool === "wall"}
+        onSelectWall={readOnly || tool === "wall" || tool === "door" || rotationPivotPicking ? undefined : onSelectWall}
         onPaintWallpaper={onPaintWallpaper}
         onWallPointerMove={onWallPointerMove}
         onWallPointerDown={onWallPointerDown ?? (readOnly ? undefined : tool === "door" ? onPlaceDoor : tool === "window" ? onPlaceWindow : undefined)}
-        onBeginWallEndpointDrag={readOnly ? undefined : beginEndpointDrag}
+        onBeginWallEndpointDrag={readOnly || tool === "wall" ? undefined : beginEndpointDrag}
       />
       <Grid
         args={[EDITOR_WORKSPACE_SIZE, EDITOR_WORKSPACE_SIZE]}
@@ -480,23 +732,26 @@ function ExhibitionEditorScene({
         onPointerUp={readOnly && !groundPlacementEnabled ? () => undefined : finishGroundDrag}
         onPointerCancel={readOnly && !groundPlacementEnabled ? () => undefined : cancelGroundDrag}
       />
-      <GuidedPointMarkers points={guidedPoints} elevation={level.elevation} />
+      <GuidedPointMarkers points={guidedPoints} elevation={level.elevation} onSelectPoint={onSelectGuidedPoint} />
+      {guidedCameraPoint && guidedCameraRotationRef ? <GuidedCameraGizmo point={guidedCameraPoint} elevation={level.elevation} rotationRef={guidedCameraRotationRef} onCommit={onGuidedCameraRotationCommit} /> : null}
       {groundDrawPreview ? <WallDrawPreview start={groundDrawPreview.start} end={groundDrawPreview.end} baseY={level.elevation} /> : null}
+      {wallSnapPreview && tool === "wall" && !readOnly ? <WallSnapMarker point={wallSnapPreview} elevation={level.elevation} /> : null}
       {!readOnly && selectedWallId ? (() => {
         const selectedWall = walls.find((wall) => wall.id === selectedWallId);
         return selectedWall ? <DimensionOverlay wall={selectedWall} baseY={level.elevation} /> : null;
       })() : null}
-      <KeyboardCameraControls controlsRef={orbitControlsRef} disabled={Boolean(dragTarget) || groundDragging} />
+      <KeyboardCameraControls controlsRef={orbitControlsRef} orbitTarget={orbitTarget} disabled={Boolean(dragTarget) || groundDragging} />
       <OrbitControls
         ref={setOrbitControlsRef}
         onChange={saveCameraPose}
         enableDamping
         enablePan
         enableZoom
+        rotateSpeed={0.5}
         enabled={!dragTarget && !groundDragging}
         makeDefault
         mouseButtons={{ MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE }}
-        target={[0, cameraTargetY, 0]}
+        target={orbitTarget}
         minDistance={4}
         maxDistance={160}
       />
@@ -504,17 +759,52 @@ function ExhibitionEditorScene({
   );
 }
 
-export function ExhibitionEditorV2Viewport({ sceneContent, ...props }: ExhibitionEditorV2ViewportProps) {
+export function ExhibitionEditorV2Viewport({ sceneContent, guidedCameraPoint, ...props }: ExhibitionEditorV2ViewportProps) {
+  const cameraRotationRef = useRef({ pointId: "", yaw: 0, pitch: 0 });
+  if (guidedCameraPoint && (cameraRotationRef.current.pointId !== guidedCameraPoint.id || cameraRotationRef.current.yaw !== guidedCameraPoint.yaw || cameraRotationRef.current.pitch !== guidedCameraPoint.pitch)) {
+    cameraRotationRef.current = { pointId: guidedCameraPoint.id, yaw: guidedCameraPoint.yaw, pitch: guidedCameraPoint.pitch };
+  }
+
   return (
     <EditorWebGLBoundary>
-      <Canvas
-        dpr={1}
-        gl={{ antialias: false, powerPreference: "low-power" }}
-        camera={{ position: [56, 40, 56], fov: 48, near: 0.1, far: 240 }}
-      >
-        <ExhibitionEditorScene {...props} />
-        {sceneContent}
-      </Canvas>
+      <div className="relative h-full w-full">
+        <Canvas
+          dpr={1}
+          gl={{ antialias: false, powerPreference: "low-power" }}
+          camera={{ position: [56, 40, 56], fov: 48, near: 0.1, far: 240 }}
+        >
+          <ExhibitionEditorScene {...props} guidedCameraPoint={guidedCameraPoint} guidedCameraRotationRef={cameraRotationRef} />
+          {sceneContent}
+        </Canvas>
+        {guidedCameraPoint ? (
+          <div className="pointer-events-none absolute left-4 top-4 z-30 w-[300px] overflow-hidden rounded-xl border border-slate-300 bg-white/95 text-slate-800 shadow-xl">
+            <div className="flex h-10 items-center justify-between border-b border-slate-200 px-3 text-sm font-semibold">
+              <span>Point view</span>
+              <span className="max-w-44 truncate text-xs font-normal text-slate-500">{guidedCameraPoint.title}</span>
+            </div>
+            <div className="h-40 bg-slate-100">
+              <Canvas dpr={1} gl={{ antialias: false, powerPreference: "low-power" }} camera={{ position: [0, 0, 0], fov: 58, near: 0.05, far: 240 }}>
+                <GuidedCameraPreview
+                  point={guidedCameraPoint}
+                  level={props.level}
+                  scene={props.scene}
+                  walls={props.walls}
+                  placementOnlyWallIds={props.placementOnlyWallIds}
+                  doors={props.doors}
+                  windows={props.windows}
+                  stairs={props.stairs}
+                  roomTemplateId={props.roomTemplateId}
+                  style={props.style}
+                  roofLoops={props.roofLoops}
+                  rotationRef={cameraRotationRef}
+                  sceneContent={sceneContent}
+                />
+              </Canvas>
+            </div>
+            <div className="px-3 py-2 text-[11px] text-slate-600">Drag the X and Y rings at the point to adjust its view.</div>
+          </div>
+        ) : null}
+      </div>
     </EditorWebGLBoundary>
   );
 }

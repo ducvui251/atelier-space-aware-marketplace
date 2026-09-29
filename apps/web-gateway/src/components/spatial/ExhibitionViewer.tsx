@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Pause, Play, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-react";
 import type { Artwork, ExhibitionSceneDoor, ExhibitionSceneGuidedPath, ExhibitionSceneImagePlacement, ExhibitionSceneStair, ExhibitionSceneStyle, ExhibitionSceneWindow, SceneWall } from "@atelier/contracts";
 import { SpatialCanvas } from "./SpatialCanvas";
 import { ExhibitionLiveScene, type GuidedTourTarget, type PlacedArtwork } from "./exhibition/ExhibitionLiveScene";
@@ -45,17 +45,23 @@ export function ExhibitionViewer({ title, roomTemplateId, roomWidth, roomDepth, 
     ? { point: currentTourPoint as GuidedTourTarget["point"], nextPosition: nextTourPoint?.position ?? undefined }
     : null;
 
+  const stepTourPoint = useCallback((direction: -1 | 1) => {
+    setTourPointIndex((index) => Math.max(0, Math.min(tourPoints.length - 1, index + direction)));
+  }, [tourPoints.length]);
+
   useEffect(() => {
-    if (!tourPlaying || !currentTourPoint) return undefined;
-    const timer = window.setTimeout(() => {
-      if (tourPointIndex + 1 < tourPoints.length) setTourPointIndex(tourPointIndex + 1);
-      else {
-        setTourPointIndex(tourPoints.length);
-        setTourPlaying(false);
-      }
-    }, currentTourPoint.visitDurationSeconds * 1000);
-    return () => window.clearTimeout(timer);
-  }, [currentTourPoint?.id, currentTourPoint?.visitDurationSeconds, tourPlaying, tourPointIndex, tourPoints.length]);
+    if (!tourPlaying || !tourPoints.length) return undefined;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select, audio, [contenteditable='true']")) return;
+      if (event.key === "ArrowLeft") stepTourPoint(-1);
+      else if (event.key === "ArrowRight") stepTourPoint(1);
+      else return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [stepTourPoint, tourPlaying, tourPoints.length]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -67,7 +73,6 @@ export function ExhibitionViewer({ title, roomTemplateId, roomWidth, roomDepth, 
   function startOrPauseTour() {
     if (!selectedPath || !tourPoints.length) return;
     setSelectedArtwork(null);
-    if (!tourPlaying && tourPointIndex >= tourPoints.length) setTourPointIndex(0);
     setTourPlaying((playing) => !playing);
   }
 
@@ -126,7 +131,12 @@ export function ExhibitionViewer({ title, roomTemplateId, roomWidth, roomDepth, 
             <div className="mt-3 border-t border-border pt-3">
               <p className="text-sm font-medium text-foreground">{currentTourPoint.title}</p>
               {currentTourPoint.description ? <p className="mt-1 text-xs text-muted-foreground">{currentTourPoint.description}</p> : null}
-              <p className="mt-1 text-xs text-muted-foreground">Point {tourPointIndex + 1} of {tourPoints.length}</p>
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <Button size="icon" variant="outline" aria-label="Previous point" disabled={tourPointIndex === 0} onClick={() => stepTourPoint(-1)}><ChevronLeft /></Button>
+                <p className="text-xs text-muted-foreground">Point {tourPointIndex + 1} of {tourPoints.length}</p>
+                <Button size="icon" variant="outline" aria-label="Next point" disabled={tourPointIndex >= tourPoints.length - 1} onClick={() => stepTourPoint(1)}><ChevronRight /></Button>
+              </div>
+              <p className="mt-1 text-center text-xs text-muted-foreground">Use ← / → to move between points</p>
               {currentTourPoint.audioUrl ? <audio ref={audioRef} key={currentTourPoint.id} className="mt-2 w-full" controls autoPlay src={currentTourPoint.audioUrl} /> : null}
             </div>
           ) : null}

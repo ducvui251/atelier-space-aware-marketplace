@@ -69,6 +69,7 @@ export function DoorMesh({ door, wall, levelWalls, baseY = 0, open = false, inte
       rotation={[0, center.rotationY, 0]}
       onPointerDown={interactive ? (event) => {
         event.stopPropagation();
+        if (event.button === 0 && event.altKey) return;
         onToggle?.(door.id);
       } : undefined}
     >

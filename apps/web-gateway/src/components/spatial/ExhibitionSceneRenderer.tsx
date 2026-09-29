@@ -59,6 +59,7 @@ interface ExhibitionSceneRendererProps {
   selectedWallId?: string | null;
   onSelectWall?: (wallId: string) => void;
   onPaintWallpaper?: (wallId: string) => void;
+  wallDrawingEnabled?: boolean;
   onWallPointerMove?: (event: ThreeEvent<PointerEvent>, wall: SceneWall) => void;
   onWallPointerDown?: (event: ThreeEvent<PointerEvent>, wall: SceneWall) => void;
   onBeginWallEndpointDrag?: (wallId: string, endpoint: "start" | "end") => void;
@@ -83,6 +84,7 @@ export function ExhibitionSceneRenderer({
   selectedWallId,
   onSelectWall,
   onPaintWallpaper,
+  wallDrawingEnabled = false,
   onWallPointerMove,
   onWallPointerDown,
   onBeginWallEndpointDrag,
@@ -177,6 +179,7 @@ export function ExhibitionSceneRenderer({
                   wallColor={sceneStyle.wallColor}
                   wallpaperMap={wall.wallpaper ? wallWallpaperBySource.get(surfaceWallpaperTextureSource(wall.wallpaper)) : sceneStyle.wallWallpaper ? wallpaperWall : undefined}
                   onPaintWallpaper={isEditingLevel && onPaintWallpaper ? () => onPaintWallpaper(wall.id) : undefined}
+                  allowPointerThrough={isEditingLevel && wallDrawingEnabled}
                   baseY={sceneLevel.elevation}
                   selected={isEditingLevel && wall.id === selectedWallId}
                   onSelect={isEditingLevel && onSelectWall ? () => onSelectWall(wall.id) : undefined}

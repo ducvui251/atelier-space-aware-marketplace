@@ -55,6 +55,7 @@ export function ExhibitionScene({
   return (
     <>
       <PointerLockControls
+        selector="canvas"
         onLock={() => handleLockChange(true)}
         onUnlock={() => handleLockChange(false)}
       />

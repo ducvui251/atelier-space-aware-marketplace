@@ -13,6 +13,7 @@ import {
   createDefaultScene,
   createInitialEditorState,
   createSceneFromExhibition,
+  clampPointToWorkspace,
   editorReducer,
   snapPoint,
   type EditorTool,
@@ -106,7 +107,7 @@ export function ExhibitionCreationStudio({ mode }: { mode: "premade" | "custom" 
 
   function handleGroundPointerDown(point: [number, number]) {
     if (mode === "custom" && state.tool === "wall") {
-      dispatch({ type: "begin-wall-draw", point: snapPoint(point) });
+      dispatch({ type: "begin-wall-draw", point: clampPointToWorkspace(point) });
       return true;
     } else {
       dispatch({ type: "select-wall", wallId: null });
@@ -116,7 +117,7 @@ export function ExhibitionCreationStudio({ mode }: { mode: "premade" | "custom" 
 
   function handleGroundPointerUp(point: [number, number]) {
     if (mode === "custom" && state.tool === "wall") {
-      dispatch({ type: "finish-wall-draw", point: snapPoint(point) });
+      dispatch({ type: "finish-wall-draw", point: clampPointToWorkspace(point) });
     }
   }
 
@@ -176,7 +177,7 @@ export function ExhibitionCreationStudio({ mode }: { mode: "premade" | "custom" 
             />
           ) : null}
           <div className="pointer-events-none absolute left-4 top-4 rounded-md border border-border bg-surface/90 px-3 py-2 text-caption text-muted-foreground">
-            {mode !== "custom" ? "Choose a pre-made room or switch to Create Custom" : state.tool === "door" ? "Select a door type, then click a wall to place it" : "Click and drag on the grid to create a wall"}
+            {mode !== "custom" ? "Choose a pre-made room or switch to Create Custom" : state.tool === "door" ? "Select a door type, then click a wall to place it" : "Click and drag on the grid or a wall endpoint to connect walls"}
             {state.pendingWallStart ? " · Release to create the wall" : ""}
           </div>
         </div>

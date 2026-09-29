@@ -22,14 +22,18 @@ const CAMERA_MOVE_SPEED = 8;
 
 export function KeyboardCameraControls({
   controlsRef,
+  orbitTarget,
   disabled = false,
 }: {
   controlsRef: { current: OrbitControlsHandle | null };
+  orbitTarget: [number, number, number];
   disabled?: boolean;
 }) {
   const { camera, gl } = useThree();
   const pressedKeys = useRef(new Set<string>());
   const rightMouseButtonDown = useRef(false);
+  const altKeyDown = useRef(false);
+  const leftMouseButtonDown = useRef(false);
   const forward = useRef(new THREE.Vector3());
   const right = useRef(new THREE.Vector3());
   const movement = useRef(new THREE.Vector3());
@@ -42,24 +46,49 @@ export function KeyboardCameraControls({
       return target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable;
     };
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.code === "AltLeft" || event.code === "AltRight") {
+        altKeyDown.current = true;
+        if (!leftMouseButtonDown.current && controlsRef.current) {
+          controlsRef.current.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+        }
+        return;
+      }
       if (isEditingText(event.target)) return;
       if (!MOVE_KEYS.has(event.code) && !VERTICAL_KEYS.has(event.code) && !SHIFT_KEYS.has(event.code)) return;
       if (MOVE_KEYS.has(event.code) || VERTICAL_KEYS.has(event.code)) event.preventDefault();
       pressedKeys.current.add(event.code);
     };
     const handleKeyUp = (event: KeyboardEvent) => {
+      if (event.code === "AltLeft" || event.code === "AltRight") {
+        altKeyDown.current = false;
+        if (!leftMouseButtonDown.current && controlsRef.current) {
+          controlsRef.current.mouseButtons.LEFT = undefined;
+        }
+      }
       pressedKeys.current.delete(event.code);
     };
     const handlePointerDown = (event: PointerEvent) => {
       if (event.button === 2) rightMouseButtonDown.current = true;
       if (event.button === 1) event.preventDefault();
       if (event.button === 0 && controlsRef.current) {
-        controlsRef.current.mouseButtons.LEFT = event.altKey ? THREE.MOUSE.ROTATE : undefined;
+        leftMouseButtonDown.current = true;
+        const rotate = event.altKey || altKeyDown.current;
+        controlsRef.current.mouseButtons.LEFT = rotate ? THREE.MOUSE.ROTATE : undefined;
+        if (rotate) {
+          event.preventDefault();
+          controlsRef.current.target.set(...orbitTarget);
+          controlsRef.current.update();
+        }
       }
     };
     const handlePointerUp = (event: PointerEvent) => {
       if (event.button === 2) rightMouseButtonDown.current = false;
-      if (event.button === 0 && controlsRef.current) controlsRef.current.mouseButtons.LEFT = undefined;
+      if (event.button === 0) {
+        leftMouseButtonDown.current = false;
+        if (controlsRef.current) {
+          controlsRef.current.mouseButtons.LEFT = altKeyDown.current ? THREE.MOUSE.ROTATE : undefined;
+        }
+      }
     };
     const handleContextMenu = (event: MouseEvent) => {
       if (rightMouseButtonDown.current) event.preventDefault();
@@ -79,6 +108,8 @@ export function KeyboardCameraControls({
     };
     const clearInputState = () => {
       rightMouseButtonDown.current = false;
+      altKeyDown.current = false;
+      leftMouseButtonDown.current = false;
       clearPressedKeys();
       if (controlsRef.current) controlsRef.current.mouseButtons.LEFT = undefined;
     };
@@ -105,7 +136,7 @@ export function KeyboardCameraControls({
       gl.domElement.removeEventListener("auxclick", handleAuxClick, true);
       window.removeEventListener("blur", clearInputState);
     };
-  }, [clearPressedKeys, gl]);
+  }, [clearPressedKeys, gl, orbitTarget]);
 
   useFrame((_, delta) => {
     const controls = controlsRef.current;

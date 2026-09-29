@@ -70,19 +70,19 @@ const SKYLIGHT_GALLERY_SURFACES = [
 ] as const satisfies readonly PlacementSurface[];
 
 const MODERN_ENTRY_SURFACES = [
-  { center: [-10.5, -13.85], width: 5.3, axis: "z", normal: [1, 0] },
-  { center: [-10.5, -4.8], width: 6.4, axis: "z", normal: [1, 0] },
-  { center: [-10.5, 4.8], width: 6.4, axis: "z", normal: [1, 0] },
-  { center: [-10.5, 13.85], width: 5.3, axis: "z", normal: [1, 0] },
-  { center: [10.5, -13.85], width: 5.3, axis: "z", normal: [-1, 0] },
-  { center: [10.5, -4.8], width: 6.4, axis: "z", normal: [-1, 0] },
-  { center: [10.5, 4.8], width: 6.4, axis: "z", normal: [-1, 0] },
-  { center: [10.5, 13.85], width: 5.3, axis: "z", normal: [-1, 0] },
-  { center: [0, -16.5], width: 21, axis: "x", normal: [0, 1] },
-  { center: [0, 16.5], width: 21, axis: "x", normal: [0, -1] },
+  { center: [-10, -13.7], width: 4.6, axis: "z", normal: [1, 0] },
+  { center: [-10, -4.8], width: 6, axis: "z", normal: [1, 0] },
+  { center: [-10, 4.8], width: 6, axis: "z", normal: [1, 0] },
+  { center: [-10, 13.7], width: 4.6, axis: "z", normal: [1, 0] },
+  { center: [10, -13.7], width: 4.6, axis: "z", normal: [-1, 0] },
+  { center: [10, -4.8], width: 6, axis: "z", normal: [-1, 0] },
+  { center: [10, 4.8], width: 6, axis: "z", normal: [-1, 0] },
+  { center: [10, 13.7], width: 4.6, axis: "z", normal: [-1, 0] },
+  { center: [0, -16], width: 20, axis: "x", normal: [0, 1] },
+  { center: [0, 16], width: 20, axis: "x", normal: [0, -1] },
 ] as const satisfies readonly PlacementSurface[];
 
-export const EXHIBITION_ROOM_OPTIONS = [
+const ALL_EXHIBITION_ROOM_OPTIONS = [
   {
     id: "white-cube",
     name: "White Cube",
@@ -195,7 +195,7 @@ export const EXHIBITION_ROOM_OPTIONS = [
     modelFile: "gallery-rotunda-dark.glb",
     thumbnailFile: "gallery-rotunda-dark.png",
     dimensionsMeters: [31.24, 10.56, 31.24],
-    placementRadiusMeters: [15.225, 15.26],
+    placementRadiusMeters: [14.34, 14.34],
   },
   {
     id: "modern-showroom",
@@ -209,10 +209,14 @@ export const EXHIBITION_ROOM_OPTIONS = [
   },
 ] satisfies readonly ExhibitionRoomOption[];
 
+export const EXHIBITION_ROOM_OPTIONS = ALL_EXHIBITION_ROOM_OPTIONS.filter(({ id }) =>
+  id === "covered-market-hall" || id === "aquarium-gallery" || id === "hotel-lobby-model",
+);
+
 export function getExhibitionRoomName(templateId: string) {
-  return EXHIBITION_ROOM_OPTIONS.find((option) => option.id === templateId)?.name ?? "White Cube";
+  return ALL_EXHIBITION_ROOM_OPTIONS.find((option) => option.id === templateId)?.name ?? "White Cube";
 }
 
 export function getExhibitionRoomOption(templateId?: string) {
-  return EXHIBITION_ROOM_OPTIONS.find((option) => option.id === templateId);
+  return ALL_EXHIBITION_ROOM_OPTIONS.find((option) => option.id === templateId);
 }

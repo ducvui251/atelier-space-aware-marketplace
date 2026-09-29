@@ -11,6 +11,7 @@ interface CreatePathsStepProps {
   paths: ExhibitionSceneGuidedPath[];
   levelId: string;
   selectedPathId: string | null;
+  selectedPointId: string | null;
   placementTarget: { pathId: string; pointId: string } | null;
   onSelectPath: (pathId: string) => void;
   onCreatePath: (path: ExhibitionSceneGuidedPath) => void;
@@ -19,20 +20,15 @@ interface CreatePathsStepProps {
   onCreatePoint: (pathId: string, point: ExhibitionSceneGuidedPoint) => void;
   onUpdatePoint: (pathId: string, pointId: string, patch: Partial<ExhibitionSceneGuidedPoint>) => void;
   onDeletePoint: (pathId: string, pointId: string) => void;
+  onSelectPoint: (pointId: string) => void;
   onRequestPlace: (pathId: string, pointId: string) => void;
   onCancelPlacement: () => void;
 }
 
-type PointDraft = Pick<ExhibitionSceneGuidedPoint, "title" | "description" | "order" | "visitDurationSeconds" | "audioUrl">;
+type PointDraft = Pick<ExhibitionSceneGuidedPoint, "title" | "description" | "order" | "audioUrl">;
 
 function newId(prefix: string) {
   return `${prefix}-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`}`;
-}
-
-function durationLabel(seconds: number) {
-  const minutes = Math.floor(seconds / 60);
-  const remainder = seconds % 60;
-  return `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
 }
 
 export function CreatePathsStep({
@@ -40,6 +36,7 @@ export function CreatePathsStep({
   paths,
   levelId,
   selectedPathId,
+  selectedPointId,
   placementTarget,
   onSelectPath,
   onCreatePath,
@@ -48,6 +45,7 @@ export function CreatePathsStep({
   onCreatePoint,
   onUpdatePoint,
   onDeletePoint,
+  onSelectPoint,
   onRequestPlace,
   onCancelPlacement,
 }: CreatePathsStepProps) {
@@ -107,7 +105,6 @@ export function CreatePathsStep({
       title: point.title,
       description: point.description ?? "",
       order: point.order,
-      visitDurationSeconds: point.visitDurationSeconds,
       audioUrl: point.audioUrl,
     });
     setAudioFile(null);
@@ -133,7 +130,6 @@ export function CreatePathsStep({
         title: draft.title.trim(),
         description: draft.description?.trim() || undefined,
         order: draft.order,
-        visitDurationSeconds: draft.visitDurationSeconds,
         audioUrl,
       });
       setEditingPoint(null);
@@ -149,11 +145,11 @@ export function CreatePathsStep({
   function renderPoint(point: ExhibitionSceneGuidedPoint, placed: boolean) {
     const pendingPlacement = placementTarget?.pathId === currentPath?.id && placementTarget.pointId === point.id;
     return (
-      <div key={point.id} className="flex items-center gap-2 rounded-md border border-slate-200 bg-white p-2">
-        <span className="grid size-6 shrink-0 place-items-center rounded-full border border-sky-300 bg-sky-50 text-xs font-semibold text-sky-700">{point.order}</span>
+      <div key={point.id} className={`flex items-center gap-2 rounded-md border p-2 ${selectedPointId === point.id ? "border-sky-400 bg-sky-50" : "border-slate-200 bg-white"}`}>
+        <button type="button" className="grid size-6 shrink-0 place-items-center rounded-full border border-sky-300 bg-sky-50 text-xs font-semibold text-sky-700" aria-label={`View ${point.title}`} onClick={() => onSelectPoint(point.id)}>{point.order}</button>
         <button type="button" className="min-w-0 flex-1 text-left" onClick={() => editPoint(point)}>
           <span className="block truncate text-sm font-medium text-slate-800">{point.title}</span>
-          <span className="text-xs text-slate-500">{durationLabel(point.visitDurationSeconds)}{point.audioUrl ? " · audio" : ""}</span>
+          <span className="text-xs text-slate-500">{point.audioUrl ? "Audio narration attached" : "No narration"}</span>
         </button>
         <Button type="button" size="sm" variant={pendingPlacement ? "primary" : "outline"} onClick={() => pendingPlacement ? onCancelPlacement() : onRequestPlace(currentPath!.id, point.id)}>
           <MapPin /> {pendingPlacement ? "Cancel" : placed ? "Move" : "Place"}
@@ -174,7 +170,6 @@ export function CreatePathsStep({
       <div className="space-y-3 p-3">
         {paths.filter((path) => path.levelId === levelId).map((path, index) => {
           const isSelected = path.id === currentPath?.id;
-          const pathDuration = path.points.reduce((total, point) => total + point.visitDurationSeconds, 0);
           const placedCount = path.points.filter((point) => point.position !== null).length;
           return (
             <section key={path.id} className={`overflow-hidden rounded-md border ${isSelected ? "border-sky-400 bg-slate-500" : "border-slate-300 bg-slate-400"}`}>
@@ -198,7 +193,7 @@ export function CreatePathsStep({
                 <Button type="button" size="icon" variant="ghost" aria-label="Delete path" className="text-white hover:bg-white/15" onClick={() => onDeletePath(path.id)}><Trash2 /></Button>
               </div>
               <button type="button" className="flex w-full items-center justify-between bg-slate-500 px-3 py-2 text-left text-sm text-white" onClick={() => selectPath(path.id)}>
-                <span>{durationLabel(pathDuration)} · {path.points.length} {path.points.length === 1 ? "point" : "points"}</span>
+                <span>{path.points.length} {path.points.length === 1 ? "point" : "points"}</span>
                 <span>{isSelected ? "Selected" : "Open"}</span>
               </button>
               {isSelected ? (
@@ -244,7 +239,6 @@ export function CreatePathsStep({
             </label>
             <div className="grid grid-cols-2 gap-3">
               <label className="space-y-1 text-sm font-medium">Point order<Input type="number" min={1} max={100} value={draft.order} onChange={(event) => setDraft({ ...draft, order: Math.max(1, Number(event.target.value) || 1) })} /></label>
-              <label className="space-y-1 text-sm font-medium">Visit duration (seconds)<Input type="number" min={1} max={3600} value={draft.visitDurationSeconds} onChange={(event) => setDraft({ ...draft, visitDurationSeconds: Math.min(3600, Math.max(1, Number(event.target.value) || 1)) })} /></label>
             </div>
             <div className="space-y-2 text-sm font-medium">
               <span>Audio narration</span>
