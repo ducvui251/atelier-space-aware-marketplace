@@ -192,12 +192,12 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
           e.preventDefault();
         }
       }}
-      className="flex max-w-2xl flex-col gap-4"
+      className="grid gap-x-10 gap-y-4 lg:grid-cols-[1fr_420px]"
     >
       {formError ? (
         <p
           role="alert"
-          className="rounded-md border border-destructive bg-destructive-soft px-3 py-2 text-body-sm text-destructive-foreground"
+          className="rounded-md border border-destructive bg-destructive-soft px-3 py-2 text-body-sm text-destructive-foreground lg:col-span-2"
         >
           {formError}
         </p>
@@ -206,8 +206,9 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
       {/* A native <fieldset disabled> greys out and disables every
           descendant control in one shot — no per-field readOnly prop
           needed. `display: contents` keeps it invisible to the form's own
-          flex layout. */}
+          grid layout, so the two divs below become direct grid children. */}
       <fieldset disabled={readOnly} className="contents">
+      <div className="flex max-w-2xl flex-col gap-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Title *" error={errors.title?.message}>
           <Input {...register("title")} className={cn(errors.title && "border-destructive")} />
@@ -288,25 +289,6 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
         ) : null}
       </div>
 
-      <Field label="Artwork image *" error={errors.imageUrl?.message ?? uploadError ?? undefined}>
-        <div className="flex flex-col gap-2">
-          <input
-            type="file"
-            accept={IMAGE_UPLOAD_ALLOWED_MIME_TYPES.join(",")}
-            onChange={handleFileChange}
-            disabled={uploading}
-            className="text-body-sm text-muted-foreground file:mr-4 file:rounded-md file:border-0 file:bg-primary file:px-4 file:py-2 file:text-label file:font-medium file:text-primary-foreground file:transition-colors file:duration-normal hover:file:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
-          />
-          {uploading ? <p className="text-caption text-muted-foreground">Uploading…</p> : null}
-          {watch("imageUrl") ? (
-            <div className="relative h-32 w-32 overflow-hidden rounded-md border border-border">
-              <Image src={watch("imageUrl")} alt="Preview" fill sizes="128px" className="object-cover" />
-            </div>
-          ) : null}
-          <input type="hidden" {...register("imageUrl")} />
-        </div>
-      </Field>
-
       <Field label="Certificate of Authenticity URL (optional)" error={errors.coaUrl?.message}>
         <Input {...register("coaUrl")} placeholder="https://…" />
       </Field>
@@ -318,6 +300,42 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
           className="focus-ring w-full rounded-md border border-border bg-surface px-4 py-2.5 text-body text-foreground"
         />
       </Field>
+      </div>
+
+      <div className="order-first flex flex-col items-center gap-3 lg:order-none lg:h-full lg:justify-center">
+        {/* Gallery frame: a blank "canvas" placeholder sits inside the
+            frame until the artist picks a file, so the new image slots
+            into the same frame rather than appearing in a bare box. */}
+        <div className="w-96 shrink-0 rounded-sm border-[8px] border-accent bg-accent p-1.5 shadow-md">
+          <div className="relative aspect-[3/4] overflow-hidden bg-surface p-1.5">
+            <div className="relative h-full w-full overflow-hidden rounded-[1px] bg-muted">
+              {watch("imageUrl") ? (
+                <Image src={watch("imageUrl")} alt="Artwork preview" fill sizes="384px" className="object-cover" />
+              ) : (
+                <div className="absolute inset-0 bg-gradient-to-br from-[#efe5d6] via-[#cdb89a] to-[#9c7a56]">
+                  <div className="absolute inset-0 bg-gradient-to-tr from-primary/25 via-transparent to-transparent" />
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+        <label className="focus-ring w-fit cursor-pointer rounded-md border border-border bg-surface px-4 py-2 text-body-sm font-medium text-foreground transition-colors duration-normal hover:bg-muted">
+          {uploading ? "Uploading…" : watch("imageUrl") ? "Replace image" : "Choose image"}
+          <input
+            type="file"
+            accept={IMAGE_UPLOAD_ALLOWED_MIME_TYPES.join(",")}
+            onChange={handleFileChange}
+            disabled={uploading}
+            className="sr-only"
+          />
+        </label>
+        <input type="hidden" {...register("imageUrl")} />
+        {errors.imageUrl?.message ?? uploadError ? (
+          <p role="alert" className="text-caption text-destructive">
+            {errors.imageUrl?.message ?? uploadError}
+          </p>
+        ) : null}
+      </div>
       </fieldset>
 
       {readOnly ? null : (

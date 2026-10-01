@@ -16,7 +16,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (!access.ok) return access.response;
   const body = await request.json().catch(() => null);
   const parsed = UpdateExhibitionBuilderRequestSchema.safeParse(body);
-  if (!parsed.success) return errorResponse(parsed.error.issues[0]?.message ?? "Invalid exhibition details", 400);
+  if (!parsed.success) {
+    return errorResponse(parsed.error.issues[0]?.message ?? "Invalid exhibition details", 400);
+  }
   if (access.actor.role === "artist" && parsed.data.featured !== undefined) {
     return errorResponse("Only admins can feature exhibitions", 403);
   }

@@ -409,7 +409,9 @@ const routes: Record<string, ServiceRouteHandler> = {
   "GET /v1/commerce/artist-orders": async ({ url, response, correlationId }) => {
     const artistId = url.searchParams.get("artistId");
     if (!artistId) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "artistId is required", correlationId, field: "artistId", retryable: false });
-    const items = await listArtistOrders(artistId);
+    const rawFilter = url.searchParams.get("paymentFilter");
+    const paymentFilter = rawFilter === "received" || rawFilter === "pendingPayment" || rawFilter === "refunded" ? rawFilter : undefined;
+    const items = await listArtistOrders(artistId, paymentFilter);
     return writeServiceJson(response, 200, { items, total: items.length }, correlationId);
   },
   "GET /v1/commerce/artist-earnings": async ({ url, response, correlationId }) => {

@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, PackageOpen } from "lucide-react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { AlertTriangle, PackageOpen, X } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { RequireVerifiedArtist } from "@/components/auth/RequireVerifiedArtist";
@@ -15,7 +17,7 @@ import { apiFetch } from "@/lib/client/api";
 import { TrackingPanel } from "@/components/orders/TrackingPanel";
 import type { Artwork, Order, Shipment } from "@/types";
 
-type ArtistOrder = Order & { shipment: Shipment | null };
+type ArtistOrder = Order & { shipment: Shipment | null; paymentStatus: string | null };
 
 function ShipForm({ orderId, onShipped }: { orderId: string; onShipped: () => void }) {
   const [submitting, setSubmitting] = React.useState(false);
@@ -53,9 +55,14 @@ function ArtistOrderRow({ order, onChanged }: { order: ArtistOrder; onChanged: (
             {new Date(order.createdAt).toLocaleDateString("en-US")}
           </p>
         </div>
-        <Badge variant="outline" className="capitalize">
-          {order.status}
-        </Badge>
+        <div className="flex items-center gap-2">
+          <Badge variant="outline" className="capitalize">
+            {order.status}
+          </Badge>
+          <Badge variant={order.paymentStatus === "success" ? "success" : order.paymentStatus === "refunded" ? "destructive" : "warning"} className="capitalize">
+            {order.paymentStatus === "success" ? "received" : order.paymentStatus === "refunded" ? "refunded" : "pending payment"}
+          </Badge>
+        </div>
       </div>
       <p className="mt-3 text-body-sm text-muted-foreground">
         Ship to: {order.shippingAddress.fullName}, {order.shippingAddress.address}, {order.shippingAddress.city}
@@ -89,13 +96,39 @@ function ArtistOrderRow({ order, onChanged }: { order: ArtistOrder; onChanged: (
   );
 }
 
+const PAYMENT_FILTER_LABEL: Record<string, string> = {
+  received: "Received",
+  pendingPayment: "Pending payment",
+  refunded: "Refunded",
+};
+
+function isPaymentFilter(value: string | null): value is "received" | "pendingPayment" | "refunded" {
+  return value === "received" || value === "pendingPayment" || value === "refunded";
+}
+
 function ArtistOrdersView() {
-  const { data, loading, error, refresh } = useApiResource<{ items: ArtistOrder[]; total: number }>("/api/artist/orders");
+  const searchParams = useSearchParams();
+  const rawFilter = searchParams.get("paymentFilter");
+  const paymentFilter = isPaymentFilter(rawFilter) ? rawFilter : null;
+  const { data, loading, error, refresh } = useApiResource<{ items: ArtistOrder[]; total: number }>(
+    `/api/artist/orders${paymentFilter ? `?paymentFilter=${paymentFilter}` : ""}`,
+  );
   const orders = data?.items ?? [];
 
   return (
     <>
-      <h1 className="font-display text-h2 text-foreground">Your orders</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-display text-h2 text-foreground">Your orders</h1>
+        {paymentFilter ? (
+          <Link
+            href="/artist/orders"
+            className="focus-ring inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-caption text-foreground transition-colors hover:bg-muted"
+          >
+            {PAYMENT_FILTER_LABEL[paymentFilter]}
+            <X className="size-3.5" />
+          </Link>
+        ) : null}
+      </div>
 
       {loading ? (
         <div className="mt-10 flex flex-col gap-4">
@@ -120,8 +153,8 @@ function ArtistOrdersView() {
         <div className="mt-10">
           <EmptyState
             icon={PackageOpen}
-            title="No orders yet"
-            description="Orders for your artwork will show up here."
+            title={paymentFilter ? `No ${PAYMENT_FILTER_LABEL[paymentFilter].toLowerCase()} orders` : "No orders yet"}
+            description={paymentFilter ? "Try clearing the filter to see every order." : "Orders for your artwork will show up here."}
           />
         </div>
       ) : (
@@ -140,7 +173,9 @@ export default function ArtistOrdersPage() {
     <PageContainer className="py-16">
       <RequireRole role="artist">
         <RequireVerifiedArtist>
-          <ArtistOrdersView />
+          <React.Suspense fallback={null}>
+            <ArtistOrdersView />
+          </React.Suspense>
         </RequireVerifiedArtist>
       </RequireRole>
     </PageContainer>
