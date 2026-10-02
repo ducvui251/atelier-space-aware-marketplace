@@ -740,7 +740,7 @@ function ExhibitionEditorScene({
         const selectedWall = walls.find((wall) => wall.id === selectedWallId);
         return selectedWall ? <DimensionOverlay wall={selectedWall} baseY={level.elevation} /> : null;
       })() : null}
-      <KeyboardCameraControls controlsRef={orbitControlsRef} orbitTarget={orbitTarget} disabled={Boolean(dragTarget) || groundDragging} />
+      <KeyboardCameraControls controlsRef={orbitControlsRef} disabled={Boolean(dragTarget) || groundDragging} />
       <OrbitControls
         ref={setOrbitControlsRef}
         onChange={saveCameraPose}

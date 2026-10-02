@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Rea
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import type { ThreeEvent } from "@react-three/fiber";
 import { ArrowLeft, Box, Brush, CirclePlus, DoorOpen, ExternalLink, Eye, Grid2X2, MousePointer2, Plus, Redo2, Rocket, Route, Save, Trash2, Undo2, X } from "lucide-react";
-import { IMAGE_UPLOAD_ALLOWED_MIME_TYPES, IMAGE_UPLOAD_MAX_BYTES, type Artwork, type Exhibition, type ExhibitionDoorType, type ExhibitionPlacement, type ExhibitionRoomTemplateId, type ExhibitionSceneDocument, type ExhibitionSceneDoor, type ExhibitionSceneGuidedPath, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneLevel, type ExhibitionSceneStair, type ExhibitionSceneStairType, type ExhibitionSceneStyle, type ExhibitionSceneWall, type ExhibitionSceneWindow, type ExhibitionSceneWindowType, type ExhibitionSurfaceMaterial, type SceneWall } from "@atelier/contracts";
+import { EXHIBITION_BUILDER_ROOM_TEMPLATE_ID, IMAGE_UPLOAD_ALLOWED_MIME_TYPES, IMAGE_UPLOAD_MAX_BYTES, type Artwork, type Exhibition, type ExhibitionDoorType, type ExhibitionPlacement, type ExhibitionRoomTemplateId, type ExhibitionSceneDocument, type ExhibitionSceneDoor, type ExhibitionSceneGuidedPath, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneLevel, type ExhibitionSceneStair, type ExhibitionSceneStairType, type ExhibitionSceneStyle, type ExhibitionSceneWall, type ExhibitionSceneWindow, type ExhibitionSceneWindowType, type ExhibitionSurfaceMaterial, type SceneWall } from "@atelier/contracts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -33,7 +33,7 @@ import { LevelControls } from "./LevelControls";
 import { AddContentStep, frameColorFor } from "./AddContentStep";
 import { CreatePathsStep } from "./CreatePathsStep";
 import { resolveSceneStyle } from "@/components/spatial/scene-style";
-import { EXHIBITION_ROOM_OPTIONS, getExhibitionRoomName } from "@/components/exhibitions/exhibition-room-options";
+import { EXHIBITION_ROOM_OPTIONS, getExhibitionRoomName, getExhibitionRoomOption } from "@/components/exhibitions/exhibition-room-options";
 import { wallLength } from "@/components/spatial/door-geometry";
 import { SURFACE_WALLPAPERS, surfaceWallpaperTextureSource } from "@/components/spatial/surface-textures";
 
@@ -255,6 +255,7 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
   const [defineSpaceMode, setDefineSpaceMode] = useState<"premade" | "custom">("custom");
   const [selectedPremadeModel, setSelectedPremadeModel] = useState<PremadeStructureModel | null>(null);
   const [confirmingRoomReplacement, setConfirmingRoomReplacement] = useState(false);
+  const [confirmingCustomReplacement, setConfirmingCustomReplacement] = useState(false);
   const [confirmReplaceChecked, setConfirmReplaceChecked] = useState(false);
   const [customComponent, setCustomComponent] = useState<"walls" | "doors" | "windows" | "stairs">("walls");
   const [doorType, setDoorType] = useState<ExhibitionDoorType>("single");
@@ -284,6 +285,7 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
         setSavedScene(scene);
         setExhibitionTitle(loaded.title);
         setExhibition(loaded);
+        setDefineSpaceMode(getExhibitionRoomOption(loaded.roomTemplateId)?.modelFile ? "premade" : "custom");
       })
       .catch((loadError: unknown) => {
         if (!cancelled) setLoadError(errorMessage(loadError));
@@ -579,8 +581,47 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
     }
   }
 
-  async function replaceWithPremadeRoom(model: PremadeStructureModel) {
+  async function replaceRoom(roomTemplateId: ExhibitionRoomTemplateId, replacementScene: ExhibitionSceneDocument, nextMode: "premade" | "custom") {
     if (!exhibition || busy || !confirmReplaceChecked) return;
+    setBusy(true);
+    setError(null);
+    setSavedMessage(null);
+    try {
+      const placements = await apiFetch<{ items: ExhibitionPlacement[] }>(`/api/exhibitions/${encodeURIComponent(id)}/placements`);
+      const updated = await apiFetch<Exhibition>(`/api/exhibitions/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ roomTemplateId, scene: replacementScene, wallSegments: [] }),
+      });
+      dispatch({ type: "load", scene: replacementScene });
+      setSavedScene(replacementScene);
+      setExhibition(updated);
+      setDefineSpaceMode(nextMode);
+      setSelectedPathId(null);
+      setSelectedGuidedPointId(null);
+      setPlacementTarget(null);
+      failedAutoSaveScene.current = null;
+
+      const deletions = await Promise.allSettled(placements.items.map((placement) =>
+        apiFetch(`/api/exhibitions/${encodeURIComponent(id)}/placements/${encodeURIComponent(placement.id)}`, { method: "DELETE" }),
+      ));
+      sharedPlacementsResource.refresh();
+      setSelectedPremadeModel(null);
+      setConfirmingRoomReplacement(false);
+      setConfirmingCustomReplacement(false);
+      setConfirmReplaceChecked(false);
+      if (deletions.some((result) => result.status === "rejected")) {
+        setError("Room changed, but some placed artworks could not be removed. Review Add Content.");
+      } else {
+        setSavedMessage(nextMode === "custom" ? "Custom room started" : "Room replaced");
+      }
+    } catch (replaceError) {
+      setError(errorMessage(replaceError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function replaceWithPremadeRoom(model: PremadeStructureModel) {
     const initialScene = createDefaultScene();
     const replacementScene: ExhibitionSceneDocument = {
       ...initialScene,
@@ -592,37 +633,11 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
         },
       })),
     };
-    setBusy(true);
-    setError(null);
-    setSavedMessage(null);
-    try {
-      const placements = await apiFetch<{ items: ExhibitionPlacement[] }>(`/api/exhibitions/${encodeURIComponent(id)}/placements`);
-      const updated = await apiFetch<Exhibition>(`/api/exhibitions/${encodeURIComponent(id)}`, {
-        method: "PATCH",
-        body: JSON.stringify({ roomTemplateId: model.id, scene: replacementScene, wallSegments: [] }),
-      });
-      dispatch({ type: "load", scene: replacementScene });
-      setSavedScene(replacementScene);
-      setExhibition(updated);
-      failedAutoSaveScene.current = null;
+    await replaceRoom(model.id, replacementScene, "premade");
+  }
 
-      const deletions = await Promise.allSettled(placements.items.map((placement) =>
-        apiFetch(`/api/exhibitions/${encodeURIComponent(id)}/placements/${encodeURIComponent(placement.id)}`, { method: "DELETE" }),
-      ));
-      sharedPlacementsResource.refresh();
-      setSelectedPremadeModel(null);
-      setConfirmingRoomReplacement(false);
-      setConfirmReplaceChecked(false);
-      if (deletions.some((result) => result.status === "rejected")) {
-        setError("Room replaced, but some placed artworks could not be removed. Review Add Content.");
-      } else {
-        setSavedMessage("Room replaced");
-      }
-    } catch (replaceError) {
-      setError(errorMessage(replaceError));
-    } finally {
-      setBusy(false);
-    }
+  async function replaceWithCustomRoom() {
+    await replaceRoom(EXHIBITION_BUILDER_ROOM_TEMPLATE_ID, createDefaultScene(), "custom");
   }
 
   function handleGroundPointerUp(point: [number, number]) {
@@ -791,7 +806,14 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
             </div>
 
             <div className="mt-4 grid grid-cols-2 rounded-md border border-slate-300 bg-white p-1" role="tablist" aria-label="Space setup mode">
-              {(["premade", "custom"] as const).map((mode) => <button key={mode} type="button" role="tab" aria-selected={defineSpaceMode === mode} onClick={() => setDefineSpaceMode(mode)} className={`rounded px-3 py-2 text-caption ${defineSpaceMode === mode ? "bg-[#11143d] text-white" : "text-slate-600 hover:bg-slate-100"}`}>{mode === "premade" ? "Select Pre-made" : "Create Custom"}</button>)}
+              {(["premade", "custom"] as const).map((mode) => <button key={mode} type="button" role="tab" aria-selected={defineSpaceMode === mode} onClick={() => {
+                if (mode === "custom" && getExhibitionRoomOption(exhibition?.roomTemplateId)?.modelFile) {
+                  setConfirmReplaceChecked(false);
+                  setConfirmingCustomReplacement(true);
+                } else {
+                  setDefineSpaceMode(mode);
+                }
+              }} className={`rounded px-3 py-2 text-caption ${defineSpaceMode === mode ? "bg-[#11143d] text-white" : "text-slate-600 hover:bg-slate-100"}`}>{mode === "premade" ? "Select Pre-made" : "Create Custom"}</button>)}
             </div>
 
             {defineSpaceMode === "premade" ? (
@@ -1072,41 +1094,47 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
           {WORKFLOW_STEPS[activeStep]} isn&apos;t available yet — check back after Define Space, Shape Style, and Add Content.
         </div>
       )}
-      {selectedPremadeModel ? (
+      {selectedPremadeModel || confirmingCustomReplacement ? (
         <DialogPrimitive.Root
           open
           onOpenChange={(open) => {
             if (open || busy) return;
             setSelectedPremadeModel(null);
             setConfirmingRoomReplacement(false);
+            setConfirmingCustomReplacement(false);
             setConfirmReplaceChecked(false);
           }}
         >
           <DialogPrimitive.Portal>
             <DialogPrimitive.Overlay className="fixed inset-0 z-[120] bg-slate-950/60 backdrop-blur-[2px]" />
             <DialogPrimitive.Content className="fixed left-1/2 top-1/2 z-[121] max-h-[92dvh] w-[min(92vw,900px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl sm:p-7">
-              <DialogPrimitive.Close className="absolute right-4 top-4 grid size-9 place-items-center rounded-md text-slate-500 hover:bg-slate-100" aria-label={confirmingRoomReplacement ? "Close room replacement confirmation" : "Close room details"}>
+              <DialogPrimitive.Close className="absolute right-4 top-4 grid size-9 place-items-center rounded-md text-slate-500 hover:bg-slate-100" aria-label={confirmingRoomReplacement || confirmingCustomReplacement ? "Close room replacement confirmation" : "Close room details"}>
                 <X className="size-5" />
               </DialogPrimitive.Close>
-              {confirmingRoomReplacement ? (
+              {confirmingRoomReplacement || confirmingCustomReplacement ? (
                 <>
-                  <DialogPrimitive.Title className="pr-10 text-xl font-semibold text-rose-950 sm:text-2xl">Replace your current room?</DialogPrimitive.Title>
+                  <DialogPrimitive.Title className="pr-10 text-xl font-semibold text-rose-950 sm:text-2xl">{confirmingCustomReplacement ? "Delete the pre-made room?" : "Replace your current room?"}</DialogPrimitive.Title>
                   <DialogPrimitive.Description className="mt-4 max-w-2xl text-sm leading-6 text-slate-700">
-                    Replacing it permanently removes the current room layout, custom walls and finishes, doors, windows, stairs, uploaded images, tour paths, and placed artworks. This cannot be undone.
+                    {confirmingCustomReplacement
+                      ? "This permanently removes the current pre-made room and its layout, custom walls and finishes, doors, windows, stairs, uploaded images, tour paths, and placed artworks. You will start with an empty floor and can draw your own walls. This cannot be undone."
+                      : "Replacing it permanently removes the current room layout, custom walls and finishes, doors, windows, stairs, uploaded images, tour paths, and placed artworks. This cannot be undone."}
                   </DialogPrimitive.Description>
                   {error ? <p role="alert" className="mt-3 text-sm text-rose-700">{error}</p> : null}
                   <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800">
                     <input type="checkbox" className="mt-0.5 size-4 accent-sky-600" checked={confirmReplaceChecked} onChange={(event) => setConfirmReplaceChecked(event.target.checked)} />
-                    <span>I understand this will permanently delete my current room and its content.</span>
+                    <span>{confirmingCustomReplacement ? "I understand this will permanently delete the pre-made room and its content." : "I understand this will permanently delete my current room and its content."}</span>
                   </label>
                   <div className="mt-6 flex flex-wrap justify-end gap-2">
-                    <Button type="button" variant="outline" disabled={busy} onClick={() => { setSelectedPremadeModel(null); setConfirmingRoomReplacement(false); setConfirmReplaceChecked(false); }}>Keep current</Button>
-                    <Button type="button" disabled={!confirmReplaceChecked || busy} onClick={() => void replaceWithPremadeRoom(selectedPremadeModel)} className="bg-rose-700 text-white hover:bg-rose-800">
-                      {busy ? "Replacing…" : "Delete and Replace"}
+                    <Button type="button" variant="outline" disabled={busy} onClick={() => { setSelectedPremadeModel(null); setConfirmingRoomReplacement(false); setConfirmingCustomReplacement(false); setConfirmReplaceChecked(false); }}>Keep current</Button>
+                    <Button type="button" disabled={!confirmReplaceChecked || busy || (!confirmingCustomReplacement && !selectedPremadeModel)} onClick={() => {
+                      if (confirmingCustomReplacement) void replaceWithCustomRoom();
+                      else if (selectedPremadeModel) void replaceWithPremadeRoom(selectedPremadeModel);
+                    }} className="bg-rose-700 text-white hover:bg-rose-800">
+                      {busy ? "Replacing…" : confirmingCustomReplacement ? "Delete and Start Custom" : "Delete and Replace"}
                     </Button>
                   </div>
                 </>
-              ) : (
+              ) : selectedPremadeModel ? (
                 <>
                   <DialogPrimitive.Title className="pr-10 text-2xl font-semibold text-sky-600">Space details</DialogPrimitive.Title>
                   <div className="mt-4 grid gap-6 md:grid-cols-[1.25fr_1fr]">
@@ -1131,7 +1159,7 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
                     <Button type="button" disabled={busy} onClick={() => { setConfirmReplaceChecked(false); setConfirmingRoomReplacement(true); }} className="bg-[#168fe2] text-white hover:bg-[#087bc8]">Place</Button>
                   </div>
                 </>
-              )}
+              ) : null}
             </DialogPrimitive.Content>
           </DialogPrimitive.Portal>
         </DialogPrimitive.Root>
