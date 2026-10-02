@@ -22,11 +22,9 @@ const CAMERA_MOVE_SPEED = 8;
 
 export function KeyboardCameraControls({
   controlsRef,
-  orbitTarget,
   disabled = false,
 }: {
   controlsRef: { current: OrbitControlsHandle | null };
-  orbitTarget: [number, number, number];
   disabled?: boolean;
 }) {
   const { camera, gl } = useThree();
@@ -74,11 +72,7 @@ export function KeyboardCameraControls({
         leftMouseButtonDown.current = true;
         const rotate = event.altKey || altKeyDown.current;
         controlsRef.current.mouseButtons.LEFT = rotate ? THREE.MOUSE.ROTATE : undefined;
-        if (rotate) {
-          event.preventDefault();
-          controlsRef.current.target.set(...orbitTarget);
-          controlsRef.current.update();
-        }
+        if (rotate) event.preventDefault();
       }
     };
     const handlePointerUp = (event: PointerEvent) => {
@@ -136,7 +130,7 @@ export function KeyboardCameraControls({
       gl.domElement.removeEventListener("auxclick", handleAuxClick, true);
       window.removeEventListener("blur", clearInputState);
     };
-  }, [clearPressedKeys, gl, orbitTarget]);
+  }, [clearPressedKeys, gl]);
 
   useFrame((_, delta) => {
     const controls = controlsRef.current;
