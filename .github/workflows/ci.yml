@@ -139,6 +139,107 @@ jobs:
         if: always()
         run: docker compose down -v
 
+  deploy-vps:
+    name: Deploy to VPS
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    needs: [validate, compose-smoke]
+    timeout-minutes: 30
+    concurrency:
+      group: atelier-vps-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure VPS SSH
+        env:
+          VPS_HOST: ${{ vars.VPS_HOST }}
+          VPS_USER: ${{ vars.VPS_USER }}
+          VPS_DEPLOY_PATH: ${{ vars.VPS_DEPLOY_PATH }}
+          VPS_KNOWN_HOSTS: ${{ vars.VPS_KNOWN_HOSTS }}
+          VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          : "${VPS_HOST:?Set the VPS_HOST repository variable}"
+          : "${VPS_USER:?Set the VPS_USER repository variable}"
+          : "${VPS_DEPLOY_PATH:?Set the VPS_DEPLOY_PATH repository variable}"
+          : "${VPS_KNOWN_HOSTS:?Set the pinned VPS_KNOWN_HOSTS repository variable}"
+          : "${VPS_SSH_PRIVATE_KEY:?Set the VPS_SSH_PRIVATE_KEY repository secret}"
+
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$VPS_SSH_PRIVATE_KEY" > "$HOME/.ssh/vps_deploy"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/vps_deploy" "$HOME/.ssh/known_hosts"
+
+          {
+            echo "VPS_HOST=$VPS_HOST"
+            echo "VPS_USER=$VPS_USER"
+            echo "VPS_DEPLOY_PATH=$VPS_DEPLOY_PATH"
+          } >> "$GITHUB_ENV"
+
+      - name: Read current VPS revision
+        id: deployed
+        run: |
+          set -euo pipefail
+          deployed_sha="$(ssh -i "$HOME/.ssh/vps_deploy" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "$VPS_USER@$VPS_HOST" bash -s -- "$VPS_DEPLOY_PATH" <<'REMOTE'
+          set -euo pipefail
+          repo="$1"
+          test "$(git -C "$repo" branch --show-current)" = main
+          test -z "$(git -C "$repo" status --porcelain)"
+          git -C "$repo" rev-parse HEAD
+          REMOTE
+          )"
+          [[ "$deployed_sha" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$deployed_sha" "$GITHUB_SHA"
+          echo "sha=$deployed_sha" >> "$GITHUB_OUTPUT"
+
+      - name: Create incremental Git bundle
+        env:
+          DEPLOYED_SHA: ${{ steps.deployed.outputs.sha }}
+        run: |
+          set -euo pipefail
+          git bundle create "$RUNNER_TEMP/vps-deploy.bundle" HEAD "^$DEPLOYED_SHA"
+          git bundle verify "$RUNNER_TEMP/vps-deploy.bundle"
+
+      - name: Copy bundle to VPS
+        run: |
+          set -euo pipefail
+          bundle_path="/tmp/atelier-deploy-${GITHUB_SHA}.bundle"
+          scp -i "$HOME/.ssh/vps_deploy" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "$RUNNER_TEMP/vps-deploy.bundle" "$VPS_USER@$VPS_HOST:$bundle_path"
+          echo "BUNDLE_PATH=$bundle_path" >> "$GITHUB_ENV"
+
+      - name: Build, restart, and smoke-test VPS stack
+        run: |
+          set -euo pipefail
+          ssh -i "$HOME/.ssh/vps_deploy" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "$VPS_USER@$VPS_HOST" bash -s -- "$VPS_DEPLOY_PATH" "$GITHUB_SHA" "$BUNDLE_PATH" <<'REMOTE'
+          set -euo pipefail
+          repo="$1"
+          target_sha="$2"
+          bundle_path="$3"
+
+          git -C "$repo" fetch "$bundle_path" HEAD:refs/remotes/cd/deploy
+          git -C "$repo" switch main
+          git -C "$repo" reset --hard "$target_sha"
+          rm -f "$bundle_path"
+
+          cd "$repo"
+          docker compose build
+          docker compose up -d
+          bash scripts/wait-for-healthy.sh 180
+          export ATELIER_INTERNAL_SERVICE_TOKEN="$(grep '^ATELIER_INTERNAL_SERVICE_TOKEN=' .env | cut -d= -f2-)"
+          bash scripts/smoke-test.sh
+          REMOTE
+
   deploy:
     name: Deploy to demo host
     # Manual only — this runs on the demo machine itself (self-hosted
