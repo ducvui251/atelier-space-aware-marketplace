@@ -52,7 +52,10 @@ export async function GET(request: NextRequest) {
 
   const [earningsResult, topArtworksResult, audienceResult, savesResult, viewsResult, artworksResult] = await Promise.allSettled([
     getArtistEarnings(artistId, { period, from, to }, DEPENDENCY_TIMEOUT_MS, correlationId),
-    getArtistTopArtworks(artistId, { from, to, limit: 5 }, DEPENDENCY_TIMEOUT_MS, correlationId),
+    // 20 (the API's max) rather than 5 — Artwork performance below needs
+    // every recently-sold artwork's sale data to sort by recency, not just
+    // the top 5 by count.
+    getArtistTopArtworks(artistId, { from, to, limit: 20 }, DEPENDENCY_TIMEOUT_MS, correlationId),
     getArtistAudience(artistId, periodDays, DEPENDENCY_TIMEOUT_MS, correlationId),
     getArtistSaves(artistId, DEPENDENCY_TIMEOUT_MS, correlationId),
     getArtistViews(artistId, { from, to }, DEPENDENCY_TIMEOUT_MS, correlationId),
@@ -73,17 +76,27 @@ export async function GET(request: NextRequest) {
 
   const artworkPerformance = artworksSection.unavailable
     ? null
-    : artworks.map((artwork) => ({
-        artworkId: artwork.id,
-        title: artwork.title,
-        imageUrl: artwork.imageUrl,
-        availability: artwork.availability,
-        verificationStatus: artwork.verificationStatus,
-        saves: savesByArtwork.get(artwork.id) ?? 0,
-        views: views.data ? viewsByArtwork.get(artwork.id) ?? 0 : null,
-        salesCount: salesByArtwork.get(artwork.id)?.salesCount ?? 0,
-        revenue: salesByArtwork.get(artwork.id)?.revenue ?? 0,
-      }));
+    : artworks
+        .map((artwork) => ({
+          artworkId: artwork.id,
+          title: artwork.title,
+          imageUrl: artwork.imageUrl,
+          availability: artwork.availability,
+          verificationStatus: artwork.verificationStatus,
+          saves: savesByArtwork.get(artwork.id) ?? 0,
+          views: views.data ? viewsByArtwork.get(artwork.id) ?? 0 : null,
+          salesCount: salesByArtwork.get(artwork.id)?.salesCount ?? 0,
+          revenue: salesByArtwork.get(artwork.id)?.revenue ?? 0,
+          lastSoldAt: salesByArtwork.get(artwork.id)?.lastSoldAt ?? null,
+        }))
+        // Recently sold first (an artist's most useful glance), then
+        // everything never sold in this window, in its original order.
+        .sort((a, b) => {
+          if (a.lastSoldAt && b.lastSoldAt) return b.lastSoldAt.localeCompare(a.lastSoldAt);
+          if (a.lastSoldAt) return -1;
+          if (b.lastSoldAt) return 1;
+          return 0;
+        });
 
   const conversionUnavailable = views.unavailable || earnings.unavailable || !views.data || !earnings.data;
   const eligibleOrders = earnings.data

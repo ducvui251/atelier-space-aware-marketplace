@@ -327,7 +327,7 @@ export interface ArtistArtworkViews { artistId: string; from: string; to: string
  * in commerce-service for why (the strongest signal this system has of
  * a genuine, not-refunded-or-failed sale).
  */
-export interface ArtworkSaleCount { artworkId: string; salesCount: number; revenue: number; }
+export interface ArtworkSaleCount { artworkId: string; salesCount: number; revenue: number; lastSoldAt: string; }
 
 /**
  * Admin overview chart data (§4.6 of the defect audit). `revenueTrend` is

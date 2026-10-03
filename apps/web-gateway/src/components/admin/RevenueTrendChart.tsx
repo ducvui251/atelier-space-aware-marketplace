@@ -31,6 +31,15 @@ interface RevenueTrendChartProps {
  */
 export function RevenueTrendChart({ series, currency, from, to }: RevenueTrendChartProps) {
   const [activeIndex, setActiveIndex] = React.useState<number | null>(null);
+  // Bars grow up from the baseline on mount/data-change instead of
+  // appearing fully drawn — a still chart reads as a static image, a
+  // brief grow-in reads as live data.
+  const [mounted, setMounted] = React.useState(false);
+  React.useEffect(() => {
+    setMounted(false);
+    const frame = requestAnimationFrame(() => setMounted(true));
+    return () => cancelAnimationFrame(frame);
+  }, [series]);
   const fromLabel = new Date(from).toLocaleDateString("en-US", { month: "short", day: "numeric" });
   const toLabel = new Date(to).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
@@ -89,7 +98,8 @@ export function RevenueTrendChart({ series, currency, from, to }: RevenueTrendCh
           const opacity = isActive ? 1 : point.amount > 0 ? 0.28 + 0.72 * ratio : 0.12;
           const barHeight = ratio * (barsHeight - 8);
           const x = i * (barWidth + gap);
-          const y = baselineY - barHeight;
+          const drawnHeight = mounted ? Math.max(barHeight, point.amount > 0 ? 2 : 0) : 0;
+          const y = baselineY - drawnHeight;
           // Sparse data (a handful of active days) gets every bar labeled —
           // nothing unwritten to mistake for a placeholder. Once there are
           // more points than the axis itself thins to, fall back to
@@ -101,9 +111,13 @@ export function RevenueTrendChart({ series, currency, from, to }: RevenueTrendCh
                 x={x}
                 y={y}
                 width={barWidth}
-                height={Math.max(barHeight, point.amount > 0 ? 2 : 0)}
-                rx={2}
-                style={{ fill: "var(--primary)", fillOpacity: opacity, transition: "fill-opacity 120ms ease" }}
+                height={drawnHeight}
+                rx={4}
+                style={{
+                  fill: "var(--primary)",
+                  fillOpacity: opacity,
+                  transition: `height 420ms var(--ease-out, ease-out) ${i * 12}ms, y 420ms var(--ease-out, ease-out) ${i * 12}ms, fill-opacity 120ms ease`,
+                }}
               />
               {isCallout && point.amount > 0 ? (
                 <text
