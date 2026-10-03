@@ -516,6 +516,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
   }
 
   function selectGuidedPoint(pathId: string, pointId: string) {
+    setPlacementTarget(null);
     setGuidedCameraMode("translate");
     setSelectedPathId(pathId);
     setSelectedGuidedPointId(pointId);
