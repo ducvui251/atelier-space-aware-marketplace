@@ -11,6 +11,9 @@ export interface ParsedRequestError { success: false; code: "VALIDATION_ERROR"; 
 export type ParsedRequest<T> = ParsedRequestOk<T> | ParsedRequestError;
 
 export const MAX_EXHIBITION_LEVELS = 6;
+export const DEFAULT_GUIDED_CAMERA_HEIGHT = 1.6;
+export const MIN_GUIDED_CAMERA_HEIGHT = 0;
+export const MAX_GUIDED_CAMERA_HEIGHT = 20;
 
 export function parseBody<T>(schema: ZodType<T>, body: unknown): ParsedRequest<T> {
   const result = schema.safeParse(body);
@@ -484,6 +487,7 @@ export const EXHIBITION_ROOM_TEMPLATE_IDS = [
   "hotel-lobby-model",
   "covered-market-hall",
   "modern-showroom",
+  "vr-modern-gallery-room",
 ] as const;
 export const ExhibitionRoomTemplateIdSchema = z.enum(EXHIBITION_ROOM_TEMPLATE_IDS);
 export type ExhibitionRoomTemplateId = z.infer<typeof ExhibitionRoomTemplateIdSchema>;
@@ -582,8 +586,10 @@ const exhibitionSceneGuidedPointSchema = z.object({
   order: z.number().int().min(1).max(100),
   visitDurationSeconds: z.number().int().min(1).max(3600),
   position: z.tuple([z.number().finite().min(-25).max(25), z.number().finite().min(-25).max(25)]).nullable(),
+  cameraHeight: z.number().finite().min(MIN_GUIDED_CAMERA_HEIGHT).max(MAX_GUIDED_CAMERA_HEIGHT).optional(),
   cameraPitch: z.number().finite().min(-Math.PI / 2).max(Math.PI / 2).optional(),
   cameraYaw: z.number().finite().min(-Math.PI * 2).max(Math.PI * 2).optional(),
+  cameraRoll: z.number().finite().min(-Math.PI * 2).max(Math.PI * 2).optional(),
   audioUrl: z.string().url().max(2048).optional(),
 }).strict();
 const exhibitionSceneGuidedPathSchema = z.object({

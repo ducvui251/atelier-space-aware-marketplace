@@ -6,6 +6,8 @@ import * as THREE from "three";
 
 export interface OrbitControlsHandle {
   object: THREE.Camera;
+  enabled: boolean;
+  enableDamping: boolean;
   mouseButtons: {
     LEFT?: number;
     MIDDLE?: number;
@@ -19,6 +21,27 @@ const MOVE_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
 const VERTICAL_KEYS = new Set(["KeyQ", "KeyE"]);
 const SHIFT_KEYS = new Set(["ShiftLeft", "ShiftRight"]);
 const CAMERA_MOVE_SPEED = 8;
+const LOOK_SENSITIVITY = 0.0025;
+
+export function updateFlyCamera(camera: THREE.Camera, target: THREE.Vector3, keys: Set<string>, delta: number, movementX = 0, movementY = 0) {
+  const distance = camera.position.distanceTo(target);
+  if (movementX || movementY) {
+    const rotation = new THREE.Euler().setFromQuaternion(camera.quaternion, "YXZ");
+    rotation.y -= movementX * LOOK_SENSITIVITY;
+    rotation.x = THREE.MathUtils.clamp(rotation.x - movementY * LOOK_SENSITIVITY, -Math.PI / 2 + 0.001, Math.PI / 2 - 0.001);
+    rotation.z = 0;
+    camera.quaternion.setFromEuler(rotation);
+  }
+  const movement = new THREE.Vector3(
+    Number(keys.has("KeyD")) - Number(keys.has("KeyA")),
+    0,
+    Number(keys.has("KeyS")) - Number(keys.has("KeyW")),
+  ).applyQuaternion(camera.quaternion);
+  movement.y += Number(keys.has("KeyE")) - Number(keys.has("KeyQ"));
+  const speed = CAMERA_MOVE_SPEED * (keys.has("ShiftLeft") || keys.has("ShiftRight") ? 2 : 1);
+  camera.position.add(movement.normalize().multiplyScalar(speed * Math.min(delta, 0.1)));
+  target.copy(camera.position).addScaledVector(camera.getWorldDirection(new THREE.Vector3()), distance);
+}
 
 export function KeyboardCameraControls({
   controlsRef,
@@ -35,9 +58,7 @@ export function KeyboardCameraControls({
   const orbitPivot = useRef<THREE.Vector3 | null>(null);
   const raycaster = useRef(new THREE.Raycaster());
   const pointer = useRef(new THREE.Vector2());
-  const forward = useRef(new THREE.Vector3());
-  const right = useRef(new THREE.Vector3());
-  const movement = useRef(new THREE.Vector3());
+  const flyControlsState = useRef<{ enabled: boolean; enableDamping: boolean } | null>(null);
 
   const clearPressedKeys = useCallback(() => pressedKeys.current.clear(), []);
 
@@ -54,7 +75,7 @@ export function KeyboardCameraControls({
         }
         return;
       }
-      if (isEditingText(event.target)) return;
+      if (disabled || !rightMouseButtonDown.current || isEditingText(event.target)) return;
       if (!MOVE_KEYS.has(event.code) && !VERTICAL_KEYS.has(event.code) && !SHIFT_KEYS.has(event.code)) return;
       if (MOVE_KEYS.has(event.code) || VERTICAL_KEYS.has(event.code)) event.preventDefault();
       pressedKeys.current.add(event.code);
@@ -68,8 +89,29 @@ export function KeyboardCameraControls({
       }
       pressedKeys.current.delete(event.code);
     };
+    const endFly = () => {
+      rightMouseButtonDown.current = false;
+      pressedKeys.current.clear();
+      const controls = controlsRef.current;
+      if (controls && flyControlsState.current) {
+        controls.enabled = flyControlsState.current.enabled;
+        controls.enableDamping = flyControlsState.current.enableDamping;
+      }
+      flyControlsState.current = null;
+      if (document.pointerLockElement === gl.domElement) document.exitPointerLock();
+    };
     const handlePointerDown = (event: PointerEvent) => {
-      if (event.button === 2) rightMouseButtonDown.current = true;
+      if (event.button === 2 && !disabled && controlsRef.current?.enabled) {
+        event.preventDefault();
+        const controls = controlsRef.current;
+        flyControlsState.current = { enabled: controls.enabled, enableDamping: controls.enableDamping };
+        controls.enableDamping = false;
+        controls.update();
+        controls.enabled = false;
+        rightMouseButtonDown.current = true;
+        orbitPivot.current = null;
+        gl.domElement.requestPointerLock()?.catch(() => { /* Drag still works if pointer lock is unavailable. */ });
+      }
       if (event.button === 1) event.preventDefault();
       if (event.button === 0 && controlsRef.current) {
         leftMouseButtonDown.current = true;
@@ -94,7 +136,7 @@ export function KeyboardCameraControls({
       }
     };
     const handlePointerUp = (event: PointerEvent) => {
-      if (event.button === 2) rightMouseButtonDown.current = false;
+      if (event.button === 2) endFly();
       if (event.button === 0) {
         leftMouseButtonDown.current = false;
         if (controlsRef.current) {
@@ -103,23 +145,28 @@ export function KeyboardCameraControls({
       }
     };
     const handleContextMenu = (event: MouseEvent) => {
-      if (rightMouseButtonDown.current) event.preventDefault();
+      event.preventDefault();
     };
     const handleMouseDown = (event: MouseEvent) => {
-      if (event.button === 2) rightMouseButtonDown.current = true;
       if (event.button === 1) event.preventDefault();
     };
     const handleMouseUp = (event: MouseEvent) => {
-      if (event.button === 2) rightMouseButtonDown.current = false;
+      if (event.button === 2) endFly();
     };
     const handleMouseMove = (event: MouseEvent) => {
-      rightMouseButtonDown.current = (event.buttons & 2) !== 0;
+      if (disabled || !rightMouseButtonDown.current || !controlsRef.current) return;
+      if (!(event.buttons & 2)) { endFly(); return; }
+      updateFlyCamera(camera, controlsRef.current.target, pressedKeys.current, 0, event.movementX, event.movementY);
+      controlsRef.current.update();
+    };
+    const handlePointerLockChange = () => {
+      if (document.pointerLockElement !== gl.domElement || !rightMouseButtonDown.current) endFly();
     };
     const handleAuxClick = (event: MouseEvent) => {
       if (event.button === 1) event.preventDefault();
     };
     const clearInputState = () => {
-      rightMouseButtonDown.current = false;
+      endFly();
       altKeyDown.current = false;
       leftMouseButtonDown.current = false;
       orbitPivot.current = null;
@@ -137,7 +184,10 @@ export function KeyboardCameraControls({
     window.addEventListener("mousemove", handleMouseMove);
     gl.domElement.addEventListener("auxclick", handleAuxClick, true);
     window.addEventListener("blur", clearInputState);
+    document.addEventListener("pointerlockchange", handlePointerLockChange);
     return () => {
+      clearInputState();
+      document.removeEventListener("pointerlockchange", handlePointerLockChange);
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
       gl.domElement.removeEventListener("pointerdown", handlePointerDown, true);
@@ -163,24 +213,7 @@ export function KeyboardCameraControls({
     }
     if (disabled || !controls || !rightMouseButtonDown.current || pressedKeys.current.size === 0) return;
 
-    forward.current.copy(camera.getWorldDirection(forward.current));
-    forward.current.y = 0;
-    if (forward.current.lengthSq() < 1e-6) return;
-    forward.current.normalize();
-    right.current.crossVectors(forward.current, camera.up).normalize();
-    movement.current.set(0, 0, 0);
-    if (pressedKeys.current.has("KeyW")) movement.current.add(forward.current);
-    if (pressedKeys.current.has("KeyS")) movement.current.sub(forward.current);
-    if (pressedKeys.current.has("KeyA")) movement.current.sub(right.current);
-    if (pressedKeys.current.has("KeyD")) movement.current.add(right.current);
-    if (pressedKeys.current.has("KeyQ")) movement.current.y -= 1;
-    if (pressedKeys.current.has("KeyE")) movement.current.y += 1;
-    if (movement.current.lengthSq() < 1e-6) return;
-
-    const speedMultiplier = pressedKeys.current.has("ShiftLeft") || pressedKeys.current.has("ShiftRight") ? 2 : 1;
-    movement.current.normalize().multiplyScalar(CAMERA_MOVE_SPEED * speedMultiplier * delta);
-    camera.position.add(movement.current);
-    controls.target.add(movement.current);
+    updateFlyCamera(camera, controls.target, pressedKeys.current, delta);
     controls.update();
   });
 

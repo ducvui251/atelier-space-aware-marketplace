@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import * as THREE from "three";
 import { TransformControls } from "@react-three/drei";
-import { Check, Lock, Maximize2, Minimize2, Plus, Trash2 } from "lucide-react";
+import { Check, Maximize2, Minimize2, Plus, Trash2 } from "lucide-react";
 import { IMAGE_UPLOAD_ALLOWED_MIME_TYPES, type Artwork, type ExhibitionPlacement, type ExhibitionSceneDocument, type ExhibitionSceneImagePlacement, type ExhibitionSceneLevel, type ExhibitionSceneStyle, type ExhibitionSceneWall, type SceneWall } from "@atelier/contracts";
 import type { ThreeEvent } from "@react-three/fiber";
 import { apiFetch, ApiError } from "@/lib/client/api";
@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ArtworkMesh } from "@/components/spatial/ArtworkMesh";
 import type { DerivedRoofLoop } from "@/components/spatial/roof-geometry";
-import { wallInwardNormal, wallLength, wallTransformFor, type WallPlacementTransform } from "./wall-placement-geometry";
+import { clampArtworkHeight, wallPlacementAtPoint, wallInwardNormal, wallLength, wallTransformFor, type WallPlacementTransform } from "./wall-placement-geometry";
 import { ExhibitionEditorStepLayout } from "./ExhibitionEditorStepLayout";
 import { ExhibitionEditorViewport } from "./ExhibitionEditorViewport";
 import type { EditorCameraPose } from "./editor-state";
@@ -198,26 +198,6 @@ function imageSizeMeters(aspectRatio: number) {
   return { widthMeters, heightMeters: widthMeters / Math.max(aspectRatio, 0.01) };
 }
 
-function clampImageHeight(wall: SceneWall, image: UploadedImage, positionY: number) {
-  const wallHeight = Number.isFinite(wall.height) && wall.height > 0 ? wall.height : 3.2;
-  const margin = 0.05;
-  const minY = image.heightMeters / 2 + margin;
-  const maxY = Math.max(minY, wallHeight - image.heightMeters / 2 - margin);
-  return Math.min(Math.max(positionY, minY), maxY);
-}
-
-function defaultWallSlot(index: number, walls: ExhibitionSceneWall[]) {
-  const wall = walls[index % walls.length];
-  const repeatsOnWall = Math.floor(index / walls.length);
-  const offset = (repeatsOnWall % 5) - 2;
-  const length = wallLength(wall);
-  const spacing = Math.min(1.65, length / 6);
-  const along = length > 1
-    ? Math.min(Math.max(length / 2 + offset * spacing, 0.5), length - 0.5)
-    : length / 2;
-  return { ...wallTransformFor(wall, along, walls), wallId: wall.id };
-}
-
 function readError(error: unknown) {
   return error instanceof ApiError ? error.message : "Could not save changes. Please retry.";
 }
@@ -296,6 +276,8 @@ export function AddContentStep({
   const [uploadedImagesDirty, setUploadedImagesDirty] = useState(false);
   const [selectedUploadedImageId, setSelectedUploadedImageId] = useState<string | null>(null);
   const [movingUploadedPlacement, setMovingUploadedPlacement] = useState<UploadedImagePlacement | null>(null);
+  const [pendingArtwork, setPendingArtwork] = useState<Artwork | null>(null);
+  const placingArtworkRef = useRef(false);
   const [pendingImage, setPendingImage] = useState<UploadedImage | null>(null);
   const [pendingPlacement, setPendingPlacement] = useState<PendingImagePlacement | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -340,10 +322,9 @@ export function AddContentStep({
     };
   }, [isPreviewFullscreen]);
 
-  const artworks = artworksResource.data?.items ?? [];
+  const artworks = (artworksResource.data?.items ?? []).filter((artwork) => artwork.verificationStatus === "verified");
   const allArtworks = allArtworksResource.data?.items ?? [];
   const allArtworkById = useMemo(() => new Map(allArtworks.map((artwork) => [artwork.id, artwork])), [allArtworks]);
-  const placedArtworkIds = useMemo(() => new Set(placements.map((placement) => placement.artworkId)), [placements]);
   const placedArtworks = useMemo(
     () => placements.flatMap((placement) => {
       const artwork = allArtworkById.get(placement.artworkId);
@@ -380,6 +361,7 @@ export function AddContentStep({
   }
 
   function startImagePlacement(image: UploadedImage) {
+    setPendingArtwork(null);
     const wall = walls[0];
     if (!wall) {
       setUploadError("Draw a wall in Define Space before placing an image.");
@@ -391,33 +373,60 @@ export function AddContentStep({
     setIsPickingRotationPivot(false);
     setMovingUploadedPlacement(null);
     setPendingImage(image);
-    setPendingPlacement({ wallId: wall.id, ...transform, positionY: clampImageHeight(wall, image, transform.positionY) });
+    setPendingPlacement({ wallId: wall.id, ...transform, positionY: clampArtworkHeight(wall, image.heightMeters, transform.positionY) });
     setSavedMessage(`Move “${image.name}” over a wall, then click to hang it.`);
     setUploadError(null);
   }
 
   function placementAtPointer(wall: SceneWall, event: ThreeEvent<PointerEvent>, image: UploadedImage): PendingImagePlacement {
-    const length = wallLength(wall);
-    const directionX = length > 0 ? (wall.end[0] - wall.start[0]) / length : 0;
-    const directionZ = length > 0 ? (wall.end[1] - wall.start[1]) / length : 0;
     const normal = wallInwardNormal(wall, walls);
     const wallPlane = new THREE.Plane(
       new THREE.Vector3(normal[0], 0, normal[1]),
       -(normal[0] * wall.start[0] + normal[1] * wall.start[1]),
     );
     const wallPoint = event.ray.intersectPlane(wallPlane, new THREE.Vector3()) ?? event.point;
-    const along = (wallPoint.x - wall.start[0]) * directionX + (wallPoint.z - wall.start[1]) * directionZ;
-    const transform = wallTransformFor(wall, along, walls);
-    return { wallId: wall.id, ...transform, positionY: clampImageHeight(wall, image, wallPoint.y) };
+    return wallPlacementAtPoint(wall, [wallPoint.x, wallPoint.y, wallPoint.z], image.heightMeters, levelElevationByWallId.get(wall.id) ?? level.elevation, walls);
   }
 
   function handleWallPointerMove(event: ThreeEvent<PointerEvent>, wall: SceneWall) {
-    if (!pendingImage) return;
+    if (!pendingImage || busy) return;
     setPendingPlacement(placementAtPointer(wall, event, pendingImage));
   }
 
-  function placePendingImage(placement = pendingPlacement) {
-    if (!pendingImage || !placement) return;
+  async function placePendingImage(placement = pendingPlacement) {
+    if (!pendingImage || !placement || placingArtworkRef.current) return;
+    if (pendingArtwork) {
+      placingArtworkRef.current = true;
+      setBusy(true);
+      setError(null);
+      try {
+        const saved = await apiFetch<ExhibitionPlacement>(`/api/exhibitions/${exhibitionId}/placements`, {
+          method: "POST",
+          body: JSON.stringify({
+            artworkId: pendingArtwork.id,
+            ...placement,
+            rotationX: 0,
+            rotationZ: 0,
+            scale: 1,
+            frameStyle: "dark-wood",
+            order: placements.length,
+          }),
+        });
+        setPlacements((current) => [...current, saved]);
+        setSelectedUploadedImageId(null);
+        setSelectedPlacementId(saved.id);
+        setPendingArtwork(null);
+        setPendingImage(null);
+        setPendingPlacement(null);
+        setSavedMessage("Artwork added to the exhibition.");
+      } catch (cause) {
+        setError(readError(cause));
+      } finally {
+        placingArtworkRef.current = false;
+        setBusy(false);
+      }
+      return;
+    }
     const placementId = movingUploadedPlacement?.id ?? `uploaded-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     updateUploadedPlacements([
       ...placedUploadedImages,
@@ -437,6 +446,8 @@ export function AddContentStep({
   }
 
   function cancelPendingImage() {
+    if (placingArtworkRef.current) return;
+    setPendingArtwork(null);
     if (movingUploadedPlacement) {
       updateUploadedPlacements([...placedUploadedImages, movingUploadedPlacement]);
       setSelectedUploadedImageId(movingUploadedPlacement.id);
@@ -447,12 +458,13 @@ export function AddContentStep({
   }
 
   function handleWallPointerDown(event: ThreeEvent<PointerEvent>, wall: SceneWall) {
-    if (!pendingImage) return;
-    placePendingImage(placementAtPointer(wall, event, pendingImage));
+    if (!pendingImage || event.button !== 0 || event.altKey || busy) return;
+    event.stopPropagation();
+    void placePendingImage(placementAtPointer(wall, event, pendingImage));
   }
 
   function handlePendingPointerMove(event: ThreeEvent<PointerEvent>) {
-    if (!pendingImage || !pendingPlacement) return;
+    if (!pendingImage || !pendingPlacement || busy) return;
     const wall = walls.find((candidate) => candidate.id === pendingPlacement.wallId);
     if (wall) setPendingPlacement(placementAtPointer(wall, event, pendingImage));
   }
@@ -526,46 +538,24 @@ export function AddContentStep({
     markDirty(selectedPlacement.id);
   }
 
-  async function addArtwork(artwork: Artwork) {
-    if (!hasWalls) {
-      setError("Draw a wall in Define Space before adding artwork.");
-      return;
-    }
+  function addArtwork(artwork: Artwork) {
+    if (!hasWalls || busy || pendingImage || artwork.verificationStatus !== "verified") return;
     const existing = placements.find((placement) => placement.artworkId === artwork.id);
     if (existing) {
       setSelectedUploadedImageId(null);
       setSelectedPlacementId(existing.id);
       return;
     }
-    setBusy(true);
+    setSelectedPlacementId(null);
     setError(null);
-    const slot = defaultWallSlot(placements.length, walls);
-    try {
-      const placement = await apiFetch<ExhibitionPlacement>(`/api/exhibitions/${exhibitionId}/placements`, {
-        method: "POST",
-        body: JSON.stringify({
-          artworkId: artwork.id,
-          positionX: slot.positionX,
-          positionY: slot.positionY,
-          positionZ: slot.positionZ,
-          rotationX: 0,
-          rotationY: slot.rotationY,
-          rotationZ: 0,
-          scale: 1,
-          wallId: slot.wallId,
-          frameStyle: "dark-wood",
-          order: placements.length,
-        }),
-      });
-      setPlacements((current) => [...current, placement]);
-      setSelectedUploadedImageId(null);
-      setSelectedPlacementId(placement.id);
-      setSavedMessage("Artwork added to the exhibition.");
-    } catch (cause) {
-      setError(readError(cause));
-    } finally {
-      setBusy(false);
-    }
+    startImagePlacement({
+      id: artwork.id,
+      name: artwork.title,
+      imageUrl: artwork.imageUrl,
+      widthMeters: artwork.widthCm / 100,
+      heightMeters: artwork.heightCm / 100,
+    });
+    setPendingArtwork(artwork);
   }
 
   async function removeSelected() {
@@ -663,13 +653,13 @@ export function AddContentStep({
         <div className="border-b border-border p-3">
           <div className="flex items-center justify-between">
             <h3 className="text-body-sm font-medium text-foreground">Artworks</h3>
-            <Button type="button" size="icon" variant="outline" className="size-8" disabled={uploadingImage || !hasWalls} onClick={() => uploadInputRef.current?.click()} aria-label="Upload artwork" title={hasWalls ? "Upload artwork" : "Draw a wall before uploading artwork"}>
+            <Button type="button" size="icon" variant="outline" className="size-8" disabled={uploadingImage || busy || Boolean(pendingImage) || !hasWalls} onClick={() => uploadInputRef.current?.click()} aria-label="Upload artwork" title={hasWalls ? "Upload artwork" : "Draw a wall before uploading artwork"}>
               <Plus className="size-4" />
             </Button>
           </div>
           <input ref={uploadInputRef} type="file" accept={IMAGE_UPLOAD_ALLOWED_MIME_TYPES.join(",")} className="hidden" onChange={handleImageInputChange} />
           <div className="mt-2 flex items-center justify-between gap-2">
-            <span className="text-caption text-muted-foreground">Upload any image, move it, then click a wall to frame it.</span>
+            <span className="text-caption text-muted-foreground">Search your published artworks or upload an image, select it, then click a wall to hang it.</span>
             <div className="flex shrink-0 rounded border border-border p-0.5" role="group" aria-label="Image view">
               <button type="button" className={`rounded px-1.5 py-0.5 text-[11px] ${imageView === "grid" ? "bg-muted text-foreground" : "text-muted-foreground"}`} onClick={() => setImageView("grid")}>Grid</button>
               <button type="button" className={`rounded px-1.5 py-0.5 text-[11px] ${imageView === "list" ? "bg-muted text-foreground" : "text-muted-foreground"}`} onClick={() => setImageView("list")}>List</button>
@@ -679,13 +669,14 @@ export function AddContentStep({
           {uploadError ? <p className="mt-2 text-caption text-destructive-foreground">{uploadError}</p> : null}
           {!hasWalls ? <p className="mt-2 text-caption text-muted-foreground">Draw a wall in Define Space to enable artwork placement.</p> : null}
           {pendingImage ? (
-            <Button type="button" size="sm" variant="outline" className="mt-2 h-7 w-full text-caption" onClick={cancelPendingImage}>
+            <Button type="button" size="sm" variant="outline" className="mt-2 h-7 w-full text-caption" disabled={busy} onClick={cancelPendingImage}>
               {movingUploadedPlacement ? "Cancel move" : "Cancel placement"}
             </Button>
           ) : null}
           <Input
             className="mt-2 h-8 text-caption"
-            placeholder="Search by title…"
+            placeholder="Search published artworks…"
+            aria-label="Search published artworks"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
@@ -711,7 +702,7 @@ export function AddContentStep({
             </div>
           ) : null}
           {uploadedImages.length && artworks.length ? <div className="my-3 border-t border-border" /> : null}
-          <p className="mb-2 px-1 text-caption font-medium text-muted-foreground">Available artworks</p>
+          <p className="mb-2 px-1 text-caption font-medium text-muted-foreground">Published artworks</p>
           {artworksResource.loading ? (
             <div className="grid gap-2 p-2"><Skeleton className="h-14 rounded-md" /><Skeleton className="h-14 rounded-md" /></div>
           ) : artworksResource.error ? (
@@ -719,35 +710,31 @@ export function AddContentStep({
           ) : artworks.length ? artworks.map((artwork) => {
             const placement = placements.find((item) => item.artworkId === artwork.id);
             return (
-              <div key={artwork.id} className={`mb-2 rounded-md border p-2.5 ${placement?.id === selectedPlacementId ? "border-primary bg-primary/5" : "border-border"}`}>
+              <div key={artwork.id} className={`mb-2 rounded-md border p-2.5 ${placement?.id === selectedPlacementId || pendingArtwork?.id === artwork.id ? "border-primary bg-primary/5" : "border-border"}`}>
                 <button
                   type="button"
-                  className="focus-ring block w-full text-left"
-                  onClick={() => {
-                    if (!placement) return;
-                    setSelectedUploadedImageId(null);
-                    setSelectedPlacementId(placement.id);
-                  }}
+                  className="focus-ring flex w-full items-center gap-2 text-left"
+                  disabled={busy || Boolean(pendingImage) || !hasWalls}
+                  onClick={() => addArtwork(artwork)}
                 >
-                  <span className="block truncate text-caption font-medium text-foreground">{artwork.title}</span>
-                  <span className="mt-1 flex items-center gap-1.5">{verificationBadge(artwork)}</span>
+                  <img src={artwork.imageUrl} alt="" className="size-10 shrink-0 rounded object-cover" />
+                  <span className="min-w-0">
+                    <span className="block truncate text-caption font-medium text-foreground">{artwork.title}</span>
+                    <span className="mt-1 flex items-center gap-1.5">{verificationBadge(artwork)}</span>
+                  </span>
                 </button>
                 <div className="mt-1.5">
                   {placement ? (
                     <span className="text-caption text-muted-foreground">In gallery</span>
-                  ) : artwork.verificationStatus !== "verified" ? (
-                    <Button size="sm" variant="outline" className="h-7 w-full text-caption" disabled title="Needs verification before it can go in an exhibition.">
-                      <Lock className="size-3" /> Needs verification
-                    </Button>
                   ) : (
-                    <Button size="sm" variant="outline" className="h-7 w-full text-caption" disabled={busy || !hasWalls} title={hasWalls ? undefined : "Draw a wall before adding artwork."} onClick={() => void addArtwork(artwork)}>
-                      <Plus className="size-3" /> Add
+                    <Button size="sm" variant="outline" className="h-7 w-full text-caption" disabled={busy || !hasWalls || Boolean(pendingImage)} title={hasWalls ? undefined : "Draw a wall before adding artwork."} onClick={() => addArtwork(artwork)}>
+                      <Plus className="size-3" /> {pendingArtwork?.id === artwork.id ? "Click a wall" : "Select to place"}
                     </Button>
                   )}
                 </div>
               </div>
             );
-          }) : <p className="p-2 text-caption text-muted-foreground">No artworks found.</p>}
+          }) : <p className="p-2 text-caption text-muted-foreground">No published artworks found.</p>}
         </div>
       </div>
   );
@@ -878,7 +865,7 @@ export function AddContentStep({
                     imageUrl={pendingImage.imageUrl}
                     frameColor="#c9a227"
                     onPointerMove={handlePendingPointerMove}
-                    onPlace={() => placePendingImage()}
+                    onPlace={() => { if (!busy) void placePendingImage(); }}
                   />
                 ) : null}
               </>

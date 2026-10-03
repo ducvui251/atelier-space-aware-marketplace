@@ -21,13 +21,26 @@ import {
 } from "@/components/exhibition-editor/editor-state";
 import { deriveRoofLoops } from "@/components/spatial/roof-geometry";
 import { CreateExhibitionForm } from "./CreateExhibitionForm";
-import { EXHIBITION_ROOM_OPTIONS } from "./exhibition-room-options";
+import { EXHIBITION_ROOM_OPTIONS, getExhibitionRoomOption } from "./exhibition-room-options";
 import { wallLength } from "@/components/spatial/door-geometry";
 
 const DEFAULT_TEMPLATE: ExhibitionRoomTemplateId = "white-cube";
 
-function defaultPremadeScene() {
-  return createSceneFromExhibition({ roomWidth: 10, roomDepth: 10, wallSegments: [] });
+function defaultPremadeScene(templateId: ExhibitionRoomTemplateId = DEFAULT_TEMPLATE) {
+  const model = getExhibitionRoomOption(templateId);
+  if (!model?.modelFile) return createSceneFromExhibition({ roomWidth: 10, roomDepth: 10, wallSegments: [] });
+
+  const scene = createDefaultScene();
+  return {
+    ...scene,
+    levels: scene.levels.map((level) => ({
+      ...level,
+      floor: {
+        width: model.dimensionsMeters?.[0] ?? 10,
+        depth: model.dimensionsMeters?.[2] ?? 10,
+      },
+    })),
+  };
 }
 
 function NumberField({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
@@ -93,7 +106,7 @@ export function ExhibitionCreationStudio({ mode }: { mode: "premade" | "custom" 
 
   function choosePremade(templateId: ExhibitionRoomTemplateId) {
     setRoomTemplateId(templateId);
-    dispatch({ type: "load", scene: defaultPremadeScene() });
+    dispatch({ type: "load", scene: defaultPremadeScene(templateId) });
     dispatch({ type: "set-tool", tool: "select" });
   }
 

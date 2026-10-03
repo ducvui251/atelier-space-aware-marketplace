@@ -4782,7 +4782,8 @@
                       "office-lobby-model",
                       "hotel-lobby-model",
                       "covered-market-hall",
-                      "modern-showroom"
+                      "modern-showroom",
+                      "vr-modern-gallery-room"
                     ]
                   },
                   "roomWidth": {
@@ -5480,12 +5481,22 @@
                                     "minItems": 2,
                                     "maxItems": 2
                                   },
+                                  "cameraHeight": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 20
+                                  },
                                   "cameraPitch": {
                                     "type": "number",
                                     "minimum": -1.5707963267948966,
                                     "maximum": 1.5707963267948966
                                   },
                                   "cameraYaw": {
+                                    "type": "number",
+                                    "minimum": -6.283185307179586,
+                                    "maximum": 6.283185307179586
+                                  },
+                                  "cameraRoll": {
                                     "type": "number",
                                     "minimum": -6.283185307179586,
                                     "maximum": 6.283185307179586
@@ -5694,7 +5705,8 @@
                       "office-lobby-model",
                       "hotel-lobby-model",
                       "covered-market-hall",
-                      "modern-showroom"
+                      "modern-showroom",
+                      "vr-modern-gallery-room"
                     ]
                   },
                   "roomWidth": {
@@ -6392,12 +6404,22 @@
                                     "minItems": 2,
                                     "maxItems": 2
                                   },
+                                  "cameraHeight": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 20
+                                  },
                                   "cameraPitch": {
                                     "type": "number",
                                     "minimum": -1.5707963267948966,
                                     "maximum": 1.5707963267948966
                                   },
                                   "cameraYaw": {
+                                    "type": "number",
+                                    "minimum": -6.283185307179586,
+                                    "maximum": 6.283185307179586
+                                  },
+                                  "cameraRoll": {
                                     "type": "number",
                                     "minimum": -6.283185307179586,
                                     "maximum": 6.283185307179586

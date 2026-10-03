@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Artwork, ExhibitionPlacement, ExhibitionSceneDoor, ExhibitionSceneGuidedPoint, ExhibitionSceneImagePlacement, ExhibitionSceneStair, ExhibitionSceneStyle, ExhibitionSceneWindow, SceneWall } from "@atelier/contracts";
+import { DEFAULT_GUIDED_CAMERA_HEIGHT, type Artwork, type ExhibitionPlacement, type ExhibitionSceneDoor, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneStair, type ExhibitionSceneStyle, type ExhibitionSceneWindow, type SceneWall } from "@atelier/contracts";
 import { PointerLockControls } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
@@ -38,18 +38,20 @@ function GuidedTourCamera({ target, elevation }: { target: GuidedTourTarget | nu
   const z = target?.point.position[1];
   const cameraYaw = target?.point.cameraYaw;
   const cameraPitch = target?.point.cameraPitch;
+  const cameraRoll = target?.point.cameraRoll;
+  const cameraHeight = target?.point.cameraHeight ?? DEFAULT_GUIDED_CAMERA_HEIGHT;
   const nextX = target?.nextPosition?.[0];
   const nextZ = target?.nextPosition?.[1];
 
   useEffect(() => {
     if (!pointId || x === undefined || z === undefined) return;
-    const y = elevation + 1.6;
+    const y = elevation + cameraHeight;
     const toPosition = new THREE.Vector3(x, y, z);
     const lookObject = new THREE.Object3D();
     lookObject.position.copy(toPosition);
-    if (cameraYaw !== undefined || cameraPitch !== undefined) {
+    if (cameraYaw !== undefined || cameraPitch !== undefined || cameraRoll !== undefined) {
       lookObject.rotation.order = "YXZ";
-      lookObject.rotation.set(cameraPitch ?? 0, cameraYaw ?? 0, 0);
+      lookObject.rotation.set(cameraPitch ?? 0, cameraYaw ?? 0, cameraRoll ?? 0);
     } else {
       const lookAt = nextX !== undefined && nextZ !== undefined
         ? new THREE.Vector3(nextX, y, nextZ)
@@ -64,7 +66,7 @@ function GuidedTourCamera({ target, elevation }: { target: GuidedTourTarget | nu
       toQuaternion: lookObject.quaternion,
       elapsed: 0,
     };
-  }, [camera, cameraPitch, cameraYaw, elevation, pointId, x, z, nextX, nextZ]);
+  }, [camera, cameraHeight, cameraPitch, cameraRoll, cameraYaw, elevation, pointId, x, z, nextX, nextZ]);
 
   useFrame((_, delta) => {
     const motion = transition.current;

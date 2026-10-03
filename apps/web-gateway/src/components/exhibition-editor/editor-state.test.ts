@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { Euler, Quaternion, Vector3 } from "three";
+import { DEFAULT_GUIDED_CAMERA_HEIGHT, ExhibitionSceneDocumentSchema } from "@atelier/contracts";
 import { clampPointToWorkspace, createDefaultScene, createInitialEditorState, createSceneFromExhibition, editorReducer, snapPoint } from "./editor-state";
 
 describe("Exhibition Editor state", () => {
@@ -130,4 +132,69 @@ describe("Exhibition Editor state", () => {
     const next = editorReducer(state, { type: "update-wall", wallId: "wall-1", patch: { end: [0, 0] } });
     expect(next).toBe(state);
   });
+});
+
+it("round-trips guided camera height and restores one committed drag with undo/redo", () => {
+  const scene = createDefaultScene();
+  scene.levels[0].elevation = 4;
+  scene.guidedPaths = [{ id: "path", title: "Path", levelId: scene.activeLevelId, visible: true, points: [
+    { id: "point", title: "Point", order: 1, visitDurationSeconds: 5, position: [1, 2], cameraYaw: 0.5, cameraPitch: 0.2 },
+    { id: "other", title: "Other", order: 2, visitDurationSeconds: 5, position: [3, 4], cameraHeight: 0.8 },
+  ] }];
+  let state = createInitialEditorState(scene);
+  const point = () => state.scene.guidedPaths![0].points[0];
+  expect(point().cameraHeight ?? DEFAULT_GUIDED_CAMERA_HEIGHT).toBe(1.6);
+  // Live drag previews stay outside the reducer; only release updates the scene.
+  state = editorReducer(state, { type: "update-guided-point", pathId: "path", pointId: "point", patch: { cameraHeight: 3.25, position: [2, 3] } });
+  expect(state.past).toHaveLength(1);
+  const reloaded = ExhibitionSceneDocumentSchema.parse(JSON.parse(JSON.stringify(state.scene)));
+  expect(reloaded.guidedPaths![0].points[0]).toMatchObject({ cameraHeight: 3.25, position: [2, 3], cameraYaw: 0.5, cameraPitch: 0.2 });
+  expect(reloaded.levels[0].elevation).toBe(4);
+  state = editorReducer(state, { type: "undo" });
+  expect(point().cameraHeight ?? DEFAULT_GUIDED_CAMERA_HEIGHT).toBe(1.6);
+  expect(point().position).toEqual([1, 2]);
+  state = editorReducer(state, { type: "redo" });
+  expect(point().position).toEqual([2, 3]);
+  expect(point().cameraHeight).toBe(3.25);
+  state = editorReducer(state, { type: "place-guided-point", pathId: "path", pointId: "point", position: [5, 6] });
+  state = editorReducer(state, { type: "update-guided-point", pathId: "path", pointId: "point", patch: { title: "Renamed" } });
+  expect(point()).toMatchObject({ cameraHeight: 3.25, cameraYaw: 0.5, cameraPitch: 0.2, position: [5, 6] });
+  expect(state.scene.guidedPaths![0].points[1].cameraHeight).toBe(0.8);
+  for (const height of [-0.1, 20.1, NaN, Infinity]) {
+    const invalid = structuredClone(state.scene);
+    invalid.guidedPaths![0].points[0].cameraHeight = height;
+    expect(ExhibitionSceneDocumentSchema.safeParse(invalid).success).toBe(false);
+  }
+  for (const height of [0, 20]) {
+    const valid = structuredClone(state.scene);
+    valid.guidedPaths![0].points[0].cameraHeight = height;
+    expect(ExhibitionSceneDocumentSchema.safeParse(valid).success).toBe(true);
+  }
+});
+
+it("preserves full rotations on all three axes through save/reload and undo/redo", () => {
+  for (const axis of [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)]) {
+    for (const angle of [0, Math.PI / 2, Math.PI, Math.PI * 1.5, Math.PI * 2]) {
+      const orientation = new Quaternion().setFromEuler(new Euler(0.2, 0.3, 0.4, "YXZ"));
+      orientation.premultiply(new Quaternion().setFromAxisAngle(axis, angle));
+      const euler = new Euler().setFromQuaternion(orientation, "YXZ");
+      const scene = createDefaultScene();
+      scene.guidedPaths = [{ id: "path", title: "Path", levelId: scene.activeLevelId, visible: true, points: [
+        { id: "point", title: "Point", order: 1, visitDurationSeconds: 5, position: [1, 2], cameraHeight: 2.5 },
+      ] }];
+      let state = createInitialEditorState(scene);
+      state = editorReducer(state, { type: "update-guided-point", pathId: "path", pointId: "point", patch: {
+        cameraPitch: euler.x, cameraYaw: euler.y, cameraRoll: euler.z,
+      } });
+      expect(state.past).toHaveLength(1);
+      const saved = ExhibitionSceneDocumentSchema.parse(JSON.parse(JSON.stringify(state.scene))).guidedPaths![0].points[0];
+      const restored = new Quaternion().setFromEuler(new Euler(saved.cameraPitch, saved.cameraYaw, saved.cameraRoll, "YXZ"));
+      expect(Math.abs(restored.dot(orientation))).toBeCloseTo(1, 10);
+      expect(saved).toMatchObject({ position: [1, 2], cameraHeight: 2.5 });
+      state = editorReducer(state, { type: "undo" });
+      expect(state.scene.guidedPaths![0].points[0].cameraRoll).toBeUndefined();
+      state = editorReducer(state, { type: "redo" });
+      expect(state.scene.guidedPaths![0].points[0].cameraRoll).toBe(euler.z);
+    }
+  }
 });
