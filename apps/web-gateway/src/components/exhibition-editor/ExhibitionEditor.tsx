@@ -72,7 +72,7 @@ type PlacementOnlyWall = ExhibitionSceneWall & {
 };
 
 function createPremadePlacementWalls(model: PremadeStructureModel, levelId: string): PlacementOnlyWall[] {
-  const height = model.dimensionsMeters?.[1] ?? 3.2;
+  const height = model.placementWallHeightMeters ?? model.dimensionsMeters?.[1] ?? 3.2;
   if (model.placementSurfaces) {
     return model.placementSurfaces.map((surface, index) => {
       const [centerX, centerZ] = surface.center;

@@ -8,6 +8,7 @@ interface ExhibitionRoomOption {
   modelFile?: string;
   thumbnailFile?: string;
   dimensionsMeters?: readonly [number, number, number];
+  placementWallHeightMeters?: number;
   placementSurfaces?: readonly PlacementSurface[];
   placementRadiusMeters?: readonly [number, number];
 }
@@ -207,10 +208,25 @@ const ALL_EXHIBITION_ROOM_OPTIONS = [
     dimensionsMeters: [30.04, 6.35, 30.03],
     placementSurfaces: COMPACT_GALLERY_SURFACES,
   },
+  {
+    id: "vr-modern-gallery-room",
+    name: "VR Modern Gallery Room",
+    description: "A baked-lit gallery with a skylit ceiling. Model by Maxim Mavrichev under CC Attribution.",
+    swatches: ["bg-stone-100", "bg-slate-200", "bg-slate-400"],
+    modelFile: "vr_modern_gallery_room.glb",
+    dimensionsMeters: [12.94, 8.25, 24.9],
+    placementWallHeightMeters: 5.98,
+    placementSurfaces: [
+      { center: [-5.56, 0], width: 24.3, axis: "z", normal: [1, 0] },
+      { center: [5.3, 0], width: 24.3, axis: "z", normal: [-1, 0] },
+      { center: [-0.13, -12.41], width: 10.5, axis: "x", normal: [0, 1] },
+      { center: [-0.13, 12.41], width: 10.5, axis: "x", normal: [0, -1] },
+    ],
+  },
 ] satisfies readonly ExhibitionRoomOption[];
 
 export const EXHIBITION_ROOM_OPTIONS = ALL_EXHIBITION_ROOM_OPTIONS.filter(({ id }) =>
-  id === "covered-market-hall" || id === "aquarium-gallery" || id === "hotel-lobby-model",
+  id === "covered-market-hall" || id === "aquarium-gallery" || id === "hotel-lobby-model" || id === "vr-modern-gallery-room",
 );
 
 export function getExhibitionRoomName(templateId: string) {
