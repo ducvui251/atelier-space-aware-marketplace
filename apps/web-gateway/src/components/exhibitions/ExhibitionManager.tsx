@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowUpRight, Plus, RefreshCw, Trash2 } from "lucide-react";
-import type { Exhibition } from "@atelier/contracts";
+import { EXHIBITION_BUILDER_ROOM_TEMPLATE_ID, type Exhibition } from "@atelier/contracts";
 import { ApiError, apiFetch } from "@/lib/client/api";
 import { useApiResource } from "@/lib/client/hooks";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 function statusClass(status: Exhibition["status"]) {
   if (status === "published") return "border-success/30 bg-success-soft text-success-foreground";
@@ -17,6 +18,29 @@ function statusClass(status: Exhibition["status"]) {
 }
 
 export function ExhibitionManager() {
+  const router = useRouter();
+  const creatingRef = useRef(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+
+  async function createDraft() {
+    if (creatingRef.current) return;
+    creatingRef.current = true;
+    setCreating(true);
+    setCreateError(null);
+    try {
+      const exhibition = await apiFetch<Exhibition>("/api/exhibitions", {
+        method: "POST",
+        body: JSON.stringify({ title: "Untitled exhibition", slug: `draft-${crypto.randomUUID()}`, roomTemplateId: EXHIBITION_BUILDER_ROOM_TEMPLATE_ID }),
+      });
+      router.push(`/exhibitions/manage/${encodeURIComponent(exhibition.id)}`);
+    } catch (error) {
+      setCreateError(error instanceof ApiError ? error.message : "Could not create exhibition. Please try again.");
+      creatingRef.current = false;
+      setCreating(false);
+    }
+  }
+
   const { data, loading, error, refresh } = useApiResource<{ items: Exhibition[]; total: number }>("/api/exhibitions");
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -42,9 +66,7 @@ export function ExhibitionManager() {
         <div>
           <h1 className="font-display text-h2 text-foreground">Your exhibitions</h1>
         </div>
-        <Button asChild>
-          <Link href="/exhibitions/manage/new"><Plus className="size-4" /> New exhibition</Link>
-        </Button>
+        <Button disabled={creating} onClick={() => void createDraft()}><Plus className="size-4" /> {creating ? "Creating?" : "New exhibition"}</Button>
       </div>
 
       {error ? (
@@ -99,11 +121,12 @@ export function ExhibitionManager() {
           <EmptyState
             title="No exhibitions yet"
             description="Create one, add your artwork, and arrange it in the gallery."
-            action={<Button asChild><Link href="/exhibitions/manage/new"><Plus className="size-4" /> Create an exhibition</Link></Button>}
+            action={<Button disabled={creating} onClick={() => void createDraft()}><Plus className="size-4" /> {creating ? "Creating?" : "Create an exhibition"}</Button>}
           />
         </div>
       ) : null}
 
+      {createError ? <p role="alert" className="mt-4 text-body-sm text-destructive">{createError}</p> : null}
       {deleteError ? <p role="alert" className="mt-4 text-body-sm text-destructive">{deleteError}</p> : null}
     </>
   );

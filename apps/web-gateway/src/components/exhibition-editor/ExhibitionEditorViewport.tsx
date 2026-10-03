@@ -13,7 +13,7 @@ import { clampPointToWorkspace, EDITOR_WORKSPACE_SIZE, snapPoint } from "./edito
 import { getWallMeshTransform } from "@/components/spatial/wall-geometry";
 import { KeyboardCameraControls, type OrbitControlsHandle } from "./KeyboardCameraControls";
 
-interface ExhibitionEditorV2ViewportProps {
+interface ExhibitionEditorViewportProps {
   level: ExhibitionSceneLevel;
   scene?: ExhibitionSceneDocument;
   walls: ExhibitionSceneWall[];
@@ -134,7 +134,7 @@ function WorkspaceBoundary({ elevation }: { elevation: number }) {
   );
 }
 
-function GuidedPointMarkers({ points, elevation, onSelectPoint }: { points: NonNullable<ExhibitionEditorV2ViewportProps["guidedPoints"]>; elevation: number; onSelectPoint?: (pathId: string, pointId: string) => void }) {
+function GuidedPointMarkers({ points, elevation, onSelectPoint }: { points: NonNullable<ExhibitionEditorViewportProps["guidedPoints"]>; elevation: number; onSelectPoint?: (pathId: string, pointId: string) => void }) {
   return points.map((point) => (
     <group key={point.id} position={[point.position[0], elevation + 0.08, point.position[1]]} onPointerDown={onSelectPoint ? (event) => { if (event.button === 0) { event.stopPropagation(); onSelectPoint(point.pathId, point.id); } } : undefined}>
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
@@ -167,7 +167,7 @@ function GuidedCameraGizmo({
   rotationRef,
   onCommit,
 }: {
-  point: NonNullable<ExhibitionEditorV2ViewportProps["guidedCameraPoint"]>;
+  point: NonNullable<ExhibitionEditorViewportProps["guidedCameraPoint"]>;
   elevation: number;
   rotationRef: { current: { pointId: string; yaw: number; pitch: number } };
   onCommit?: (pointId: string, yaw: number, pitch: number) => void;
@@ -225,7 +225,7 @@ function GuidedCameraPreview({
   rotationRef,
   sceneContent,
 }: {
-  point: NonNullable<ExhibitionEditorV2ViewportProps["guidedCameraPoint"]>;
+  point: NonNullable<ExhibitionEditorViewportProps["guidedCameraPoint"]>;
   level: ExhibitionSceneLevel;
   scene?: ExhibitionSceneDocument;
   walls: ExhibitionSceneWall[];
@@ -486,7 +486,7 @@ function ExhibitionEditorScene({
   onBeginWallEndpointDrag,
   onMoveWallEndpoint,
   onEndWallEndpointDrag,
-}: ExhibitionEditorV2ViewportProps) {
+}: ExhibitionEditorViewportProps) {
   const { camera, gl, scene: threeScene } = useThree();
   const cameraTargetY = scene?.levels.length
     ? (scene.levels[0]!.elevation + scene.levels[scene.levels.length - 1]!.elevation) / 2
@@ -759,7 +759,7 @@ function ExhibitionEditorScene({
   );
 }
 
-export function ExhibitionEditorV2Viewport({ sceneContent, guidedCameraPoint, ...props }: ExhibitionEditorV2ViewportProps) {
+export function ExhibitionEditorViewport({ sceneContent, guidedCameraPoint, ...props }: ExhibitionEditorViewportProps) {
   const cameraRotationRef = useRef({ pointId: "", yaw: 0, pitch: 0 });
   if (guidedCameraPoint && (cameraRotationRef.current.pointId !== guidedCameraPoint.id || cameraRotationRef.current.yaw !== guidedCameraPoint.yaw || cameraRotationRef.current.pitch !== guidedCameraPoint.pitch)) {
     cameraRotationRef.current = { pointId: guidedCameraPoint.id, yaw: guidedCameraPoint.yaw, pitch: guidedCameraPoint.pitch };

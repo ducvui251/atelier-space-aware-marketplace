@@ -550,7 +550,7 @@ describe("ExhibitionSceneDocumentSchema", () => {
     walls: [{ id: "wall-1", levelId: "ground-level", start: [-2, -1], end: [2, -1], height: 4, thickness: 0.15 }],
   };
 
-  it("accepts a valid V2 scene document", () => {
+  it("accepts a valid exhibition scene document", () => {
     expect(ExhibitionSceneDocumentSchema.safeParse(scene).success).toBe(true);
   });
 

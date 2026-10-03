@@ -7,8 +7,8 @@ import { Eye, EyeOff, Plus, Trash2 } from "lucide-react";
 import type { ExhibitionDoorType, ExhibitionRoomTemplateId, ExhibitionSceneWall, SceneWall } from "@atelier/contracts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ExhibitionEditorV2Viewport } from "@/components/exhibition-editor-v2/ExhibitionEditorV2Viewport";
-import { LevelControls } from "@/components/exhibition-editor-v2/LevelControls";
+import { ExhibitionEditorViewport } from "@/components/exhibition-editor/ExhibitionEditorViewport";
+import { LevelControls } from "@/components/exhibition-editor/LevelControls";
 import {
   createDefaultScene,
   createInitialEditorState,
@@ -18,7 +18,7 @@ import {
   snapPoint,
   type EditorTool,
   type WallEndpoint,
-} from "@/components/exhibition-editor-v2/editor-state";
+} from "@/components/exhibition-editor/editor-state";
 import { deriveRoofLoops } from "@/components/spatial/roof-geometry";
 import { CreateExhibitionForm } from "./CreateExhibitionForm";
 import { EXHIBITION_ROOM_OPTIONS } from "./exhibition-room-options";
@@ -156,7 +156,7 @@ export function ExhibitionCreationStudio({ mode }: { mode: "premade" | "custom" 
       <div className="grid lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="relative min-h-[620px] bg-muted">
           {activeLevel ? (
-            <ExhibitionEditorV2Viewport
+            <ExhibitionEditorViewport
               level={activeLevel}
               scene={mode === "custom" ? state.scene : undefined}
               walls={activeWalls}

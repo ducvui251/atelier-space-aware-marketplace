@@ -78,7 +78,7 @@ export function createDefaultScene(): ExhibitionSceneDocument {
 }
 
 /**
- * Adapts the legacy fixed four-wall exhibition room into the V2 scene model.
+ * Adapts the legacy fixed four-wall exhibition room into the exhibition scene model.
  * Existing custom wall segments remain authoritative when present.
  */
 export function createSceneFromExhibition(exhibition: Pick<Exhibition, "roomWidth" | "roomDepth" | "wallSegments">): ExhibitionSceneDocument {

@@ -27,7 +27,7 @@ import {
 } from "./editor-state";
 import { deriveRoofLoops } from "@/components/spatial/roof-geometry";
 import type { DerivedRoofLoop } from "@/components/spatial/roof-geometry";
-import { ExhibitionEditorV2Viewport } from "./ExhibitionEditorV2Viewport";
+import { ExhibitionEditorViewport } from "./ExhibitionEditorViewport";
 import { ExhibitionEditorStepLayout } from "./ExhibitionEditorStepLayout";
 import { LevelControls } from "./LevelControls";
 import { AddContentStep, frameColorFor } from "./AddContentStep";
@@ -37,7 +37,7 @@ import { EXHIBITION_ROOM_OPTIONS, getExhibitionRoomName, getExhibitionRoomOption
 import { wallLength } from "@/components/spatial/door-geometry";
 import { SURFACE_WALLPAPERS, surfaceWallpaperTextureSource } from "@/components/spatial/surface-textures";
 
-interface ExhibitionEditorV2Props {
+interface ExhibitionEditorProps {
   id: string;
 }
 
@@ -238,7 +238,7 @@ function IntensityField({ label, value, max, onChange }: { label: string; value:
   );
 }
 
-export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
+export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
   const router = useRouter();
   const [state, dispatch] = useReducer(editorReducer, undefined, () => createInitialEditorState());
   const [savedScene, setSavedScene] = useState(state.scene);
@@ -754,7 +754,7 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
           canvas={
             <>
             {activeLevel ? (
-              <ExhibitionEditorV2Viewport
+              <ExhibitionEditorViewport
                 level={activeLevel}
                 scene={state.scene}
                 sceneContent={sharedArtworkContent}
@@ -1006,7 +1006,7 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
           <ExhibitionEditorStepLayout
             workflowNavigation={<WorkflowNavigation activeStep={activeStep} busy={busy} onSelect={(step) => void selectWorkflowStep(step)} />}
             canvas={
-              <ExhibitionEditorV2Viewport
+              <ExhibitionEditorViewport
                 level={activeLevel}
                 scene={state.scene}
                 sceneContent={sharedArtworkContent}
@@ -1061,7 +1061,7 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
           <ExhibitionEditorStepLayout
             workflowNavigation={<WorkflowNavigation activeStep={activeStep} busy={busy} onSelect={(step) => void selectWorkflowStep(step)} />}
             canvas={
-              <ExhibitionEditorV2Viewport
+              <ExhibitionEditorViewport
                 level={activeLevel}
                 scene={state.scene}
                 sceneContent={sharedArtworkContent}
@@ -1086,7 +1086,7 @@ export function ExhibitionEditorV2({ id }: ExhibitionEditorV2Props) {
               />
             }
           >
-            <PublishStep exhibition={exhibition} artworkCount={sharedArtworkCount} onPublished={setExhibition} />
+            <PublishStep exhibition={exhibition} artworkCount={sharedArtworkCount} onPublished={(updated) => { setExhibition(updated); setExhibitionTitle(updated.title); }} />
           </ExhibitionEditorStepLayout>
         ) : null
       ) : (
@@ -1295,7 +1295,7 @@ function ShapeStyleStep({
       previewMode={previewMode}
       canvas={
         <>
-        <ExhibitionEditorV2Viewport
+        <ExhibitionEditorViewport
           scene={scene}
           sceneContent={sceneContent}
           level={level}
@@ -1362,6 +1362,7 @@ function ShapeStyleStep({
 }
 
 function PublishStep({ exhibition, artworkCount, onPublished }: { exhibition: Exhibition | null; artworkCount: number; onPublished: (exhibition: Exhibition) => void }) {
+  const [title, setTitle] = useState(exhibition?.title ?? "");
   const [slug, setSlug] = useState(exhibition?.slug ?? "");
   const [description, setDescription] = useState(exhibition?.description ?? "");
   const [busy, setBusy] = useState(false);
@@ -1370,6 +1371,7 @@ function PublishStep({ exhibition, artworkCount, onPublished }: { exhibition: Ex
 
   useEffect(() => {
     if (!exhibition) return;
+    setTitle(exhibition.title);
     setSlug(exhibition.slug);
     setDescription(exhibition.description ?? "");
   }, [exhibition]);
@@ -1406,6 +1408,11 @@ function PublishStep({ exhibition, artworkCount, onPublished }: { exhibition: Ex
       </div>
 
       <label className="grid gap-1.5 text-caption font-medium text-foreground">
+        Exhibition name
+        <Input maxLength={120} value={title} disabled={busy} onChange={(event) => setTitle(event.target.value)} />
+      </label>
+
+      <label className="grid gap-1.5 text-caption font-medium text-foreground">
         Public link
         <div className="flex items-center gap-1 text-body-sm text-muted-foreground">
           /exhibitions/
@@ -1432,13 +1439,13 @@ function PublishStep({ exhibition, artworkCount, onPublished }: { exhibition: Ex
       <div className="flex flex-wrap items-center gap-2">
         <Button
           variant="outline"
-          disabled={busy || (slug === exhibition.slug && description === (exhibition.description ?? ""))}
-          onClick={() => void save({ slug, description }, "Details saved.")}
+          disabled={busy || !title.trim() || !slug || (title === exhibition.title && slug === exhibition.slug && description === (exhibition.description ?? ""))}
+          onClick={() => void save({ title: title.trim(), slug, description }, "Details saved.")}
         >
           Save details
         </Button>
         {exhibition.status === "draft" ? (
-          <Button disabled={busy} onClick={() => void save({ status: "published" }, "Exhibition published.")}>Publish</Button>
+          <Button disabled={busy || !title.trim() || !slug} onClick={() => void save({ title: title.trim(), slug, description, status: "published" }, "Exhibition published.")}>Publish</Button>
         ) : exhibition.status === "published" ? (
           <>
             <Button variant="outline" disabled={busy} onClick={() => void save({ status: "archived" }, "Exhibition archived.")}>Unpublish</Button>
@@ -1447,7 +1454,7 @@ function PublishStep({ exhibition, artworkCount, onPublished }: { exhibition: Ex
             </Button>
           </>
         ) : (
-          <Button disabled={busy} onClick={() => void save({ status: "published" }, "Exhibition published.")}>Republish</Button>
+          <Button disabled={busy || !title.trim() || !slug} onClick={() => void save({ title: title.trim(), slug, description, status: "published" }, "Exhibition published.")}>Republish</Button>
         )}
       </div>
 
