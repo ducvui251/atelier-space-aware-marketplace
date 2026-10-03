@@ -47,7 +47,7 @@ export function Header() {
                 <SheetTitle>
                   <Link
                     href="/"
-                    className="font-serif-display text-h2 text-foreground"
+                    className="font-serif-display text-h2 text-foreground transition-[opacity,filter] duration-200 hover:opacity-70 hover:drop-shadow-[0_2px_10px_rgba(122,56,50,0.35)] active:opacity-50"
                   >
                     {WORDMARK}
                   </Link>
@@ -75,7 +75,7 @@ export function Header() {
         <Link
           href="/"
           aria-label="ATELIER home"
-          className="focus-ring font-serif-display text-h3 text-foreground md:text-h2"
+          className="focus-ring font-serif-display text-h3 text-foreground transition-[opacity,filter] duration-200 hover:opacity-70 hover:drop-shadow-[0_2px_10px_rgba(122,56,50,0.35)] active:opacity-50 md:text-h2"
         >
           {WORDMARK}
         </Link>

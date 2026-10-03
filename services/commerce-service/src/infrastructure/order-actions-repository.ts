@@ -17,8 +17,13 @@ function mapOrder(row: OrderRow): Order {
 /**
  * Artist ownership of an artwork is Artist & Artwork's data — resolved here
  * over HTTP rather than by joining artist_artwork.artworks from Commerce.
+ *
+ * `paymentFilter` mirrors the three buckets getArtistEarnings reports
+ * ("received" / "pendingPayment" / "refunded") so the Analytics page's KPI
+ * cards can link straight to the orders behind each total, the same way
+ * the admin dashboard's StatusBreakdown links into /admin/orders.
  */
-export async function listArtistOrders(artistId: string) {
+export async function listArtistOrders(artistId: string, paymentFilter?: "received" | "pendingPayment" | "refunded") {
   const { items: artworks } = await requestInternalService<{ items: { id: string }[] }>(
     "artist-artwork",
     `/v1/artist-artwork/artist/artworks?artistId=${encodeURIComponent(artistId)}`,
@@ -26,19 +31,28 @@ export async function listArtistOrders(artistId: string) {
   const artworkIds = artworks.map((a) => a.id);
   if (artworkIds.length === 0) return [];
 
+  const paymentCondition =
+    paymentFilter === "received" ? "and p.status = 'success'"
+    : paymentFilter === "pendingPayment" ? "and (p.status is null or p.status = 'pending')"
+    : paymentFilter === "refunded" ? "and p.status = 'refunded'"
+    : "";
+
   const rows = await query<
-    OrderRow & { shipment_id: string | null; carrier: string | null; tracking_number: string | null; tracking_url: string | null; label_url: string | null; shipment_status: Shipment["status"] | null }
+    OrderRow & { shipment_id: string | null; carrier: string | null; tracking_number: string | null; tracking_url: string | null; label_url: string | null; shipment_status: Shipment["status"] | null; payment_status: string | null }
   >(
     `select o.id::text, o.buyer_id::text, o.artwork_id::text, o.edition_type, o.total_amount::text, o.currency, o.status, o.created_at::text, o.shipping_address,
-            s.id::text as shipment_id, s.carrier, s.tracking_number, s.tracking_url, s.label_url, s.status as shipment_status
+            s.id::text as shipment_id, s.carrier, s.tracking_number, s.tracking_url, s.label_url, s.status as shipment_status,
+            p.status as payment_status
      from commerce.orders o
      left join commerce.shipments s on s.order_id = o.id
-     where o.artwork_id = any($1::uuid[])
+     left join commerce.payments p on p.order_id = o.id
+     where o.artwork_id = any($1::uuid[]) ${paymentCondition}
      order by o.created_at desc`,
     [artworkIds],
   );
   return rows.map((row) => ({
     ...mapOrder(row),
+    paymentStatus: row.payment_status,
     shipment: row.shipment_id
       ? { id: row.shipment_id, orderId: row.id, carrier: row.carrier ?? undefined, trackingNumber: row.tracking_number ?? undefined, trackingUrl: row.tracking_url ?? undefined, labelUrl: row.label_url ?? undefined, status: row.shipment_status! }
       : null,

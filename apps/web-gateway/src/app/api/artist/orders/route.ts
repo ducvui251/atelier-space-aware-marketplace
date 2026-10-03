@@ -7,5 +7,7 @@ export async function GET(request: NextRequest) {
   const user = await getAuthUser(request);
   const roleError = requireRole(user, ["artist"]);
   if (roleError) return errorResponse(roleError, user ? 403 : 401);
-  return json(await listArtistOrders(user!.artistId ?? ""));
+  const rawFilter = new URL(request.url).searchParams.get("paymentFilter");
+  const paymentFilter = rawFilter === "received" || rawFilter === "pendingPayment" || rawFilter === "refunded" ? rawFilter : undefined;
+  return json(await listArtistOrders(user!.artistId ?? "", paymentFilter));
 }

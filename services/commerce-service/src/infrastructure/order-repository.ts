@@ -193,7 +193,7 @@ export async function getArtistEarnings(
 export async function getArtistTopSellingArtworks(
   artistId: string,
   options: { from: string; to: string; limit: number },
-): Promise<{ artworkId: string; salesCount: number; revenue: number }[]> {
+): Promise<{ artworkId: string; salesCount: number; revenue: number; lastSoldAt: string }[]> {
   const { items: artworks } = await requestInternalService<{ items: { id: string }[] }>(
     "artist-artwork",
     `/v1/artist-artwork/artist/artworks?artistId=${encodeURIComponent(artistId)}`,
@@ -201,15 +201,25 @@ export async function getArtistTopSellingArtworks(
   const artworkIds = artworks.map((a) => a.id);
   if (artworkIds.length === 0) return [];
 
-  const rows = await query<{ artwork_id: string; sales_count: string; revenue: string }>(
-    `select artwork_id::text, count(*)::text as sales_count, sum(total_amount)::text as revenue
+  // Ordered by most recent sale first (not just sales count) so the
+  // gateway's Artwork performance table can surface what just sold —
+  // the signal an artist actually wants to glance at — ahead of a
+  // best-seller from months ago.
+  const rows = await query<{ artwork_id: string; sales_count: string; revenue: string; last_sold_at: string }>(
+    `select artwork_id::text, count(*)::text as sales_count, sum(total_amount)::text as revenue,
+            max(created_at)::text as last_sold_at
      from commerce.orders
      where artwork_id = any($1::uuid[]) and status = 'completed'
        and created_at >= $2::timestamptz and created_at < $3::date + interval '1 day'
      group by artwork_id
-     order by count(*) desc, sum(total_amount) desc
+     order by max(created_at) desc
      limit $4`,
     [artworkIds, options.from, options.to, options.limit],
   );
-  return rows.map((row) => ({ artworkId: row.artwork_id, salesCount: Number(row.sales_count), revenue: Number(row.revenue) }));
+  return rows.map((row) => ({
+    artworkId: row.artwork_id,
+    salesCount: Number(row.sales_count),
+    revenue: Number(row.revenue),
+    lastSoldAt: row.last_sold_at,
+  }));
 }

@@ -257,6 +257,12 @@ services:
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       AR_PHONE_ORIGIN: ${AR_PHONE_ORIGIN:-}
     ports: ["3000:3000"]
+    volumes:
+      # Self-hosted artwork images (migrated off external Met/Cleveland CDN
+      # hotlinks) served as static files via Next.js public/img, same as the
+      # existing mock /img/art-*.jpg convention. Kept out of Supabase Storage
+      # to avoid its free-tier size cap.
+      - atelier-artwork-images:/app/apps/web-gateway/public/img/met-import
     restart: unless-stopped
     deploy:
       resources:
@@ -279,3 +285,4 @@ services:
 
 volumes:
   atelier-postgres-data:
+  atelier-artwork-images:
