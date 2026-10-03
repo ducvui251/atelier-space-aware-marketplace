@@ -48,7 +48,8 @@ export async function GET(request: NextRequest) {
     return date.toISOString().slice(0, 10);
   })();
   if (from > to) return errorResponse("Analytics from date must be on or before to date", 400);
-  const periodDays = period === "month" ? 30 : period === "week" ? 7 : 1;
+  // Follower growth is compared over the selected date range, so the card matches the filter.
+  const periodDays = Math.min(365, Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1);
 
   const [earningsResult, topArtworksResult, audienceResult, savesResult, viewsResult, artworksResult] = await Promise.allSettled([
     getArtistEarnings(artistId, { period, from, to }, DEPENDENCY_TIMEOUT_MS, correlationId),

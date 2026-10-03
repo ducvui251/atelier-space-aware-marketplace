@@ -42,11 +42,9 @@
   --discount: var(--warning);
 
   /* ---- Type scale ---- */
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  /* Every text element uses --font-sans; the ATELIER wordmark (.font-serif-display
-     below) is the one deliberate exception and keeps its own hardcoded serif stack. */
+  --font-sans: var(--font-body), "Helvetica Neue", Helvetica, Arial, ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-sans);
-  --font-wordmark: "Cormorant Garamond", ui-serif, Georgia, serif;
+  --font-wordmark: var(--font-sans);
 
   /* ---- Radius: restrained ---- */
   --radius-sm: 0.125rem;
@@ -186,9 +184,7 @@
   h1, h2, h3, h4 {
     font-family: var(--font-display);
     font-weight: 500;
-    /* Cormorant Garamond's old-style figures make "1" read as a capital I
-       at these weights — lining figures keep every digit unambiguous
-       wherever the display face wraps a number (stat counts, headings). */
+    /* Lining figures keep every digit unambiguous in headings and stat values. */
     font-variant-numeric: lining-nums;
   }
 
@@ -237,7 +233,7 @@
     font-variant-numeric: lining-nums;
   }
 
-  /* ATELIER wordmark only — the one deliberate exception to the site-wide font. */
+  /* ATELIER logo text. */
   .font-serif-display {
     font-family: var(--font-wordmark);
     font-weight: 500;

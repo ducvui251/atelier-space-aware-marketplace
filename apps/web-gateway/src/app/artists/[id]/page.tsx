@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import Link from "next/link";
 import { MapPin } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Section } from "@/components/layout/Section";
@@ -10,13 +11,17 @@ import { ArtworkImage } from "@/components/artwork/ArtworkImage";
 import { Badge } from "@/components/ui/badge";
 import { FollowButton } from "@/components/artist/FollowButton";
 import { ExhibitionCard } from "@/components/exhibitions/ExhibitionCard";
-import { findArtist, findArtwork, listArtworks } from "@/lib/gateway/clients/artwork.client";
+import { findArtist, findArtwork, listArtistArtworks } from "@/lib/gateway/clients/artwork.client";
 import { listPublishedExhibitionsByCreator } from "@/lib/gateway/clients/exhibition.client";
 import { displayableImageUrl } from "@/lib/image-hosts";
 
 interface ArtistProfileProps {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<{ page?: string }>;
 }
+
+// An artist can have ~900 works; rendering them all at once took ~6s to server-render.
+const WORKS_PER_PAGE = 24;
 
 export const dynamic = "force-dynamic";
 
@@ -33,8 +38,10 @@ export async function generateMetadata({
 
 export default async function ArtistProfilePage({
   params,
+  searchParams,
 }: ArtistProfileProps) {
   const { id } = await params;
+  const requestedPage = Number((await searchParams)?.page) || 1;
   const artist = await findArtist(id);
   // Unverified/rejected profiles aren't ready for public viewing (the same
   // rule already enforced for artworks and for /artists and the homepage's
@@ -42,13 +49,18 @@ export default async function ArtistProfilePage({
   // verification-service needs it to look up a still-pending artist by id.
   if (!artist || artist.verificationStatus !== "verified") notFound();
 
-  const [allArtworks, exhibitions] = await Promise.all([
-    listArtworks(),
+  const [artistArtworks, exhibitions] = await Promise.all([
+    // Only this artist's works — listArtworks() pulled the entire 4,600-row
+    // catalog (3.5MB+) just to filter it here, which timed the page out.
+    listArtistArtworks(artist.id),
     // Exhibitions are a secondary section — a room-preview outage must not
     // take down the whole artist profile.
     listPublishedExhibitionsByCreator(artist.id).catch(() => []),
   ]);
-  const works = allArtworks.filter((a) => a.artistId === artist.id);
+  const verifiedWorks = artistArtworks.items.filter((a) => a.verificationStatus === "verified");
+  const totalPages = Math.max(1, Math.ceil(verifiedWorks.length / WORKS_PER_PAGE));
+  const page = Math.min(Math.max(1, requestedPage), totalPages);
+  const works = verifiedWorks.slice((page - 1) * WORKS_PER_PAGE, page * WORKS_PER_PAGE);
   const previewImageUrls = await Promise.all(
     exhibitions.map(async (exhibition) =>
       exhibition.previewArtworkId
@@ -139,6 +151,17 @@ export default async function ArtistProfilePage({
                 <ArtworkCard key={artwork.id} artwork={artwork} />
               ))}
             </Grid>
+            {totalPages > 1 ? (
+              <nav aria-label="Artwork pages" className="mt-10 flex items-center justify-center gap-4 text-body-sm">
+                {page > 1 ? (
+                  <Link href={`?page=${page - 1}`} className="focus-ring rounded-full border border-border px-4 py-2 hover:bg-muted">Previous</Link>
+                ) : null}
+                <span className="text-muted-foreground">Page {page} of {totalPages} · {verifiedWorks.length} works</span>
+                {page < totalPages ? (
+                  <Link href={`?page=${page + 1}`} className="focus-ring rounded-full border border-border px-4 py-2 hover:bg-muted">Next</Link>
+                ) : null}
+              </nav>
+            ) : null}
           </PageContainer>
         </Section>
       ) : null}

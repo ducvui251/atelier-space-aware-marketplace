@@ -342,6 +342,68 @@ export const ArtistArtworkViewsResponseSchema = z
     path: ["totalViews"],
   });
 
+// Per-view log for one artwork: when each (anonymous) view was recorded. The
+// viewer hash never leaves Recommendation.
+export const ArtworkViewLogQuerySchema = ArtistArtworkViewsQuerySchema.and(z.object({ artworkId: z.string().uuid() }));
+
+export const ArtworkViewLogResponseSchema = z.object({
+  artworkId: z.string().uuid(),
+  items: z.array(z.object({ viewedAt: z.string() })),
+  total: z.number().int().nonnegative(),
+});
+
+// Followers of one artist (newest first) with the date each started following.
+export const ArtistFollowersQuerySchema = z.object({
+  artistId: z.string().uuid(),
+  from: z.string().date(),
+  to: z.string().date(),
+});
+
+export const ArtistFollowersResponseSchema = z.object({
+  artistId: z.string().uuid(),
+  total: z.number().int().nonnegative(),
+  newInRange: z.number().int().nonnegative(),
+  items: z.array(z.object({ buyerId: z.string().uuid(), followedAt: z.string() })),
+});
+
+// Display names only — an artist never gets another user's email or phone.
+export const AccountNamesQuerySchema = z.object({
+  ids: z.string().min(1).transform((v) => v.split(",").filter(Boolean)).pipe(z.array(z.string().uuid()).max(200)),
+});
+
+export const AccountNamesResponseSchema = z.object({
+  items: z.array(z.object({ id: z.string().uuid(), fullName: z.string() })),
+});
+
+// In-app notifications (follow feature). recipientId is the artist id for
+// kind "artist" and the buyer's auth user id for kind "buyer".
+export const NotificationRecipientSchema = z.object({
+  recipientKind: z.enum(["artist", "buyer"]),
+  recipientId: z.string().uuid(),
+});
+
+export const NotificationListResponseSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string().uuid(),
+      type: z.string(),
+      data: z.record(z.string(), z.unknown()),
+      readAt: z.string().nullable(),
+      createdAt: z.string(),
+    }),
+  ),
+});
+
+// Omit `id` to mark every notification of the recipient as read.
+export const NotificationReadRequestSchema = NotificationRecipientSchema.extend({ id: z.string().uuid().optional() });
+
+export const ArtworkPublishedNotifyRequestSchema = z.object({
+  artistId: z.string().uuid(),
+  artworkId: z.string().uuid(),
+  title: z.string().min(1),
+  artistName: z.string().min(1),
+});
+
 // Audience metric (§4.7): how many days back "the previous period" means.
 export const ArtistAudienceQuerySchema = z.object({
   periodDays: z.coerce.number().int().positive().max(365).default(30),
@@ -786,6 +848,9 @@ export type CreateReservationRequest = z.infer<typeof CreateReservationRequestSc
 export type ArtworkArtistVerificationRequest = z.infer<typeof ArtworkArtistVerificationRequestSchema>;
 export type CartAddRequest = z.infer<typeof CartAddRequestSchema>;
 export type ShipOrderRequest = z.infer<typeof ShipOrderRequestSchema>;
+export type NotificationList = z.infer<typeof NotificationListResponseSchema>;
+export type ArtistFollowers = z.infer<typeof ArtistFollowersResponseSchema>;
+export type ArtworkViewLog = z.infer<typeof ArtworkViewLogResponseSchema>;
 export type ArtistEarningsQuery = z.infer<typeof ArtistEarningsQuerySchema>;
 export type ArtistAudienceQuery = z.infer<typeof ArtistAudienceQuerySchema>;
 export type ArtistTopArtworksQuery = z.infer<typeof ArtistTopArtworksQuerySchema>;

@@ -29,3 +29,17 @@ export function formatRelativeTime(iso: string): string {
   if (days < 7) return `${days}d`;
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
+
+/**
+ * Repeated checkout attempts leave several unpaid orders for one artwork;
+ * keep only the newest of those. Orders that were paid or refunded always stay.
+ */
+export function latestUnpaidOnly<T extends { artworkId: string; createdAt: string; paymentStatus: string | null }>(orders: T[]): T[] {
+  const newest = new Map<string, T>();
+  for (const o of orders) {
+    if (o.paymentStatus === "success" || o.paymentStatus === "refunded") continue;
+    const cur = newest.get(o.artworkId);
+    if (!cur || o.createdAt > cur.createdAt) newest.set(o.artworkId, o);
+  }
+  return orders.filter((o) => o.paymentStatus === "success" || o.paymentStatus === "refunded" || newest.get(o.artworkId) === o);
+}

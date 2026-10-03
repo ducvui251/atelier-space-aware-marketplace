@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle, PackageOpen, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, PackageOpen, X } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { RequireVerifiedArtist } from "@/components/auth/RequireVerifiedArtist";
@@ -11,9 +11,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatPrice } from "@/lib/utils";
+import { formatPrice, latestUnpaidOnly } from "@/lib/utils";
 import { useApiResource } from "@/lib/client/hooks";
 import { apiFetch } from "@/lib/client/api";
+import { ArtworkImage } from "@/components/artwork/ArtworkImage";
+import { STAGES, stageOf, type Stage } from "@/lib/order-stage";
 import { TrackingPanel } from "@/components/orders/TrackingPanel";
 import type { Artwork, Order, Shipment } from "@/types";
 
@@ -46,52 +48,43 @@ function ArtistOrderRow({ order, onChanged }: { order: ArtistOrder; onChanged: (
   const { data: artwork } = useApiResource<Artwork>(`/api/artworks/${encodeURIComponent(order.artworkId)}`);
 
   return (
-    <div className="rounded-lg border border-border bg-surface p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-body font-medium text-foreground">{artwork?.title ?? order.artworkId}</p>
-          <p className="text-caption text-muted-foreground">
-            {formatPrice(order.totalAmount, order.currency)} ·{" "}
-            {new Date(order.createdAt).toLocaleDateString("en-US")}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Badge variant="outline" className="capitalize">
-            {order.status}
-          </Badge>
-          <Badge variant={order.paymentStatus === "success" ? "success" : order.paymentStatus === "refunded" ? "destructive" : "warning"} className="capitalize">
-            {order.paymentStatus === "success" ? "received" : order.paymentStatus === "refunded" ? "refunded" : "pending payment"}
-          </Badge>
-        </div>
+    <div className="flex flex-wrap gap-4 rounded-lg border border-border bg-surface p-5 sm:flex-nowrap">
+      <div className="relative size-32 shrink-0 overflow-hidden rounded-md bg-muted">
+        <ArtworkImage src={artwork?.imageUrl ?? ""} alt={artwork?.title ?? ""} fill sizes="128px" className="object-cover" />
       </div>
-      <p className="mt-3 text-body-sm text-muted-foreground">
-        Ship to: {order.shippingAddress.fullName}, {order.shippingAddress.address}, {order.shippingAddress.city}
-      </p>
-      {order.shipment ? (
-        <p className="mt-2 flex flex-wrap items-center gap-x-3 text-caption text-muted-foreground">
-          <span>Shipment: {order.shipment.carrier} · {order.shipment.trackingNumber} · {order.shipment.status}</span>
-          {order.shipment.trackingUrl ? (
-            <a href={order.shipment.trackingUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">
-              Track
-            </a>
-          ) : null}
-          {order.shipment.labelUrl ? (
-            <a href={order.shipment.labelUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">
-              Print label
-            </a>
-          ) : null}
+      <div className="min-w-0 flex-1">
+        <p className="text-h3 font-medium text-foreground">{artwork?.title ?? order.artworkId}</p>
+        <p className="mt-1 text-body text-muted-foreground">
+          #{order.id.slice(0, 6).toUpperCase()} · {formatPrice(order.totalAmount, order.currency)} · {new Date(order.createdAt).toLocaleDateString("en-US")}
         </p>
-      ) : null}
-      {order.shipment?.trackingNumber ? (
-        <div className="mt-2">
-          <TrackingPanel fetchUrl={`/api/artist/orders/${encodeURIComponent(order.id)}/tracking`} hasTrackingLink={Boolean(order.shipment?.trackingUrl)} />
-        </div>
-      ) : null}
-      {order.status === "paid" ? (
-        <div className="mt-4">
-          <ShipForm orderId={order.id} onShipped={onChanged} />
-        </div>
-      ) : null}
+        <p className="mt-3 text-body text-foreground">
+          Ship to: {order.shippingAddress.fullName}, {order.shippingAddress.address}, {order.shippingAddress.city}
+        </p>
+        {order.shipment ? (
+          <p className="mt-2 flex flex-wrap items-center gap-x-3 text-body-sm text-muted-foreground">
+            <span>Shipment: {order.shipment.carrier} · {order.shipment.trackingNumber} · {order.shipment.status}</span>
+            {order.shipment.trackingUrl ? (
+              <a href={order.shipment.trackingUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">
+                Track
+              </a>
+            ) : null}
+            {order.shipment.labelUrl ? (
+              <a href={order.shipment.labelUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">
+                Print label
+              </a>
+            ) : null}
+          </p>
+        ) : null}
+        {order.shipment?.trackingNumber ? (
+          <div className="mt-2">
+            <TrackingPanel fetchUrl={`/api/artist/orders/${encodeURIComponent(order.id)}/tracking`} hasTrackingLink={Boolean(order.shipment?.trackingUrl)} />
+          </div>
+        ) : null}
+      </div>
+      <div className="flex flex-col items-start gap-4 sm:items-end">
+        <Badge variant={STAGES[stageOf(order)].variant} className="px-4 py-1.5 text-body-sm">{STAGES[stageOf(order)].label}</Badge>
+        {order.status === "paid" ? <ShipForm orderId={order.id} onShipped={onChanged} /> : null}
+      </div>
     </div>
   );
 }
@@ -113,11 +106,18 @@ function ArtistOrdersView() {
   const { data, loading, error, refresh } = useApiResource<{ items: ArtistOrder[]; total: number }>(
     `/api/artist/orders${paymentFilter ? `?paymentFilter=${paymentFilter}` : ""}`,
   );
-  const orders = data?.items ?? [];
+  const [tab, setTab] = React.useState<Stage | "all">("all");
+  const all = latestUnpaidOnly(data?.items ?? []);
+  const count = (t: Stage | "all") => (t === "all" ? all.length : all.filter((o) => stageOf(o) === t).length);
+  const orders = tab === "all" ? all : all.filter((o) => stageOf(o) === tab);
 
   return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <Link href="/artist" className="focus-ring inline-flex items-center gap-2 text-body-sm text-muted-foreground transition-colors hover:text-foreground">
+        <ArrowLeft className="size-4" />
+        Back to dashboard
+      </Link>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-h2 text-foreground">Your orders</h1>
         {paymentFilter ? (
           <Link
@@ -128,6 +128,21 @@ function ArtistOrdersView() {
             <X className="size-3.5" />
           </Link>
         ) : null}
+      </div>
+
+      <div role="tablist" className="mt-6 flex flex-wrap gap-2">
+        {(["all", "toShip", "shipped", "completed", "unpaid", "cancelled"] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            aria-selected={tab === t}
+            onClick={() => setTab(t)}
+            className={`focus-ring rounded-full border px-5 py-2.5 text-body transition-colors ${tab === t ? "border-foreground bg-foreground text-background" : "border-border bg-surface text-foreground hover:bg-muted"}`}
+          >
+            {t === "all" ? "All" : STAGES[t].label} <span className="opacity-60">{count(t)}</span>
+          </button>
+        ))}
       </div>
 
       {loading ? (
@@ -153,7 +168,7 @@ function ArtistOrdersView() {
         <div className="mt-10">
           <EmptyState
             icon={PackageOpen}
-            title={paymentFilter ? `No ${PAYMENT_FILTER_LABEL[paymentFilter].toLowerCase()} orders` : "No orders yet"}
+            title={tab !== "all" ? "No orders in this tab" : paymentFilter ? `No ${PAYMENT_FILTER_LABEL[paymentFilter].toLowerCase()} orders` : "No orders yet"}
             description={paymentFilter ? "Try clearing the filter to see every order." : "Orders for your artwork will show up here."}
           />
         </div>
@@ -164,7 +179,7 @@ function ArtistOrdersView() {
           ))}
         </div>
       )}
-    </>
+    </div>
   );
 }
 

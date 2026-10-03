@@ -1,9 +1,9 @@
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import { verifyPrincipal } from "@atelier/config/principal";
-import { AccountSyncRequestSchema, AccountUpdateRequestSchema, parseBody } from "@atelier/contracts";
+import { AccountNamesQuerySchema, AccountNamesResponseSchema, AccountSyncRequestSchema, AccountUpdateRequestSchema, parseBody } from "@atelier/contracts";
 import { ping } from "@atelier/persistence";
 import { health } from "./health.ts";
-import { findByAuthUserId, syncAuthUser, updateProfile } from "./infrastructure/account-repository.ts";
+import { findByAuthUserId, findNames, syncAuthUser, updateProfile } from "./infrastructure/account-repository.ts";
 
 /**
  * The caller's own identity, verified from the signed `x-principal` header
@@ -29,6 +29,11 @@ const routes: Record<string, ServiceRouteHandler> = {
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
     const user = await syncAuthUser(parsed.data, correlationId);
     return writeServiceJson(response, 200, { user }, correlationId);
+  },
+  "GET /v1/account/users/names": async ({ url, response, correlationId }) => {
+    const parsed = parseBody(AccountNamesQuerySchema, Object.fromEntries(url.searchParams.entries()));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    return writeServiceJson(response, 200, AccountNamesResponseSchema.parse({ items: await findNames(parsed.data.ids) }), correlationId);
   },
   "PATCH /v1/account/me": async ({ request, response, correlationId }) => {
     const authUserId = requirePrincipal(request);

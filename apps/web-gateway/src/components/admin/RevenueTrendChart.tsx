@@ -8,6 +8,10 @@ interface RevenueTrendChartProps {
   currency: string;
   from: string;
   to: string;
+  /** What the bars measure, e.g. "Revenue received". */
+  label?: string;
+  /** Bucket size of each bar, spelled out on the axis. */
+  period?: "day" | "week" | "month";
 }
 
 /**
@@ -29,7 +33,7 @@ interface RevenueTrendChartProps {
  * bars are still easy to land on, and the hovered/focused bar lifts to
  * full opacity so the reader sees it respond.
  */
-export function RevenueTrendChart({ series, currency, from, to }: RevenueTrendChartProps) {
+export function RevenueTrendChart({ series, currency, from, to, label = "Revenue", period = "day" }: RevenueTrendChartProps) {
   const [activeIndex, setActiveIndex] = React.useState<number | null>(null);
   // Bars grow up from the baseline on mount/data-change instead of
   // appearing fully drawn — a still chart reads as a static image, a
@@ -85,6 +89,9 @@ export function RevenueTrendChart({ series, currency, from, to }: RevenueTrendCh
 
   return (
     <div className="flex flex-col gap-2">
+      <p className="text-caption font-medium text-foreground">
+        {label} per {period} <span className="font-normal text-muted-foreground">({currency}, bars show amount in each {period})</span>
+      </p>
       <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={summary} className="h-48 w-full overflow-visible">
         {/* Baseline — recessive, grounds the bars instead of letting them float. */}
         <line x1={0} y1={baselineY} x2={width} y2={baselineY} className="stroke-border" strokeWidth={1} />
@@ -173,6 +180,7 @@ export function RevenueTrendChart({ series, currency, from, to }: RevenueTrendCh
           </foreignObject>
         ) : null}
       </svg>
+      <p className="text-center text-caption text-muted-foreground">{period === "day" ? "Date" : `Start date of each ${period}`}</p>
       <div className="flex items-center justify-between text-caption text-muted-foreground">
         <span>{summary}</span>
         <span className="flex items-center gap-1.5 whitespace-nowrap">

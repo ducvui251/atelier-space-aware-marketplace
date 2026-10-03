@@ -1,10 +1,10 @@
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import { requestInternalService } from "@atelier/config/service-client";
-import { ArtistArtworkViewsQuerySchema, ArtistArtworkViewsResponseSchema, ArtistAudienceQuerySchema, ArtworkViewRequestSchema, RecordArtworkViewResponseSchema, ToggleFollowRequestSchema, ToggleSavedRequestSchema, parseBody, type Artwork } from "@atelier/contracts";
+import { ArtistArtworkViewsQuerySchema, ArtistArtworkViewsResponseSchema, ArtworkViewLogQuerySchema, ArtworkViewLogResponseSchema, ArtistFollowersQuerySchema, ArtistFollowersResponseSchema, ArtworkPublishedNotifyRequestSchema, NotificationListResponseSchema, NotificationReadRequestSchema, NotificationRecipientSchema, ArtistAudienceQuerySchema, ArtworkViewRequestSchema, RecordArtworkViewResponseSchema, ToggleFollowRequestSchema, ToggleSavedRequestSchema, parseBody, type Artwork } from "@atelier/contracts";
 import { ping } from "@atelier/persistence";
 import { health } from "./health.ts";
 import { getRecommendations } from "./application/recommendations.ts";
-import { getArtistArtworkSaves, getArtistArtworkViews, getArtistAudience, getSignals, listFollowedArtistIds, listSavedArtworkIds, recordArtworkView, toggleFollow, toggleSaved } from "./infrastructure/recommendation-repository.ts";
+import { getArtistArtworkSaves, getArtistArtworkViews, getArtworkViewLog, getArtistFollowers, listNotifications, markNotificationsRead, notifyFollowersOfArtwork, getArtistAudience, getSignals, listFollowedArtistIds, listSavedArtworkIds, recordArtworkView, toggleFollow, toggleSaved } from "./infrastructure/recommendation-repository.ts";
 
 async function sourceArtworks(): Promise<Artwork[]> {
   const baseUrl = process.env.ARTIST_ARTWORK_SERVICE_URL ?? "http://localhost:4103";
@@ -83,6 +83,43 @@ const routes: Record<string, ServiceRouteHandler> = {
     const items = artworks.map((artwork) => ({ artworkId: artwork.id, views: viewsByArtwork.get(artwork.id) ?? 0 }));
     const result = ArtistArtworkViewsResponseSchema.parse({ artistId, from, to, items, totalViews: items.reduce((total, item) => total + item.views, 0) });
     return writeServiceJson(response, 200, result, correlationId);
+  },
+  "GET /v1/recommendation/notifications": async ({ url, response, correlationId }) => {
+    const parsed = parseBody(NotificationRecipientSchema, Object.fromEntries(url.searchParams.entries()));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    const items = await listNotifications(parsed.data.recipientKind, parsed.data.recipientId);
+    return writeServiceJson(response, 200, NotificationListResponseSchema.parse({ items }), correlationId);
+  },
+  "POST /v1/recommendation/notifications/read": async ({ request, response, correlationId }) => {
+    const parsed = parseBody(NotificationReadRequestSchema, await readJson(request));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    await markNotificationsRead(parsed.data.recipientKind, parsed.data.recipientId, parsed.data.id);
+    return writeServiceJson(response, 200, { ok: true }, correlationId);
+  },
+  "POST /v1/recommendation/notifications/artwork-published": async ({ request, response, correlationId }) => {
+    const parsed = parseBody(ArtworkPublishedNotifyRequestSchema, await readJson(request));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    return writeServiceJson(response, 200, { notified: await notifyFollowersOfArtwork(parsed.data) }, correlationId);
+  },
+  "GET /v1/recommendation/artist-followers": async ({ url, response, correlationId }) => {
+    const parsed = parseBody(ArtistFollowersQuerySchema, Object.fromEntries(url.searchParams.entries()));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    const { artistId, from, to } = parsed.data;
+    return writeServiceJson(response, 200, ArtistFollowersResponseSchema.parse({ artistId, ...(await getArtistFollowers(artistId, from, to)) }), correlationId);
+  },
+  "GET /v1/recommendation/artist-view-log": async ({ url, response, correlationId }) => {
+    const parsed = parseBody(ArtworkViewLogQuerySchema, Object.fromEntries(url.searchParams.entries()));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    const { artistId, artworkId, from, to } = parsed.data;
+    const { items: artworks } = await requestInternalService<{ items: { id: string }[] }>(
+      "artist-artwork",
+      `/v1/artist-artwork/artist/artworks?artistId=${encodeURIComponent(artistId)}`,
+      { correlationId },
+    );
+    // An artist may only read the log of their own artworks.
+    if (!artworks.some((artwork) => artwork.id === artworkId)) return writeServiceError(response, 403, { code: "forbidden", message: "Artwork does not belong to this artist", correlationId, retryable: false });
+    const log = await getArtworkViewLog(artworkId, from, to);
+    return writeServiceJson(response, 200, ArtworkViewLogResponseSchema.parse({ artworkId, ...log }), correlationId);
   },
 };
 

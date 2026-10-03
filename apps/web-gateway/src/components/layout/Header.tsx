@@ -108,7 +108,7 @@ export function Header() {
           <IconAction label="Cart" href="/cart" badge={cartArtworkIds.length || undefined}>
             <ShoppingBag className="size-5" />
           </IconAction>
-          {currentUser?.role === "admin" ? <AdminNotificationsMenu /> : null}
+          {currentUser?.role === "admin" ? <AdminNotificationsMenu /> : currentUser ? <AdminNotificationsMenu basePath="/api/notifications" fallbackLink="/" /> : null}
           <AccountMenu className="hidden sm:inline-flex" />
         </div>
       </div>

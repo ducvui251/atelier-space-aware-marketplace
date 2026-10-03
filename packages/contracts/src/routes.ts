@@ -7,6 +7,16 @@ import {
   AdminOrdersQuerySchema,
   ArtistArtworkViewsQuerySchema,
   ArtistArtworkViewsResponseSchema,
+  ArtworkViewLogQuerySchema,
+  ArtistFollowersQuerySchema,
+  ArtistFollowersResponseSchema,
+  AccountNamesQuerySchema,
+  NotificationRecipientSchema,
+  NotificationListResponseSchema,
+  NotificationReadRequestSchema,
+  ArtworkPublishedNotifyRequestSchema,
+  AccountNamesResponseSchema,
+  ArtworkViewLogResponseSchema,
   ArtistAudienceQuerySchema,
   ArtistEarningsQuerySchema,
   ArtistProfileUpdateRequestSchema,
@@ -68,6 +78,7 @@ export const ROUTES: RouteDefinition[] = [
   { method: "GET", path: "/v1/account/me", service: "account", summary: "Get the caller's account profile (identity from a signed x-principal header, G-19)", auth: "internal", successStatus: 200, errorStatuses: [401, 404] },
   { method: "POST", path: "/v1/account/users/sync", service: "account", summary: "Idempotently sync a Supabase identity to an account profile", auth: "internal", requestSchema: AccountSyncRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401] },
   { method: "PATCH", path: "/v1/account/me", service: "account", summary: "Update the caller's own profile (identity from a signed x-principal header, G-19)", auth: "internal", requestSchema: AccountUpdateRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401, 404] },
+  { method: "GET", path: "/v1/account/users/names", service: "account", summary: "Display names for a batch of user ids (no contact details)", auth: "internal", requestSchema: AccountNamesQuerySchema, requestLocation: "query", responseSchema: AccountNamesResponseSchema, successStatus: 200, errorStatuses: [400, 401] },
 
   // catalog-discovery
   { method: "GET", path: "/v1/catalog/artworks", service: "catalog-discovery", summary: "Search the catalog read model", auth: "internal", requestSchema: ArtworkSearchQuerySchema, requestLocation: "query", successStatus: 200, errorStatuses: [400, 401] },
@@ -125,6 +136,11 @@ export const ROUTES: RouteDefinition[] = [
   { method: "GET", path: "/v1/recommendation/artist-saves", service: "recommendation", summary: "Per-artwork save counts for an artist's own artworks (§4.7)", auth: "internal", successStatus: 200, errorStatuses: [400, 401] },
   { method: "POST", path: "/v1/recommendation/artwork-views", service: "recommendation", summary: "Idempotently record one privacy-preserving artwork detail view per viewer and UTC day", auth: "internal", requestSchema: ArtworkViewRequestSchema, requestLocation: "body", responseSchema: RecordArtworkViewResponseSchema, successStatus: 200, errorStatuses: [400, 401, 500] },
   { method: "GET", path: "/v1/recommendation/artist-views", service: "recommendation", summary: "Per-artwork unique daily view counts for an artist and date range", auth: "internal", requestSchema: ArtistArtworkViewsQuerySchema, requestLocation: "query", responseSchema: ArtistArtworkViewsResponseSchema, successStatus: 200, errorStatuses: [400, 401, 500, 503] },
+  { method: "GET", path: "/v1/recommendation/artist-view-log", service: "recommendation", summary: "Timestamps of the recorded views of one of an artist's artworks in a date range", auth: "internal", requestSchema: ArtworkViewLogQuerySchema, requestLocation: "query", responseSchema: ArtworkViewLogResponseSchema, successStatus: 200, errorStatuses: [400, 401, 403, 500, 503] },
+  { method: "GET", path: "/v1/recommendation/artist-followers", service: "recommendation", summary: "An artist's followers (newest first) with follow dates and the number gained in a date range", auth: "internal", requestSchema: ArtistFollowersQuerySchema, requestLocation: "query", responseSchema: ArtistFollowersResponseSchema, successStatus: 200, errorStatuses: [400, 401, 500, 503] },
+  { method: "GET", path: "/v1/recommendation/notifications", service: "recommendation", summary: "A recipient's in-app notifications (artist or buyer), newest first", auth: "internal", requestSchema: NotificationRecipientSchema, requestLocation: "query", responseSchema: NotificationListResponseSchema, successStatus: 200, errorStatuses: [400, 401] },
+  { method: "POST", path: "/v1/recommendation/notifications/read", service: "recommendation", summary: "Mark one (id) or all of a recipient's notifications as read", auth: "internal", requestSchema: NotificationReadRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401] },
+  { method: "POST", path: "/v1/recommendation/notifications/artwork-published", service: "recommendation", summary: "Notify every follower of an artist that a new artwork was published", auth: "internal", requestSchema: ArtworkPublishedNotifyRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401] },
 
   // verification
   { method: "POST", path: "/v1/verification/artworks/{id}/review", service: "verification", summary: "Record a verification decision for an artwork", auth: "internal", requestSchema: ArtworkVerificationReviewRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401, 404] },
