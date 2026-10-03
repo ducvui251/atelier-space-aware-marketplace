@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Rea
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import type { ThreeEvent } from "@react-three/fiber";
 import { ArrowLeft, Box, Brush, CirclePlus, DoorOpen, ExternalLink, Eye, Grid2X2, MousePointer2, Plus, Redo2, Rocket, Route, Save, Trash2, Undo2, X } from "lucide-react";
-import { EXHIBITION_BUILDER_ROOM_TEMPLATE_ID, IMAGE_UPLOAD_ALLOWED_MIME_TYPES, IMAGE_UPLOAD_MAX_BYTES, type Artwork, type Exhibition, type ExhibitionDoorType, type ExhibitionPlacement, type ExhibitionRoomTemplateId, type ExhibitionSceneDocument, type ExhibitionSceneDoor, type ExhibitionSceneGuidedPath, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneLevel, type ExhibitionSceneStair, type ExhibitionSceneStairType, type ExhibitionSceneStyle, type ExhibitionSceneWall, type ExhibitionSceneWindow, type ExhibitionSceneWindowType, type ExhibitionSurfaceMaterial, type SceneWall } from "@atelier/contracts";
+import { DEFAULT_GUIDED_CAMERA_HEIGHT, EXHIBITION_BUILDER_ROOM_TEMPLATE_ID, IMAGE_UPLOAD_ALLOWED_MIME_TYPES, IMAGE_UPLOAD_MAX_BYTES, type Artwork, type Exhibition, type ExhibitionDoorType, type ExhibitionPlacement, type ExhibitionRoomTemplateId, type ExhibitionSceneDocument, type ExhibitionSceneDoor, type ExhibitionSceneGuidedPath, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneLevel, type ExhibitionSceneStair, type ExhibitionSceneStairType, type ExhibitionSceneStyle, type ExhibitionSceneWall, type ExhibitionSceneWindow, type ExhibitionSceneWindowType, type ExhibitionSurfaceMaterial, type SceneWall } from "@atelier/contracts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -265,6 +265,8 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
   const [selectedPathId, setSelectedPathId] = useState<string | null>(null);
   const [selectedGuidedPointId, setSelectedGuidedPointId] = useState<string | null>(null);
   const [placementTarget, setPlacementTarget] = useState<{ pathId: string; pointId: string } | null>(null);
+  const [guidedCameraMode, setGuidedCameraMode] = useState<"translate" | "rotate">("translate");
+  const [guidedHeightPreview, setGuidedHeightPreview] = useState<{ pointId: string; height: number } | null>(null);
   const cameraPoseRef = useRef<EditorCameraPose | null>(null);
   const sharedPlacementsResource = useApiResource<{ items: ExhibitionPlacement[]; total: number }>(
     activeStep === 2 ? null : `/api/exhibitions/${encodeURIComponent(id)}/placements`,
@@ -400,7 +402,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
   const levelGuidedPaths = (state.scene.guidedPaths ?? []).filter((path) => path.levelId === activeLevel?.id);
   const activeGuidedPath = levelGuidedPaths.find((path) => path.id === selectedPathId) ?? levelGuidedPaths[0] ?? null;
   const placedGuidedPoints = [...(activeGuidedPath?.points ?? [])].filter((point) => point.position).sort((a, b) => a.order - b.order);
-  const selectedGuidedPoint = placedGuidedPoints.find((point) => point.id === selectedGuidedPointId) ?? placedGuidedPoints[0] ?? null;
+  const selectedGuidedPoint = placedGuidedPoints.find((point) => point.id === selectedGuidedPointId) ?? null;
   const selectedGuidedPointIndex = selectedGuidedPoint ? placedGuidedPoints.findIndex((point) => point.id === selectedGuidedPoint.id) : -1;
   const nextGuidedPointPosition = placedGuidedPoints[selectedGuidedPointIndex + 1]?.position;
   const defaultCameraYaw = selectedGuidedPoint?.position
@@ -412,6 +414,8 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
     position: selectedGuidedPoint.position,
     yaw: selectedGuidedPoint.cameraYaw ?? defaultCameraYaw,
     pitch: selectedGuidedPoint.cameraPitch ?? 0,
+    roll: selectedGuidedPoint.cameraRoll ?? 0,
+    height: selectedGuidedPoint.cameraHeight ?? DEFAULT_GUIDED_CAMERA_HEIGHT,
   } : undefined;
   const dirty = JSON.stringify(state.scene) !== JSON.stringify(savedScene);
 
@@ -512,13 +516,19 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
   }
 
   function selectGuidedPoint(pathId: string, pointId: string) {
+    setGuidedCameraMode("translate");
     setSelectedPathId(pathId);
     setSelectedGuidedPointId(pointId);
   }
 
-  function commitGuidedCameraRotation(pointId: string, yaw: number, pitch: number) {
+  function commitGuidedCameraRotation(pointId: string, yaw: number, pitch: number, roll: number) {
     const path = (state.scene.guidedPaths ?? []).find((candidate) => candidate.points.some((point) => point.id === pointId));
-    if (path) updateGuidedPoint(path.id, pointId, { cameraYaw: yaw, cameraPitch: pitch });
+    if (path) updateGuidedPoint(path.id, pointId, { cameraYaw: yaw, cameraPitch: pitch, cameraRoll: roll });
+  }
+
+  function commitGuidedCameraMove(pointId: string, position: [number, number], cameraHeight: number) {
+    const path = (state.scene.guidedPaths ?? []).find((candidate) => candidate.points.some((point) => point.id === pointId));
+    if (path) updateGuidedPoint(path.id, pointId, { position, cameraHeight });
   }
 
   function deleteGuidedPoint(pathId: string, pointId: string) {
@@ -1023,8 +1033,13 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
                 groundPlacementEnabled={Boolean(placementTarget)}
                 guidedPoints={levelGuidedPaths.flatMap((path) => path.points.flatMap((point) => point.position ? [{ id: point.id, pathId: path.id, title: point.title, order: point.order, position: point.position, selected: placementTarget?.pointId === point.id || selectedGuidedPoint?.id === point.id }] : []))}
                 guidedCameraPoint={selectedGuidedCamera}
+                guidedCameraMode={guidedCameraMode}
+                onGuidedCameraModeChange={setGuidedCameraMode}
                 onSelectGuidedPoint={placementTarget ? undefined : selectGuidedPoint}
+                onDeselectGuidedPoint={() => setSelectedGuidedPointId(null)}
                 onGuidedCameraRotationCommit={commitGuidedCameraRotation}
+                onGuidedCameraHeightPreview={setGuidedHeightPreview}
+                onGuidedCameraMoveCommit={commitGuidedCameraMove}
                 selectedWallId={null}
                 onSelectWall={() => undefined}
                 onGroundPointerDown={handleGroundPointerDown}
@@ -1042,6 +1057,12 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
                 levelId={activeLevel.id}
                 selectedPathId={selectedPathId}
                 selectedPointId={selectedGuidedPoint?.id ?? null}
+                cameraHeightPreview={guidedHeightPreview}
+                cameraMode={guidedCameraMode}
+                onRotatePoint={(pointId) => {
+                  selectGuidedPoint(activeGuidedPath?.id ?? "", pointId);
+                  setGuidedCameraMode(selectedGuidedPoint?.id === pointId && guidedCameraMode === "rotate" ? "translate" : "rotate");
+                }}
                 placementTarget={placementTarget}
                 onSelectPath={setSelectedPathId}
                 onCreatePath={createGuidedPath}
