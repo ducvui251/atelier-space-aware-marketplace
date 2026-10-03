@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { clampPointToWorkspace, createDefaultScene, createInitialEditorState, createSceneFromExhibition, editorReducer, snapPoint } from "./editor-state";
 
-describe("Exhibition Editor V2 state", () => {
+describe("Exhibition Editor state", () => {
   it("loads the legacy four-wall box when an exhibition has no scene document", () => {
     const scene = createSceneFromExhibition({});
 

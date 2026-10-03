@@ -79,7 +79,7 @@ export function CreateExhibitionForm({
           <legend className="text-body-sm font-medium text-foreground">{customMode ? "Custom room appearance" : "Pre-made room style"}</legend>
           <p className="text-caption text-muted-foreground">
             {customMode
-              ? "Choose the visual finish now, then define the room shape in Exhibition Editor V2 after creating the draft."
+              ? "Choose the visual finish now, then define the room shape in Exhibition Editor after creating the draft."
               : "Choose a visual style for the legacy 10 × 10 m exhibition room."}
           </p>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -112,7 +112,7 @@ export function CreateExhibitionForm({
           <p className="text-caption font-medium text-foreground">What happens next</p>
           <p className="mt-1 text-caption text-muted-foreground">
             {customMode
-              ? "After creating the draft you will open Define Space V2 to draw walls and shape the floor plan."
+              ? "After creating the draft you will open Define Space to draw walls and shape the floor plan."
               : "After creating the draft you will open the pre-made 10 × 10 m room to place artwork and publish when ready."}
             {" The chosen gallery style sets the wall colour, floor and lighting."}
           </p>

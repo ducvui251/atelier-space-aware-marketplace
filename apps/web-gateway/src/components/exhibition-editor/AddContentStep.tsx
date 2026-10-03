@@ -16,7 +16,7 @@ import { ArtworkMesh } from "@/components/spatial/ArtworkMesh";
 import type { DerivedRoofLoop } from "@/components/spatial/roof-geometry";
 import { wallInwardNormal, wallLength, wallTransformFor, type WallPlacementTransform } from "./wall-placement-geometry";
 import { ExhibitionEditorStepLayout } from "./ExhibitionEditorStepLayout";
-import { ExhibitionEditorV2Viewport } from "./ExhibitionEditorV2Viewport";
+import { ExhibitionEditorViewport } from "./ExhibitionEditorViewport";
 import type { EditorCameraPose } from "./editor-state";
 
 /**
@@ -757,7 +757,7 @@ export function AddContentStep({
       workflowNavigation={workflowNavigation}
       canvas={
         <div className={`${isPreviewFullscreen ? "fixed inset-0 z-[60]" : "absolute inset-0"} overflow-hidden bg-muted`}>
-          <ExhibitionEditorV2Viewport
+          <ExhibitionEditorViewport
             level={level}
             scene={scene}
             walls={walls}

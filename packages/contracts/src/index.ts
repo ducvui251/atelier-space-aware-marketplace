@@ -206,7 +206,7 @@ export interface ExhibitionSceneGuidedPath {
   points: ExhibitionSceneGuidedPoint[];
 }
 
-/** Versioned scene document used by the Exhibition Editor V2. */
+/** Versioned scene document used by the Exhibition Editor. */
 export interface ExhibitionSceneDocument {
   version: 1;
   activeLevelId: string;
@@ -244,7 +244,7 @@ export interface Exhibition {
   wallColor?: string;
   /** Custom Artsteps-style wall segments. When present, overrides the fixed 4-wall box. */
   wallSegments?: SceneWall[];
-  /** Versioned scene document used by the V2 exhibition editor. */
+  /** Versioned scene document used by the Exhibition Editor. */
   scene?: ExhibitionSceneDocument;
   status: ExhibitionStatus;
   featured: boolean;
