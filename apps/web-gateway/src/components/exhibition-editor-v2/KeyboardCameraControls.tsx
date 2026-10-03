@@ -27,11 +27,14 @@ export function KeyboardCameraControls({
   controlsRef: { current: OrbitControlsHandle | null };
   disabled?: boolean;
 }) {
-  const { camera, gl } = useThree();
+  const { camera, gl, scene } = useThree();
   const pressedKeys = useRef(new Set<string>());
   const rightMouseButtonDown = useRef(false);
   const altKeyDown = useRef(false);
   const leftMouseButtonDown = useRef(false);
+  const orbitPivot = useRef<THREE.Vector3 | null>(null);
+  const raycaster = useRef(new THREE.Raycaster());
+  const pointer = useRef(new THREE.Vector2());
   const forward = useRef(new THREE.Vector3());
   const right = useRef(new THREE.Vector3());
   const movement = useRef(new THREE.Vector3());
@@ -72,7 +75,22 @@ export function KeyboardCameraControls({
         leftMouseButtonDown.current = true;
         const rotate = event.altKey || altKeyDown.current;
         controlsRef.current.mouseButtons.LEFT = rotate ? THREE.MOUSE.ROTATE : undefined;
-        if (rotate) event.preventDefault();
+        if (rotate) {
+          event.preventDefault();
+          orbitPivot.current = null;
+          const bounds = gl.domElement.getBoundingClientRect();
+          if (!disabled && bounds.width && bounds.height) {
+            pointer.current.set(
+              ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
+              -((event.clientY - bounds.top) / bounds.height) * 2 + 1,
+            );
+            raycaster.current.setFromCamera(pointer.current, camera);
+            const hit = raycaster.current.intersectObjects(scene.children, true)[0];
+            if (hit) orbitPivot.current = hit.point.clone();
+          }
+        } else {
+          orbitPivot.current = null;
+        }
       }
     };
     const handlePointerUp = (event: PointerEvent) => {
@@ -104,6 +122,7 @@ export function KeyboardCameraControls({
       rightMouseButtonDown.current = false;
       altKeyDown.current = false;
       leftMouseButtonDown.current = false;
+      orbitPivot.current = null;
       clearPressedKeys();
       if (controlsRef.current) controlsRef.current.mouseButtons.LEFT = undefined;
     };
@@ -130,10 +149,18 @@ export function KeyboardCameraControls({
       gl.domElement.removeEventListener("auxclick", handleAuxClick, true);
       window.removeEventListener("blur", clearInputState);
     };
-  }, [clearPressedKeys, gl]);
+  }, [camera, clearPressedKeys, disabled, gl, scene]);
 
   useFrame((_, delta) => {
     const controls = controlsRef.current;
+    if (controls && orbitPivot.current) {
+      controls.target.lerp(orbitPivot.current, 1 - Math.exp(-12 * delta));
+      if (controls.target.distanceToSquared(orbitPivot.current) < 0.0001) {
+        controls.target.copy(orbitPivot.current);
+        orbitPivot.current = null;
+      }
+      controls.update();
+    }
     if (disabled || !controls || !rightMouseButtonDown.current || pressedKeys.current.size === 0) return;
 
     forward.current.copy(camera.getWorldDirection(forward.current));
