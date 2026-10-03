@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { Eye, EyeOff, MapPin, Pencil, Plus, Trash2, Upload, X } from "lucide-react";
-import type { ExhibitionSceneGuidedPath, ExhibitionSceneGuidedPoint } from "@atelier/contracts";
+import { Eye, EyeOff, MapPin, Pencil, Plus, RotateCw, Trash2, Upload, X } from "lucide-react";
+import { DEFAULT_GUIDED_CAMERA_HEIGHT, type ExhibitionSceneGuidedPath, type ExhibitionSceneGuidedPoint } from "@atelier/contracts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -12,6 +12,9 @@ interface CreatePathsStepProps {
   levelId: string;
   selectedPathId: string | null;
   selectedPointId: string | null;
+  cameraMode: "translate" | "rotate";
+  onRotatePoint: (pointId: string) => void;
+  cameraHeightPreview?: { pointId: string; height: number } | null;
   placementTarget: { pathId: string; pointId: string } | null;
   onSelectPath: (pathId: string) => void;
   onCreatePath: (path: ExhibitionSceneGuidedPath) => void;
@@ -38,6 +41,9 @@ export function CreatePathsStep({
   selectedPathId,
   selectedPointId,
   placementTarget,
+  cameraHeightPreview,
+  cameraMode,
+  onRotatePoint,
   onSelectPath,
   onCreatePath,
   onUpdatePath,
@@ -145,41 +151,47 @@ export function CreatePathsStep({
   function renderPoint(point: ExhibitionSceneGuidedPoint, placed: boolean) {
     const pendingPlacement = placementTarget?.pathId === currentPath?.id && placementTarget.pointId === point.id;
     return (
-      <div key={point.id} className={`flex items-center gap-2 rounded-md border p-2 ${selectedPointId === point.id ? "border-sky-400 bg-sky-50" : "border-slate-200 bg-white"}`}>
-        <button type="button" className="grid size-6 shrink-0 place-items-center rounded-full border border-sky-300 bg-sky-50 text-xs font-semibold text-sky-700" aria-label={`View ${point.title}`} onClick={() => onSelectPoint(point.id)}>{point.order}</button>
-        <button type="button" className="min-w-0 flex-1 text-left" onClick={() => editPoint(point)}>
-          <span className="block truncate text-sm font-medium text-slate-800">{point.title}</span>
-          <span className="text-xs text-slate-500">{point.audioUrl ? "Audio narration attached" : "No narration"}</span>
-        </button>
-        <Button type="button" size="sm" variant={pendingPlacement ? "primary" : "outline"} onClick={() => pendingPlacement ? onCancelPlacement() : onRequestPlace(currentPath!.id, point.id)}>
-          <MapPin /> {pendingPlacement ? "Cancel" : placed ? "Move" : "Place"}
-        </Button>
-        <Button type="button" size="icon" variant="ghost" aria-label={`Edit ${point.title}`} onClick={() => editPoint(point)}><Pencil /></Button>
-        <Button type="button" size="icon" variant="ghost" aria-label={`Delete ${point.title}`} onClick={() => currentPath && onDeletePoint(currentPath.id, point.id)}><Trash2 /></Button>
+      <div key={point.id} className={`rounded-md border p-2 ${selectedPointId === point.id ? "border-sky-400 bg-sky-50" : "border-slate-200 bg-white"}`}>
+        <div className="flex min-w-0 items-center gap-1">
+          <button type="button" className="grid size-6 shrink-0 place-items-center rounded-full border border-sky-300 bg-sky-50 text-xs font-semibold text-sky-700" aria-label={`View ${point.title}`} onClick={() => onSelectPoint(point.id)}>{point.order}</button>
+          <button type="button" className="min-w-0 flex-1 truncate text-left text-sm font-medium text-slate-800" title={point.title} onClick={() => editPoint(point)}>{point.title}</button>
+          <Button type="button" size="icon" className="size-7 shrink-0" variant={pendingPlacement ? "primary" : "ghost"} aria-label={pendingPlacement ? `Cancel placing ${point.title}` : `${placed ? "Move" : "Place"} ${point.title}`} title={pendingPlacement ? "Cancel placement" : placed ? "Move point" : "Place point"} onClick={() => pendingPlacement ? onCancelPlacement() : onRequestPlace(currentPath!.id, point.id)}>
+            {pendingPlacement ? <X /> : <MapPin />}
+          </Button>
+          {placed ? (
+            <Button type="button" size="icon" variant="ghost" className="size-7 shrink-0 text-slate-700 aria-pressed:bg-sky-100" aria-label={`Rotate camera for ${point.title}`} title="Rotate camera" aria-pressed={selectedPointId === point.id && cameraMode === "rotate"} onClick={() => onRotatePoint(point.id)}><RotateCw /></Button>
+          ) : null}
+          <Button type="button" size="icon" variant="ghost" className="size-7 shrink-0" aria-label={`Edit ${point.title}`} title="Edit point" onClick={() => editPoint(point)}><Pencil /></Button>
+          <Button type="button" size="icon" variant="ghost" className="size-7 shrink-0" aria-label={`Delete ${point.title}`} title="Delete point" onClick={() => currentPath && onDeletePoint(currentPath.id, point.id)}><Trash2 /></Button>
+        </div>
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-7 text-[11px] text-slate-500">
+          <span className="whitespace-nowrap">Height: {(cameraHeightPreview?.pointId === point.id ? cameraHeightPreview.height : point.cameraHeight ?? DEFAULT_GUIDED_CAMERA_HEIGHT).toFixed(2)} m</span>
+          <span className="whitespace-nowrap">{point.audioUrl ? "Narration attached" : "No narration"}</span>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="relative">
-      <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+      <div className="flex items-center justify-between border-b border-slate-200 px-3 py-2">
         <h2 className="font-medium text-slate-800">List of Paths</h2>
         <Button type="button" size="sm" onClick={createPath} disabled={paths.length >= 30}><Plus /> Path</Button>
       </div>
 
-      <div className="space-y-3 p-3">
+      <div className="space-y-2 p-2">
         {paths.filter((path) => path.levelId === levelId).map((path, index) => {
           const isSelected = path.id === currentPath?.id;
           const placedCount = path.points.filter((point) => point.position !== null).length;
           return (
             <section key={path.id} className={`overflow-hidden rounded-md border ${isSelected ? "border-sky-400 bg-slate-500" : "border-slate-300 bg-slate-400"}`}>
               <div className="flex min-w-0 items-center gap-2 px-2 py-2 text-white">
-                <span className="grid size-6 shrink-0 place-items-center rounded bg-sky-500 text-xs font-semibold">{index + 1}</span>
+                <button type="button" className="grid size-6 shrink-0 place-items-center rounded bg-sky-500 text-xs font-semibold" aria-label={`Select ${path.title}`} aria-pressed={isSelected} onClick={() => selectPath(path.id)}>{index + 1}</button>
                 <Input
                   key={`${path.id}:${path.title}`}
                   aria-label="Path title"
                   defaultValue={path.title}
-                  className="h-8 min-w-0 border-0 bg-transparent px-1 font-semibold text-white focus-visible:ring-white"
+                  className="h-7 min-w-0 flex-1 border-0 bg-transparent px-1 text-sm font-semibold text-white focus-visible:ring-white"
                   onFocus={() => selectPath(path.id)}
                   onBlur={(event) => {
                     const title = event.currentTarget.value.trim();
@@ -187,26 +199,25 @@ export function CreatePathsStep({
                     else if (title !== path.title) onUpdatePath(path.id, { title });
                   }}
                 />
-                <Button type="button" size="icon" variant="ghost" aria-label={path.visible ? "Hide path" : "Show path"} className="text-white hover:bg-white/15" onClick={() => onUpdatePath(path.id, { visible: !path.visible })}>
+                <button type="button" className="shrink-0 text-[11px] text-slate-100" aria-label={`Open ${path.title}, ${path.points.length} points`} onClick={() => selectPath(path.id)}>{path.points.length} pt{path.points.length === 1 ? "" : "s"}</button>
+                <Button type="button" size="icon" variant="ghost" aria-label={path.visible ? "Hide path" : "Show path"} className="size-7 shrink-0 text-white hover:bg-white/15" onClick={() => onUpdatePath(path.id, { visible: !path.visible })}>
                   {path.visible ? <Eye /> : <EyeOff />}
                 </Button>
-                <Button type="button" size="icon" variant="ghost" aria-label="Delete path" className="text-white hover:bg-white/15" onClick={() => onDeletePath(path.id)}><Trash2 /></Button>
+                <Button type="button" size="icon" variant="ghost" aria-label="Delete path" className="size-7 shrink-0 text-white hover:bg-white/15" onClick={() => onDeletePath(path.id)}><Trash2 /></Button>
               </div>
-              <button type="button" className="flex w-full items-center justify-between bg-slate-500 px-3 py-2 text-left text-sm text-white" onClick={() => selectPath(path.id)}>
-                <span>{path.points.length} {path.points.length === 1 ? "point" : "points"}</span>
-                <span>{isSelected ? "Selected" : "Open"}</span>
-              </button>
               {isSelected ? (
-                <div className="space-y-4 p-3 text-white">
+                <div className="space-y-2 px-2 pb-2 text-white">
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-slate-100">Placed ({placedCount})</span>
                     <Button type="button" size="sm" onClick={addPoint} disabled={path.points.length >= 100}><Plus /> Point</Button>
                   </div>
-                  <div className="space-y-2">{placedPoints.length ? placedPoints.map((point) => renderPoint(point, true)) : <p className="text-xs text-slate-200">No placed points yet.</p>}</div>
-                  <div>
-                    <p className="mb-2 text-xs text-slate-100">Not Placed ({unplacedPoints.length})</p>
-                    <div className="space-y-2">{unplacedPoints.length ? unplacedPoints.map((point) => renderPoint(point, false)) : <p className="text-xs text-slate-200">All points are placed.</p>}</div>
-                  </div>
+                  <div className="space-y-1.5">{placedPoints.length ? placedPoints.map((point) => renderPoint(point, true)) : <p className="text-xs text-slate-200">No placed points yet.</p>}</div>
+                  {unplacedPoints.length > 0 ? (
+                    <div>
+                      <p className="mb-1 text-xs text-slate-100">Not placed ({unplacedPoints.length})</p>
+                      <div className="space-y-1.5">{unplacedPoints.map((point) => renderPoint(point, false))}</div>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
             </section>
