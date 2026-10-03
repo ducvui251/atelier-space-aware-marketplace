@@ -8,6 +8,7 @@ import { SearchInput } from "@/components/discovery/SearchInput";
 import { ArtworkGrid, ArtworkGridSkeleton } from "@/components/artwork/ArtworkGrid";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
+import { FilterSelect as RoundedSelect } from "@/components/ui/filter-select";
 import { cn } from "@/lib/utils";
 import { PRICE_BUCKETS, type ArtworkFilterQuery } from "@/lib/artwork-filters";
 
@@ -69,27 +70,16 @@ interface FilterSelectProps {
 }
 
 function FilterSelect({ label, value, options, onChange, disabled }: FilterSelectProps) {
-  const id = `filter-${label.toLowerCase().replace(/\s+/g, "-")}`;
   return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="eyebrow">
-        {label}
-      </label>
-      <select
-        id={id}
-        value={value}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-        className="focus-ring h-11 min-w-[160px] rounded-md border border-border bg-surface px-3 text-body-sm text-foreground disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        <option value="">Any {label.toLowerCase()}</option>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </div>
+    <RoundedSelect
+      eyebrow
+      compact
+      label={label}
+      value={value}
+      disabled={disabled}
+      onChange={onChange}
+      options={[{ value: "", label: `Any ${label.toLowerCase()}` }, ...options]}
+    />
   );
 }
 

@@ -71,6 +71,13 @@ export async function toggleFollow(buyerId: string, artistId: string): Promise<b
       `insert into recommendation.follow_events (buyer_id, artist_id, event_type) values ($1::uuid, $2::uuid, 'followed')`,
       [buyerId, artistId],
     );
+    // Tell the artist — once per follower per day, so follow/unfollow/follow can't spam them.
+    await client.query(
+      `insert into recommendation.notifications (recipient_kind, recipient_id, type, data, dedupe_key)
+       values ('artist', $2::uuid, 'new_follower', jsonb_build_object('buyerId', $1::text), $1::text || '@' || current_date::text)
+       on conflict do nothing`,
+      [buyerId, artistId],
+    );
     return true;
   });
 }
@@ -149,4 +156,72 @@ export async function getArtistArtworkViews(
     [artworkIds, from, to],
   );
   return rows.map((row) => ({ artworkId: row.artwork_id, views: Number(row.views) }));
+}
+
+/** Newest-first timestamps of the views recorded for one artwork. The viewer
+ * hash is deliberately not selected. */
+export async function getArtworkViewLog(artworkId: string, from: string, to: string, limit = 100) {
+  const rows = await query<{ viewed_at: string; total: string }>(
+    `select created_at::text as viewed_at, count(*) over ()::text as total
+     from recommendation.artwork_views
+     where artwork_id = $1::uuid and viewed_on >= $2::date and viewed_on <= $3::date
+     order by created_at desc
+     limit $4`,
+    [artworkId, from, to, limit],
+  );
+  return { items: rows.map((r) => ({ viewedAt: r.viewed_at })), total: Number(rows[0]?.total ?? 0) };
+}
+
+/** Followers newest first (latest 100) plus how many followed inside [from, to]. */
+export async function getArtistFollowers(artistId: string, from: string, to: string) {
+  const rows = await query<{ buyer_id: string; followed_at: string; total: string; new_in_range: string }>(
+    `select buyer_id::text, created_at::text as followed_at,
+            count(*) over ()::text as total,
+            (count(*) filter (where created_at >= $2::date and created_at < $3::date + interval '1 day') over ())::text as new_in_range
+     from recommendation.follows
+     where artist_id = $1::uuid
+     order by created_at desc
+     limit 100`,
+    [artistId, from, to],
+  );
+  return {
+    total: Number(rows[0]?.total ?? 0),
+    newInRange: Number(rows[0]?.new_in_range ?? 0),
+    items: rows.map((r) => ({ buyerId: r.buyer_id, followedAt: r.followed_at })),
+  };
+}
+
+export async function listNotifications(recipientKind: string, recipientId: string, limit = 30) {
+  const rows = await query<{ id: string; type: string; data: Record<string, unknown>; read_at: string | null; created_at: string }>(
+    `select id::text, type, data, read_at::text, created_at::text
+     from recommendation.notifications
+     where recipient_kind = $1 and recipient_id = $2::uuid
+     order by created_at desc limit $3`,
+    [recipientKind, recipientId, limit],
+  );
+  return rows.map((r) => ({ id: r.id, type: r.type, data: r.data, readAt: r.read_at, createdAt: r.created_at }));
+}
+
+/** Without `id`, marks every unread notification of the recipient. */
+export async function markNotificationsRead(recipientKind: string, recipientId: string, id?: string) {
+  await query(
+    `update recommendation.notifications set read_at = now()
+     where recipient_kind = $1 and recipient_id = $2::uuid and read_at is null and ($3::uuid is null or id = $3::uuid)`,
+    [recipientKind, recipientId, id ?? null],
+  );
+}
+
+/** One notification per follower; the artwork id is the dedupe key so a replayed event adds nothing. */
+export async function notifyFollowersOfArtwork(input: { artistId: string; artworkId: string; title: string; artistName: string }) {
+  const rows = await query<{ id: string }>(
+    `insert into recommendation.notifications (recipient_kind, recipient_id, type, data, dedupe_key)
+     select 'buyer', f.buyer_id, 'new_artwork',
+            jsonb_build_object('artworkId', $2::text, 'title', $3::text, 'artistName', $4::text, 'artistId', $1::text),
+            $2::text
+     from recommendation.follows f where f.artist_id = $1::uuid
+     on conflict do nothing
+     returning id::text`,
+    [input.artistId, input.artworkId, input.title, input.artistName],
+  );
+  return rows.length;
 }

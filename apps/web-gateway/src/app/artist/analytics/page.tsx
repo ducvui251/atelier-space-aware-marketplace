@@ -1,20 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { ArrowLeft, PackageOpen, WifiOff, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, PackageOpen, WifiOff, X } from "lucide-react";
 import type { ArtistArtworkViews, ArtistAudience, ArtistEarnings } from "@atelier/contracts";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { RequireVerifiedArtist } from "@/components/auth/RequireVerifiedArtist";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
+import { FilterSelect } from "@/components/ui/filter-select";
 import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ArtworkImage } from "@/components/artwork/ArtworkImage";
 import { RevenueTrendChart } from "@/components/admin/RevenueTrendChart";
-import { formatPrice } from "@/lib/utils";
+import { formatPrice, latestUnpaidOnly } from "@/lib/utils";
+import { STAGES, stageOf } from "@/lib/order-stage";
 import { useApiResource } from "@/lib/client/hooks";
 import type { Artwork, Order, Shipment } from "@/types";
 
@@ -46,6 +48,7 @@ function isRecentlySold(lastSoldAt: string | null): boolean {
 interface ArtistAnalyticsResponse {
   artistId: string;
   period: "day" | "week" | "month";
+  from: string;
   correlationId: string;
   earnings: Section<ArtistEarnings>;
   audience: Section<ArtistAudience>;
@@ -63,18 +66,36 @@ function UnavailableCard({ label }: { label: string }) {
   );
 }
 
-function KpiCard({ label, value, onClick }: { label: string; value: string; onClick?: () => void }) {
+// Percent change vs the previous equal-length range; null when there is no
+// baseline to compare against (previous value missing or zero).
+function pctChange(current: number | null | undefined, previous: number | null | undefined): number | null {
+  if (current == null || previous == null || previous === 0) return null;
+  return ((current - previous) / previous) * 100;
+}
+
+function Delta({ pct }: { pct: number | null }) {
+  if (pct === null) return <p className="mt-1 text-caption text-muted-foreground">No previous data</p>;
+  const up = pct >= 0;
+  return (
+    <p className={`mt-1 text-caption ${up ? "text-success-foreground" : "text-destructive-foreground"}`}>
+      {up ? "▲" : "▼"} {Math.abs(pct).toFixed(1)}% vs previous period
+    </p>
+  );
+}
+
+function KpiCard({ label, value, onClick, delta, note }: { label: string; value: string; onClick?: () => void; delta?: number | null; note?: string }) {
   const content = (
-    <div className="rounded-lg border border-border bg-surface p-5">
+    <div className="h-full rounded-lg border border-border bg-surface p-5">
       <p className="text-caption text-muted-foreground">{label}</p>
       <p className="mt-2 font-display text-h3 text-foreground">{value}</p>
+      {delta !== undefined ? <Delta pct={delta} /> : note ? <p className="mt-1 text-caption text-muted-foreground">{note}</p> : null}
     </div>
   );
   // Clicking opens the order list for this bucket right here as a popup
   // (PaymentOrdersDialog below) instead of navigating away, with the same
   // hover lift as a hint that it's clickable.
   return onClick ? (
-    <button type="button" onClick={onClick} className="focus-ring block w-full rounded-lg text-left transition-transform hover:-translate-y-0.5">
+    <button type="button" onClick={onClick} className="focus-ring block h-full w-full rounded-lg text-left transition-transform hover:-translate-y-0.5">
       {content}
     </button>
   ) : (
@@ -105,10 +126,205 @@ function PaymentOrderRow({ order }: { order: ArtistOrder }) {
           {formatPrice(order.totalAmount, order.currency)} · {new Date(order.createdAt).toLocaleDateString("en-US")}
         </p>
       </div>
-      <Badge variant="outline" className="shrink-0 capitalize">
-        {order.status}
+      <Badge variant={STAGES[stageOf(order)].variant} className="shrink-0">
+        {STAGES[stageOf(order)].label}
       </Badge>
     </div>
+  );
+}
+
+function PopupShell({ open, onOpenChange, title, description, children }: { open: boolean; onOpenChange: (open: boolean) => void; title: string; description: string; children: ReactNode }) {
+  return (
+    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-foreground/40 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0" />
+        <DialogPrimitive.Content className="fixed left-1/2 top-1/2 z-50 max-h-[85vh] w-[min(94vw,560px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-border bg-surface p-6 shadow-lg data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0">
+          <DialogPrimitive.Close className="focus-ring absolute right-3 top-3 flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted">
+            <X className="size-4" />
+            <span className="sr-only">Close</span>
+          </DialogPrimitive.Close>
+          <DialogPrimitive.Title className="pr-8 text-h3 font-medium text-foreground">{title}</DialogPrimitive.Title>
+          <DialogPrimitive.Description className="mt-0.5 text-caption text-muted-foreground">{description}</DialogPrimitive.Description>
+          {children}
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
+  );
+}
+
+function ViewLog({ artworkId, from, to }: { artworkId: string; from: string; to: string }) {
+  const { data, loading, error } = useApiResource<{ items: { viewedAt: string }[]; total: number }>(
+    `/api/artist/analytics/views/${encodeURIComponent(artworkId)}?from=${from}&to=${to}`,
+  );
+  if (loading) return <Skeleton className="mt-3 h-16 w-full rounded-md" />;
+  if (error || !data) return <p role="alert" className="mt-3 text-body-sm text-destructive">{error ?? "View log is unavailable."}</p>;
+  return (
+    <ul className="mt-3 flex max-h-56 flex-col gap-1.5 overflow-y-auto">
+      {data.items.map((v) => (
+        <li key={v.viewedAt} className="rounded-md border border-border px-3 py-2 text-body-sm text-foreground">
+          {new Date(v.viewedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}
+        </li>
+      ))}
+      {data.total > data.items.length ? <li className="px-1 text-caption text-muted-foreground">Showing the latest {data.items.length} of {data.total} views.</li> : null}
+    </ul>
+  );
+}
+
+/** Views drill-down: which artworks were viewed (most first); click one to expand when, right under it. */
+function ViewsDialog({ rows, from, to, open, onOpenChange }: { rows: ArtworkPerformanceRow[]; from: string; to: string; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const viewed = rows.filter((r) => (r.views ?? 0) > 0).sort((a, b) => (b.views ?? 0) - (a.views ?? 0));
+  return (
+    <PopupShell
+      open={open}
+      onOpenChange={(o) => {
+        if (!o) setPickedId(null);
+        onOpenChange(o);
+      }}
+      title="Viewed artworks"
+      description={`${viewed.length} artwork${viewed.length === 1 ? "" : "s"} viewed · select one to see when`}
+    >
+      <div className="mt-5 flex flex-col gap-2">
+        {viewed.length === 0 ? (
+          <EmptyState icon={PackageOpen} title="No views yet" description="Nothing was viewed in this date range." />
+        ) : (
+          viewed.map((row) => {
+            const expanded = pickedId === row.artworkId;
+            return (
+              <div key={row.artworkId} className="rounded-md border border-border">
+                <button
+                  type="button"
+                  aria-expanded={expanded}
+                  onClick={() => setPickedId(expanded ? null : row.artworkId)}
+                  className="focus-ring flex w-full items-center gap-3 rounded-md p-3 text-left transition-colors hover:bg-muted"
+                >
+                  <div className="relative size-12 shrink-0 overflow-hidden rounded-md bg-muted">
+                    <ArtworkImage src={row.imageUrl} alt={row.title} fill sizes="48px" className="object-cover" />
+                  </div>
+                  <p className="min-w-0 flex-1 truncate text-body-sm font-medium text-foreground">{row.title}</p>
+                  <Badge variant="outline" className="shrink-0">
+                    {row.views} {row.views === 1 ? "view" : "views"}
+                  </Badge>
+                  <ChevronDown className={`size-4 shrink-0 text-muted-foreground transition-transform ${expanded ? "rotate-180" : ""}`} />
+                </button>
+                {expanded ? (
+                  <div className="border-t border-border px-3 pb-3">
+                    <ViewLog artworkId={row.artworkId} from={from} to={to} />
+                  </div>
+                ) : null}
+              </div>
+            );
+          })
+        )}
+      </div>
+    </PopupShell>
+  );
+}
+
+interface FollowerOrder {
+  id: string;
+  artworkId: string;
+  totalAmount: number;
+  currency: string;
+  status: string;
+  createdAt: string;
+}
+
+interface FollowerRow {
+  buyerId: string;
+  name: string;
+  followedAt: string;
+  isCustomer: boolean;
+  orders: FollowerOrder[];
+}
+
+function FollowerOrderLine({ order }: { order: FollowerOrder }) {
+  const { data: artwork } = useApiResource<Artwork>(`/api/artworks/${encodeURIComponent(order.artworkId)}`);
+  return (
+    <div className="flex items-center gap-3">
+      <div className="relative size-10 shrink-0 overflow-hidden rounded-md bg-muted">
+        <ArtworkImage src={artwork?.imageUrl ?? ""} alt={artwork?.title ?? ""} fill sizes="40px" className="object-cover" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-body-sm text-foreground">{artwork?.title ?? "Artwork"}</p>
+        <p className="text-caption text-muted-foreground">
+          {formatPrice(order.totalAmount, order.currency)} · {new Date(order.createdAt).toLocaleDateString("en-US", { dateStyle: "medium" })}
+        </p>
+      </div>
+      <Badge variant={STAGES[stageOf({ status: order.status as never, paymentStatus: "success" })].variant} className="shrink-0">
+        {STAGES[stageOf({ status: order.status as never, paymentStatus: "success" })].label}
+      </Badge>
+    </div>
+  );
+}
+
+/** Followers drill-down: who, since when, and which of them have already bought. */
+function FollowersDialog({ from, to, open, onOpenChange }: { from: string; to: string; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const { data, loading, error } = useApiResource<{ total: number; newInRange: number; items: FollowerRow[] }>(
+    open ? `/api/artist/followers?from=${from}&to=${to}` : null,
+  );
+  return (
+    <PopupShell
+      open={open}
+      onOpenChange={(o) => {
+        if (!o) setPickedId(null);
+        onOpenChange(o);
+      }}
+      title="Followers"
+      description={data ? `${data.total} follower${data.total === 1 ? "" : "s"} · ${data.newInRange} new in this date range · select one for details` : "Loading…"}
+    >
+      <div className="mt-5 flex max-h-96 flex-col gap-2 overflow-y-auto">
+        {loading ? (
+          [0, 1, 2].map((i) => <Skeleton key={i} className="h-14 w-full rounded-md" />)
+        ) : error || !data ? (
+          <p role="alert" className="text-body-sm text-destructive">{error ?? "Followers are unavailable."}</p>
+        ) : data.items.length === 0 ? (
+          <EmptyState icon={PackageOpen} title="No followers yet" description="People who follow you will show up here." />
+        ) : (
+          data.items.map((f) => {
+            const expanded = pickedId === f.buyerId;
+            const spent = f.orders.reduce((sum, o) => sum + o.totalAmount, 0);
+            return (
+              <div key={f.buyerId} className="rounded-md border border-border">
+                <button
+                  type="button"
+                  aria-expanded={expanded}
+                  onClick={() => setPickedId(expanded ? null : f.buyerId)}
+                  className="focus-ring flex w-full items-center gap-3 rounded-md p-3 text-left transition-colors hover:bg-muted"
+                >
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-body-sm font-medium text-foreground" aria-hidden>
+                    {f.name.charAt(0).toUpperCase()}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-body-sm font-medium text-foreground">{f.name}</p>
+                    <p className="text-caption text-muted-foreground">Followed {new Date(f.followedAt).toLocaleDateString("en-US", { dateStyle: "medium" })}</p>
+                  </div>
+                  {f.isCustomer ? <Badge variant="success" className="shrink-0">Customer</Badge> : null}
+                  <ChevronDown className={`size-4 shrink-0 text-muted-foreground transition-transform ${expanded ? "rotate-180" : ""}`} />
+                </button>
+                {expanded ? (
+                  <div className="flex flex-col gap-3 border-t border-border p-3">
+                    {f.orders.length === 0 ? (
+                      <p className="text-body-sm text-muted-foreground">No purchases from you yet.</p>
+                    ) : (
+                      <>
+                        <p className="text-caption text-muted-foreground">
+                          {f.orders.length} purchase{f.orders.length === 1 ? "" : "s"} · {formatPrice(spent, f.orders[0].currency)} total
+                        </p>
+                        {f.orders.map((o) => (
+                          <FollowerOrderLine key={o.id} order={o} />
+                        ))}
+                      </>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })
+        )}
+      </div>
+    </PopupShell>
   );
 }
 
@@ -123,24 +339,15 @@ function PaymentOrdersDialog({ filter, onOpenChange }: { filter: PaymentFilter |
   const { data, loading, error } = useApiResource<{ items: ArtistOrder[]; total: number }>(
     filter ? `/api/artist/orders?paymentFilter=${filter}` : null,
   );
-  const orders = data?.items ?? [];
+  const orders = latestUnpaidOnly(data?.items ?? []);
 
   return (
-    <DialogPrimitive.Root open={filter !== null} onOpenChange={onOpenChange}>
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-foreground/40 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0" />
-        <DialogPrimitive.Content className="fixed left-1/2 top-1/2 z-50 max-h-[85vh] w-[min(94vw,560px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-border bg-surface p-6 shadow-lg data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0">
-          <DialogPrimitive.Close className="focus-ring absolute right-3 top-3 flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted">
-            <X className="size-4" />
-            <span className="sr-only">Close</span>
-          </DialogPrimitive.Close>
-          <DialogPrimitive.Title className="pr-8 text-h3 font-medium text-foreground">
-            {filter ? PAYMENT_FILTER_TITLE[filter] : ""}
-          </DialogPrimitive.Title>
-          <DialogPrimitive.Description className="mt-0.5 text-caption text-muted-foreground">
-            {data ? `${data.total} order${data.total === 1 ? "" : "s"}` : "Loading…"}
-          </DialogPrimitive.Description>
-
+    <PopupShell
+      open={filter !== null}
+      onOpenChange={onOpenChange}
+      title={filter ? PAYMENT_FILTER_TITLE[filter] : ""}
+      description={data ? `${orders.length} order${orders.length === 1 ? "" : "s"}` : "Loading…"}
+    >
           <div className="mt-5 flex flex-col gap-2">
             {loading ? (
               [0, 1, 2].map((i) => <Skeleton key={i} className="h-[68px] w-full rounded-md" />)
@@ -154,13 +361,26 @@ function PaymentOrdersDialog({ filter, onOpenChange }: { filter: PaymentFilter |
               orders.map((order) => <PaymentOrderRow key={order.id} order={order} />)
             )}
           </div>
-        </DialogPrimitive.Content>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+    </PopupShell>
   );
 }
 
 const ARTWORK_PAGE_SIZE = 10;
+
+const RANGE_OPTIONS = [7, 30, 90] as const;
+type RangeDays = (typeof RANGE_OPTIONS)[number];
+
+function addDays(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00.000Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+function rangeQuery(days: number, endOffsetDays = 0) {
+  const to = addDays(new Date().toISOString().slice(0, 10), -endOffsetDays);
+  return { from: addDays(to, -(days - 1)), to };
+}
+
 
 function ArtistAnalyticsView() {
   // Defaults to "day" rather than "month": grouping 90 days of activity
@@ -169,8 +389,21 @@ function ArtistAnalyticsView() {
   // the trend immediately, and the artist can still widen it from here.
   const [period, setPeriod] = useState<"day" | "week" | "month">("day");
   const [artworkPage, setArtworkPage] = useState(1);
+  const [viewsOpen, setViewsOpen] = useState(false);
+  const [followersOpen, setFollowersOpen] = useState(false);
   const [paymentPopup, setPaymentPopup] = useState<PaymentFilter | null>(null);
-  const { data, loading, error, refresh } = useApiResource<ArtistAnalyticsResponse>(`/api/artist/analytics?period=${period}`);
+  const [rangeDays, setRangeDays] = useState<RangeDays>(90);
+  const current = rangeQuery(rangeDays);
+  const previous = rangeQuery(rangeDays, rangeDays);
+  const { data, loading, error, refresh } = useApiResource<ArtistAnalyticsResponse>(
+    `/api/artist/analytics?period=${period}&from=${current.from}&to=${current.to}`,
+  );
+  // Preceding equal-length window, only used for the KPI deltas. Requested only
+  // once the current range has loaded: each call fans out to several services
+  // under a 3s timeout, so firing both at once makes both time out.
+  const { data: prev } = useApiResource<ArtistAnalyticsResponse>(
+    data?.from === current.from ? `/api/artist/analytics?period=${period}&from=${previous.from}&to=${previous.to}` : null,
+  );
 
   return (
     <>
@@ -180,24 +413,28 @@ function ArtistAnalyticsView() {
       </Link>
 
       <p className="eyebrow mt-6">Artist dashboard</p>
-      <h1 className="mt-2 font-display text-h2 text-foreground">Analytics</h1>
-      <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-        <p className="text-body-sm text-muted-foreground">
-          Revenue, views, and sales cover the last 90 days; saves show current totals. Select revenue grouping.
-        </p>
-        <label className="flex flex-col gap-1.5 text-label text-foreground" htmlFor="analytics-period">
-          Revenue grouping
-          <select
-            id="analytics-period"
-            value={period}
-            onChange={(event) => setPeriod(event.target.value as typeof period)}
-            className="focus-ring h-11 min-w-36 rounded-md border border-border bg-surface px-4 text-body text-foreground"
-          >
-            <option value="day">By day</option>
-            <option value="week">By week</option>
-            <option value="month">By month</option>
-          </select>
-        </label>
+      <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="font-display text-h2 text-foreground">Analytics</h1>
+        </div>
+        <div className="flex flex-wrap gap-4">
+        <FilterSelect
+          label="Date range"
+          value={String(rangeDays)}
+          options={RANGE_OPTIONS.map((d) => ({ value: String(d), label: `Last ${d} days` }))}
+          onChange={(v) => setRangeDays(Number(v) as RangeDays)}
+        />
+        <FilterSelect
+          label="Revenue grouping"
+          value={period}
+          options={[
+            { value: "day", label: "By day" },
+            { value: "week", label: "By week" },
+            { value: "month", label: "By month" },
+          ]}
+          onChange={setPeriod}
+        />
+        </div>
       </div>
 
       {error ? (
@@ -217,7 +454,26 @@ function ArtistAnalyticsView() {
         </div>
       ) : data ? (
         <>
-          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-8 grid gap-4 sm:grid-cols-2">
+            <KpiCard
+              label="Views"
+              value={data.views.data ? String(data.views.data.totalViews) : "—"}
+              delta={pctChange(data.views.data?.totalViews, prev?.views.data?.totalViews)}
+              onClick={data.artworkPerformance.data ? () => setViewsOpen(true) : undefined}
+            />
+            {data.audience.unavailable || !data.audience.data ? (
+              <UnavailableCard label="Followers" />
+            ) : (
+              <KpiCard
+                label="Followers"
+                value={String(data.audience.data.totalFollowers)}
+                note={`${data.audience.data.growth >= 0 ? "+" : ""}${data.audience.data.growth} in the last ${rangeDays} days`}
+                onClick={() => setFollowersOpen(true)}
+              />
+            )}
+          </div>
+
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
             {data.earnings.unavailable || !data.earnings.data ? (
               <UnavailableCard label="Earnings" />
             ) : (
@@ -225,12 +481,8 @@ function ArtistAnalyticsView() {
                 <KpiCard
                   label="Received"
                   value={formatPrice(data.earnings.data.received, data.earnings.data.currency)}
+                  delta={pctChange(data.earnings.data.received, prev?.earnings.data?.received)}
                   onClick={() => setPaymentPopup("received")}
-                />
-                <KpiCard
-                  label="Pending payment"
-                  value={formatPrice(data.earnings.data.pendingPayment, data.earnings.data.currency)}
-                  onClick={() => setPaymentPopup("pendingPayment")}
                 />
                 <KpiCard
                   label="Refunded"
@@ -238,14 +490,6 @@ function ArtistAnalyticsView() {
                   onClick={() => setPaymentPopup("refunded")}
                 />
               </>
-            )}
-            {data.audience.unavailable || !data.audience.data ? (
-              <UnavailableCard label="Audience" />
-            ) : (
-              <KpiCard
-                label="Followers"
-                value={`${data.audience.data.totalFollowers} (${data.audience.data.growth >= 0 ? "+" : ""}${data.audience.data.growth} vs previous ${period})`}
-              />
             )}
           </div>
 
@@ -255,33 +499,13 @@ function ArtistAnalyticsView() {
               <UnavailableCard label="Revenue trend" />
             ) : (
               <RevenueTrendChart
+                label="Revenue received"
+                period={period}
                 series={data.earnings.data.trend.map((t) => ({ period: t.period, amount: t.net }))}
                 currency={data.earnings.data.currency}
                 from={data.earnings.data.from}
                 to={data.earnings.data.to}
               />
-            )}
-          </div>
-
-          <div className="mt-6 rounded-lg border border-border bg-surface p-5">
-            <p className="text-caption text-muted-foreground">Conversion</p>
-            {data.conversion.unavailable || !data.conversion.data ? (
-              <p className="mt-2 text-body-sm text-muted-foreground">
-                Unavailable — {data.conversion.reason ?? "Required analytics data is unavailable"}.
-              </p>
-            ) : data.conversion.data.rate === null ? (
-              <p className="mt-2 text-body-sm text-muted-foreground">
-                No views yet ({data.conversion.data.eligibleOrders} eligible orders, 0 unique daily views).
-              </p>
-            ) : (
-              <>
-                <p className="mt-2 font-display text-h3 text-foreground">
-                  {(data.conversion.data.rate * 100).toFixed(1)}%
-                </p>
-                <p className="mt-1 text-body-sm text-muted-foreground">
-                  {data.conversion.data.eligibleOrders} eligible orders / {data.conversion.data.views} unique daily views in the last 90 days.
-                </p>
-              </>
             )}
           </div>
 
@@ -347,6 +571,8 @@ function ArtistAnalyticsView() {
         </>
       ) : null}
 
+      <FollowersDialog from={current.from} to={current.to} open={followersOpen} onOpenChange={setFollowersOpen} />
+      <ViewsDialog rows={data?.artworkPerformance.data ?? []} from={current.from} to={current.to} open={viewsOpen} onOpenChange={setViewsOpen} />
       <PaymentOrdersDialog filter={paymentPopup} onOpenChange={(open) => !open && setPaymentPopup(null)} />
     </>
   );

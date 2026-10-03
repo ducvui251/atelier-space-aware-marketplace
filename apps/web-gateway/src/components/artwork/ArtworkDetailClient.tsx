@@ -32,6 +32,7 @@ import { artworkAspect } from "@/lib/artwork-aspect";
 import { useAuth, useCart, useSaved } from "@/lib/client/hooks";
 import { apiFetch } from "@/lib/client/api";
 import type { Artist, Artwork } from "@/types";
+import { FollowButton } from "@/components/artist/FollowButton";
 
 /** Etsy-style "Report this item" — sits right under the artwork, open to
  * any visitor regardless of whether they've ever bought anything, unlike
@@ -339,9 +340,12 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
                 <h2 className="mt-2 font-display text-h2 text-foreground">{artist.displayName}</h2>
                 <p className="mt-2 line-clamp-3 text-body text-muted-foreground">{artist.bio}</p>
               </div>
-              <Button asChild variant="outline">
-                <Link href={`/artists/${artist.id}`}>View profile</Link>
-              </Button>
+              <div className="flex flex-wrap items-center gap-3">
+                <FollowButton artistId={artist.id} />
+                <Button asChild variant="outline">
+                  <Link href={`/artists/${artist.id}`}>View profile</Link>
+                </Button>
+              </div>
             </div>
           </PageContainer>
         </Section>

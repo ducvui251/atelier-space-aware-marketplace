@@ -17,6 +17,7 @@ import { formatPrice } from "@/lib/utils";
 import { useApiResource } from "@/lib/client/hooks";
 import { apiFetch } from "@/lib/client/api";
 import type { Artwork } from "@/types";
+import { FilterSelect } from "@/components/ui/filter-select";
 
 const STATUS_OPTIONS = ["all", "pending", "verified", "rejected"] as const;
 type StatusOption = (typeof STATUS_OPTIONS)[number];
@@ -125,18 +126,14 @@ function AdminArtworksView() {
             placeholder="Search by title…"
             className="h-10 w-48"
           />
-          <select
+          <FilterSelect
+            compact
+            capitalize
+            ariaLabel="Filter by status"
             value={status}
-            onChange={(event) => changeStatus(event.target.value as StatusOption)}
-            className="focus-ring h-10 rounded-md border border-border bg-surface px-3 text-body-sm capitalize text-foreground"
-            aria-label="Filter by status"
-          >
-            {STATUS_OPTIONS.map((option) => (
-              <option key={option} value={option}>
-                {option === "all" ? "All statuses" : option}
-              </option>
-            ))}
-          </select>
+            options={STATUS_OPTIONS.map((option) => ({ value: option, label: option === "all" ? "All statuses" : option }))}
+            onChange={changeStatus}
+          />
         </div>
       </div>
 

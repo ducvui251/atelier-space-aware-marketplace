@@ -1,0 +1,74 @@
+"use client";
+
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { Check, ChevronDown } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+interface FilterSelectProps<T extends string> {
+  /** Visible label above the control. Omit it and pass `ariaLabel` for inline filters. */
+  label?: string;
+  ariaLabel?: string;
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (value: T) => void;
+  disabled?: boolean;
+  /** Smaller control for toolbars. */
+  compact?: boolean;
+  /** Uppercase the first letter of each option (for raw status values). */
+  capitalize?: boolean;
+  /** Small-caps label style used on the discovery filters. */
+  eyebrow?: boolean;
+}
+
+// Radix radio items dislike an empty-string value, and "" is a real option ("Any ...").
+const EMPTY = "__empty__";
+
+/** Rounded dropdown filter — a native <select>'s open list can't be styled. */
+export function FilterSelect<T extends string>({ label, ariaLabel, value, options, onChange, disabled, compact, capitalize, eyebrow }: FilterSelectProps<T>) {
+  const current = options.find((o) => o.value === value);
+  return (
+    <div className="flex flex-col gap-1.5">
+      {label ? <span className={eyebrow ? "eyebrow" : "text-label text-foreground"}>{label}</span> : null}
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger
+          disabled={disabled}
+          aria-label={ariaLabel ?? label}
+          className={cn(
+            "focus-ring flex items-center justify-between gap-3 rounded-full border border-border bg-surface text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60",
+            compact ? "h-10 min-w-36 px-4 text-body-sm" : "h-11 min-w-40 px-5 text-body",
+            capitalize && "capitalize",
+          )}
+        >
+          {current?.label}
+          <ChevronDown className="size-4 text-muted-foreground" />
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            align="start"
+            sideOffset={6}
+            className="z-50 max-h-80 min-w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto rounded-2xl border border-border bg-surface p-1.5 shadow-md"
+          >
+            <DropdownMenu.RadioGroup value={value === "" ? EMPTY : value} onValueChange={(v) => onChange((v === EMPTY ? "" : v) as T)}>
+              {options.map((o) => (
+                <DropdownMenu.RadioItem
+                  key={o.value}
+                  value={o.value === "" ? EMPTY : o.value}
+                  className={cn(
+                    "flex cursor-pointer items-center justify-between gap-3 rounded-full px-4 py-2 text-foreground outline-none data-[highlighted]:bg-muted data-[state=checked]:font-medium",
+                    compact ? "text-body-sm" : "text-body",
+                    capitalize && "capitalize",
+                  )}
+                >
+                  {o.label}
+                  <DropdownMenu.ItemIndicator>
+                    <Check className="size-4" />
+                  </DropdownMenu.ItemIndicator>
+                </DropdownMenu.RadioItem>
+              ))}
+            </DropdownMenu.RadioGroup>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+    </div>
+  );
+}

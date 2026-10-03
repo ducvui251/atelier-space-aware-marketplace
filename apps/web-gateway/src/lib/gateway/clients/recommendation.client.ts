@@ -1,4 +1,4 @@
-import type { ArtistArtworkViews, ArtistAudience, ArtworkSaveCount } from "@atelier/contracts";
+import type { ArtistFollowers, ArtistArtworkViews, ArtworkViewLog, ArtistAudience, ArtworkSaveCount } from "@atelier/contracts";
 import { requestService } from "../http-client";
 
 export function getArtistAudience(artistId: string, periodDays: number, timeoutMs: number, correlationId?: string) {
@@ -12,6 +12,20 @@ export function getArtistSaves(artistId: string, timeoutMs: number, correlationI
 export function getArtistViews(artistId: string, query: { from: string; to: string }, timeoutMs: number, correlationId?: string) {
   const params = new URLSearchParams({ artistId, from: query.from, to: query.to });
   return requestService<ArtistArtworkViews>("recommendation", `/v1/recommendation/artist-views?${params}`, { timeoutMs, correlationId });
+}
+
+export function getArtworkViewLog(artistId: string, artworkId: string, query: { from: string; to: string }, timeoutMs: number, correlationId?: string) {
+  const params = new URLSearchParams({ artistId, artworkId, from: query.from, to: query.to });
+  return requestService<ArtworkViewLog>("recommendation", `/v1/recommendation/artist-view-log?${params}`, { timeoutMs, correlationId });
+}
+
+export function getArtistFollowers(artistId: string, query: { from: string; to: string }, timeoutMs: number, correlationId?: string) {
+  const params = new URLSearchParams({ artistId, from: query.from, to: query.to });
+  return requestService<ArtistFollowers>("recommendation", `/v1/recommendation/artist-followers?${params}`, { timeoutMs, correlationId });
+}
+
+export function getAccountNames(ids: string[], timeoutMs: number, correlationId?: string) {
+  return requestService<{ items: { id: string; fullName: string }[] }>("account", `/v1/account/users/names?ids=${ids.map(encodeURIComponent).join(",")}`, { timeoutMs, correlationId });
 }
 
 export function recordArtworkView(input: { artworkId: string; viewedOn: string; viewerHash: string }, timeoutMs: number, correlationId?: string) {
@@ -37,4 +51,18 @@ export async function toggleNetworkSaved(buyerId: string, artworkId: string) {
 
 export async function toggleNetworkFollow(buyerId: string, artistId: string) {
   return requestService<{ following: boolean }>("recommendation", "/v1/recommendation/follows", { method: "POST", body: { buyerId, artistId } });
+}
+
+export type NotificationRecipient = { recipientKind: "artist" | "buyer"; recipientId: string };
+
+export function listUserNotifications(who: NotificationRecipient, timeoutMs: number, correlationId?: string) {
+  const params = new URLSearchParams(who);
+  return requestService<{ items: { id: string; type: string; data: Record<string, unknown>; readAt: string | null; createdAt: string }[] }>(
+    "recommendation", `/v1/recommendation/notifications?${params}`, { timeoutMs, correlationId },
+  );
+}
+
+/** Omit `id` to mark everything read. */
+export function markUserNotificationsRead(who: NotificationRecipient, id: string | undefined, timeoutMs: number, correlationId?: string) {
+  return requestService<{ ok: boolean }>("recommendation", "/v1/recommendation/notifications/read", { method: "POST", body: { ...who, ...(id ? { id } : {}) }, timeoutMs, correlationId });
 }

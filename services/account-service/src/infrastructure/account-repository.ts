@@ -117,3 +117,13 @@ export async function updateProfile(authUserId: string, input: { fullName: strin
   );
   return findByAuthUserId(authUserId, correlationId);
 }
+
+/** Display names only (no email/phone) for a batch of auth user ids. */
+export async function findNames(authUserIds: string[]): Promise<{ id: string; fullName: string }[]> {
+  if (authUserIds.length === 0) return [];
+  const rows = await query<{ id: string; full_name: string }>(
+    `select auth_user_id::text as id, full_name from account.users where auth_user_id = any($1::uuid[])`,
+    [authUserIds],
+  );
+  return rows.map((r) => ({ id: r.id, fullName: r.full_name }));
+}

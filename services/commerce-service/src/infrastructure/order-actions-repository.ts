@@ -32,8 +32,8 @@ export async function listArtistOrders(artistId: string, paymentFilter?: "receiv
   if (artworkIds.length === 0) return [];
 
   const paymentCondition =
-    paymentFilter === "received" ? "and p.status = 'success'"
-    : paymentFilter === "pendingPayment" ? "and (p.status is null or p.status = 'pending')"
+    paymentFilter === "received" ? "and p.status = 'success' and o.status not in ('pending', 'confirmed')"
+    : paymentFilter === "pendingPayment" ? "and p.status = 'success' and o.status in ('pending', 'confirmed')"
     : paymentFilter === "refunded" ? "and p.status = 'refunded'"
     : "";
 

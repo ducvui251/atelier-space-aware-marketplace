@@ -17,6 +17,7 @@ import { ArtworkImage } from "@/components/artwork/ArtworkImage";
 import { formatPrice } from "@/lib/utils";
 import { useApiResource } from "@/lib/client/hooks";
 import type { Artwork } from "@/types";
+import { FilterSelect } from "@/components/ui/filter-select";
 
 type AdminOrder = Order & { shipment: Shipment | null };
 
@@ -242,18 +243,14 @@ function AdminOrdersView() {
           <h1 className="font-display text-h2 text-foreground">Orders</h1>
           <p className="mt-1 text-body-sm text-muted-foreground">{total} order{total === 1 ? "" : "s"}{status !== "all" ? ` · ${status}` : ""} · click an order for full detail</p>
         </div>
-        <select
+        <FilterSelect
+          compact
+          capitalize
+          ariaLabel="Filter by status"
           value={status}
-          onChange={(event) => changeStatus(event.target.value as (typeof STATUS_OPTIONS)[number])}
-          className="focus-ring h-10 rounded-md border border-border bg-surface px-3 text-body-sm capitalize text-foreground"
-          aria-label="Filter by status"
-        >
-          {STATUS_OPTIONS.map((option) => (
-            <option key={option} value={option}>
-              {option === "all" ? "All statuses" : option}
-            </option>
-          ))}
-        </select>
+          options={STATUS_OPTIONS.map((option) => ({ value: option, label: option === "all" ? "All statuses" : option }))}
+          onChange={changeStatus}
+        />
       </div>
 
       <div className="mt-8">

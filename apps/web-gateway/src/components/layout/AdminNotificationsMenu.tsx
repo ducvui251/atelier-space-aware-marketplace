@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { AlertTriangle, Bell, CheckCheck, Package } from "lucide-react";
+import { AlertTriangle, Bell, CheckCheck, ImageIcon, Package, UserPlus } from "lucide-react";
 import type { AdminNotification } from "@atelier/contracts";
 import { useApiResource } from "@/lib/client/hooks";
 import { apiFetch } from "@/lib/client/api";
@@ -21,11 +21,18 @@ const TYPE_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
   ArtworkPublished: Package,
   ArtworkResubmitted: Package,
   ComplaintOpened: AlertTriangle,
+  new_follower: UserPlus,
+  new_artwork: ImageIcon,
 };
 
 function NotificationIcon({ type }: { type: string }) {
   const Icon = TYPE_ICON[type] ?? Bell;
-  const tone = type === "ComplaintOpened" ? "bg-destructive-soft text-destructive-foreground" : "bg-warning-soft text-warning-foreground";
+  const tone =
+    type === "ComplaintOpened"
+      ? "bg-destructive-soft text-destructive-foreground"
+      : type === "new_follower" || type === "new_artwork"
+        ? "bg-accent-soft text-accent-foreground"
+        : "bg-warning-soft text-warning-foreground";
   return (
     <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-full", tone)}>
       <Icon className="size-4" />
@@ -33,12 +40,12 @@ function NotificationIcon({ type }: { type: string }) {
   );
 }
 
-function NotificationRow({ item, onOpen }: { item: AdminNotification; onOpen: (item: AdminNotification) => void }) {
+function NotificationRow({ item, onOpen, fallbackLink }: { item: AdminNotification; onOpen: (item: AdminNotification) => void; fallbackLink: string }) {
   const unread = !item.readAt;
   return (
     <DropdownMenu.Item asChild onSelect={() => onOpen(item)}>
       <Link
-        href={item.link ?? "/admin"}
+        href={item.link ?? fallbackLink}
         className="focus-ring flex items-start gap-3 rounded-sm px-2.5 py-2.5 outline-none transition-colors hover:bg-muted"
       >
         <NotificationIcon type={item.type} />
@@ -53,8 +60,12 @@ function NotificationRow({ item, onOpen }: { item: AdminNotification; onOpen: (i
   );
 }
 
-export function AdminNotificationsMenu() {
-  const { data, refresh } = useApiResource<{ items: AdminNotification[] }>("/api/admin/notifications");
+/**
+ * The header bell. Admins read /api/admin/notifications; artists and
+ * customers read /api/notifications (follow activity) — same shape, same UI.
+ */
+export function AdminNotificationsMenu({ basePath = "/api/admin/notifications", fallbackLink = "/admin" }: { basePath?: string; fallbackLink?: string } = {}) {
+  const { data, refresh } = useApiResource<{ items: AdminNotification[] }>(basePath);
   const [items, setItems] = React.useState<AdminNotification[]>([]);
 
   React.useEffect(() => {
@@ -77,13 +88,13 @@ export function AdminNotificationsMenu() {
   function handleOpen(item: AdminNotification) {
     if (!item.readAt) {
       markReadLocally(item.id);
-      apiFetch(`/api/admin/notifications/${encodeURIComponent(item.id)}/read`, { method: "POST" }).catch(() => undefined);
+      apiFetch(`${basePath}/${encodeURIComponent(item.id)}/read`, { method: "POST" }).catch(() => undefined);
     }
   }
 
   function handleMarkAllRead() {
     setItems((current) => current.map((item) => (item.readAt ? item : { ...item, readAt: new Date().toISOString() })));
-    apiFetch("/api/admin/notifications/read-all", { method: "POST" }).catch(() => undefined);
+    apiFetch(`${basePath}/read-all`, { method: "POST" }).catch(() => undefined);
   }
 
   return (
@@ -131,7 +142,7 @@ export function AdminNotificationsMenu() {
                 <>
                   <p className="px-2.5 py-1.5 text-caption font-medium uppercase tracking-wide text-muted-foreground">New</p>
                   {unreadItems.map((item) => (
-                    <NotificationRow key={item.id} item={item} onOpen={handleOpen} />
+                    <NotificationRow key={item.id} item={item} onOpen={handleOpen} fallbackLink={fallbackLink} />
                   ))}
                 </>
               ) : null}
@@ -139,7 +150,7 @@ export function AdminNotificationsMenu() {
                 <>
                   <p className="px-2.5 py-1.5 text-caption font-medium uppercase tracking-wide text-muted-foreground">Earlier</p>
                   {readItems.map((item) => (
-                    <NotificationRow key={item.id} item={item} onOpen={handleOpen} />
+                    <NotificationRow key={item.id} item={item} onOpen={handleOpen} fallbackLink={fallbackLink} />
                   ))}
                 </>
               ) : null}

@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useApiResource } from "@/lib/client/hooks";
 import { apiFetch } from "@/lib/client/api";
 import type { Complaint } from "@/types";
+import { FilterSelect } from "@/components/ui/filter-select";
 
 const STATUS_OPTIONS = ["all", "open", "resolved", "rejected"] as const;
 type StatusOption = (typeof STATUS_OPTIONS)[number];
@@ -99,18 +100,14 @@ function ComplaintsQueue() {
         <div>
           <h1 className="font-display text-h2 text-foreground">Complaints</h1>
         </div>
-        <select
+        <FilterSelect
+          compact
+          capitalize
+          ariaLabel="Filter by status"
           value={status}
-          onChange={(event) => setStatus(event.target.value as StatusOption)}
-          className="focus-ring h-10 rounded-md border border-border bg-surface px-3 text-body-sm capitalize text-foreground"
-          aria-label="Filter by status"
-        >
-          {STATUS_OPTIONS.map((option) => (
-            <option key={option} value={option}>
-              {option === "all" ? "All statuses" : option}
-            </option>
-          ))}
-        </select>
+          options={STATUS_OPTIONS.map((option) => ({ value: option, label: option === "all" ? "All statuses" : option }))}
+          onChange={setStatus}
+        />
       </div>
 
       <div className="mt-8">

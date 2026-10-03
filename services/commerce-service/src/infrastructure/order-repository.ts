@@ -143,8 +143,12 @@ export async function getArtistEarnings(
     // excluded every order placed today until the next day's default `to`
     // rolled forward.
     `select
-       coalesce(sum(o.total_amount) filter (where p.status = 'success'), 0)::text as received,
-       coalesce(sum(o.total_amount) filter (where p.status is null or p.status = 'pending'), 0)::text as pending_payment,
+       coalesce(sum(o.total_amount) filter (where p.status = 'success' and o.status not in ('pending', 'confirmed')), 0)::text as received,
+       -- Pending payment = money was taken but the order never advanced past
+       -- pending/confirmed (a fault somewhere in the flow). Abandoned or
+       -- cancelled checkouts are not pending payment. Keep in sync with
+       -- listArtistOrders' filter so the card total matches its list.
+       coalesce(sum(o.total_amount) filter (where p.status = 'success' and o.status in ('pending', 'confirmed')), 0)::text as pending_payment,
        coalesce(sum(o.total_amount) filter (where p.status = 'refunded'), 0)::text as refunded,
        count(*) filter (where p.status is distinct from 'refunded' and o.status in ('pending', 'confirmed', 'paid'))::text as processing,
        count(*) filter (where p.status is distinct from 'refunded' and o.status = 'shipped')::text as shipped,

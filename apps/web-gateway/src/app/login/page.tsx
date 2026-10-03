@@ -8,7 +8,10 @@ export const metadata: Metadata = {
   description: "Sign in to your Atelier account.",
 };
 
-export default function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+  // Come back to the page that sent the visitor here (e.g. to follow an artist). Same-site paths only.
+  const { next } = await searchParams;
+  const redirectTo = next && next.startsWith("/") && !next.startsWith("//") ? next : undefined;
   return (
     <PageContainer className="py-16">
       <div className="mx-auto w-full max-w-md">
@@ -17,7 +20,7 @@ export default function LoginPage() {
           Enter your email and password to continue.
         </p>
         <div className="mt-8">
-          <LoginForm />
+          <LoginForm redirectTo={redirectTo} />
         </div>
         <p className="mt-6 text-body-sm text-muted-foreground">
           New to Atelier?{" "}

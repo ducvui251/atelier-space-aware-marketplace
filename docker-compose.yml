@@ -92,6 +92,8 @@ services:
     environment:
       ARTIST_ARTWORK_PORT: 4103
       DATABASE_URL: postgresql://artist_artwork_service:artist_artwork_service_dev_pw@postgres:5432/atelier
+      # Notifies an artist's followers when one of their artworks is verified (best-effort).
+      RECOMMENDATION_SERVICE_URL: http://recommendation-service:4105
       EVENT_BROKER_URL: amqp://atelier_events:atelier_events_dev_pw@message-broker:5672
       EVENT_EXCHANGE: atelier.events.v1
       ATELIER_INTERNAL_SERVICE_TOKEN: ${ATELIER_INTERNAL_SERVICE_TOKEN:?required}

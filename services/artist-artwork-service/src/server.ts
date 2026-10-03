@@ -1,4 +1,5 @@
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
+import { requestInternalService } from "@atelier/config/service-client";
 import { AdminArtworksQuerySchema, ArtistProfileUpdateRequestSchema, ArtworkArtistVerificationRequestSchema, ArtworkAvailabilityRequestSchema, ArtworkCreateRequestSchema, ArtworkUpdateRequestSchema, CreateReservationRequestSchema, EnsureArtistProfileRequestSchema, parseBody } from "@atelier/contracts";
 import { ArtistVerifiedPayloadSchema, ArtworkVerifiedPayloadSchema } from "@atelier/contracts/events";
 import { consumeEvents, runOutboxPublisher, type ConsumedEvent } from "@atelier/events";
@@ -143,10 +144,34 @@ if (process.env.EVENT_BROKER_URL) {
  * calls the same update functions the PATCH routes above still expose, so
  * a re-delivered event is just a repeat of the same idempotent UPDATE.
  */
+/**
+ * Best-effort: a verified artwork is "published" to the artist's followers.
+ * Recommendation dedupes on the artwork id, so a re-delivered event is harmless,
+ * and a Recommendation outage must never fail the verification projection.
+ */
+async function notifyFollowers(artworkId: string, correlationId?: string): Promise<void> {
+  try {
+    const artwork = await findPersistedArtwork(artworkId);
+    if (!artwork || artwork.verificationStatus !== "verified") return;
+    const artist = await findPersistedArtist(artwork.artistId);
+    if (!artist) return;
+    await requestInternalService("recommendation", "/v1/recommendation/notifications/artwork-published", {
+      method: "POST",
+      body: { artistId: artist.id, artworkId, title: artwork.title, artistName: artist.displayName },
+      correlationId,
+    });
+  } catch {
+    // intentionally swallowed — see above
+  }
+}
+
 async function handleVerificationEvent(event: ConsumedEvent): Promise<void> {
   if (event.type === "ArtworkVerified") {
     const artwork = ArtworkVerifiedPayloadSchema.safeParse(event.payload);
-    if (artwork.success) await updatePersistedArtworkVerification(artwork.data.artworkId, artwork.data, event.correlationId, { emitEvent: false });
+    if (artwork.success) {
+      await updatePersistedArtworkVerification(artwork.data.artworkId, artwork.data, event.correlationId, { emitEvent: false });
+      if (artwork.data.status === "verified") await notifyFollowers(artwork.data.artworkId, event.correlationId);
+    }
     return;
   }
   if (event.type === "ArtistVerified") {
