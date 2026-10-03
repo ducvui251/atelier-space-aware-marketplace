@@ -107,5 +107,14 @@
     "sourceUrl":  "https://github.com/lbartworks/openvgal",
     "source":  "OpenVGAL gallery templates",
     "licenseUrl":  "https://github.com/lbartworks/openvgal/blob/main/LICENSE",
-    "notes":  "The editor removes baked signs, sample artwork, logos, furniture, lights, and occupancy marker meshes. Placement guides use the template wall occupancy coordinates and floor-centered pivots."
+    "notes":  "The editor removes baked signs, sample artwork, logos, furniture, lights, and occupancy marker meshes. Placement guides use the template wall occupancy coordinates and floor-centered pivots.",
+    "thirdPartyAttributions":  [
+        {
+            "title":  "VR Modern Gallery Room",
+            "creator":  "Maxim Mavrichev",
+            "file":  "vr_modern_gallery_room.glb",
+            "sourceUrl":  "https://sketchfab.com/3d-models/vr-modern-gallery-room-499f13ada6234cb8a914a072c3013e82",
+            "license":  "Creative Commons Attribution (CC Attribution)"
+        }
+    ]
 }
