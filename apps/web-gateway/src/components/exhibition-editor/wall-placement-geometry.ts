@@ -4,6 +4,23 @@ import { MIN_RENDERABLE_WALL_LENGTH } from "../spatial/wall-geometry";
 export const WALL_INSET = 0.1;
 export const DEFAULT_ARTWORK_HEIGHT = 1.6;
 
+export function clampArtworkHeight(wall: SceneWall, heightMeters: number, positionY: number) {
+  const wallHeight = Number.isFinite(wall.height) && wall.height > 0 ? wall.height : 3.2;
+  const minY = heightMeters / 2 + 0.05;
+  const maxY = Math.max(minY, wallHeight - heightMeters / 2 - 0.05);
+  return Math.min(Math.max(positionY, minY), maxY);
+}
+
+export function wallPlacementAtPoint(wall: SceneWall, point: [number, number, number], heightMeters: number, elevation: number, walls: SceneWall[]) {
+  const length = wallLength(wall);
+  const along = length > 0 ? ((point[0] - wall.start[0]) * (wall.end[0] - wall.start[0]) + (point[2] - wall.start[1]) * (wall.end[1] - wall.start[1])) / length : 0;
+  return {
+    ...wallTransformFor(wall, along, walls),
+    wallId: wall.id,
+    positionY: clampArtworkHeight(wall, heightMeters, point[1] - elevation),
+  };
+}
+
 export interface WallPlacementTransform {
   positionX: number;
   positionY: number;

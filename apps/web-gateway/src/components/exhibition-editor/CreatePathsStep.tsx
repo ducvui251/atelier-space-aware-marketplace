@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { Eye, EyeOff, MapPin, Pencil, Plus, RotateCw, Trash2, Upload, X } from "lucide-react";
+import { Eye, EyeOff, MapPin, Move3D, Pencil, Plus, RotateCw, Trash2, Upload, X } from "lucide-react";
 import { DEFAULT_GUIDED_CAMERA_HEIGHT, type ExhibitionSceneGuidedPath, type ExhibitionSceneGuidedPoint } from "@atelier/contracts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -155,8 +155,8 @@ export function CreatePathsStep({
         <div className="flex min-w-0 items-center gap-1">
           <button type="button" className="grid size-6 shrink-0 place-items-center rounded-full border border-sky-300 bg-sky-50 text-xs font-semibold text-sky-700" aria-label={`View ${point.title}`} onClick={() => onSelectPoint(point.id)}>{point.order}</button>
           <button type="button" className="min-w-0 flex-1 truncate text-left text-sm font-medium text-slate-800" title={point.title} onClick={() => editPoint(point)}>{point.title}</button>
-          <Button type="button" size="icon" className="size-7 shrink-0" variant={pendingPlacement ? "primary" : "ghost"} aria-label={pendingPlacement ? `Cancel placing ${point.title}` : `${placed ? "Move" : "Place"} ${point.title}`} title={pendingPlacement ? "Cancel placement" : placed ? "Move point" : "Place point"} onClick={() => pendingPlacement ? onCancelPlacement() : onRequestPlace(currentPath!.id, point.id)}>
-            {pendingPlacement ? <X /> : <MapPin />}
+          <Button type="button" size="icon" className="size-7 shrink-0" variant={pendingPlacement ? "primary" : "ghost"} aria-label={pendingPlacement ? `Cancel placing ${point.title}` : `${placed ? "Move" : "Place"} ${point.title}`} title={pendingPlacement ? "Cancel placement" : placed ? "Move point" : "Place point"} aria-pressed={placed && selectedPointId === point.id && cameraMode === "translate"} onClick={() => pendingPlacement ? onCancelPlacement() : placed ? onSelectPoint(point.id) : onRequestPlace(currentPath!.id, point.id)}>
+            {pendingPlacement ? <X /> : placed ? <Move3D /> : <MapPin />}
           </Button>
           {placed ? (
             <Button type="button" size="icon" variant="ghost" className="size-7 shrink-0 text-slate-700 aria-pressed:bg-sky-100" aria-label={`Rotate camera for ${point.title}`} title="Rotate camera" aria-pressed={selectedPointId === point.id && cameraMode === "rotate"} onClick={() => onRotatePoint(point.id)}><RotateCw /></Button>

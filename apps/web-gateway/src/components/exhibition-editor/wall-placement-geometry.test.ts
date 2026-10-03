@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
 import type { SceneWall } from "@atelier/contracts";
-import { wallInwardNormal, wallTransformFor } from "./wall-placement-geometry";
+import { wallInwardNormal, wallTransformFor, wallPlacementAtPoint } from "./wall-placement-geometry";
 
 function wall(id: string, start: [number, number], end: [number, number], thickness = 0.2): SceneWall {
   return { id, start, end, height: 3.2, thickness };
 }
 
 describe("wall placement geometry", () => {
+  it("hangs artwork at the clicked wall position with floor-relative height", () => {
+    const walls = [wall("front", [0, -2], [4, -2]), wall("back", [0, 2], [4, 2])];
+    expect(wallPlacementAtPoint(walls[0], [3, 5.25, -2], 1, 4, walls)).toEqual({ wallId: "front", positionX: 3, positionY: 1.25, positionZ: -1.8, rotationY: 0 });
+    expect(wallPlacementAtPoint(walls[0], [1, 20, -2], 1, 4, walls).positionY).toBeCloseTo(2.65);
+    expect(wallPlacementAtPoint(walls[0], [1, 0, -2], 1, 4, walls).positionY).toBeCloseTo(0.55);
+    expect(wallPlacementAtPoint(walls[1], [1, 5.5, 2], 1, 4, walls)).toMatchObject({ wallId: "back", positionX: 1, positionY: 1.5, positionZ: 1.8 });
+  });
   it("places a frame on the inward face of a horizontal wall", () => {
     const walls = [
       wall("front", [0, -2], [4, -2]),
