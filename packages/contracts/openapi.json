@@ -4783,7 +4783,8 @@
                       "hotel-lobby-model",
                       "covered-market-hall",
                       "modern-showroom",
-                      "vr-modern-gallery-room"
+                      "vr-modern-gallery-room",
+                      "vr-modern-gallery-decorated"
                     ]
                   },
                   "roomWidth": {
@@ -5706,7 +5707,8 @@
                       "hotel-lobby-model",
                       "covered-market-hall",
                       "modern-showroom",
-                      "vr-modern-gallery-room"
+                      "vr-modern-gallery-room",
+                      "vr-modern-gallery-decorated"
                     ]
                   },
                   "roomWidth": {
