@@ -1,5 +1,4 @@
-// Hangs ~20 catalog artworks on the side walls of the "VR Modern Gallery · Decorated" room and
-// switches an exhibition to that room.
+// Hangs ~20 catalog artworks on the side walls of a decorated room and switches an exhibition to it.
 //
 // Run it in the DevTools console of a browser tab that is signed in as the exhibition's owner or an
 // admin, on the site you want to change (http://localhost:3000 or the production domain). It calls the
@@ -7,17 +6,34 @@
 //
 //   1. Dry run (default): prints the layout, changes nothing.
 //   2. Apply:  window.SEED = { slug: "ndsaf", dryRun: false }  then paste the script again.
+//   Another room: window.SEED = { slug, template: "wood-skylight-gallery", dryRun: false }
 //
 // Existing placements are kept and their wall space is skipped. Add `clear: true` to delete them first.
 (async () => {
-  const cfg = { slug: "ndsaf", total: 20, dryRun: true, clear: false, ...(window.SEED ?? {}) };
-  const TEMPLATE = "vr-modern-gallery-decorated";
-  const SIDE_WALLS = [
-    { index: 0, x: -5.56 + 0.15, rotationY: 90, free: [[-9.8, -8.3], [-5.2, 9.8]] }, // west wall; skips the door gap at z≈-7
-    { index: 1, x: 5.3 - 0.15, rotationY: -90, free: [[-9.8, 5.2], [8.3, 9.8]] }, // east wall; skips the recess at z≈7
-  ];
-  const TARGET_LONG_SIDE_M = 1.1; // works outside 0.8–1.8 m are scaled to this so the wall reads evenly
-  const GAP_M = 0.45;
+  // Per room, in the centred frame of exhibition-room-options.ts: wall index = placementSurfaces index,
+  // x = wall plane + 0.15 inwards, free = z ranges clear of doors and props, fit = [min, max, target] long side in metres.
+  const ROOMS = {
+    "vr-modern-gallery-decorated": {
+      total: 20, gap: 0.45, fit: [0.8, 1.8, 1.1],
+      walls: [
+        { index: 0, x: -5.56 + 0.15, rotationY: 90, free: [[-9.8, -8.3], [-5.2, 9.8]] }, // west; skips the door gap at z≈-7
+        { index: 1, x: 5.3 - 0.15, rotationY: -90, free: [[-9.8, 5.2], [8.3, 9.8]] }, // east; skips the recess at z≈7
+      ],
+    },
+    "wood-skylight-gallery": {
+      total: 16, gap: 0.4, fit: [0.5, 1.1, 0.85],
+      walls: [
+        { index: 0, x: -3 + 0.15, rotationY: 90, free: [[-5.3, 4.2]] }, // west; keeps clear of the angel and plants at the north end
+        { index: 1, x: 3 - 0.15, rotationY: -90, free: [[-5.3, 4.2]] }, // east
+      ],
+    },
+  };
+  const TEMPLATE = window.SEED?.template ?? "vr-modern-gallery-decorated";
+  const room = ROOMS[TEMPLATE];
+  if (!room) throw new Error(`Unknown template "${TEMPLATE}"; known: ${Object.keys(ROOMS).join(", ")}`);
+  const cfg = { slug: "ndsaf", total: room.total, dryRun: true, clear: false, ...(window.SEED ?? {}) };
+  const SIDE_WALLS = room.walls;
+  const GAP_M = room.gap;
   const EYE_LEVEL_M = 1.6;
 
   async function api(path, init) {
@@ -57,7 +73,8 @@
   for (const artwork of candidates) {
     if (plan.length >= need) break;
     const longSide = Math.max(artwork.widthCm, artwork.heightCm) / 100;
-    const scale = longSide < 0.8 || longSide > 1.8 ? TARGET_LONG_SIDE_M / longSide : 1;
+    const [minSide, maxSide, targetSide] = room.fit; // works outside [min, max] are scaled to the target so the wall reads evenly
+    const scale = longSide < minSide || longSide > maxSide ? targetSide / longSide : 1;
     const { w, h } = sizeOf(artwork, scale);
     for (const wallIndex of [plan.length % 2, (plan.length + 1) % 2]) {
       const wall = SIDE_WALLS[wallIndex];

@@ -128,8 +128,9 @@ export function ExhibitionLiveScene({
   const [isLocked, setIsLocked] = useState(false);
   const [openDoorIds, setOpenDoorIds] = useState<Set<string>>(() => new Set());
   const modelDimensions = getExhibitionRoomOption(roomTemplateId)?.dimensionsMeters;
-  const resolvedRoomWidth = Math.max(roomWidth ?? ROOM_WIDTH, modelDimensions?.[0] ?? 0);
-  const resolvedRoomDepth = Math.max(roomDepth ?? ROOM_DEPTH, modelDimensions?.[2] ?? 0);
+  // A pre-made model's own footprint wins so a small room (e.g. 6 m wide) isn't walkable out to the default 10 m box.
+  const resolvedRoomWidth = modelDimensions?.[0] ?? roomWidth ?? ROOM_WIDTH;
+  const resolvedRoomDepth = modelDimensions?.[2] ?? roomDepth ?? ROOM_DEPTH;
 
   function toggleDoor(doorId: string) {
     setOpenDoorIds((current) => {

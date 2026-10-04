@@ -50,8 +50,8 @@ export function RoomEnvironment({
   onWallPointerDown,
 }: RoomEnvironmentProps) {
   const roomOption = getExhibitionRoomOption(templateId);
-  const roomWidth = Math.max(width ?? ROOM_WIDTH, roomOption?.dimensionsMeters?.[0] ?? 0);
-  const roomDepth = Math.max(depth ?? ROOM_DEPTH, roomOption?.dimensionsMeters?.[2] ?? 0);
+  const roomWidth = roomOption?.dimensionsMeters?.[0] ?? width ?? ROOM_WIDTH;
+  const roomDepth = roomOption?.dimensionsMeters?.[2] ?? depth ?? ROOM_DEPTH;
   const level = useMemo<ExhibitionSceneLevel>(() => ({
     id: "room",
     name: "Room",

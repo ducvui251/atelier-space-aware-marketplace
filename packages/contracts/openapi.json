@@ -4784,7 +4784,8 @@
                       "covered-market-hall",
                       "modern-showroom",
                       "vr-modern-gallery-room",
-                      "vr-modern-gallery-decorated"
+                      "vr-modern-gallery-decorated",
+                      "wood-skylight-gallery"
                     ]
                   },
                   "roomWidth": {
@@ -5708,7 +5709,8 @@
                       "covered-market-hall",
                       "modern-showroom",
                       "vr-modern-gallery-room",
-                      "vr-modern-gallery-decorated"
+                      "vr-modern-gallery-decorated",
+                      "wood-skylight-gallery"
                     ]
                   },
                   "roomWidth": {
