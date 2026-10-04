@@ -83,13 +83,15 @@ export function Player({ spawn, paused = false, elevation = 0, roomWidth = ROOM_
   // Cache wall segment endpoints in Three.js vectors to avoid reallocation.
   const wallCache = useRef<{ a: THREE.Vector3; b: THREE.Vector3 }[]>([]);
   const collisionWalls = useMemo(() => collisionWallsForDoors(wallSegments, doors, openDoorIds), [doors, openDoorIds, wallSegments]);
+  const spawnX = spawn?.position[0] ?? 0;
+  const spawnZ = spawn?.position[1] ?? 2.5;
 
   useEffect(() => {
-    position.current.set(spawn?.position[0] ?? 0, elevation + (spawn?.cameraHeight ?? EYE_HEIGHT), spawn?.position[1] ?? 2.5);
+    position.current.set(spawnX, elevation + (spawn?.cameraHeight ?? EYE_HEIGHT), spawnZ);
     camera.position.copy(position.current);
     camera.rotation.order = "YXZ";
     camera.rotation.set(spawn?.cameraPitch ?? 0, spawn?.cameraYaw ?? 0, spawn?.cameraRoll ?? 0);
-  }, [camera, elevation, spawn?.position[0], spawn?.position[1], spawn?.cameraHeight, spawn?.cameraPitch, spawn?.cameraYaw, spawn?.cameraRoll]);
+  }, [camera, elevation, spawnX, spawnZ, spawn?.cameraHeight, spawn?.cameraPitch, spawn?.cameraYaw, spawn?.cameraRoll]);
 
   useEffect(() => {
     if (!paused) position.current.copy(camera.position);
