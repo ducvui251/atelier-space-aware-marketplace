@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-react";
-import type { Artwork, ExhibitionSceneDoor, ExhibitionSceneGuidedPath, ExhibitionSceneImagePlacement, ExhibitionSceneStair, ExhibitionSceneStyle, ExhibitionSceneWindow, SceneWall } from "@atelier/contracts";
+import type { Artwork, ExhibitionViewerSpawn, ExhibitionSceneDoor, ExhibitionSceneGuidedPath, ExhibitionSceneImagePlacement, ExhibitionSceneStair, ExhibitionSceneStyle, ExhibitionSceneWindow, SceneWall } from "@atelier/contracts";
 import { SpatialCanvas } from "./SpatialCanvas";
 import { ExhibitionLiveScene, type GuidedTourTarget, type PlacedArtwork } from "./exhibition/ExhibitionLiveScene";
 import { ArtworkDetailSheet } from "./exhibition/ArtworkDetailSheet";
 import { Button } from "@/components/ui/button";
 
 interface ExhibitionViewerProps {
+  viewerSpawn?: ExhibitionViewerSpawn;
   title: string;
   roomTemplateId?: string;
   roomWidth?: number;
@@ -26,7 +27,7 @@ interface ExhibitionViewerProps {
   onExit: () => void;
 }
 
-export function ExhibitionViewer({ title, roomTemplateId, roomWidth, roomDepth, levelElevation, wallColor, wallSegments, doors, windows, stairs, style, imagePlacements, guidedPaths = [], placedArtworks, onExit }: ExhibitionViewerProps) {
+export function ExhibitionViewer({ viewerSpawn, title, roomTemplateId, roomWidth, roomDepth, levelElevation, wallColor, wallSegments, doors, windows, stairs, style, imagePlacements, guidedPaths = [], placedArtworks, onExit }: ExhibitionViewerProps) {
   const [locked, setLocked] = useState(false);
   const [selectedArtwork, setSelectedArtwork] = useState<Artwork | null>(null);
   const [selectedPathId, setSelectedPathId] = useState<string | null>(null);
@@ -78,8 +79,9 @@ export function ExhibitionViewer({ title, roomTemplateId, roomWidth, roomDepth, 
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-background">
-      <SpatialCanvas cameraPosition={[0, 1.6, 2.5]}>
+      <SpatialCanvas cameraPosition={[viewerSpawn?.position[0] ?? 0, (levelElevation ?? 0) + (viewerSpawn?.cameraHeight ?? 1.6), viewerSpawn?.position[1] ?? 2.5]}>
         <ExhibitionLiveScene
+          viewerSpawn={viewerSpawn}
           roomTemplateId={roomTemplateId}
           roomWidth={roomWidth}
           roomDepth={roomDepth}

@@ -58,6 +58,7 @@ interface ExhibitionSceneRendererProps {
   showCeilings?: boolean;
   selectedWallId?: string | null;
   onSelectWall?: (wallId: string) => void;
+  onSelectStructure?: (kind: "door" | "window" | "stair", id: string) => void;
   onPaintWallpaper?: (wallId: string) => void;
   wallDrawingEnabled?: boolean;
   onWallPointerMove?: (event: ThreeEvent<PointerEvent>, wall: SceneWall) => void;
@@ -83,6 +84,7 @@ export function ExhibitionSceneRenderer({
   showCeilings = true,
   selectedWallId,
   onSelectWall,
+  onSelectStructure,
   onPaintWallpaper,
   wallDrawingEnabled = false,
   onWallPointerMove,
@@ -114,7 +116,7 @@ export function ExhibitionSceneRenderer({
   const windowsToRender = useMemo(() => (windows ?? []).flatMap((window) => {
     const wall = walls.find((candidate) => candidate.id === window.wallId);
     const geometry = wall ? galleryWindowForType(wall, window.type, window.along) : null;
-    return geometry ? [geometry] : [];
+    return geometry ? [{ ...geometry, id: window.id }] : [];
   }), [walls, windows]);
   const concreteTexture = useConcreteTexture(true);
   const [wallpaperWall, wallpaperFloor, wallpaperCeiling] = useLoader(TextureLoader, [
@@ -162,12 +164,7 @@ export function ExhibitionSceneRenderer({
                     ) : null}
                   </group>
                 );
-              }) : (
-                <mesh position={[0, sceneLevel.elevation - 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-                  <planeGeometry args={[sceneLevel.floor.width, sceneLevel.floor.depth]} />
-                  <meshStandardMaterial color={isHighlightedLevel ? "#1489ff" : sceneStyle.floorColor} map={isHighlightedLevel ? undefined : sceneStyle.floorWallpaper ? wallpaperFloor : concreteTexture} transparent={isHighlightedLevel || floorOpacity < 1} opacity={isHighlightedLevel ? 0.42 : floorOpacity} depthWrite={!isHighlightedLevel && floorOpacity === 1} {...floorMaterial} />
-                </mesh>
-              )}
+              }) : null}
 
               {levelWalls.map((wall) => (
                 <WallMesh
@@ -182,6 +179,7 @@ export function ExhibitionSceneRenderer({
                   allowPointerThrough={isEditingLevel && wallDrawingEnabled}
                   baseY={sceneLevel.elevation}
                   selected={isEditingLevel && wall.id === selectedWallId}
+                  onSelectWindow={isEditingLevel && onSelectStructure ? (id) => onSelectStructure("window", id) : undefined}
                   onSelect={isEditingLevel && onSelectWall ? () => onSelectWall(wall.id) : undefined}
                   onWallPointerMove={isEditingLevel ? onWallPointerMove : undefined}
                   onWallPointerDown={isEditingLevel ? onWallPointerDown : undefined}
@@ -193,8 +191,7 @@ export function ExhibitionSceneRenderer({
               {levelDoors.map((door) => {
                 const wall = levelWalls.find((candidate) => candidate.id === door.wallId);
                 return wall ? (
-                  <DoorMesh
-                    key={door.id}
+                  <group key={door.id} onClick={isEditingLevel && onSelectStructure ? (event) => { event.stopPropagation(); onSelectStructure("door", door.id); } : undefined}><DoorMesh
                     door={door}
                     wall={wall}
                     levelWalls={levelWalls}
@@ -202,10 +199,10 @@ export function ExhibitionSceneRenderer({
                     open={openDoorIds.has(door.id)}
                     interactive={isEditingLevel && doorInteractionsEnabled}
                     onToggle={onDoorToggle}
-                  />
+                  /></group>
                 ) : null;
               })}
-              {stairs.filter((stair) => stair.levelId === sceneLevel.id).map((stair) => <StaircaseMesh key={stair.id} stair={stair} elevation={sceneLevel.elevation} />)}
+              {stairs.filter((stair) => stair.levelId === sceneLevel.id).map((stair) => <group key={stair.id} onClick={isEditingLevel && onSelectStructure ? (event) => { event.stopPropagation(); onSelectStructure("stair", stair.id); } : undefined}><StaircaseMesh stair={stair} elevation={sceneLevel.elevation} /></group>)}
               {levels.length > 1 ? (
                 <Billboard position={[0, sceneLevel.elevation + 0.1, 0]}>
                   <Text

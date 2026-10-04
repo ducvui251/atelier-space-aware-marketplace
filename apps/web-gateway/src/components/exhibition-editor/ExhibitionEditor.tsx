@@ -6,8 +6,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import type { ThreeEvent } from "@react-three/fiber";
-import { ArrowLeft, Box, Brush, CirclePlus, DoorOpen, ExternalLink, Eye, Grid2X2, MousePointer2, Plus, Redo2, Rocket, Route, Save, Trash2, Undo2, X } from "lucide-react";
-import { DEFAULT_GUIDED_CAMERA_HEIGHT, EXHIBITION_BUILDER_ROOM_TEMPLATE_ID, IMAGE_UPLOAD_ALLOWED_MIME_TYPES, IMAGE_UPLOAD_MAX_BYTES, type Artwork, type Exhibition, type ExhibitionDoorType, type ExhibitionPlacement, type ExhibitionRoomTemplateId, type ExhibitionSceneDocument, type ExhibitionSceneDoor, type ExhibitionSceneGuidedPath, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneLevel, type ExhibitionSceneStair, type ExhibitionSceneStairType, type ExhibitionSceneStyle, type ExhibitionSceneWall, type ExhibitionSceneWindow, type ExhibitionSceneWindowType, type ExhibitionSurfaceMaterial, type SceneWall } from "@atelier/contracts";
+import { ArrowLeft, Box, Brush, CirclePlus, ExternalLink, Eye, Grid2X2, Plus, Redo2, Rocket, Route, Save, Trash2, Undo2, X } from "lucide-react";
+import { getViewerSpawnError, DEFAULT_GUIDED_CAMERA_HEIGHT, EXHIBITION_BUILDER_ROOM_TEMPLATE_ID, IMAGE_UPLOAD_ALLOWED_MIME_TYPES, IMAGE_UPLOAD_MAX_BYTES, type Artwork, type Exhibition, type ExhibitionDoorType, type ExhibitionPlacement, type ExhibitionRoomTemplateId, type ExhibitionSceneDocument, type ExhibitionSceneDoor, type ExhibitionSceneGuidedPath, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneLevel, type ExhibitionSceneStair, type ExhibitionSceneStairType, type ExhibitionSceneStyle, type ExhibitionSceneWall, type ExhibitionSceneWindow, type ExhibitionSceneWindowType, type ExhibitionSurfaceMaterial, type ExhibitionViewerSpawn, type SceneWall } from "@atelier/contracts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -43,27 +43,6 @@ interface ExhibitionEditorProps {
 
 const WORKFLOW_STEPS = ["Define Space", "Shape Style", "Add Content", "Create Paths", "Publish & Share"];
 const WORKFLOW_ICONS = [Box, Brush, CirclePlus, Route, Rocket];
-type WallModel = {
-  id: string;
-  name: string;
-  description: string;
-  walls: readonly (readonly [number, number, number, number])[];
-};
-
-const WALL_MODELS: readonly WallModel[] = [
-  {
-    id: "u-gallery",
-    name: "Open gallery",
-    description: "Three walls form an open display bay.",
-    walls: [[-4, -3, -4, 3], [-4, 3, 4, 3], [4, 3, 4, -3]],
-  },
-  {
-    id: "parallel-panels",
-    name: "Parallel panels",
-    description: "Three freestanding walls create a central aisle.",
-    walls: [[-3, -3, -3, 3], [0, 3, 0, -3], [3, -3, 3, 3]],
-  },
-];
 const PREMADE_STRUCTURE_MODELS = EXHIBITION_ROOM_OPTIONS.filter((option) => option.modelFile).sort((a, b) => a.name.localeCompare(b.name));
 type PremadeStructureModel = (typeof PREMADE_STRUCTURE_MODELS)[number];
 type PlacementOnlyWall = ExhibitionSceneWall & {
@@ -77,8 +56,11 @@ function createPremadePlacementWalls(model: PremadeStructureModel, levelId: stri
     return model.placementSurfaces.map((surface, index) => {
       const [centerX, centerZ] = surface.center;
       const halfWidth = surface.width / 2;
-      const start: [number, number] = surface.axis === "x" ? [centerX - halfWidth, centerZ] : [centerX, centerZ - halfWidth];
-      const end: [number, number] = surface.axis === "x" ? [centerX + halfWidth, centerZ] : [centerX, centerZ + halfWidth];
+      const angle = "angleRadians" in surface ? surface.angleRadians : surface.axis === "x" ? 0 : Math.PI / 2;
+      const dx = halfWidth * Math.cos(angle);
+      const dz = halfWidth * Math.sin(angle);
+      const start: [number, number] = [centerX - dx, centerZ - dz];
+      const end: [number, number] = [centerX + dx, centerZ + dz];
       return {
         id: `premade-${model.id}-${index}`,
         levelId,
@@ -142,35 +124,6 @@ const STAIR_OPTIONS = [
   { type: "u-left", name: "U left", path: "M25 60V23h46v37" },
   { type: "u-right", name: "U right", path: "M75 60V23H29v37" },
 ] as const satisfies readonly { type: ExhibitionSceneStairType; name: string; path: string }[];
-
-function findWallModelOrigin(model: WallModel, level: ExhibitionSceneLevel, walls: ExhibitionSceneWall[]) {
-  const points = model.walls.flatMap(([x1, z1, x2, z2]) => [[x1, z1], [x2, z2]]);
-  const bounds = {
-    minX: Math.min(...points.map(([x]) => x)),
-    maxX: Math.max(...points.map(([x]) => x)),
-    minZ: Math.min(...points.map(([, z]) => z)),
-    maxZ: Math.max(...points.map(([, z]) => z)),
-  };
-  const minX = -level.floor.width / 2 - bounds.minX;
-  const maxX = level.floor.width / 2 - bounds.maxX;
-  const minZ = -level.floor.depth / 2 - bounds.minZ;
-  const maxZ = level.floor.depth / 2 - bounds.maxZ;
-  if (minX > maxX || minZ > maxZ) return null;
-
-  const candidates: [number, number][] = [];
-  for (let z = Math.ceil(minZ * 2) / 2; z <= maxZ; z += 1) {
-    for (let x = Math.ceil(minX * 2) / 2; x <= maxX; x += 1) candidates.push([x, z]);
-  }
-  candidates.sort(([ax, az], [bx, bz]) => Math.hypot(ax, az) - Math.hypot(bx, bz));
-
-  return candidates.find(([x, z]) => !walls.some((wall) => {
-    const wallMinX = Math.min(wall.start[0], wall.end[0]) - 0.5;
-    const wallMaxX = Math.max(wall.start[0], wall.end[0]) + 0.5;
-    const wallMinZ = Math.min(wall.start[1], wall.end[1]) - 0.5;
-    const wallMaxZ = Math.max(wall.start[1], wall.end[1]) + 0.5;
-    return x + bounds.minX < wallMaxX && x + bounds.maxX > wallMinX && z + bounds.minZ < wallMaxZ && z + bounds.maxZ > wallMinZ;
-  })) ?? null;
-}
 
 function WorkflowNavigation({ activeStep, busy, onSelect }: { activeStep: number; busy: boolean; onSelect: (step: number) => void }) {
   return (
@@ -251,7 +204,9 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
   const [exhibitionTitle, setExhibitionTitle] = useState("Exhibition");
   const [exhibition, setExhibition] = useState<Exhibition | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
-  const [activeStep, setActiveStep] = useState(1);
+  const [activeStep, setActiveStep] = useState(0);
+  const [selectedStructure, setSelectedStructure] = useState<{ kind: "door" | "window" | "stair"; id: string } | null>(null);
+  const [wallTransformMode, setWallTransformMode] = useState<"translate" | "rotate" | undefined>();
   const [defineSpaceMode, setDefineSpaceMode] = useState<"premade" | "custom">("custom");
   const [selectedPremadeModel, setSelectedPremadeModel] = useState<PremadeStructureModel | null>(null);
   const [confirmingRoomReplacement, setConfirmingRoomReplacement] = useState(false);
@@ -264,6 +219,9 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
   const [previewMode, setPreviewMode] = useState(false);
   const [selectedPathId, setSelectedPathId] = useState<string | null>(null);
   const [selectedGuidedPointId, setSelectedGuidedPointId] = useState<string | null>(null);
+  const [pathsTab, setPathsTab] = useState<"spawn" | "paths">("spawn");
+  const [spawnSelected, setSpawnSelected] = useState(false);
+  const [placingSpawn, setPlacingSpawn] = useState(false);
   const [placementTarget, setPlacementTarget] = useState<{ pathId: string; pointId: string } | null>(null);
   const [guidedCameraMode, setGuidedCameraMode] = useState<"translate" | "rotate">("translate");
   const [guidedHeightPreview, setGuidedHeightPreview] = useState<{ pointId: string; height: number } | null>(null);
@@ -308,7 +266,13 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
         dispatch({ type: event.shiftKey ? "redo" : "undo" });
       }
       const target = event.target;
-      const editingText = target instanceof HTMLElement && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
+      const editingText = target instanceof HTMLElement && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
+      const key = event.key.toLowerCase();
+      if (activeStep === 0 && (state.selectedWallId || selectedStructure) && !previewMode && !editingText && !event.ctrlKey && !event.metaKey && !event.altKey && (key === "w" || key === "e")) {
+        event.preventDefault();
+        dispatch({ type: "set-tool", tool: "select" });
+        setWallTransformMode(key === "w" ? "translate" : "rotate");
+      }
       if (activeStep === 0 && event.key.toLowerCase() === "v" && !editingText) {
         event.preventDefault();
         dispatch({ type: "set-tool", tool: "select" });
@@ -325,7 +289,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeStep]);
+  }, [activeStep, state.selectedWallId, selectedStructure, previewMode]);
 
   const activeLevel = state.scene.levels.find((level) => level.id === state.scene.activeLevelId) ?? state.scene.levels[0];
   const activeWalls = useMemo(
@@ -408,7 +372,13 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
   const defaultCameraYaw = selectedGuidedPoint?.position
     ? Math.atan2(selectedGuidedPoint.position[0] - (nextGuidedPointPosition?.[0] ?? 0), selectedGuidedPoint.position[1] - (nextGuidedPointPosition?.[1] ?? 0))
     : 0;
-  const selectedGuidedCamera = selectedGuidedPoint?.position ? {
+  const viewerSpawn = state.scene.viewerSpawn;
+  const spawnError = getViewerSpawnError({ ...state.scene, walls: [...state.scene.walls, ...(premadeModel && viewerSpawn ? createPremadePlacementWalls(premadeModel, viewerSpawn.levelId) : [])] });
+  const selectedGuidedCamera = pathsTab === "spawn" && spawnSelected && viewerSpawn?.levelId === activeLevel?.id ? {
+    id: "viewer-start", title: "Viewer Start", position: viewerSpawn.position,
+    yaw: viewerSpawn.cameraYaw ?? 0, pitch: viewerSpawn.cameraPitch ?? 0, roll: viewerSpawn.cameraRoll ?? 0,
+    height: viewerSpawn.cameraHeight ?? DEFAULT_GUIDED_CAMERA_HEIGHT,
+  } : pathsTab === "paths" && selectedGuidedPoint?.position ? {
     id: selectedGuidedPoint.id,
     title: selectedGuidedPoint.title,
     position: selectedGuidedPoint.position,
@@ -515,7 +485,25 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
     setSavedMessage(null);
   }
 
+  function updateViewerSpawn(spawn: ExhibitionViewerSpawn | undefined) {
+    dispatch({ type: "set-viewer-spawn", spawn });
+    if (!spawn) { setSpawnSelected(false); setPlacingSpawn(false); }
+    setSavedMessage(null);
+  }
+
+  function selectViewerSpawn(mode: "translate" | "rotate") {
+    if (!viewerSpawn) return;
+    dispatch({ type: "set-active-level", levelId: viewerSpawn.levelId });
+    setPlacementTarget(null);
+    setPlacingSpawn(false);
+    setSelectedGuidedPointId(null);
+    setSpawnSelected(true);
+    setGuidedCameraMode(mode);
+  }
+
   function selectGuidedPoint(pathId: string, pointId: string) {
+    if (pointId === "viewer-start") { selectViewerSpawn("translate"); return; }
+    setSpawnSelected(false);
     setPlacementTarget(null);
     setGuidedCameraMode("translate");
     setSelectedPathId(pathId);
@@ -523,11 +511,13 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
   }
 
   function commitGuidedCameraRotation(pointId: string, yaw: number, pitch: number, roll: number) {
+    if (pointId === "viewer-start" && viewerSpawn) { updateViewerSpawn({ ...viewerSpawn, cameraYaw: yaw, cameraPitch: pitch, cameraRoll: roll }); return; }
     const path = (state.scene.guidedPaths ?? []).find((candidate) => candidate.points.some((point) => point.id === pointId));
     if (path) updateGuidedPoint(path.id, pointId, { cameraYaw: yaw, cameraPitch: pitch, cameraRoll: roll });
   }
 
   function commitGuidedCameraMove(pointId: string, position: [number, number], cameraHeight: number) {
+    if (pointId === "viewer-start" && viewerSpawn) { updateViewerSpawn({ ...viewerSpawn, position, cameraHeight }); return; }
     const path = (state.scene.guidedPaths ?? []).find((candidate) => candidate.points.some((point) => point.id === pointId));
     if (path) updateGuidedPoint(path.id, pointId, { position, cameraHeight });
   }
@@ -541,6 +531,9 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
   async function selectWorkflowStep(step: number) {
     if (step === activeStep || busy) return;
     if (dirty && !(await saveScene())) return;
+    setSelectedStructure(null);
+    setSpawnSelected(false);
+    setPlacingSpawn(false);
     setActiveStep(step);
   }
 
@@ -550,6 +543,17 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
   }
 
   function handleGroundPointerDown(point: [number, number]) {
+    if (activeStep === 3 && placingSpawn && activeLevel) {
+      const spawn: ExhibitionViewerSpawn = { levelId: activeLevel.id, position: clampPointToWorkspace(snapPoint(point)), cameraHeight: DEFAULT_GUIDED_CAMERA_HEIGHT, cameraYaw: 0, cameraPitch: 0, cameraRoll: 0 };
+      const error = getViewerSpawnError({ ...state.scene, walls: [...state.scene.walls, ...placementOnlyWalls] }, spawn);
+      if (error) { setError(error); return false; }
+      updateViewerSpawn(spawn);
+      setPlacingSpawn(false);
+      setSpawnSelected(true);
+      setGuidedCameraMode("translate");
+      setError(null);
+      return false;
+    }
     if (activeStep === 3 && placementTarget) {
       dispatch({ type: "place-guided-point", ...placementTarget, position: clampPointToWorkspace(snapPoint(point)) });
       setSelectedGuidedPointId(placementTarget.pointId);
@@ -567,6 +571,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
       setSavedMessage(null);
       return true;
     } else {
+      setSelectedStructure(null);
       dispatch({ type: "select-wall", wallId: null });
     }
     setSavedMessage(null);
@@ -686,26 +691,6 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
     dispatch({ type: "end-wall-drag" });
   }
 
-  function addWallModel(model: WallModel) {
-    if (!activeLevel) return;
-    const origin = findWallModelOrigin(model, activeLevel, activeWalls);
-    if (!origin) {
-      setError("There is no clear space on this level for that model.");
-      return;
-    }
-    const walls = model.walls.map(([x1, z1, x2, z2]) => ({
-      id: `${model.id}-${crypto.randomUUID()}`,
-      levelId: activeLevel.id,
-      start: [origin[0] + x1, origin[1] + z1] as [number, number],
-      end: [origin[0] + x2, origin[1] + z2] as [number, number],
-      height: 4,
-      thickness: 0.15,
-    }));
-    dispatch({ type: "add-walls", walls });
-    setError(null);
-    setSavedMessage(null);
-  }
-
   function handlePlaceWindow(event: ThreeEvent<PointerEvent>, wall: SceneWall) {
     const length = wallLength(wall);
     if (!length) return;
@@ -734,7 +719,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
       <div className={`flex h-9 shrink-0 items-center justify-center gap-3 bg-[#11143d] px-3 text-xs text-white ${previewMode ? "hidden" : ""}`}>
         <span className="font-semibold tracking-wide">EXHIBITION STUDIO</span>
         <span className="text-white/50">·</span>
-        <span className="text-white/75">{busy ? "Saving…" : error ? "Save failed" : dirty ? "Changes pending" : savedMessage ?? "Draft workspace"}</span>
+        <span role={error ? "alert" : "status"} className="truncate text-white/75" title={error ?? undefined}>{busy ? "Saving…" : error ? error : dirty ? "Changes pending" : savedMessage ?? "Draft workspace"}</span>
       </div>
       <header className={`z-10 flex min-h-[68px] shrink-0 flex-wrap items-center gap-3 border-b border-black/10 bg-[#f3f3f5] px-3 py-2 shadow-sm sm:px-5 ${previewMode ? "hidden" : ""}`}>
         <Button type="button" size="icon" variant="ghost" aria-label="Back to exhibitions" disabled={busy} onClick={() => void leaveEditor()} className="text-slate-700 hover:bg-slate-200">
@@ -780,8 +765,15 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
                 cameraPoseRef={cameraPoseRef}
                 tool={state.tool}
                 readOnly={previewMode}
+                onDeselect={() => { setSelectedStructure(null); dispatch({ type: "select-wall", wallId: null }); }}
+                selectedStructure={selectedStructure}
+                onSelectStructure={(kind, id) => { setSelectedStructure({ kind, id }); setWallTransformMode("translate"); dispatch({ type: "select-wall", wallId: null }); }}
+                onOpeningMove={(kind, id, along) => dispatch({ type: "move-opening", kind, id, along })}
+                onStairTransform={(id, position, rotationY) => dispatch({ type: "transform-stair", id, position, rotationY })}
+                wallTransformMode={wallTransformMode}
+                onWallTransformCommit={(wallId, patch) => dispatch({ type: "update-wall", wallId, patch })}
                 selectedWallId={state.selectedWallId}
-                onSelectWall={(wallId) => dispatch({ type: "select-wall", wallId })}
+                onSelectWall={(wallId) => { setSelectedStructure(null); dispatch({ type: "select-wall", wallId }); }}
                 onGroundPointerDown={handleGroundPointerDown}
                 onGroundPointerUp={handleGroundPointerUp}
                 onGroundPointerCancel={handleGroundPointerCancel}
@@ -793,16 +785,11 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
               />
             ) : null}
             {!previewMode ? <div className="pointer-events-none absolute left-4 top-4 rounded-md border border-border bg-surface/90 px-3 py-2 text-caption text-muted-foreground">
-              <p>{state.tool === "wall" ? "Click and drag on the grid or a wall endpoint to connect walls" : state.tool === "door" ? "Select a door type, then click a wall to place it" : state.tool === "window" ? "Select a wall to add a window" : state.tool === "stair" ? "Click the grid to place stairs" : "Select a wall to edit it"}{state.pendingWallStart ? " · Release to create the wall" : ""}</p>
+              <p>{state.tool === "wall" ? "Click and drag on the grid or a wall endpoint to connect walls" : state.tool === "door" ? "Select a door type, then click a wall to place it" : state.tool === "window" ? "Select a wall to add a window" : state.tool === "stair" ? "Click the grid to place stairs" : "Select an object to edit it ? W: Move ? E: Rotate"}{state.pendingWallStart ? " · Release to create the wall" : ""}</p>
               <p className="mt-1">Left click select · Alt+left-drag orbit · middle-drag pan · right mouse + W/A/S/D fly · Q down / E up · Shift for 2× speed</p>
             </div> : null}
 
-            {previewMode ? <button type="button" onClick={() => setPreviewMode(false)} className="absolute right-4 top-4 rounded-full bg-slate-900/80 px-4 py-2 text-sm font-medium text-white shadow-lg">Exit preview</button> : <div className="absolute left-1/2 top-4 flex -translate-x-1/2 items-center divide-x divide-white/10 rounded-full border border-white/10 bg-[#3d3e43]/85 p-1 text-white shadow-xl backdrop-blur">
-              <button type="button" aria-label="Select tool" aria-pressed={state.tool === "select"} disabled={previewMode} onClick={() => selectTool("select")} className={`grid size-10 place-items-center rounded-full disabled:opacity-40 ${state.tool === "select" ? "text-sky-400" : "text-white/70 hover:text-white"}`}><MousePointer2 className="size-5" /></button>
-              <button type="button" aria-label="Wall tool" aria-pressed={state.tool === "wall"} disabled={previewMode} onClick={() => selectTool("wall")} className={`grid size-10 place-items-center disabled:opacity-40 ${state.tool === "wall" ? "text-sky-400" : "text-white/70 hover:text-white"}`}><Box className="size-5" /></button>
-              <button type="button" aria-label="Door tool" aria-pressed={state.tool === "door"} disabled={previewMode} onClick={() => selectTool("door")} className={`grid size-10 place-items-center disabled:opacity-40 ${state.tool === "door" ? "text-sky-400" : "text-white/70 hover:text-white"}`}><DoorOpen className="size-5" /></button>
-              <button type="button" aria-label="Delete selected wall" disabled={!selectedWall || previewMode} onClick={() => dispatch({ type: "delete-selected" })} className="grid size-10 place-items-center text-white/65 hover:text-white disabled:opacity-30"><Trash2 className="size-5" /></button>
-            </div>}
+            {previewMode ? <button type="button" onClick={() => setPreviewMode(false)} className="absolute right-4 top-4 rounded-full bg-slate-900/80 px-4 py-2 text-sm font-medium text-white shadow-lg">Exit preview</button> : null}
 
             </>
           }
@@ -839,17 +826,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
                     </button>;
                   })}
                 </div>
-                <p className="mt-2 text-caption font-medium text-foreground">Quick wall layouts</p>
-                {WALL_MODELS.map((model) => {
-                  const origin = activeLevel ? findWallModelOrigin(model, activeLevel, activeWalls) : null;
-                  return <article key={model.id} className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-                    <svg aria-hidden="true" viewBox="0 0 100 80" className="h-28 w-full bg-slate-100 p-3">
-                      <path d="M12 12h76v56H12z" fill="none" stroke="#cbd5e1" strokeDasharray="3 3" />
-                      {model.walls.map(([x1, z1, x2, z2], index) => <line key={index} x1={50 + x1 * 7} y1={40 - z1 * 7} x2={50 + x2 * 7} y2={40 - z2 * 7} stroke="#64748b" strokeWidth="5" strokeLinecap="round" />)}
-                    </svg>
-                    <div className="grid gap-2 p-3"><div><h3 className="text-body-sm font-medium text-foreground">{model.name}</h3><p className="mt-1 text-caption text-muted-foreground">{model.description}</p>{!origin ? <p className="mt-1 text-caption text-amber-700">No clear area on this level.</p> : null}</div><Button size="sm" disabled={!origin || busy} onClick={() => addWallModel(model)} className="bg-[#168fe2] text-white hover:bg-[#087bc8]"><Plus className="size-4" />Add model</Button></div>
-                  </article>;
-                })}
+
               </div>
             ) : (
               <>
@@ -889,7 +866,6 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
 
             {customComponent === "walls" ? (
               <div className="mt-3 grid grid-cols-2 gap-2">
-                <button type="button" aria-pressed={state.tool === "select"} onClick={() => selectTool("select")} className={`rounded-lg border bg-white p-3 text-left ${state.tool === "select" ? "border-sky-400 ring-1 ring-sky-400" : "border-slate-200"}`}><MousePointer2 className="size-4 text-sky-600" /><span className="mt-2 block text-body-sm font-medium">Select walls</span><span className="text-caption text-muted-foreground">Edit or remove</span></button>
                 <button type="button" aria-pressed={state.tool === "wall"} onClick={() => selectTool("wall")} className={`rounded-lg border bg-white p-3 text-left ${state.tool === "wall" ? "border-sky-400 ring-1 ring-sky-400" : "border-slate-200"}`}><Plus className="size-4 text-sky-600" /><span className="mt-2 block text-body-sm font-medium">Draw wall</span><span className="text-caption text-muted-foreground">0.5 m snap</span></button>
               </div>
             ) : null}
@@ -1031,13 +1007,14 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
                 style={sceneStyle}
                 readOnly
                 cameraPoseRef={cameraPoseRef}
-                groundPlacementEnabled={Boolean(placementTarget)}
-                guidedPoints={levelGuidedPaths.flatMap((path) => path.points.flatMap((point) => point.position ? [{ id: point.id, pathId: path.id, title: point.title, order: point.order, position: point.position, selected: placementTarget?.pointId === point.id || selectedGuidedPoint?.id === point.id }] : []))}
+                groundPlacementEnabled={Boolean(placementTarget) || placingSpawn}
+                guidedPoints={pathsTab === "spawn" ? viewerSpawn?.levelId === activeLevel.id ? [{ id: "viewer-start", pathId: "", title: "Viewer Start", order: 1, position: viewerSpawn.position, selected: spawnSelected }] : [] : levelGuidedPaths.flatMap((path) => path.points.flatMap((point) => point.position ? [{ id: point.id, pathId: path.id, title: point.title, order: point.order, position: point.position, selected: placementTarget?.pointId === point.id || selectedGuidedPoint?.id === point.id }] : []))}
                 guidedCameraPoint={selectedGuidedCamera}
                 guidedCameraMode={guidedCameraMode}
                 onGuidedCameraModeChange={setGuidedCameraMode}
-                onSelectGuidedPoint={placementTarget ? undefined : selectGuidedPoint}
-                onDeselectGuidedPoint={() => setSelectedGuidedPointId(null)}
+                onSelectGuidedPoint={placementTarget || placingSpawn ? undefined : selectGuidedPoint}
+                onDeselect={() => { setSelectedGuidedPointId(null); setSpawnSelected(false); }}
+                onDeselectGuidedPoint={() => { setSelectedGuidedPointId(null); setSpawnSelected(false); }}
                 onGuidedCameraRotationCommit={commitGuidedCameraRotation}
                 onGuidedCameraHeightPreview={setGuidedHeightPreview}
                 onGuidedCameraMoveCommit={commitGuidedCameraMove}
@@ -1053,6 +1030,17 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
             }
           >
               <CreatePathsStep
+                tab={pathsTab}
+                onTabChange={(tab) => { setPathsTab(tab); setPlacingSpawn(false); setSpawnSelected(false); setPlacementTarget(null); setSelectedGuidedPointId(null); }}
+                spawn={viewerSpawn}
+                spawnSelected={spawnSelected}
+                placingSpawn={placingSpawn}
+                spawnError={spawnError}
+                levels={state.scene.levels}
+                onSelectLevel={(levelId) => { dispatch({ type: "set-active-level", levelId }); setSpawnSelected(false); setPlacingSpawn(false); }}
+                onSelectSpawn={selectViewerSpawn}
+                onPlaceSpawn={() => { setPlacingSpawn((placing) => !placing); setSpawnSelected(false); setPlacementTarget(null); }}
+                onUpdateSpawn={updateViewerSpawn}
                 exhibitionId={id}
                 paths={state.scene.guidedPaths ?? []}
                 levelId={activeLevel.id}
@@ -1108,7 +1096,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
               />
             }
           >
-            <PublishStep exhibition={exhibition} artworkCount={sharedArtworkCount} onPublished={(updated) => { setExhibition(updated); setExhibitionTitle(updated.title); }} />
+            <PublishStep spawnError={spawnError} exhibition={exhibition} artworkCount={sharedArtworkCount} onPublished={(updated) => { setExhibition(updated); setExhibitionTitle(updated.title); }} />
           </ExhibitionEditorStepLayout>
         ) : null
       ) : (
@@ -1342,9 +1330,7 @@ function ShapeStyleStep({
           onEndWallEndpointDrag={() => undefined}
         />
         {wallpaperBrush && !previewMode ? <div className="pointer-events-none absolute left-4 top-4 flex items-center gap-2 rounded-md border border-sky-300/40 bg-slate-900/80 px-3 py-2 text-xs text-white shadow-lg"><Brush className="size-4 text-sky-300" />Wallpaper brush active · Click a wall to paint both sides</div> : <div className="pointer-events-none absolute left-4 top-4 rounded-md border border-white/30 bg-slate-900/70 px-3 py-2 text-xs text-white shadow-lg">Orbit, pan, and zoom to preview your room style.</div>}
-        {previewMode ? <button type="button" onClick={onExitPreview} className="absolute right-4 top-4 rounded-full bg-slate-900/80 px-4 py-2 text-sm font-medium text-white shadow-lg">Exit preview</button> : <div className="absolute left-1/2 top-4 flex -translate-x-1/2 items-center divide-x divide-white/10 rounded-full border border-white/10 bg-[#3d3e43]/85 p-1 text-white shadow-xl backdrop-blur">
-          {[MousePointer2, Box, DoorOpen, Undo2, Redo2].map((Icon, index) => <button key={index} type="button" disabled title="Available in Define Space" className="grid size-10 place-items-center text-white/65 disabled:opacity-70"><Icon className="size-5" /></button>)}
-        </div>}
+        {previewMode ? <button type="button" onClick={onExitPreview} className="absolute right-4 top-4 rounded-full bg-slate-900/80 px-4 py-2 text-sm font-medium text-white shadow-lg">Exit preview</button> : null}
         {!previewMode ? <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-full border border-white/10 bg-[#38393e]/90 px-4 py-3 text-white shadow-xl backdrop-blur">
           <Grid2X2 className="size-4 text-white/70" />
           <span className="text-xs font-medium">{level.name}</span>
@@ -1383,7 +1369,7 @@ function ShapeStyleStep({
   );
 }
 
-function PublishStep({ exhibition, artworkCount, onPublished }: { exhibition: Exhibition | null; artworkCount: number; onPublished: (exhibition: Exhibition) => void }) {
+function PublishStep({ spawnError, exhibition, artworkCount, onPublished }: { spawnError: string | null; exhibition: Exhibition | null; artworkCount: number; onPublished: (exhibition: Exhibition) => void }) {
   const [title, setTitle] = useState(exhibition?.title ?? "");
   const [slug, setSlug] = useState(exhibition?.slug ?? "");
   const [description, setDescription] = useState(exhibition?.description ?? "");
@@ -1406,6 +1392,7 @@ function PublishStep({ exhibition, artworkCount, onPublished }: { exhibition: Ex
     setError(null);
     setMessage(null);
     try {
+      if (patch.status === "published" && spawnError) throw new Error(spawnError);
       const updated = await apiFetch<Exhibition>(`/api/exhibitions/${encodeURIComponent(exhibition!.id)}`, {
         method: "PATCH",
         body: JSON.stringify(patch),
@@ -1413,7 +1400,7 @@ function PublishStep({ exhibition, artworkCount, onPublished }: { exhibition: Ex
       onPublished(updated);
       setMessage(successMessage);
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "Could not save changes. Please retry.");
+      setError(cause instanceof Error ? cause.message : "Could not save changes. Please retry.");
     } finally {
       setBusy(false);
     }
@@ -1421,6 +1408,7 @@ function PublishStep({ exhibition, artworkCount, onPublished }: { exhibition: Ex
 
   return (
     <div className="grid gap-5 p-4 sm:p-6 lg:max-w-xl">
+      {spawnError ? <p role="alert" className="text-sm text-red-700">{spawnError} Adjust it in Create Paths → Viewer Start before publishing.</p> : null}
       <div className="flex items-center justify-between">
         <div>
           <h2 className="font-medium text-foreground">Publish & Share</h2>

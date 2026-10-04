@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import type { PlacedArtwork } from "./exhibition/ExhibitionLiveScene";
-import type { ExhibitionSceneDoor, ExhibitionSceneGuidedPath, ExhibitionSceneImagePlacement, ExhibitionSceneStair, ExhibitionSceneStyle, ExhibitionSceneWindow, SceneWall } from "@atelier/contracts";
+import type { ExhibitionViewerSpawn, ExhibitionSceneDoor, ExhibitionSceneGuidedPath, ExhibitionSceneImagePlacement, ExhibitionSceneStair, ExhibitionSceneStyle, ExhibitionSceneWindow, SceneWall } from "@atelier/contracts";
 
 const ExhibitionViewer = dynamic(
   () => import("./ExhibitionViewer").then((mod) => mod.ExhibitionViewer),
@@ -10,6 +10,7 @@ const ExhibitionViewer = dynamic(
 );
 
 interface ExhibitionViewerLoaderProps {
+  viewerSpawn?: ExhibitionViewerSpawn;
   title: string;
   roomTemplateId?: string;
   roomWidth?: number;

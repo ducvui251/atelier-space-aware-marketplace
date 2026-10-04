@@ -7,9 +7,10 @@ interface ExhibitionCardProps {
   exhibition: Exhibition;
   /** Resolved by the caller (artwork data lives in artist-artwork, not room-preview). */
   previewImageUrl?: string;
+  priority?: boolean;
 }
 
-export function ExhibitionCard({ exhibition, previewImageUrl }: ExhibitionCardProps) {
+export function ExhibitionCard({ exhibition, previewImageUrl, priority }: ExhibitionCardProps) {
   const href = `/exhibitions/${exhibition.slug}`;
   const count = exhibition.artworkCount;
 
@@ -20,6 +21,7 @@ export function ExhibitionCard({ exhibition, previewImageUrl }: ExhibitionCardPr
           src={previewImageUrl ?? ""}
           alt={exhibition.title}
           fill
+          priority={priority}
           sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
           className="object-cover transition-transform duration-normal group-hover:scale-[1.02]"
         />

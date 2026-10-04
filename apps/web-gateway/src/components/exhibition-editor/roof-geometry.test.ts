@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ExhibitionSceneDocument, ExhibitionSceneWall } from "@atelier/contracts";
 import { createSceneFromExhibition } from "./editor-state";
 import { deriveRoofLoops } from "../spatial/roof-geometry";
+import { createExhibitionBoxWalls } from "../spatial/exhibition-box";
 
 const level = { id: "ground-level", name: "Ground level", elevation: 2, floor: { width: 20, depth: 20 } };
 
@@ -15,7 +16,7 @@ function scene(walls: ExhibitionSceneWall[], levels = [level]): ExhibitionSceneD
 
 describe("derived roof geometry", () => {
   it("derives a ceiling for the pre-made room", () => {
-    const loops = deriveRoofLoops(createSceneFromExhibition({ roomWidth: 10, roomDepth: 10, wallSegments: [] }));
+    const loops = deriveRoofLoops(createSceneFromExhibition({ roomWidth: 10, roomDepth: 10, wallSegments: createExhibitionBoxWalls() }));
 
     expect(loops).toHaveLength(1);
     expect(loops[0]?.ceilingElevation).toBe(3.2);

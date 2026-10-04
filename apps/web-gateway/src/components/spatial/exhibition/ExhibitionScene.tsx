@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { Artwork } from "@atelier/contracts";
-import { PointerLockControls } from "@react-three/drei";
+import { ViewerPointerLockControls } from "./ViewerPointerLockControls";
 import { RoomEnvironment, ROOM_DEPTH, ROOM_HEIGHT, ROOM_WIDTH } from "../RoomEnvironment";
 import { ArtworkMesh } from "../ArtworkMesh";
 import { Player } from "./Player";
@@ -54,8 +54,7 @@ export function ExhibitionScene({
 
   return (
     <>
-      <PointerLockControls
-        selector="canvas"
+      <ViewerPointerLockControls
         onLock={() => handleLockChange(true)}
         onUnlock={() => handleLockChange(false)}
       />
