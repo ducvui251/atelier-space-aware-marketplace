@@ -111,6 +111,13 @@ const MODERN_ENTRY_SURFACES = [
   { center: [0, 16], width: 20, axis: "x", normal: [0, -1] },
 ] as const satisfies readonly PlacementSurface[];
 
+const WOOD_SKYLIGHT_SURFACES = [
+  { center: [-3, 0.04], width: 12, axis: "z", normal: [1, 0] },
+  { center: [3, 0.04], width: 12, axis: "z", normal: [-1, 0] },
+  { center: [0, 6.05], width: 6, axis: "x", normal: [0, -1] },
+  { center: [0, -5.95], width: 6, axis: "x", normal: [0, 1] },
+] as const satisfies readonly PlacementSurface[];
+
 const VR_MODERN_SURFACES = [
   { center: [-5.56, 0], width: 24.3, axis: "z", normal: [1, 0] },
   { center: [5.3, 0], width: 24.3, axis: "z", normal: [-1, 0] },
@@ -266,6 +273,24 @@ const ALL_EXHIBITION_ROOM_OPTIONS = [
     ],
   },
   {
+    id: "wood-skylight-gallery",
+    name: "Wood Skylight Gallery",
+    description: "A warm 6 × 12 m hall with a wooden floor and a skylit ceiling grid. Model by Loïc Norgeot under CC Attribution.",
+    swatches: ["bg-amber-100", "bg-amber-800", "bg-stone-200"],
+    modelFile: "gallery-wood-skylight.glb",
+    dimensionsMeters: [6, 3.29, 12.08],
+    placementWallHeightMeters: 2.95,
+    placementSurfaces: WOOD_SKYLIGHT_SURFACES,
+    decor: [
+      { file: "angel.glb", position: [0, 5.3], scale: 0.25, rotationY: Math.PI },
+      { file: "monstera.glb", position: [-2.3, 5.2], scale: 1 },
+      { file: "monstera.glb", position: [2.3, 5.2], scale: 1 },
+      // The viewer always spawns the visitor at (0, 2.5), so keep that spot clear.
+      { file: "bench.glb", position: [0, -0.2], scale: 0.7 },
+      { file: "bench.glb", position: [0, -2.6], scale: 0.7 },
+    ],
+  },
+  {
     id: "richards-art-gallery",
     name: "Richard's Art Gallery",
     description: "Two circular galleries joined by a corridor, with clean display walls. By shinymagic, CC BY 4.0.",
@@ -283,7 +308,7 @@ const ALL_EXHIBITION_ROOM_OPTIONS = [
 ] satisfies readonly ExhibitionRoomOption[];
 
 export const EXHIBITION_ROOM_OPTIONS = ALL_EXHIBITION_ROOM_OPTIONS.filter(({ id }) =>
-  id === "covered-market-hall" || id === "aquarium-gallery" || id === "hotel-lobby-model" || id === "vr-modern-gallery-room" || id === "richards-art-gallery" || id === "vr-modern-gallery-decorated",
+  id === "covered-market-hall" || id === "aquarium-gallery" || id === "hotel-lobby-model" || id === "vr-modern-gallery-room" || id === "richards-art-gallery" || id === "vr-modern-gallery-decorated" || id === "wood-skylight-gallery",
 );
 
 export function getExhibitionRoomName(templateId: string) {

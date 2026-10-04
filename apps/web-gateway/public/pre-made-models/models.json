@@ -77,6 +77,14 @@
       "sourceUrl": "https://sketchfab.com/3d-models/33eb258d9873435690254cfbb0ea46ec",
       "license": "Creative Commons Attribution (CC Attribution)",
       "notes": "Textures resized to 1024px and converted to WebP."
+    },
+    {
+      "title": "WIP - Exhibition room",
+      "creator": "Loïc Norgeot",
+      "file": "gallery-wood-skylight.glb",
+      "sourceUrl": "https://sketchfab.com/3d-models/f962e5da8fed46508daec928dc740301",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "notes": "Rescaled from centimetres to metres, the six side statues and plinths removed, statue material changed from metal to matte stone, textures resized to 1024px and converted to WebP."
     }
   ]
 }
