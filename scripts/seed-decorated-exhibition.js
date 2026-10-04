@@ -7,6 +7,7 @@
 //   1. Dry run (default): prints the layout, changes nothing.
 //   2. Apply:  window.SEED = { slug: "ndsaf", dryRun: false }  then paste the script again.
 //   Another room: window.SEED = { slug, template: "wood-skylight-gallery", dryRun: false }
+//   Brand-new exhibition (created and published): window.SEED = { slug: "my-show", title: "My show", create: true, template, dryRun: false }
 //
 // Existing placements are kept and their wall space is skipped. Add `clear: true` to delete them first.
 (async () => {
@@ -43,11 +44,17 @@
     return body;
   }
 
-  const exhibition = (await api("/api/exhibitions")).items.find((item) => item.slug === cfg.slug);
-  if (!exhibition) throw new Error(`No exhibition with slug "${cfg.slug}" visible to this account`);
+  let exhibition = (await api("/api/exhibitions")).items.find((item) => item.slug === cfg.slug);
+  if (!exhibition && !cfg.create) throw new Error(`No exhibition with slug "${cfg.slug}" visible to this account (add create: true to make it)`);
+  let created = false;
+  if (!exhibition && !cfg.dryRun) {
+    exhibition = await api("/api/exhibitions", { method: "POST", body: JSON.stringify({ title: cfg.title ?? cfg.slug, slug: cfg.slug, roomTemplateId: TEMPLATE }) });
+    created = true;
+  }
+  exhibition ??= { id: null, title: cfg.title ?? cfg.slug, slug: cfg.slug, roomTemplateId: "(new)" }; // dry run for an exhibition that doesn't exist yet
   const artworks = (await api("/api/exhibitions/artworks")).items;
   const byId = new Map(artworks.map((artwork) => [artwork.id, artwork]));
-  let placements = (await api(`/api/exhibitions/${exhibition.id}/placements`)).items;
+  let placements = exhibition.id ? (await api(`/api/exhibitions/${exhibition.id}/placements`)).items : [];
   if (cfg.clear && !cfg.dryRun) {
     for (const placement of placements) await api(`/api/exhibitions/${exhibition.id}/placements/${placement.id}`, { method: "DELETE" });
     placements = [];
@@ -63,8 +70,11 @@
   }
 
   const placedIds = new Set(placements.map((placement) => placement.artworkId));
+  // Skip works under 30 cm or over 3 m on the long side (they'd be scaled too far to read as real art) and obvious test data.
   const candidates = artworks.filter((artwork) =>
     artwork.imageUrl && artwork.widthCm > 0 && artwork.heightCm > 0 && !placedIds.has(artwork.id)
+    && Math.max(artwork.widthCm, artwork.heightCm) >= 30 && Math.max(artwork.widthCm, artwork.heightCm) <= 300
+    && !/test/i.test(artwork.title)
     && (artwork.verificationStatus ?? artwork.status ?? "verified") === "verified");
 
   // Greedy: alternate walls, take the first gap along the wall that fits the work.
@@ -108,5 +118,7 @@
 
   if (exhibition.roomTemplateId !== TEMPLATE) await api(`/api/exhibitions/${exhibition.id}`, { method: "PATCH", body: JSON.stringify({ roomTemplateId: TEMPLATE }) });
   for (const { body } of plan) await api(`/api/exhibitions/${exhibition.id}/placements`, { method: "POST", body: JSON.stringify(body) });
+  // The public page only shows published exhibitions: a newly created one is published unless publish: false.
+  if (created ? cfg.publish !== false : cfg.publish === true) await api(`/api/exhibitions/${exhibition.id}`, { method: "PATCH", body: JSON.stringify({ status: "published" }) });
   console.log(`Done: open /exhibitions/${exhibition.slug}`);
 })();

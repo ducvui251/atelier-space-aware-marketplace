@@ -279,8 +279,9 @@ const ALL_EXHIBITION_ROOM_OPTIONS = [
       { file: "angel.glb", position: [0, 5.3], scale: 0.25, rotationY: Math.PI },
       { file: "monstera.glb", position: [-2.3, 5.2], scale: 1 },
       { file: "monstera.glb", position: [2.3, 5.2], scale: 1 },
-      { file: "bench.glb", position: [0, -1.5], scale: 0.7 },
-      { file: "bench.glb", position: [0, 2], scale: 0.7 },
+      // The viewer always spawns the visitor at (0, 2.5), so keep that spot clear.
+      { file: "bench.glb", position: [0, -0.2], scale: 0.7 },
+      { file: "bench.glb", position: [0, -2.6], scale: 0.7 },
     ],
   },
 ] satisfies readonly ExhibitionRoomOption[];
