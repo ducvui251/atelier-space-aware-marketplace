@@ -199,7 +199,7 @@ export function KeyboardCameraControls({
       gl.domElement.removeEventListener("auxclick", handleAuxClick, true);
       window.removeEventListener("blur", clearInputState);
     };
-  }, [camera, clearPressedKeys, disabled, gl, scene]);
+  }, [camera, clearPressedKeys, controlsRef, disabled, gl, scene]);
 
   useFrame((_, delta) => {
     const controls = controlsRef.current;

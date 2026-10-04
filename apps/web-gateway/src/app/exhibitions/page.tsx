@@ -64,6 +64,7 @@ export default async function ExhibitionsPage() {
               key={exhibition.id}
               exhibition={exhibition}
               previewImageUrl={previewImageUrls[index]}
+              priority={index < 3}
             />
           ))}
         </div>

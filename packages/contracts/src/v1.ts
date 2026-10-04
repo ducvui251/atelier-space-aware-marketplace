@@ -488,6 +488,7 @@ export const EXHIBITION_ROOM_TEMPLATE_IDS = [
   "covered-market-hall",
   "modern-showroom",
   "vr-modern-gallery-room",
+  "richards-art-gallery",
   "vr-modern-gallery-decorated",
   "wood-skylight-gallery",
 ] as const;
@@ -580,6 +581,7 @@ const exhibitionSceneStairSchema = z.object({
   levelId: z.string().trim().min(1).max(64),
   type: z.enum(["straight", "l-left", "l-right", "u-left", "u-right"]),
   position: z.tuple([z.number().finite().min(-25).max(25), z.number().finite().min(-25).max(25)]),
+  rotationY: z.number().finite().optional(),
 }).strict();
 const exhibitionSceneGuidedPointSchema = z.object({
   id: z.string().trim().min(1).max(64),
@@ -613,8 +615,15 @@ export const ExhibitionSceneDocumentSchema = z.object({
   style: exhibitionSceneStyleSchema.optional(),
   imagePlacements: z.array(exhibitionSceneImagePlacementSchema).max(200).optional(),
   guidedPaths: z.array(exhibitionSceneGuidedPathSchema).max(30).optional(),
+  viewerSpawn: exhibitionSceneGuidedPointSchema.pick({ cameraHeight: true, cameraPitch: true, cameraYaw: true, cameraRoll: true }).extend({
+    levelId: z.string().trim().min(1).max(64),
+    position: z.tuple([z.number().finite().min(-25).max(25), z.number().finite().min(-25).max(25)]),
+  }).strict().optional(),
 }).strict().superRefine((scene, context) => {
   const levelIds = new Set(scene.levels.map((level) => level.id));
+  if (scene.viewerSpawn && !levelIds.has(scene.viewerSpawn.levelId)) {
+    context.addIssue({ code: "custom", path: ["viewerSpawn", "levelId"], message: "Viewer start must reference a level" });
+  }
   if (!levelIds.has(scene.activeLevelId)) {
     context.addIssue({ code: "custom", path: ["activeLevelId"], message: "activeLevelId must reference a level" });
   }

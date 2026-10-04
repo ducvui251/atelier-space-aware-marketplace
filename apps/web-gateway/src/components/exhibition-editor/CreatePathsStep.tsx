@@ -2,11 +2,22 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { Eye, EyeOff, MapPin, Move3D, Pencil, Plus, RotateCw, Trash2, Upload, X } from "lucide-react";
-import { DEFAULT_GUIDED_CAMERA_HEIGHT, type ExhibitionSceneGuidedPath, type ExhibitionSceneGuidedPoint } from "@atelier/contracts";
+import { DEFAULT_GUIDED_CAMERA_HEIGHT, MIN_GUIDED_CAMERA_HEIGHT, MAX_GUIDED_CAMERA_HEIGHT, type ExhibitionSceneLevel, type ExhibitionViewerSpawn, type ExhibitionSceneGuidedPath, type ExhibitionSceneGuidedPoint } from "@atelier/contracts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 interface CreatePathsStepProps {
+  tab: "spawn" | "paths";
+  onTabChange: (tab: "spawn" | "paths") => void;
+  spawn?: ExhibitionViewerSpawn;
+  spawnSelected: boolean;
+  placingSpawn: boolean;
+  spawnError: string | null;
+  levels: ExhibitionSceneLevel[];
+  onSelectLevel: (levelId: string) => void;
+  onSelectSpawn: (mode: "translate" | "rotate") => void;
+  onPlaceSpawn: () => void;
+  onUpdateSpawn: (spawn: ExhibitionViewerSpawn | undefined) => void;
   exhibitionId: string;
   paths: ExhibitionSceneGuidedPath[];
   levelId: string;
@@ -35,6 +46,8 @@ function newId(prefix: string) {
 }
 
 export function CreatePathsStep({
+  tab, onTabChange, spawn, spawnSelected, placingSpawn, spawnError, levels, onSelectLevel,
+  onSelectSpawn, onPlaceSpawn, onUpdateSpawn,
   exhibitionId,
   paths,
   levelId,
@@ -174,6 +187,28 @@ export function CreatePathsStep({
 
   return (
     <div className="relative">
+      <nav aria-label="Create Paths tools" className="m-4 grid grid-cols-2 gap-1 rounded-lg bg-[#e4e5e8] p-1">
+        {(["spawn", "paths"] as const).map((item) => <button key={item} type="button" aria-pressed={tab === item} onClick={() => onTabChange(item)} className={`rounded-md px-1 py-2 text-xs ${tab === item ? "bg-white font-medium text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>{item === "spawn" ? "Viewer Start" : "Guided Paths"}</button>)}
+      </nav>
+      {tab === "spawn" ? <div className="grid gap-4 p-4 pt-0 text-slate-700">
+        <div><h2 className="text-base font-semibold text-slate-900">Viewer Start</h2><p className="mt-1 text-xs text-slate-500">Set where visitors enter and which direction they face.</p></div>
+        <label className="grid gap-1 text-xs"><span>Placement floor</span><select aria-label="Viewer Start floor" className="h-10 rounded-md border border-slate-300 bg-white px-3 text-sm" value={levelId} onChange={(event) => onSelectLevel(event.target.value)}>{levels.map((level) => <option key={level.id} value={level.id}>{level.name}</option>)}</select></label>
+        <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-3">
+          <p className="text-sm font-medium">{spawn ? "Visitor entrance" : "No custom start placed"}</p>
+          <p className="text-xs text-slate-500">{spawn ? `${levels.find((level) => level.id === spawn.levelId)?.name ?? "Floor"} · X ${spawn.position[0].toFixed(2)} m · Z ${spawn.position[1].toFixed(2)} m` : "Visitors use an automatically chosen start until you place one."}</p>
+          <Button type="button" variant="outline" onClick={onPlaceSpawn}><MapPin />{placingSpawn ? "Cancel placement" : spawn ? "Place on floor" : "Create spawn point"}</Button>
+          {placingSpawn ? <p className="text-xs text-sky-700">Click the floor to place Viewer Start.</p> : null}
+          {spawn ? <>
+            <div className="grid grid-cols-2 gap-2">
+              <Button type="button" variant={spawnSelected && cameraMode === "translate" ? "primary" : "outline"} onClick={() => onSelectSpawn("translate")}><Move3D />Move (W)</Button>
+              <Button type="button" variant={spawnSelected && cameraMode === "rotate" ? "primary" : "outline"} onClick={() => onSelectSpawn("rotate")}><RotateCw />Rotate (E)</Button>
+            </div>
+            <label className="grid gap-1 text-xs"><span>Eye height (m)</span><Input type="number" min={MIN_GUIDED_CAMERA_HEIGHT} max={MAX_GUIDED_CAMERA_HEIGHT} step="0.1" value={cameraHeightPreview?.pointId === "viewer-start" ? cameraHeightPreview.height : spawn.cameraHeight ?? DEFAULT_GUIDED_CAMERA_HEIGHT} onChange={(event) => { const height = event.target.valueAsNumber; if (Number.isFinite(height)) onUpdateSpawn({ ...spawn, cameraHeight: Math.max(MIN_GUIDED_CAMERA_HEIGHT, Math.min(MAX_GUIDED_CAMERA_HEIGHT, height)) }); }} /></label>
+            <Button type="button" variant="ghost" onClick={() => onUpdateSpawn(undefined)}><Trash2 />Remove custom start</Button>
+          </> : null}
+        </div>
+        {spawnError ? <p role="alert" className="text-xs text-red-700">{spawnError}</p> : spawn ? <p className="text-xs text-emerald-700">Start is clear of walls and inside the floor boundary.</p> : null}
+      </div> : <>
       <div className="flex items-center justify-between border-b border-slate-200 px-3 py-2">
         <h2 className="font-medium text-slate-800">List of Paths</h2>
         <Button type="button" size="sm" onClick={createPath} disabled={paths.length >= 30}><Plus /> Path</Button>
@@ -232,6 +267,8 @@ export function CreatePathsStep({
           <Button type="button" size="sm" variant="outline" onClick={onCancelPlacement}><X /> Cancel</Button>
         </div>
       ) : null}
+
+      </>}
 
       {editingPoint && draft ? (
         <div role="dialog" aria-modal="true" aria-labelledby="guided-point-editor-title" className="fixed inset-0 z-[70] grid place-items-center bg-slate-950/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !uploading) setEditingPoint(null); }}>

@@ -4,11 +4,11 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { ROOM_DEPTH, ROOM_WIDTH } from "../RoomEnvironment";
-import type { ExhibitionSceneDoor, SceneWall } from "@atelier/contracts";
+import { VIEWER_RADIUS, type ExhibitionViewerSpawn, type ExhibitionSceneDoor, type SceneWall } from "@atelier/contracts";
 import { collisionWallsForDoors } from "../door-geometry";
 
 const MOVE_SPEED = 3.2;
-const PLAYER_RADIUS = 0.35;
+const PLAYER_RADIUS = VIEWER_RADIUS;
 const EYE_HEIGHT = 1.6;
 
 type MoveDirection = "forward" | "backward" | "left" | "right";
@@ -27,6 +27,7 @@ const KEY_MAP: Record<string, MoveDirection> = {
 const pressedKeys = new Set<MoveDirection>();
 
 interface PlayerProps {
+  spawn?: ExhibitionViewerSpawn;
   /** Freezes WASD movement (e.g. while an artwork detail panel is open). */
   paused?: boolean;
   elevation?: number;
@@ -74,7 +75,7 @@ function segmentIntersectsWall(
  * segment using line-segment distance checks. Falls back to rectangular
  * bounding-box clamping when no segments are given.
  */
-export function Player({ paused = false, elevation = 0, roomWidth = ROOM_WIDTH, roomDepth = ROOM_DEPTH, wallSegments, doors, openDoorIds = new Set<string>() }: PlayerProps) {
+export function Player({ spawn, paused = false, elevation = 0, roomWidth = ROOM_WIDTH, roomDepth = ROOM_DEPTH, wallSegments, doors, openDoorIds = new Set<string>() }: PlayerProps) {
   const { camera } = useThree();
   const position = useRef(new THREE.Vector3(0, elevation + EYE_HEIGHT, 2.5));
   const boundsX = roomWidth / 2 - PLAYER_RADIUS;
@@ -82,11 +83,19 @@ export function Player({ paused = false, elevation = 0, roomWidth = ROOM_WIDTH, 
   // Cache wall segment endpoints in Three.js vectors to avoid reallocation.
   const wallCache = useRef<{ a: THREE.Vector3; b: THREE.Vector3 }[]>([]);
   const collisionWalls = useMemo(() => collisionWallsForDoors(wallSegments, doors, openDoorIds), [doors, openDoorIds, wallSegments]);
+  const spawnX = spawn?.position[0] ?? 0;
+  const spawnZ = spawn?.position[1] ?? 2.5;
 
   useEffect(() => {
-    position.current.set(0, elevation + EYE_HEIGHT, 2.5);
+    position.current.set(spawnX, elevation + (spawn?.cameraHeight ?? EYE_HEIGHT), spawnZ);
     camera.position.copy(position.current);
-  }, [camera, elevation]);
+    camera.rotation.order = "YXZ";
+    camera.rotation.set(spawn?.cameraPitch ?? 0, spawn?.cameraYaw ?? 0, spawn?.cameraRoll ?? 0);
+  }, [camera, elevation, spawnX, spawnZ, spawn?.cameraHeight, spawn?.cameraPitch, spawn?.cameraYaw, spawn?.cameraRoll]);
+
+  useEffect(() => {
+    if (!paused) position.current.copy(camera.position);
+  }, [camera, paused]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {

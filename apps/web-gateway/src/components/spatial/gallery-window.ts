@@ -1,6 +1,7 @@
 import type { ExhibitionSceneWindowType, SceneWall } from "@atelier/contracts";
 
 export interface GalleryWindow {
+  id?: string;
   wallId: string;
   along: number;
   width: number;

@@ -6,6 +6,7 @@ import {
   CreatePlacementRequestSchema,
   UpdateExhibitionPlacementRequestSchema,
   UpdateExhibitionRequestSchema,
+  getViewerSpawnError,
   parseBody,
 } from "@atelier/contracts";
 import { ping } from "@atelier/persistence";
@@ -101,6 +102,11 @@ const routes: Record<string, ServiceRouteHandler> = {
     const { requesterId, requesterRole, ...patch } = parsed.data;
     if (!canManageExhibition(existing, { id: requesterId, role: requesterRole })) {
       return writeServiceError(response, 403, { code: "FORBIDDEN", message: "You do not have permission to edit this exhibition", correlationId, retryable: false });
+    }
+    if (patch.status === "published" || (existing.status === "published" && patch.scene)) {
+      const scene = patch.scene ?? existing.scene;
+      const spawnError = scene ? getViewerSpawnError(scene) : null;
+      if (spawnError) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: spawnError, correlationId, field: "scene.viewerSpawn", retryable: false });
     }
     const updated = await updateExhibition(id, patch);
     return updated
