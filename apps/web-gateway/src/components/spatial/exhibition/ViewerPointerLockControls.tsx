@@ -1,8 +1,7 @@
 "use client";
 
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, type ComponentRef } from "react";
 import { PointerLockControls } from "@react-three/drei";
-import type { PointerLockControls as Controls } from "three-stdlib";
 
 export function createPointerLockRequest(element: HTMLElement, canLock: () => boolean) {
   let pending = false;
@@ -19,7 +18,7 @@ export function ViewerPointerLockControls({ onLock, onUnlock }: { onLock: () => 
   const retryAfter = useRef(0);
   const onUnlockRef = useRef(onUnlock);
   onUnlockRef.current = onUnlock;
-  const attach = useCallback((controls: Controls | null) => {
+  const attach = useCallback((controls: ComponentRef<typeof PointerLockControls> | null) => {
     if (!controls) return;
     // Drei connects the canvas after attaching the ref, so resolve it on click.
     let request: ReturnType<typeof createPointerLockRequest> | undefined;
