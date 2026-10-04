@@ -115,6 +115,38 @@
             "file":  "vr_modern_gallery_room.glb",
             "sourceUrl":  "https://sketchfab.com/3d-models/vr-modern-gallery-room-499f13ada6234cb8a914a072c3013e82",
             "license":  "Creative Commons Attribution (CC Attribution)"
+        },
+        {
+            "title":  "Monstera Deliciosa Potted Mid-Century plant",
+            "creator":  "Giora",
+            "file":  "decor/monstera.glb",
+            "sourceUrl":  "https://sketchfab.com/3d-models/1ab9bf841df04c07b1819be596327629",
+            "license":  "Creative Commons Attribution (CC Attribution)",
+            "notes":  "Textures resized to 1024px and converted to WebP."
+        },
+        {
+            "title":  "Angel (old marble version)",
+            "creator":  "SebastianSosnowski",
+            "file":  "decor/angel.glb",
+            "sourceUrl":  "https://sketchfab.com/3d-models/2c879fc654b44f5e8d12527948535b51",
+            "license":  "Creative Commons Attribution (CC Attribution)",
+            "notes":  "Textures resized to 1024px and converted to WebP."
+        },
+        {
+            "title":  "Sitzbank",
+            "creator":  "ezA_png",
+            "file":  "decor/bench.glb",
+            "sourceUrl":  "https://sketchfab.com/3d-models/8fabd594213d4adfaa82874306ec9118",
+            "license":  "Creative Commons Attribution (CC Attribution)",
+            "notes":  "Textures resized to 1024px and converted to WebP."
+        },
+        {
+            "title":  "Floor Lamp",
+            "creator":  "bilgehan.korkmaz",
+            "file":  "decor/lamp.glb",
+            "sourceUrl":  "https://sketchfab.com/3d-models/33eb258d9873435690254cfbb0ea46ec",
+            "license":  "Creative Commons Attribution (CC Attribution)",
+            "notes":  "Textures resized to 1024px and converted to WebP."
         }
     ]
 }

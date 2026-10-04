@@ -17,7 +17,7 @@ import { axisAlignedRectangle, galleryWindowForType } from "./gallery-window";
 import { deriveRoofLoops, type DerivedRoofLoop } from "./roof-geometry";
 import { materialPropertiesFor, resolveSceneStyle } from "./scene-style";
 import { configureSurfaceTexture, surfaceWallpaperTextureSource } from "./surface-textures";
-import { getExhibitionRoomOption } from "../exhibitions/exhibition-room-options";
+import { getExhibitionRoomOption, type DecorItem } from "../exhibitions/exhibition-room-options";
 
 const PREMADE_ROOM_NONSTRUCTURAL_NODES = /^(ambientlight.*|board|logo.*|sign|exit_sign|start|occupancy_.*|splash_.*|bench.*|fixtures_ovg_.*|lightfixtures|artistpanels.*|rails|inlay|props_ceiling|extinguisher|radiators|sun_.*|t_daylight_glow|daylight_ovg_glow|f_.*|cube)$/i;
 
@@ -41,6 +41,20 @@ function PremadeRoomModel({ path, elevation }: { path: string; elevation: number
   }, [scene]);
 
   return <group position={[0, elevation, 0]}><primitive object={model} dispose={null} /></group>;
+}
+
+function DecorModel({ file, position, scale, rotationY = 0 }: DecorItem) {
+  const { scene } = useGLTF(`/pre-made-models/decor/${file}`);
+  const model = useMemo(() => {
+    const copy = scene.clone(true);
+    copy.updateMatrixWorld(true);
+    const bounds = new Box3().setFromObject(copy);
+    const center = bounds.getCenter(new Vector3());
+    copy.position.set(-center.x, -bounds.min.y, -center.z);
+    return copy;
+  }, [scene]);
+
+  return <group position={[position[0], 0, position[1]]} rotation-y={rotationY} scale={scale}><primitive object={model} dispose={null} /></group>;
 }
 
 interface ExhibitionSceneRendererProps {
@@ -93,7 +107,8 @@ export function ExhibitionSceneRenderer({
   doorInteractionsEnabled = false,
 }: ExhibitionSceneRendererProps) {
   const sceneStyle = useMemo(() => resolveSceneStyle(style, templateId), [style, templateId]);
-  const modelFile = getExhibitionRoomOption(templateId)?.modelFile;
+  const roomOption = getExhibitionRoomOption(templateId);
+  const modelFile = roomOption?.modelFile;
   const placementOnlyWallIdSet = new Set(placementOnlyWallIds);
   const wallMaterial = materialPropertiesFor(sceneStyle.wallMaterial);
   const floorMaterial = materialPropertiesFor(sceneStyle.floorMaterial);
@@ -136,6 +151,7 @@ export function ExhibitionSceneRenderer({
       <color attach="background" args={[sceneStyle.environmentColor]} />
       <Lighting templateId={templateId} style={sceneStyle} />
       {modelFile ? <Suspense fallback={null}><PremadeRoomModel path={`/pre-made-models/${modelFile}`} elevation={level.elevation} /></Suspense> : null}
+      {roomOption?.decor ? <Suspense fallback={null}><group position={[0, level.elevation, 0]}>{roomOption.decor.map((item, index) => <DecorModel key={`${item.file}-${index}`} {...item} />)}</group></Suspense> : null}
       <group>
         {levels.map((sceneLevel, index) => {
           const isEditingLevel = sceneLevel.id === activeLevelId;

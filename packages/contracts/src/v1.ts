@@ -488,6 +488,7 @@ export const EXHIBITION_ROOM_TEMPLATE_IDS = [
   "covered-market-hall",
   "modern-showroom",
   "vr-modern-gallery-room",
+  "vr-modern-gallery-decorated",
 ] as const;
 export const ExhibitionRoomTemplateIdSchema = z.enum(EXHIBITION_ROOM_TEMPLATE_IDS);
 export type ExhibitionRoomTemplateId = z.infer<typeof ExhibitionRoomTemplateIdSchema>;
