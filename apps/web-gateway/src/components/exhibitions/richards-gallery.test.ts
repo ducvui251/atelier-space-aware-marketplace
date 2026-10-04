@@ -6,6 +6,16 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { ExhibitionRoomTemplateIdSchema } from "@atelier/contracts";
 import { getExhibitionRoomOption } from "./exhibition-room-options";
 
+interface GalleryDocument {
+  nodes: { matrix?: number[]; translation?: number[]; rotation?: number[]; scale?: number[]; children?: number[]; mesh?: number }[];
+  scenes: { nodes: number[] }[];
+  scene?: number;
+  accessors: { bufferView: number; type: string; componentType: number; count: number; byteOffset?: number }[];
+  bufferViews: { byteOffset?: number; byteStride?: number }[];
+  meshes: { primitives: { material: number; attributes: { POSITION: number }; indices: number }[] }[];
+  materials: { name: string; pbrMetallicRoughness: { baseColorTexture?: unknown } }[];
+}
+
 describe("Richard's cleaned gallery", () => {
   it("loads a clean shell with artwork guides on its actual walls", async () => {
     const option = getExhibitionRoomOption("richards-art-gallery")!;
@@ -14,9 +24,9 @@ describe("Richard's cleaned gallery", () => {
     expect(file.toString("ascii", 0, 4)).toBe("glTF");
     expect(file.readUInt32LE(8)).toBe(file.length);
     const jsonSize = file.readUInt32LE(12);
-    const doc = JSON.parse(file.toString("utf8", 20, 20 + jsonSize));
+    const doc: GalleryDocument = JSON.parse(file.toString("utf8", 20, 20 + jsonSize));
     const binaryOffset = 28 + jsonSize;
-    const objects: Object3D[] = doc.nodes.map((node: any) => {
+    const objects: Object3D[] = doc.nodes.map((node) => {
       const object = new Object3D();
       if (node.matrix) {
         object.matrix.fromArray(node.matrix);
@@ -28,7 +38,7 @@ describe("Richard's cleaned gallery", () => {
       }
       return object;
     });
-    doc.nodes.forEach((node: any, i: number) => node.children?.forEach((child: number) => objects[i].add(objects[child])));
+    doc.nodes.forEach((node, i) => node.children?.forEach((child) => objects[i].add(objects[child])));
     doc.scenes[doc.scene ?? 0].nodes.forEach((i: number) => objects[i].updateMatrixWorld(true));
     const read = (id: number): number[][] => {
       const accessor = doc.accessors[id];
@@ -50,9 +60,9 @@ describe("Richard's cleaned gallery", () => {
     const gltf = await loader.parseAsync(Uint8Array.from(file).buffer, "");
     const bounds = new Box3().setFromObject(gltf.scene);
     const walls: Triangle[] = [];
-    doc.nodes.forEach((node: any, i: number) => {
+    doc.nodes.forEach((node, i) => {
       if (node.mesh === undefined) return;
-      doc.meshes[node.mesh].primitives.forEach((primitive: any) => {
+      doc.meshes[node.mesh].primitives.forEach((primitive) => {
         const material = doc.materials[primitive.material];
         if (material.name !== "door_manual_bake") expect(material.name).not.toMatch(/manual|manua|manuel|projection|dream_catcher/i);
         const vertices = read(primitive.attributes.POSITION).map((v) => new Vector3().fromArray(v).applyMatrix4(objects[i].matrixWorld));

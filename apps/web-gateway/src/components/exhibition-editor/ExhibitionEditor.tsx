@@ -299,7 +299,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
   const premadeModel = PREMADE_STRUCTURE_MODELS.find((model) => model.id === exhibition?.roomTemplateId);
   const placementOnlyWalls = useMemo(
     () => premadeModel && activeLevel ? createPremadePlacementWalls(premadeModel, activeLevel.id) : [],
-    [activeLevel?.id, premadeModel],
+    [activeLevel, premadeModel],
   );
   const contentWalls = useMemo(() => [...activeWalls, ...placementOnlyWalls], [activeWalls, placementOnlyWalls]);
   const activeDoors = useMemo(
@@ -884,7 +884,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
                     </button>
                   ))}
                 </div>
-                {activeWindows.length ? <div className="mt-3 grid gap-1 border-t border-slate-200 pt-2">{activeWindows.map((window, index) => <div key={window.id} className="flex items-center justify-between text-caption"><span className="capitalize text-slate-700">{window.type} · Wall {activeWalls.findIndex((wall) => wall.id === window.wallId) + 1}</span><button type="button" aria-label={`Remove ${window.type} window`} onClick={() => dispatch({ type: "delete-window", windowId: window.id })} className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Trash2 className="size-4" /></button></div>)}</div> : null}
+                {activeWindows.length ? <div className="mt-3 grid gap-1 border-t border-slate-200 pt-2">{activeWindows.map((window) => <div key={window.id} className="flex items-center justify-between text-caption"><span className="capitalize text-slate-700">{window.type} · Wall {activeWalls.findIndex((wall) => wall.id === window.wallId) + 1}</span><button type="button" aria-label={`Remove ${window.type} window`} onClick={() => dispatch({ type: "delete-window", windowId: window.id })} className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Trash2 className="size-4" /></button></div>)}</div> : null}
               </div>
             ) : null}
             {customComponent === "stairs" ? (

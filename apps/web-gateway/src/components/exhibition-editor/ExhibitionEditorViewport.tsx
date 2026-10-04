@@ -198,7 +198,7 @@ function StructureTransformGizmo({ selected, walls, doors, windows, stairs, elev
       object.rotation.y = -Math.atan2(wall.end[1] - wall.start[1], wall.end[0] - wall.start[0]);
     }
     return object;
-  }, [stair, opening, wall, elevation, mode]);
+  }, [stair, opening, wall, elevation]);
   const changed = useRef(false);
   if (wall && mode === "rotate" && onWallCommit) return <WallTransformGizmo wall={wall} elevation={elevation} mode={mode} onCommit={onWallCommit} />;
   if (!stair && !wall) return null;
@@ -225,7 +225,7 @@ function WallTransformGizmo({ wall, elevation, mode, onCommit }: {
     const object = new THREE.Object3D();
     object.position.set((wall.start[0] + wall.end[0]) / 2, elevation + wall.height / 2, (wall.start[1] + wall.end[1]) / 2);
     return object;
-  }, [wall, elevation, mode]);
+  }, [wall, elevation]);
   const changed = useRef(false);
   return <TransformControls object={object} mode={mode} space="world" showX={mode === "translate"} showY={mode === "rotate"} showZ={mode === "translate"} size={0.8}
     onMouseDown={() => { changed.current = false; }}
@@ -268,7 +268,7 @@ function GuidedCameraGizmo({
     object.rotation.order = "YXZ";
     object.rotation.set(point.pitch, point.yaw, point.roll);
     return object;
-  }, [elevation, point.height, point.id, point.pitch, point.position, point.yaw, point.roll]);
+  }, [elevation, point.height, point.pitch, point.position, point.yaw, point.roll]);
 
   function updatePreview() {
     changed.current = true;
@@ -910,28 +910,29 @@ export function ExhibitionEditorViewport({ sceneContent, guidedCameraPoint, ...p
     return () => canvas.removeEventListener("webglcontextlost", handleContextLost);
   }, [canvas]);
   const cameraMode = props.guidedCameraMode ?? "translate";
+  const { onGuidedCameraModeChange, onDeselectGuidedPoint } = props;
   const cameraRotationRef = useRef({ pointId: "", yaw: 0, pitch: 0, roll: 0, height: DEFAULT_GUIDED_CAMERA_HEIGHT, position: [0, 0] as [number, number] });
   useEffect(() => {
     if (guidedCameraPoint) cameraRotationRef.current = { pointId: guidedCameraPoint.id, yaw: guidedCameraPoint.yaw, pitch: guidedCameraPoint.pitch, roll: guidedCameraPoint.roll, height: guidedCameraPoint.height, position: guidedCameraPoint.position };
-  }, [guidedCameraPoint?.id, guidedCameraPoint?.yaw, guidedCameraPoint?.pitch, guidedCameraPoint?.roll, guidedCameraPoint?.height, guidedCameraPoint?.position]);
+  }, [guidedCameraPoint]);
 
   useEffect(() => {
     if (!guidedCameraPoint || contextLost) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       const target = event.target;
       if (target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable)) return;
-      if (event.key === "Escape") props.onDeselectGuidedPoint?.();
+      if (event.key === "Escape") onDeselectGuidedPoint?.();
       if (!guidedCameraPoint || event.ctrlKey || event.metaKey || event.altKey) return;
       const key = event.key.toLowerCase();
       if (key === "w" || key === "e") {
         event.preventDefault();
         event.stopPropagation();
-        props.onGuidedCameraModeChange?.(key === "w" ? "translate" : "rotate");
+        onGuidedCameraModeChange?.(key === "w" ? "translate" : "rotate");
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [guidedCameraPoint?.id, contextLost, props.onGuidedCameraModeChange, props.onDeselectGuidedPoint]);
+  }, [guidedCameraPoint, contextLost, onGuidedCameraModeChange, onDeselectGuidedPoint]);
 
   if (contextLost) return <WebGLRecoveryMessage />;
 

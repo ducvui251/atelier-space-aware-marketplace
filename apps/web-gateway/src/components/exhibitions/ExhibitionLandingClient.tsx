@@ -24,7 +24,6 @@ export function ExhibitionLandingClient({ exhibition, creatorName, placedArtwork
   const sceneWalls = activeLevel
     ? exhibition.scene?.walls
         .filter((wall) => wall.levelId === activeLevel.id)
-        .map(({ levelId: _levelId, ...wall }) => wall)
     : undefined;
   const wallSegments = exhibition.scene ? sceneWalls : exhibition.wallSegments;
   const sceneDoors = activeLevel

@@ -39,7 +39,7 @@ describe("framed point camera shortcuts", () => {
     }
     const run = (key: string, framed = true, target = new Element(), modifiers = {}) => {
       const event = { key, target, preventDefault: vi.fn(), stopPropagation: vi.fn(), ...modifiers };
-      new Function("props", "guidedCameraPoint", "HTMLElement", `return (${handler})`)({ onGuidedCameraModeChange: changeMode }, framed ? {} : null, Element)(event);
+      new Function("onGuidedCameraModeChange", "onDeselectGuidedPoint", "guidedCameraPoint", "HTMLElement", `return (${handler})`)(changeMode, vi.fn(), framed ? {} : null, Element)(event);
       return event;
     };
     expect(run("w").preventDefault).toHaveBeenCalled();
