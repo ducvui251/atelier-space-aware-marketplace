@@ -4,6 +4,45 @@ import { DEFAULT_GUIDED_CAMERA_HEIGHT, ExhibitionSceneDocumentSchema } from "@at
 import { clampPointToWorkspace, createDefaultScene, createInitialEditorState, createSceneFromExhibition, editorReducer, snapPoint } from "./editor-state";
 
 describe("Exhibition Editor state", () => {
+  it("saves the viewer start independently from paths and supports undo", () => {
+    let state = createInitialEditorState();
+    const spawn = { levelId: state.scene.activeLevelId, position: [12, -8] as [number, number], cameraYaw: 1 };
+    state = editorReducer(state, { type: "set-viewer-spawn", spawn });
+    expect(ExhibitionSceneDocumentSchema.parse(state.scene).viewerSpawn).toEqual(spawn);
+    expect(state.scene.guidedPaths).toBeUndefined();
+    expect(editorReducer(state, { type: "undo" }).scene.viewerSpawn).toBeUndefined();
+    state = editorReducer(state, { type: "add-level" });
+    state = editorReducer(state, { type: "set-viewer-spawn", spawn: { ...spawn, levelId: state.scene.activeLevelId } });
+    state = editorReducer(state, { type: "remove-active-level" });
+    expect(state.scene.viewerSpawn).toBeUndefined();
+  });
+
+  it("moves openings safely and preserves stair transforms through saving and undo", () => {
+    let state = createInitialEditorState();
+    const levelId = state.scene.activeLevelId;
+    state = { ...state, scene: { ...state.scene,
+      walls: [{ id: "wall", levelId, start: [-5, 0], end: [5, 0], height: 4, thickness: 0.15 }],
+      doors: [{ id: "door", levelId, wallId: "wall", type: "single", along: 2 }],
+      windows: [{ id: "window", levelId, wallId: "wall", type: "center", along: 7 }],
+      stairs: [{ id: "stair", levelId, type: "straight", position: [0, 0] }],
+    } };
+    state = editorReducer(state, { type: "move-opening", kind: "door", id: "door", along: 3 });
+    expect(state.scene.doors![0].along).toBe(3);
+    expect(editorReducer(state, { type: "move-opening", kind: "window", id: "window", along: 3 })).toBe(state);
+    state = editorReducer(state, { type: "move-opening", kind: "window", id: "window", along: 9 });
+    expect(state.scene.windows![0].along).toBe(9);
+    expect(editorReducer(state, { type: "move-opening", kind: "door", id: "door", along: NaN })).toBe(state);
+    state = editorReducer(state, { type: "transform-stair", id: "stair", position: [30, -30], rotationY: Math.PI / 2 });
+    const saved = ExhibitionSceneDocumentSchema.parse(state.scene);
+    expect(saved.stairs![0]).toMatchObject({ position: [25, -25], rotationY: Math.PI / 2 });
+    expect(editorReducer(state, { type: "undo" }).scene.stairs![0]).toMatchObject({ position: [0, 0] });
+  });
+
+  it("keeps an explicitly empty room free of default walls", () => {
+    expect(createSceneFromExhibition({ wallSegments: [] }).walls).toEqual([]);
+    expect(createDefaultScene().walls).toEqual([]);
+  });
+
   it("loads the legacy four-wall box when an exhibition has no scene document", () => {
     const scene = createSceneFromExhibition({});
 

@@ -1,152 +1,82 @@
-﻿{
-    "sourceDirectoryUrl":  "https://github.com/lbartworks/openvgal/tree/main/cdn/templates",
-    "models":  [
-                   {
-                       "title":  "Compact Gallery - Classic",
-                       "sourceFile":  "T_small_B.glb",
-                       "file":  "gallery-small-classic.glb",
-                       "dimensionsMeters":  [
-                                                30.04,
-                                                6.35,
-                                                30.03
-                                            ]
-                   },
-                   {
-                       "title":  "Compact Gallery - Dark",
-                       "sourceFile":  "T_small_dark_B.glb",
-                       "file":  "gallery-small-dark.glb",
-                       "dimensionsMeters":  [
-                                                30.04,
-                                                6.35,
-                                                30.03
-                                            ]
-                   },
-                   {
-                       "title":  "Open Gallery - Classic",
-                       "sourceFile":  "T_nopannels_B.glb",
-                       "file":  "gallery-open-classic.glb",
-                       "dimensionsMeters":  [
-                                                30.07,
-                                                6.35,
-                                                60.08
-                                            ]
-                   },
-                   {
-                       "title":  "Open Gallery - Dark",
-                       "sourceFile":  "T_nopannels_dark_B.glb",
-                       "file":  "gallery-open-dark.glb",
-                       "dimensionsMeters":  [
-                                                30.07,
-                                                6.35,
-                                                60.08
-                                            ]
-                   },
-                   {
-                       "title":  "Partition Gallery - Classic",
-                       "sourceFile":  "T_pannels_B.glb",
-                       "file":  "gallery-partition-classic.glb",
-                       "dimensionsMeters":  [
-                                                30.07,
-                                                6.35,
-                                                60.08
-                                            ]
-                   },
-                   {
-                       "title":  "Partition Gallery - Dark",
-                       "sourceFile":  "T_pannels_dark_B.glb",
-                       "file":  "gallery-partition-dark.glb",
-                       "dimensionsMeters":  [
-                                                30.07,
-                                                6.35,
-                                                60.08
-                                            ]
-                   },
-                   {
-                       "title":  "Skylight Gallery",
-                       "sourceFile":  "T_pannels_school_B.glb",
-                       "file":  "gallery-skylight-partition.glb",
-                       "dimensionsMeters":  [
-                                                18.6,
-                                                7.85,
-                                                34.6
-                                            ]
-                   },
-                   {
-                       "title":  "Rotunda Gallery - Classic",
-                       "sourceFile":  "T_root_B.glb",
-                       "file":  "gallery-rotunda-classic.glb",
-                       "dimensionsMeters":  [
-                                                29.37,
-                                                10.54,
-                                                30.72
-                                            ]
-                   },
-                   {
-                       "title":  "Rotunda Gallery - Dark",
-                       "sourceFile":  "T_root_dark_B.glb",
-                       "file":  "gallery-rotunda-dark.glb",
-                       "dimensionsMeters":  [
-                                                31.24,
-                                                10.56,
-                                                31.24
-                                            ]
-                   },
-                   {
-                       "title":  "Modern Entry Gallery",
-                       "sourceFile":  "T_root_modern_B.glb",
-                       "file":  "gallery-entry-modern.glb",
-                       "dimensionsMeters":  [
-                                                21,
-                                                11.1,
-                                                33
-                                            ]
-                   }
-               ],
-    "license":  "MIT",
-    "licenseFile":  "LICENSE-openvgal.txt",
-    "sourceUrl":  "https://github.com/lbartworks/openvgal",
-    "source":  "OpenVGAL gallery templates",
-    "licenseUrl":  "https://github.com/lbartworks/openvgal/blob/main/LICENSE",
-    "notes":  "The editor removes baked signs, sample artwork, logos, furniture, lights, and occupancy marker meshes. Placement guides use the template wall occupancy coordinates and floor-centered pivots.",
-    "thirdPartyAttributions":  [
-        {
-            "title":  "VR Modern Gallery Room",
-            "creator":  "Maxim Mavrichev",
-            "file":  "vr_modern_gallery_room.glb",
-            "sourceUrl":  "https://sketchfab.com/3d-models/vr-modern-gallery-room-499f13ada6234cb8a914a072c3013e82",
-            "license":  "Creative Commons Attribution (CC Attribution)"
-        },
-        {
-            "title":  "Monstera Deliciosa Potted Mid-Century plant",
-            "creator":  "Giora",
-            "file":  "decor/monstera.glb",
-            "sourceUrl":  "https://sketchfab.com/3d-models/1ab9bf841df04c07b1819be596327629",
-            "license":  "Creative Commons Attribution (CC Attribution)",
-            "notes":  "Textures resized to 1024px and converted to WebP."
-        },
-        {
-            "title":  "Angel (old marble version)",
-            "creator":  "SebastianSosnowski",
-            "file":  "decor/angel.glb",
-            "sourceUrl":  "https://sketchfab.com/3d-models/2c879fc654b44f5e8d12527948535b51",
-            "license":  "Creative Commons Attribution (CC Attribution)",
-            "notes":  "Textures resized to 1024px and converted to WebP."
-        },
-        {
-            "title":  "Sitzbank",
-            "creator":  "ezA_png",
-            "file":  "decor/bench.glb",
-            "sourceUrl":  "https://sketchfab.com/3d-models/8fabd594213d4adfaa82874306ec9118",
-            "license":  "Creative Commons Attribution (CC Attribution)",
-            "notes":  "Textures resized to 1024px and converted to WebP."
-        },
-        {
-            "title":  "Floor Lamp",
-            "creator":  "bilgehan.korkmaz",
-            "file":  "decor/lamp.glb",
-            "sourceUrl":  "https://sketchfab.com/3d-models/33eb258d9873435690254cfbb0ea46ec",
-            "license":  "Creative Commons Attribution (CC Attribution)",
-            "notes":  "Textures resized to 1024px and converted to WebP."
-        }
-    ]
+{
+  "sourceDirectoryUrl": "https://github.com/lbartworks/openvgal/tree/main/cdn/templates",
+  "models": [
+    {
+      "title": "Skylight Gallery",
+      "sourceFile": "T_pannels_school_B.glb",
+      "file": "gallery-skylight-partition.glb",
+      "dimensionsMeters": [
+        18.6,
+        7.85,
+        34.6
+      ]
+    },
+    {
+      "title": "Rotunda Gallery - Dark",
+      "sourceFile": "T_root_dark_B.glb",
+      "file": "gallery-rotunda-dark.glb",
+      "dimensionsMeters": [
+        31.24,
+        10.56,
+        31.24
+      ]
+    },
+    {
+      "title": "Modern Entry Gallery",
+      "sourceFile": "T_root_modern_B.glb",
+      "file": "gallery-entry-modern.glb",
+      "dimensionsMeters": [
+        21,
+        11.1,
+        33
+      ]
+    }
+  ],
+  "license": "MIT",
+  "licenseFile": "LICENSE-openvgal.txt",
+  "sourceUrl": "https://github.com/lbartworks/openvgal",
+  "source": "OpenVGAL gallery templates",
+  "licenseUrl": "https://github.com/lbartworks/openvgal/blob/main/LICENSE",
+  "notes": "The editor removes baked signs, sample artwork, logos, furniture, lights, and occupancy marker meshes. Placement guides use the template wall occupancy coordinates and floor-centered pivots.",
+  "thirdPartyAttributions": [
+    {
+      "title": "VR Modern Gallery Room",
+      "creator": "Maxim Mavrichev",
+      "file": "vr_modern_gallery_room.glb",
+      "sourceUrl": "https://sketchfab.com/3d-models/vr-modern-gallery-room-499f13ada6234cb8a914a072c3013e82",
+      "license": "Creative Commons Attribution (CC Attribution)"
+    },
+    {
+      "title": "Monstera Deliciosa Potted Mid-Century plant",
+      "creator": "Giora",
+      "file": "decor/monstera.glb",
+      "sourceUrl": "https://sketchfab.com/3d-models/1ab9bf841df04c07b1819be596327629",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "notes": "Textures resized to 1024px and converted to WebP."
+    },
+    {
+      "title": "Angel (old marble version)",
+      "creator": "SebastianSosnowski",
+      "file": "decor/angel.glb",
+      "sourceUrl": "https://sketchfab.com/3d-models/2c879fc654b44f5e8d12527948535b51",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "notes": "Textures resized to 1024px and converted to WebP."
+    },
+    {
+      "title": "Sitzbank",
+      "creator": "ezA_png",
+      "file": "decor/bench.glb",
+      "sourceUrl": "https://sketchfab.com/3d-models/8fabd594213d4adfaa82874306ec9118",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "notes": "Textures resized to 1024px and converted to WebP."
+    },
+    {
+      "title": "Floor Lamp",
+      "creator": "bilgehan.korkmaz",
+      "file": "decor/lamp.glb",
+      "sourceUrl": "https://sketchfab.com/3d-models/33eb258d9873435690254cfbb0ea46ec",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "notes": "Textures resized to 1024px and converted to WebP."
+    }
+  ]
 }

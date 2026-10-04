@@ -16,6 +16,7 @@ interface WallMeshProps {
   onPaintWallpaper?: (wall: SceneWall) => void;
   selected?: boolean;
   onSelect?: () => void;
+  onSelectWindow?: (id: string) => void;
   onWallPointerMove?: (event: ThreeEvent<PointerEvent>, wall: SceneWall) => void;
   onWallPointerDown?: (event: ThreeEvent<PointerEvent>, wall: SceneWall) => void;
   allowPointerThrough?: boolean;
@@ -110,7 +111,7 @@ function EndpointHandle({
   );
 }
 
-export function WallMesh({ wall, placementOnly = false, wallColor, wallpaperMap, onPaintWallpaper, selected = false, onSelect, onWallPointerMove, onWallPointerDown, allowPointerThrough = false, onBeginEndpointDrag, doors = [], windows = [], baseY = 0, roughness = 0.9, metalness = 0 }: WallMeshProps) {
+export function WallMesh({ wall, placementOnly = false, wallColor, wallpaperMap, onPaintWallpaper, selected = false, onSelect, onSelectWindow, onWallPointerMove, onWallPointerDown, allowPointerThrough = false, onBeginEndpointDrag, doors = [], windows = [], baseY = 0, roughness = 0.9, metalness = 0 }: WallMeshProps) {
   const transform = getWallMeshTransform(wall, baseY);
   if (!transform) return null;
   const wallTexture = getWallTextureMaps();
@@ -152,6 +153,11 @@ export function WallMesh({ wall, placementOnly = false, wallColor, wallpaperMap,
       <group
         position={transform.position}
         rotation={transform.rotation}
+        onClick={onSelect ? (event) => {
+          if (event.button !== 0 || event.altKey || event.delta > 4) return;
+          event.stopPropagation();
+          if (allowPointerThrough) onSelect();
+        } : undefined}
         onPointerDown={allowPointerThrough ? undefined : (event) => {
           event.stopPropagation();
           if (event.button === 0 && event.altKey) return;
@@ -170,7 +176,7 @@ export function WallMesh({ wall, placementOnly = false, wallColor, wallpaperMap,
             <meshStandardMaterial color={selected ? "#2563eb" : wallColor} map={wallpaperMap ?? wallTexture.map} bumpMap={wallTexture.bumpMap} bumpScale={0.018} side={2 /* THREE.DoubleSide */} roughness={roughness} metalness={metalness} transparent={placementOnly} opacity={placementOnly ? 0 : 1} depthWrite={!placementOnly} />
           </mesh>
         ))}
-        {windows.map((window, index) => <WindowFrame key={`${window.wallId}:${index}`} window={window} wall={wall} />)}
+        {windows.map((window, index) => <group key={`${window.wallId}:${index}`} onClick={onSelectWindow && window.id ? (event) => { event.stopPropagation(); onSelectWindow(window.id!); } : undefined}><WindowFrame window={window} wall={wall} /></group>)}
       </group>
       {selected && onBeginEndpointDrag ? (
         <>

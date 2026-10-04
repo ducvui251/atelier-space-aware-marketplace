@@ -51,7 +51,7 @@ export function StaircaseMesh({ stair, elevation = 0 }: { stair: ExhibitionScene
   }
 
   return (
-    <group position={[stair.position[0], elevation, stair.position[1]]}>
+    <group position={[stair.position[0], elevation, stair.position[1]]} rotation={[0, stair.rotationY ?? 0, 0]}>
       {stair.type.startsWith("u-") ? <StairStep position={[0, STEP_COUNT * STEP_RISE / 2, 0.2]} size={[2.3, 0.16, 0.8]} /> : null}
       {stair.type.startsWith("l-") ? <StairStep position={[side * 0.55, STEP_COUNT * STEP_RISE / 2, 0.1]} size={[1.6, 0.16, 1.4]} /> : null}
       {steps.map((step, index) => <StairStep key={index} {...step} />)}

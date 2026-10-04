@@ -26,8 +26,27 @@ interface PlacementSurface {
   center: readonly [number, number];
   width: number;
   axis: "x" | "z";
+  angleRadians?: number;
   normal: readonly [number, number];
 }
+
+// Chords follow the two rotunda walls; omit the openings into the corridor.
+// ponytail: 40 chords approximate each curve; increase segments for finer snapping.
+const RICHARDS_ROTUNDA_SURFACES = [-8.802, 12.377].flatMap((centerX, room) =>
+  Array.from({ length: 40 }, (_, index) => {
+    const angle = index * Math.PI / 20;
+    if (room === 0 ? Math.cos(angle) > 0.96 : Math.cos(angle) < -0.96) return [];
+    if (room === 0 ? [7, 8, 9].includes(index) : [0, 1, 11, 12, 13, 39].includes(index)) return [];
+    const radius = room === 0 ? 3.94 : 3.93;
+    return [{
+      center: [centerX - 1.8462 + radius * Math.cos(angle), (room === 0 ? -1.4028 : -1.4207) + radius * Math.sin(angle)] as const,
+      width: 2 * radius * Math.sin(Math.PI / 40),
+      axis: "x" as const,
+      angleRadians: angle + Math.PI / 2,
+      normal: [-Math.cos(angle), -Math.sin(angle)] as const,
+    }];
+  }).flat(),
+);
 
 const COMPACT_GALLERY_SURFACES = [
   { center: [-14.92, -0.02], width: 29.05, axis: "z", normal: [1, 0] },
@@ -129,8 +148,6 @@ const ALL_EXHIBITION_ROOM_OPTIONS = [
     name: "Open Gallery · Classic",
     description: "A long, open gallery with clean walls and a neutral finish.",
     swatches: ["bg-stone-50", "bg-amber-100", "bg-stone-200"],
-    modelFile: "gallery-open-classic.glb",
-    thumbnailFile: "gallery-open-classic.png",
     dimensionsMeters: [30.07, 6.35, 60.08],
     placementSurfaces: OPEN_GALLERY_SURFACES,
   },
@@ -139,8 +156,6 @@ const ALL_EXHIBITION_ROOM_OPTIONS = [
     name: "Compact Gallery · Classic",
     description: "A compact square gallery with uncluttered display walls.",
     swatches: ["bg-stone-50", "bg-stone-200", "bg-stone-300"],
-    modelFile: "gallery-small-classic.glb",
-    thumbnailFile: "gallery-small-classic.png",
     dimensionsMeters: [30.04, 6.35, 30.03],
     placementSurfaces: COMPACT_GALLERY_SURFACES,
   },
@@ -149,8 +164,6 @@ const ALL_EXHIBITION_ROOM_OPTIONS = [
     name: "Partition Gallery · Classic",
     description: "A long gallery with freestanding display partitions.",
     swatches: ["bg-slate-100", "bg-blue-200", "bg-slate-300"],
-    modelFile: "gallery-partition-classic.glb",
-    thumbnailFile: "gallery-partition-classic.png",
     dimensionsMeters: [30.07, 6.35, 60.08],
     placementSurfaces: PARTITION_GALLERY_SURFACES,
   },
@@ -159,8 +172,6 @@ const ALL_EXHIBITION_ROOM_OPTIONS = [
     name: "Open Gallery · Dark",
     description: "An open gallery with charcoal walls and low contrast trim.",
     swatches: ["bg-slate-100", "bg-indigo-900", "bg-slate-300"],
-    modelFile: "gallery-open-dark.glb",
-    thumbnailFile: "gallery-open-dark.png",
     dimensionsMeters: [30.07, 6.35, 60.08],
     placementSurfaces: OPEN_GALLERY_SURFACES,
   },
@@ -169,8 +180,6 @@ const ALL_EXHIBITION_ROOM_OPTIONS = [
     name: "Partition Gallery · Dark",
     description: "A partitioned gallery with a dark exhibition finish.",
     swatches: ["bg-stone-100", "bg-emerald-100", "bg-stone-300"],
-    modelFile: "gallery-partition-dark.glb",
-    thumbnailFile: "gallery-partition-dark.png",
     dimensionsMeters: [30.07, 6.35, 60.08],
     placementSurfaces: PARTITION_GALLERY_SURFACES,
   },
@@ -189,8 +198,6 @@ const ALL_EXHIBITION_ROOM_OPTIONS = [
     name: "Rotunda Gallery · Classic",
     description: "A circular gallery with an open central foyer and curved display walls.",
     swatches: ["bg-slate-100", "bg-blue-100", "bg-slate-400"],
-    modelFile: "gallery-rotunda-classic.glb",
-    thumbnailFile: "gallery-rotunda-classic.png",
     dimensionsMeters: [29.37, 10.54, 30.72],
     placementRadiusMeters: [14.68, 15.36],
   },
@@ -219,8 +226,6 @@ const ALL_EXHIBITION_ROOM_OPTIONS = [
     name: "Compact Gallery · Dark",
     description: "A compact square gallery with dark walls and clean surfaces.",
     swatches: ["bg-slate-100", "bg-sky-200", "bg-slate-300"],
-    modelFile: "gallery-small-dark.glb",
-    thumbnailFile: "gallery-small-dark.png",
     dimensionsMeters: [30.04, 6.35, 30.03],
     placementSurfaces: COMPACT_GALLERY_SURFACES,
   },
@@ -230,6 +235,7 @@ const ALL_EXHIBITION_ROOM_OPTIONS = [
     description: "A baked-lit gallery with a skylit ceiling. Model by Maxim Mavrichev under CC Attribution.",
     swatches: ["bg-stone-100", "bg-slate-200", "bg-slate-400"],
     modelFile: "vr_modern_gallery_room.glb",
+    thumbnailFile: "vr_modern_gallery_room.png",
     dimensionsMeters: [12.94, 8.25, 24.9],
     placementWallHeightMeters: 5.98,
     placementSurfaces: VR_MODERN_SURFACES,
@@ -259,10 +265,25 @@ const ALL_EXHIBITION_ROOM_OPTIONS = [
       { file: "lamp.glb", position: [2.4, 3], scale: 1 },
     ],
   },
+  {
+    id: "richards-art-gallery",
+    name: "Richard's Art Gallery",
+    description: "Two circular galleries joined by a corridor, with clean display walls. By shinymagic, CC BY 4.0.",
+    swatches: ["bg-stone-100", "bg-stone-200", "bg-amber-50"],
+    modelFile: "richards-gallery-clean.glb",
+    thumbnailFile: "richards-gallery-clean.png",
+    dimensionsMeters: [29.36, 4.66, 11.04],
+    placementWallHeightMeters: 2.6,
+    placementSurfaces: [
+      ...RICHARDS_ROTUNDA_SURFACES,
+      { center: [-0.057, -0.582], width: 12.8, axis: "x", normal: [0, -1] },
+      { center: [-0.034, -2.35], width: 12.7, axis: "x", normal: [0, 1] },
+    ],
+  },
 ] satisfies readonly ExhibitionRoomOption[];
 
 export const EXHIBITION_ROOM_OPTIONS = ALL_EXHIBITION_ROOM_OPTIONS.filter(({ id }) =>
-  id === "covered-market-hall" || id === "aquarium-gallery" || id === "hotel-lobby-model" || id === "vr-modern-gallery-room" || id === "vr-modern-gallery-decorated",
+  id === "covered-market-hall" || id === "aquarium-gallery" || id === "hotel-lobby-model" || id === "vr-modern-gallery-room" || id === "richards-art-gallery" || id === "vr-modern-gallery-decorated",
 );
 
 export function getExhibitionRoomName(templateId: string) {

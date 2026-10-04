@@ -8,6 +8,7 @@ import { apiFetch, ApiError } from "@/lib/client/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EXHIBITION_ROOM_OPTIONS } from "./exhibition-room-options";
+import { createDefaultScene } from "../exhibition-editor/editor-state";
 
 function makeSlug(value: string) {
   return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 120);
@@ -41,7 +42,7 @@ export function CreateExhibitionForm({
     try {
       const exhibition = await apiFetch<Exhibition>("/api/exhibitions", {
         method: "POST",
-        body: JSON.stringify({ title, slug, description, roomTemplateId: selectedRoomTemplateId ?? roomTemplateId, scene }),
+        body: JSON.stringify({ title, slug, description, roomTemplateId: selectedRoomTemplateId ?? roomTemplateId, scene: scene ?? createDefaultScene() }),
       });
       router.replace(`/exhibitions/manage/${exhibition.id}${startMode === "custom" ? "?mode=custom" : ""}`);
     } catch (cause) {

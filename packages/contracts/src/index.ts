@@ -182,6 +182,7 @@ export interface ExhibitionSceneStair {
   levelId: string;
   type: ExhibitionSceneStairType;
   position: [number, number];
+  rotationY?: number;
 }
 
 export interface ExhibitionSceneGuidedPoint {
@@ -199,6 +200,11 @@ export interface ExhibitionSceneGuidedPoint {
   cameraYaw?: number;
   cameraRoll?: number;
   audioUrl?: string;
+}
+
+export interface ExhibitionViewerSpawn extends Pick<ExhibitionSceneGuidedPoint, "cameraHeight" | "cameraPitch" | "cameraYaw" | "cameraRoll"> {
+  levelId: string;
+  position: [number, number];
 }
 
 export interface ExhibitionSceneGuidedPath {
@@ -221,6 +227,7 @@ export interface ExhibitionSceneDocument {
   style?: ExhibitionSceneStyle;
   imagePlacements?: ExhibitionSceneImagePlacement[];
   guidedPaths?: ExhibitionSceneGuidedPath[];
+  viewerSpawn?: ExhibitionViewerSpawn;
 }
 
 export interface ExhibitionRoomTemplate {
@@ -419,3 +426,5 @@ export interface DomainEvent<TPayload = unknown> {
 }
 export interface ApiError { code: string; message: string; correlationId: string; }
 export * from "./v1.ts";
+
+export * from "./exhibition-spawn.ts";

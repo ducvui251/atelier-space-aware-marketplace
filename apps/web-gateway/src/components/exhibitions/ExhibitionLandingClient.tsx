@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { Exhibition } from "@atelier/contracts";
+import { resolveViewerSpawn, type Exhibition } from "@atelier/contracts";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { ArtworkImage } from "@/components/artwork/ArtworkImage";
 import { Button } from "@/components/ui/button";
@@ -19,11 +19,11 @@ export function ExhibitionLandingClient({ exhibition, creatorName, placedArtwork
   const [entered, setEntered] = useState(false);
   const previewImageUrl = displayableImageUrl(placedArtworks[0]?.artwork.imageUrl ?? exhibition.scene?.imagePlacements?.[0]?.imageUrl);
   const artworkCount = placedArtworks.length + (exhibition.scene?.imagePlacements?.length ?? 0);
-  const activeLevel = exhibition.scene?.levels.find((level) => level.id === exhibition.scene?.activeLevelId) ?? exhibition.scene?.levels[0];
+  const viewerSpawn = exhibition.scene ? resolveViewerSpawn(exhibition.scene) : undefined;
+  const activeLevel = exhibition.scene?.levels.find((level) => level.id === (viewerSpawn?.levelId ?? exhibition.scene?.activeLevelId)) ?? exhibition.scene?.levels[0];
   const sceneWalls = activeLevel
     ? exhibition.scene?.walls
         .filter((wall) => wall.levelId === activeLevel.id)
-        .map(({ levelId: _levelId, ...wall }) => wall)
     : undefined;
   const wallSegments = exhibition.scene ? sceneWalls : exhibition.wallSegments;
   const sceneDoors = activeLevel
@@ -46,6 +46,7 @@ export function ExhibitionLandingClient({ exhibition, creatorName, placedArtwork
           roomTemplateId={exhibition.roomTemplateId}
           roomWidth={roomWidth}
           roomDepth={roomDepth}
+          viewerSpawn={viewerSpawn}
           levelElevation={activeLevel?.elevation ?? 0}
           wallColor={exhibition.wallColor}
           wallSegments={wallSegments}
@@ -79,7 +80,7 @@ export function ExhibitionLandingClient({ exhibition, creatorName, placedArtwork
           </Button>
         </div>
         <div className="relative aspect-[4/3] overflow-hidden rounded-lg border border-border">
-          <ArtworkImage src={previewImageUrl} alt={exhibition.title} fill sizes="(min-width: 768px) 50vw, 100vw" />
+          <ArtworkImage src={previewImageUrl} alt={exhibition.title} fill priority sizes="(min-width: 768px) 50vw, 100vw" />
         </div>
       </div>
     </PageContainer>
