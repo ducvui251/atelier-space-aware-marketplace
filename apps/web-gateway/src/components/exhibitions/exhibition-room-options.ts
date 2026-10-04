@@ -1,11 +1,20 @@
 import type { ExhibitionRoomTemplateId } from "@atelier/contracts";
 
+/** A free-standing prop (public/pre-made-models/decor/<file>) placed on the floor, in the room's centered frame. */
+export interface DecorItem {
+  file: string;
+  position: readonly [number, number];
+  scale: number;
+  rotationY?: number;
+}
+
 interface ExhibitionRoomOption {
   id: ExhibitionRoomTemplateId;
   name: string;
   description: string;
   swatches: readonly [string, string, string];
   modelFile?: string;
+  decor?: readonly DecorItem[];
   thumbnailFile?: string;
   dimensionsMeters?: readonly [number, number, number];
   placementWallHeightMeters?: number;
@@ -100,6 +109,13 @@ const MODERN_ENTRY_SURFACES = [
   { center: [10, 13.7], width: 4.6, axis: "z", normal: [-1, 0] },
   { center: [0, -16], width: 20, axis: "x", normal: [0, 1] },
   { center: [0, 16], width: 20, axis: "x", normal: [0, -1] },
+] as const satisfies readonly PlacementSurface[];
+
+const VR_MODERN_SURFACES = [
+  { center: [-5.56, 0], width: 24.3, axis: "z", normal: [1, 0] },
+  { center: [5.3, 0], width: 24.3, axis: "z", normal: [-1, 0] },
+  { center: [-0.13, -12.41], width: 10.5, axis: "x", normal: [0, 1] },
+  { center: [-0.13, 12.41], width: 10.5, axis: "x", normal: [0, -1] },
 ] as const satisfies readonly PlacementSurface[];
 
 const ALL_EXHIBITION_ROOM_OPTIONS = [
@@ -222,11 +238,31 @@ const ALL_EXHIBITION_ROOM_OPTIONS = [
     thumbnailFile: "vr_modern_gallery_room.png",
     dimensionsMeters: [12.94, 8.25, 24.9],
     placementWallHeightMeters: 5.98,
-    placementSurfaces: [
-      { center: [-5.56, 0], width: 24.3, axis: "z", normal: [1, 0] },
-      { center: [5.3, 0], width: 24.3, axis: "z", normal: [-1, 0] },
-      { center: [-0.13, -12.41], width: 10.5, axis: "x", normal: [0, 1] },
-      { center: [-0.13, 12.41], width: 10.5, axis: "x", normal: [0, -1] },
+    placementSurfaces: VR_MODERN_SURFACES,
+  },
+  {
+    id: "vr-modern-gallery-decorated",
+    name: "VR Modern Gallery · Decorated",
+    description: "The VR Modern Gallery Room furnished with plants, benches, marble statues and floor lamps. Props credited in models.json.",
+    swatches: ["bg-stone-100", "bg-emerald-200", "bg-slate-400"],
+    modelFile: "vr_modern_gallery_room.glb",
+    dimensionsMeters: [12.94, 8.25, 24.9],
+    placementWallHeightMeters: 5.98,
+    placementSurfaces: VR_MODERN_SURFACES,
+    decor: [
+      // The room's baked benches run down the middle (x≈-0.2, z≈-6/0/6) and its side walls are for paintings, so props stay at the ends and in the aisles.
+      { file: "angel.glb", position: [-0.13, -11.2], scale: 0.25 },
+      { file: "angel.glb", position: [-0.13, 11.2], scale: 0.25, rotationY: Math.PI },
+      { file: "monstera.glb", position: [-4.4, -11], scale: 1 },
+      { file: "monstera.glb", position: [4.2, -11], scale: 1 },
+      { file: "monstera.glb", position: [-4.4, 11], scale: 1 },
+      { file: "monstera.glb", position: [4.2, 11], scale: 1 },
+      { file: "bench.glb", position: [-2.6, -9], scale: 0.7 },
+      { file: "bench.glb", position: [2.4, 9], scale: 0.7 },
+      { file: "lamp.glb", position: [-2.6, -3], scale: 1 },
+      { file: "lamp.glb", position: [2.4, -3], scale: 1 },
+      { file: "lamp.glb", position: [-2.6, 3], scale: 1 },
+      { file: "lamp.glb", position: [2.4, 3], scale: 1 },
     ],
   },
   {
@@ -247,7 +283,7 @@ const ALL_EXHIBITION_ROOM_OPTIONS = [
 ] satisfies readonly ExhibitionRoomOption[];
 
 export const EXHIBITION_ROOM_OPTIONS = ALL_EXHIBITION_ROOM_OPTIONS.filter(({ id }) =>
-  id === "covered-market-hall" || id === "aquarium-gallery" || id === "hotel-lobby-model" || id === "vr-modern-gallery-room" || id === "richards-art-gallery",
+  id === "covered-market-hall" || id === "aquarium-gallery" || id === "hotel-lobby-model" || id === "vr-modern-gallery-room" || id === "richards-art-gallery" || id === "vr-modern-gallery-decorated",
 );
 
 export function getExhibitionRoomName(templateId: string) {

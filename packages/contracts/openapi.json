@@ -4784,7 +4784,8 @@
                       "covered-market-hall",
                       "modern-showroom",
                       "vr-modern-gallery-room",
-                      "richards-art-gallery"
+                      "richards-art-gallery",
+                      "vr-modern-gallery-decorated"
                     ]
                   },
                   "roomWidth": {
@@ -5765,7 +5766,8 @@
                       "covered-market-hall",
                       "modern-showroom",
                       "vr-modern-gallery-room",
-                      "richards-art-gallery"
+                      "richards-art-gallery",
+                      "vr-modern-gallery-decorated"
                     ]
                   },
                   "roomWidth": {

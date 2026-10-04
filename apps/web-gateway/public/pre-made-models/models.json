@@ -40,21 +40,43 @@
   "notes": "The editor removes baked signs, sample artwork, logos, furniture, lights, and occupancy marker meshes. Placement guides use the template wall occupancy coordinates and floor-centered pivots.",
   "thirdPartyAttributions": [
     {
-      "title": "Richard's Art Gallery - Audio Tour",
-      "creator": "shinymagic",
-      "file": "richards-gallery-clean.glb",
-      "originalFile": "richards_art_gallery_-_audio_tour.glb",
-      "sourceUrl": "https://sketchfab.com/3d-models/richards-art-gallery-audio-tour-0e3e19faa6474fd5974e6a7ed1b221d8",
-      "license": "Creative Commons Attribution 4.0",
-      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
-      "modifications": "Removed original pictures, frames, decorative projections and presentation effects; replaced wall atlases containing baked artwork with neutral plaster materials."
-    },
-    {
       "title": "VR Modern Gallery Room",
       "creator": "Maxim Mavrichev",
       "file": "vr_modern_gallery_room.glb",
       "sourceUrl": "https://sketchfab.com/3d-models/vr-modern-gallery-room-499f13ada6234cb8a914a072c3013e82",
       "license": "Creative Commons Attribution (CC Attribution)"
+    },
+    {
+      "title": "Monstera Deliciosa Potted Mid-Century plant",
+      "creator": "Giora",
+      "file": "decor/monstera.glb",
+      "sourceUrl": "https://sketchfab.com/3d-models/1ab9bf841df04c07b1819be596327629",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "notes": "Textures resized to 1024px and converted to WebP."
+    },
+    {
+      "title": "Angel (old marble version)",
+      "creator": "SebastianSosnowski",
+      "file": "decor/angel.glb",
+      "sourceUrl": "https://sketchfab.com/3d-models/2c879fc654b44f5e8d12527948535b51",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "notes": "Textures resized to 1024px and converted to WebP."
+    },
+    {
+      "title": "Sitzbank",
+      "creator": "ezA_png",
+      "file": "decor/bench.glb",
+      "sourceUrl": "https://sketchfab.com/3d-models/8fabd594213d4adfaa82874306ec9118",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "notes": "Textures resized to 1024px and converted to WebP."
+    },
+    {
+      "title": "Floor Lamp",
+      "creator": "bilgehan.korkmaz",
+      "file": "decor/lamp.glb",
+      "sourceUrl": "https://sketchfab.com/3d-models/33eb258d9873435690254cfbb0ea46ec",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "notes": "Textures resized to 1024px and converted to WebP."
     }
   ]
 }
