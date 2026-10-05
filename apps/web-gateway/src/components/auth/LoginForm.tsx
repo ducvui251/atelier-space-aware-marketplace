@@ -48,7 +48,8 @@ export function LoginForm({ redirectTo = "/account", className }: LoginFormProps
         setAuthError(result.error);
         return;
       }
-      router.push(redirectTo);
+      // Admins land on their dashboard unless they were sent here from a specific page.
+      router.push(result.role === "admin" && redirectTo === "/account" ? "/admin" : redirectTo);
     } finally {
       setSubmitting(false);
     }

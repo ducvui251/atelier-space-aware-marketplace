@@ -205,7 +205,7 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
             </Link>
 
             <div className="mt-5 flex items-baseline gap-3">
-              <PriceDisplay price={artwork.price} currency={artwork.currency} className="text-h3" />
+              <PriceDisplay price={artwork.price} currency={artwork.currency} originalPrice={artwork.originalPrice} discountPercent={artwork.discountPercent} className="text-h3" />
               <Badge variant={available ? "neutral" : "warning"} className="capitalize">
                 {artwork.availability}
               </Badge>

@@ -267,7 +267,13 @@ export const ArtistEarningsQuerySchema = z.object({
 export const ArtistTopArtworksQuerySchema = z.object({
   from: z.string().date().optional(),
   to: z.string().date().optional(),
-  limit: z.coerce.number().int().positive().max(20).default(5),
+  limit: z.coerce.number().int().positive().max(500).default(5),
+});
+
+export const RevenueTrendQuerySchema = z.object({
+  from: z.string().date(),
+  to: z.string().date(),
+  period: z.enum(["day", "week", "month"]).default("day"),
 });
 
 export const AdminOrdersQuerySchema = z.object({
@@ -860,6 +866,8 @@ export type ArtworkViewLog = z.infer<typeof ArtworkViewLogResponseSchema>;
 export type ArtistEarningsQuery = z.infer<typeof ArtistEarningsQuerySchema>;
 export type ArtistAudienceQuery = z.infer<typeof ArtistAudienceQuerySchema>;
 export type ArtistTopArtworksQuery = z.infer<typeof ArtistTopArtworksQuerySchema>;
+export type RevenueTrendQuery = z.infer<typeof RevenueTrendQuerySchema>;
+export type RevenueTrendPoint = { period: string; amount: number };
 export type AdminOrdersQuery = z.infer<typeof AdminOrdersQuerySchema>;
 export type AdminArtworksQuery = z.infer<typeof AdminArtworksQuerySchema>;
 export type AdminArtistsQuery = z.infer<typeof AdminArtistsQuerySchema>;

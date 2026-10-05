@@ -1,5 +1,6 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
 import { ShoppingBag, X } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
@@ -9,10 +10,16 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { formatPrice } from "@/lib/utils";
+import { PriceDisplay } from "@/components/artwork/PriceDisplay";
 import { useCart } from "@/lib/client/hooks";
 
 function CartView() {
-  const { items, total, loading, removeFromCart } = useCart();
+  const { items, total, loading, removeFromCart, refresh } = useCart();
+  // Prices can change while the page sits in the cart (a sale ends or starts); always show the current ones.
+  React.useEffect(() => {
+    void refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (loading) {
     return (
@@ -61,9 +68,7 @@ function CartView() {
                 <p className="text-body-sm text-muted-foreground">{artwork.artist}</p>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-body font-medium text-foreground">
-                  {formatPrice(artwork.price, artwork.currency)}
-                </span>
+                <PriceDisplay price={artwork.price} currency={artwork.currency} originalPrice={artwork.originalPrice} discountPercent={artwork.discountPercent} className="text-body" />
                 <button
                   type="button"
                   aria-label="Remove from cart"

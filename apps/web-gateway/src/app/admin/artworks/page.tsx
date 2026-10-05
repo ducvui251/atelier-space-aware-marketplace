@@ -179,7 +179,7 @@ function AdminArtworksView() {
 
 export default function AdminArtworksPage() {
   return (
-    <PageContainer className="py-16">
+    <PageContainer className="py-10">
       <RequireRole role="admin">
         <Suspense fallback={null}>
           <AdminArtworksView />

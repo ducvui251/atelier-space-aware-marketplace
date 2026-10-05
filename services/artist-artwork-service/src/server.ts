@@ -1,20 +1,31 @@
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import { requestInternalService } from "@atelier/config/service-client";
-import { AdminArtworksQuerySchema, ArtistProfileUpdateRequestSchema, ArtworkArtistVerificationRequestSchema, ArtworkAvailabilityRequestSchema, ArtworkCreateRequestSchema, ArtworkUpdateRequestSchema, CreateReservationRequestSchema, EnsureArtistProfileRequestSchema, parseBody } from "@atelier/contracts";
+import { createLogger } from "@atelier/config/logger";
+import { applyLiveSale, isSaleActive, PricingSettingsUpdateSchema, AdminArtworksQuerySchema, ArtistProfileUpdateRequestSchema, ArtworkArtistVerificationRequestSchema, ArtworkAvailabilityRequestSchema, ArtworkCreateRequestSchema, ArtworkUpdateRequestSchema, CreateReservationRequestSchema, EnsureArtistProfileRequestSchema, parseBody } from "@atelier/contracts";
 import { ArtistVerifiedPayloadSchema, ArtworkVerifiedPayloadSchema } from "@atelier/contracts/events";
 import { consumeEvents, runOutboxPublisher, type ConsumedEvent } from "@atelier/events";
 import { ping } from "@atelier/persistence";
 import { health } from "./health.ts";
+import { getPricingOverview, getSaleSettings, saveSaleSettings } from "./infrastructure/pricing-repository.ts";
 import { commitReservation, countVerificationStatuses, createPersistedArtwork, ensureArtistProfile, findPersistedArtist, findPersistedArtistByUserId, findPersistedArtwork, listPersistedArtistArtworks, listPersistedArtists, listPersistedArtworks, listPersistedArtworksForAdmin, releaseExpiredReservations, releaseReservation, reserveArtwork, updatePersistedArtistProfile, updatePersistedArtistVerification, updatePersistedArtwork, updatePersistedArtworkVerification, updatePersistedAvailability } from "./infrastructure/catalog-repository.ts";
 
 function validationError(response: Parameters<ServiceRouteHandler>[0]["response"], correlationId: string, parsed: { code: "VALIDATION_ERROR"; message: string; field?: string }) {
   return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
 }
 
+const logger = createLogger("artist-artwork");
+
+/** Base prices by default; sale prices only when the caller asks with ?pricing=effective. */
+async function withSale<T extends { price: number }>(items: T[], url: URL): Promise<T[]> {
+  if (url.searchParams.get("pricing") !== "effective") return items;
+  return applyLiveSale(items, getSaleSettings, new Date(), (error) => logger.error("pricing lookup failed, serving base prices", { error }));
+}
+
 const routes: Record<string, ServiceRouteHandler> = {
   "GET /v1/artist-artwork/artworks": async ({ url, response, correlationId }) => {
     const includeAllStatuses = url.searchParams.get("status") === "all";
-    return writeServiceJson(response, 200, { items: await listPersistedArtworks({ includeAllStatuses }) }, correlationId);
+    const items = await listPersistedArtworks({ includeAllStatuses });
+    return writeServiceJson(response, 200, { items: await withSale(items, url) }, correlationId);
   },
   "GET /v1/artist-artwork/verification-counts": async ({ response, correlationId }) => {
     return writeServiceJson(response, 200, await countVerificationStatuses(), correlationId);
@@ -39,7 +50,22 @@ const routes: Record<string, ServiceRouteHandler> = {
   },
   "GET /v1/artist-artwork/artworks/:id": async ({ url, response, correlationId }) => {
     const artwork = await findPersistedArtwork(url.pathname.split("/").pop() ?? "");
-    return artwork ? writeServiceJson(response, 200, artwork, correlationId) : writeServiceError(response, 404, { code: "NOT_FOUND", message: "Artwork not found", correlationId, retryable: false });
+    return artwork ? writeServiceJson(response, 200, (await withSale([artwork], url))[0], correlationId) : writeServiceError(response, 404, { code: "NOT_FOUND", message: "Artwork not found", correlationId, retryable: false });
+  },
+  "GET /v1/artist-artwork/pricing": async ({ response, correlationId }) => writeServiceJson(response, 200, await getPricingOverview(), correlationId),
+  "GET /v1/artist-artwork/pricing/active": async ({ response, correlationId }) => {
+    const sale = await getSaleSettings();
+    return writeServiceJson(response, 200, { sale: isSaleActive(sale, new Date()) ? sale : null }, correlationId);
+  },
+  "PUT /v1/artist-artwork/pricing": async ({ request, response, correlationId }) => {
+    const { actor, ...settings } = ((await readJson(request)) ?? {}) as Record<string, unknown>;
+    const parsed = parseBody(PricingSettingsUpdateSchema, settings);
+    if (!parsed.success) return validationError(response, correlationId, parsed);
+    if (parsed.data.enabled && Date.parse(parsed.data.endsAt) <= Date.now()) {
+      return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "A sale that has already ended can only be saved as off", correlationId, field: "endsAt", retryable: false });
+    }
+    await saveSaleSettings(parsed.data, typeof actor === "string" && actor ? actor : "admin");
+    return writeServiceJson(response, 200, await getPricingOverview(), correlationId);
   },
   "GET /v1/artist-artwork/artists": async ({ url, response, correlationId }) => {
     const includeAllStatuses = url.searchParams.get("status") === "all";

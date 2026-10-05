@@ -72,7 +72,7 @@ function PendingArtistsQueue() {
 
 export default function PendingArtistsPage() {
   return (
-    <PageContainer className="py-16">
+    <PageContainer className="py-10">
       <RequireRole role="admin">
         <PendingArtistsQueue />
       </RequireRole>

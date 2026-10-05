@@ -4,7 +4,7 @@ import { writeOutboxEvent } from "@atelier/events";
 
 const SCHEMA = "commerce";
 
-interface CheckoutItem { artworkId: string; editionType: EditionType; totalAmount: number; currency: string; title: string; }
+interface CheckoutItem { artworkId: string; editionType: EditionType; totalAmount: number; currency: string; title: string; /** Set only when a storewide sale applied: the pre-sale price and the percent taken off. */ listPrice?: number; discountPercent?: number; }
 
 export interface IdempotencyRecord { requestHash: string; orderIds: string[]; }
 
@@ -67,11 +67,11 @@ export async function persistPendingCheckout(input: {
     const orders: Order[] = [];
     for (const item of input.items) {
       const order = await client.query<{ id: string; created_at: string }>(
-        `insert into commerce.orders (buyer_id, artwork_id, edition_type, total_amount, currency, status, shipping_address, idempotency_key)
-         values ($1::uuid, $2::uuid, $3, $4, $5, 'pending', $6::jsonb, $7)
+        `insert into commerce.orders (buyer_id, artwork_id, edition_type, total_amount, currency, status, shipping_address, idempotency_key, list_price, discount_percent)
+         values ($1::uuid, $2::uuid, $3, $4, $5, 'pending', $6::jsonb, $7, $8, $9)
          on conflict (buyer_id, idempotency_key) do nothing
          returning id::text, created_at::text`,
-        [input.buyerId, item.artworkId, item.editionType, item.totalAmount, item.currency, JSON.stringify(input.shippingAddress), `${input.idempotencyKey}:${item.artworkId}`],
+        [input.buyerId, item.artworkId, item.editionType, item.totalAmount, item.currency, JSON.stringify(input.shippingAddress), `${input.idempotencyKey}:${item.artworkId}`, item.listPrice ?? null, item.discountPercent ?? null],
       );
       if (!order.rows[0]) continue;
       await client.query(
@@ -193,6 +193,16 @@ export async function confirmCheckoutSession(stripeSessionId: string, correlatio
  * returns `false` without a second row, so the caller's side effects never
  * run twice for the same event id.
  */
+/** Open checkout sessions created more than `olderThanMinutes` ago: abandoned or never reported by Stripe. */
+export async function findStaleOpenCheckoutSessions(olderThanMinutes: number): Promise<{ stripeSessionId: string; orderIds: string[] }[]> {
+  const rows = await query<{ stripe_session_id: string; order_ids: string[] }>(
+    `select stripe_session_id, order_ids from commerce.checkout_sessions
+     where status = 'open' and created_at < now() - make_interval(mins => $1::int) order by created_at`,
+    [olderThanMinutes],
+  );
+  return rows.map((row) => ({ stripeSessionId: row.stripe_session_id, orderIds: row.order_ids }));
+}
+
 export async function recordPaymentEvent(providerEventId: string, eventType: string, payload: unknown): Promise<boolean> {
   const rows = await query<{ id: string }>(
     `insert into commerce.payment_events (provider_event_id, event_type, payload) values ($1, $2, $3::jsonb)

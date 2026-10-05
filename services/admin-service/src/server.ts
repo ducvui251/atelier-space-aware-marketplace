@@ -1,9 +1,10 @@
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
-import { AdminArtistsQuerySchema, AdminArtworksQuerySchema, AdminOrdersQuerySchema, CreateComplaintRequestSchema, ResolveComplaintRequestSchema, parseBody } from "@atelier/contracts";
+import { SiteBannerUpdateSchema, AdminArtistsQuerySchema, AdminArtworksQuerySchema, AdminOrdersQuerySchema, CreateComplaintRequestSchema, ResolveComplaintRequestSchema, parseBody } from "@atelier/contracts";
 import { ArtworkPublishedPayloadSchema, ArtworkResubmittedPayloadSchema, OrderCreatedPayloadSchema, OrderShippedPayloadSchema, PaymentFailedPayloadSchema, PaymentSucceededPayloadSchema } from "@atelier/contracts/events";
 import { consumeEvents, type ConsumedEvent } from "@atelier/events";
 import { ping } from "@atelier/persistence";
 import { health } from "./health.ts";
+import { getSiteBanner, saveSiteBanner } from "./infrastructure/site-settings.ts";
 import { createComplaint, getAdminArtists, getAdminArtwork, getAdminArtworks, getAdminOrders, getStats, insertNotification, listComplaints, listNotifications, markAllNotificationsRead, markNotificationRead, markOrderFeedFailed, markOrderFeedPaid, markOrderFeedShipped, resolveComplaint, upsertOrderFeedCreated } from "./infrastructure/admin-repository.ts";
 
 async function source<T>(path: string): Promise<T> {
@@ -17,6 +18,13 @@ const routes: Record<string, ServiceRouteHandler> = {
   "GET /v1/admin/verification-queue": async ({ response, correlationId }) => {
     const [artists, artworks] = await Promise.all([source<{ items: Array<{ verificationStatus: string }> }>("/v1/artist-artwork/artists?status=all"), source<{ items: Array<{ verificationStatus: string }> }>("/v1/artist-artwork/artworks?status=all")]);
     return writeServiceJson(response, 200, { artists: artists.items.filter((item) => item.verificationStatus === "pending"), artworks: artworks.items.filter((item) => item.verificationStatus === "pending") }, correlationId);
+  },
+  "GET /v1/admin/site-banner": async ({ response, correlationId }) => writeServiceJson(response, 200, await getSiteBanner(), correlationId),
+  "PUT /v1/admin/site-banner": async ({ request, response, correlationId }) => {
+    const parsed = parseBody(SiteBannerUpdateSchema, await readJson(request));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    await saveSiteBanner(parsed.data);
+    return writeServiceJson(response, 200, await getSiteBanner(), correlationId);
   },
   "GET /v1/admin/stats": async ({ response, correlationId }) => writeServiceJson(response, 200, await getStats(), correlationId),
   "GET /v1/admin/complaints": async ({ response, correlationId }) => { const items = await listComplaints(); return writeServiceJson(response, 200, { items, total: items.length }, correlationId); },

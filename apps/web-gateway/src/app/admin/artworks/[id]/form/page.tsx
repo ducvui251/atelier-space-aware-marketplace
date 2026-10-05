@@ -65,7 +65,7 @@ function ArtworkFormView() {
 
 export default function AdminArtworkFormPage() {
   return (
-    <PageContainer className="py-16">
+    <PageContainer className="py-10">
       <RequireRole role="admin">
         <ArtworkFormView />
       </RequireRole>

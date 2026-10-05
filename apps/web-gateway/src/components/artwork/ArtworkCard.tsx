@@ -71,7 +71,7 @@ export function ArtworkCard({ artwork, priority, className }: ArtworkCardProps) 
         <h3 className="font-display text-h3 text-foreground">{live.title}</h3>
         <p className="text-body-sm text-muted-foreground">{live.artist}</p>
         <div className="mt-1.5">
-          <PriceDisplay price={live.price} currency={live.currency} />
+          <PriceDisplay price={live.price} currency={live.currency} originalPrice={live.originalPrice} discountPercent={live.discountPercent} />
         </div>
         <p className="mt-1 text-caption text-subdued">
           {live.widthCm} × {live.heightCm} cm

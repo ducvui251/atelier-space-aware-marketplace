@@ -46,6 +46,9 @@ export interface Artwork {
    * absent for a first-time submission (nothing to diff against yet).
    */
   pendingChanges?: { field: string; label: string; from: string; to: string }[];
+  /** Present only on sale reads (`?pricing=effective`): `price` is then the sale price. */
+  originalPrice?: number;
+  discountPercent?: number;
 }
 
 export interface Artist {
@@ -344,7 +347,11 @@ export interface AdminStats {
   pendingArtworks: number;
   openComplaints: number;
   totalOrders: number;
+  /** Money collected: successful, unrefunded payments (one definition shared with the artist Received card). */
   revenue: number;
+  paidOrders: number;
+  /** Orders still inside their 35 minute checkout window. */
+  awaitingPayment: number;
   revenueTrend: { period: "day"; from: string; to: string; timezone: "UTC"; currency: string; series: { period: string; amount: number }[] };
   orderStatusCounts: Record<string, number>;
   verificationStatusCounts: { artists: Record<string, number>; artworks: Record<string, number> };
@@ -419,3 +426,5 @@ export interface DomainEvent<TPayload = unknown> {
 }
 export interface ApiError { code: string; message: string; correlationId: string; }
 export * from "./v1.ts";
+export * from "./pricing.ts";
+export * from "./ranges.ts";

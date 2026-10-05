@@ -10,8 +10,9 @@ interface PagedListResponse<T> extends ListResponse<T> {
   hasNextPage?: boolean;
 }
 
+/** Public reads: prices include any live storewide sale. */
 export async function listArtworks(): Promise<Artwork[]> {
-  const result = await requestService<ListResponse<Artwork>>("artist-artwork", "/v1/artist-artwork/artworks");
+  const result = await requestService<ListResponse<Artwork>>("artist-artwork", "/v1/artist-artwork/artworks?pricing=effective");
   return result.items;
 }
 
@@ -41,8 +42,10 @@ export async function searchCatalogArtworks(query: Partial<ArtworkSearchQuery> =
 export async function listFeaturedArtworks(): Promise<Artwork[]> {
   return (await listArtworks()).filter((artwork) => artwork.availability === "available").slice(0, 6);
 }
-export async function findArtwork(id: string, options: { timeoutMs?: number; correlationId?: string } = {}): Promise<Artwork | null> {
-  try { return await requestService<Artwork>("artist-artwork", `/v1/artist-artwork/artworks/${encodeURIComponent(id)}`, options); } catch (error) { if (error instanceof ServiceClientError && error.status === 404) return null; throw error; }
+/** Base price by default (artist edit and admin flows); pass `pricing: "effective"` for buyer-facing reads. */
+export async function findArtwork(id: string, { pricing, ...options }: { timeoutMs?: number; correlationId?: string; pricing?: "effective" } = {}): Promise<Artwork | null> {
+  const query = pricing === "effective" ? "?pricing=effective" : "";
+  try { return await requestService<Artwork>("artist-artwork", `/v1/artist-artwork/artworks/${encodeURIComponent(id)}${query}`, options); } catch (error) { if (error instanceof ServiceClientError && error.status === 404) return null; throw error; }
 }
 export async function listArtists(): Promise<Artist[]> {
   const result = await requestService<ListResponse<Artist>>("artist-artwork", "/v1/artist-artwork/artists");

@@ -4,7 +4,7 @@ import { json, errorResponse } from "@/lib/server/respond";
 
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const artwork = await findArtwork(id);
+  const artwork = await findArtwork(id, { pricing: "effective" });
   // Public detail is verified-only, same rule as the public listing (the
   // artist's own view of a pending/rejected artwork goes through
   // /api/artist/artworks/[id] instead, which is ownership-checked and must

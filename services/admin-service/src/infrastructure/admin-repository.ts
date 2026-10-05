@@ -148,33 +148,18 @@ export async function markOrderFeedFailed(input: { orderId: string; buyerId: str
 
 
 /**
- * Admin overview chart data (§4.6 of the defect audit). Everything here
- * reads persisted, event-driven data — `admin.order_feed` (populated from
- * Commerce's own OrderCreated/PaymentSucceeded/OrderShipped/PaymentFailed
- * events) and the same artist/artwork/complaint sources getStats already
- * fetches — never a module-level array or a fixture.
- *
- * `order_feed.status` only has pending/paid/shipped/failed — there is no
- * `completed` (buyer-confirmed-receipt never reaches Admin) or `refunded`
- * (charge.refunded isn't consumed here) status in this feed today, so the
- * revenue trend below is "amount collected" (paid or shipped), not a full
- * lifecycle view; a `returned/refunded` series would need Admin to consume
- * a new event first, which is out of scope for this additive pass.
+ * Admin overview chart data. The order status counts below still come from the
+ * event-driven `admin.order_feed` (pending/paid/shipped; the "failed" bucket is
+ * excluded). Revenue no longer does: the card and the trend both come from
+ * Commerce, so they share one definition and always agree.
  */
-async function getOrderFeedTrend(periodDays: number): Promise<{ period: "day"; from: string; to: string; timezone: "UTC"; currency: string; series: { period: string; amount: number }[] }> {
-  const to = new Date();
-  const from = new Date(to.getTime() - periodDays * 24 * 60 * 60 * 1000);
-  const rows = await query<{ bucket: string; amount: string | null }>(
-    `select date_trunc('day', created_at)::text as bucket, coalesce(sum(amount) filter (where status in ('paid', 'shipped')), 0)::text as amount
-     from admin.order_feed
-     where created_at >= $1::timestamptz and created_at < $2::timestamptz
-     group by bucket order by bucket`,
-    [from.toISOString(), to.toISOString()],
-  );
-  return {
-    period: "day", from: from.toISOString(), to: to.toISOString(), timezone: "UTC", currency: "USD",
-    series: rows.map((row) => ({ period: row.bucket, amount: Number(row.amount ?? 0) })),
-  };
+/** Paid revenue per UTC day for the last `periodDays` days, every day present, from the same source as the revenue card. */
+async function getRevenueTrend(periodDays: number): Promise<{ period: "day"; from: string; to: string; timezone: "UTC"; currency: string; series: { period: string; amount: number }[] }> {
+  const day = (offset: number) => new Date(Date.now() - offset * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const from = day(periodDays - 1);
+  const to = day(0);
+  const { series } = await requestInternalService<{ series: { period: string; amount: number }[] }>("commerce", `/v1/commerce/revenue-trend?from=${from}&to=${to}&period=day`);
+  return { period: "day", from, to, timezone: "UTC", currency: "USD", series };
 }
 
 /**
@@ -185,15 +170,6 @@ async function getOrderFeedTrend(periodDays: number): Promise<{ period: "day"; f
  * label that had no real status to filter /admin/orders by — a dead-end
  * stat, not a mock one.
  */
-async function getOrderStatusCounts(): Promise<Record<string, number>> {
-  const rows = await query<{ status: string; count: string }>(
-    `select status, count(*)::text as count from admin.order_feed where status != 'failed' group by status`,
-  );
-  const counts: Record<string, number> = { pending: 0, paid: 0, shipped: 0 };
-  for (const row of rows) counts[row.status] = Number(row.count);
-  return counts;
-}
-
 async function getComplaintStatusCounts(): Promise<Record<string, number>> {
   const rows = await query<{ status: string; count: string }>(
     `select status, count(*)::text as count from admin.complaints group by status`,
@@ -252,18 +228,18 @@ export async function getStats() {
   const results = await Promise.allSettled([
     requestInternalService<{ artists: Record<string, number>; artworks: Record<string, number> }>("artist-artwork", "/v1/artist-artwork/verification-counts"),
     query<{ count: string }>(`select count(*)::text as count from admin.complaints where status = 'open'`),
-    requestInternalService<{ totalOrders: number; revenue: number }>("commerce", "/v1/commerce/stats"),
-    getOrderFeedTrend(30),
-    getOrderStatusCounts(),
+    requestInternalService<{ totalOrders: number; revenue: number; paidOrders: number; awaitingPayment: number; statusCounts: Record<string, number> }>("commerce", "/v1/commerce/stats"),
+    getRevenueTrend(30),
     getComplaintStatusCounts(),
   ]);
-  const [verificationResult, complaintsResult, commerceResult, revenueTrendResult, orderStatusResult, complaintStatusResult] = results;
+  const [verificationResult, complaintsResult, commerceResult, revenueTrendResult, complaintStatusResult] = results;
   const emptyStatusCounts = { pending: 0, verified: 0, rejected: 0 };
   const verificationStatusCounts = verificationResult.status === "fulfilled" ? verificationResult.value : { artists: emptyStatusCounts, artworks: emptyStatusCounts };
   const complaints = complaintsResult.status === "fulfilled" ? complaintsResult.value : [];
-  const commerceStats = commerceResult.status === "fulfilled" ? commerceResult.value : { totalOrders: 0, revenue: 0 };
+  const commerceStats = commerceResult.status === "fulfilled" ? commerceResult.value : { totalOrders: 0, revenue: 0, paidOrders: 0, awaitingPayment: 0, statusCounts: {} as Record<string, number> };
   const revenueTrend = revenueTrendResult.status === "fulfilled" ? revenueTrendResult.value : null;
-  const orderStatusCounts = orderStatusResult.status === "fulfilled" ? orderStatusResult.value : { pending: 0, paid: 0, shipped: 0 };
+  // Same statuses the linked /admin/orders lists filter by, counted from the orders themselves (cancelled orders are not "work to do").
+  const orderStatusCounts = Object.fromEntries(["pending", "paid", "shipped", "completed"].map((status) => [status, commerceStats.statusCounts[status] ?? 0]));
   const complaintStatusCounts = complaintStatusResult.status === "fulfilled" ? complaintStatusResult.value : { open: 0, resolved: 0, rejected: 0 };
   return {
     pendingArtists: verificationStatusCounts.artists.pending ?? 0,
@@ -271,6 +247,8 @@ export async function getStats() {
     openComplaints: Number(complaints[0]?.count ?? 0),
     totalOrders: commerceStats.totalOrders,
     revenue: commerceStats.revenue,
+    paidOrders: commerceStats.paidOrders,
+    awaitingPayment: commerceStats.awaitingPayment,
     revenueTrend,
     orderStatusCounts,
     verificationStatusCounts,
