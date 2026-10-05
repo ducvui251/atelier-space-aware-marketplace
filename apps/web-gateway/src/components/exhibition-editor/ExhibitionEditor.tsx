@@ -28,7 +28,7 @@ import {
 import { deriveRoofLoops } from "@/components/spatial/roof-geometry";
 import type { DerivedRoofLoop } from "@/components/spatial/roof-geometry";
 import { ExhibitionEditorViewport } from "./ExhibitionEditorViewport";
-import { ExhibitionEditorStepLayout } from "./ExhibitionEditorStepLayout";
+import { ExhibitionEditorStepLayout, SharedEditorLayout } from "./ExhibitionEditorStepLayout";
 import { LevelControls } from "./LevelControls";
 import { AddContentStep, frameColorFor } from "./AddContentStep";
 import { CreatePathsStep } from "./CreatePathsStep";
@@ -260,6 +260,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (previewMode) return;
       if (event.key === "Escape") dispatch({ type: "cancel-wall" });
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
         event.preventDefault();
@@ -738,19 +739,29 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
         <div className="ml-auto flex items-center gap-2">
           <Button variant="outline" size="sm" disabled={!state.past.length} onClick={() => dispatch({ type: "undo" })} aria-label="Undo" className="border-slate-300 bg-white text-slate-700"><Undo2 className="size-4" /></Button>
           <Button variant="outline" size="sm" disabled={!state.future.length} onClick={() => dispatch({ type: "redo" })} aria-label="Redo" className="border-slate-300 bg-white text-slate-700"><Redo2 className="size-4" /></Button>
-          <Button variant="outline" size="sm" disabled={activeStep > 1} onClick={() => setPreviewMode(true)} className="border-slate-300 bg-white text-slate-700"><Eye className="size-4" />Preview</Button>
+          <Button variant="outline" size="sm" onClick={() => setPreviewMode(true)} className="border-slate-300 bg-white text-slate-700"><Eye className="size-4" />Preview</Button>
           <Button size="sm" disabled={busy || !dirty} onClick={() => void saveScene()} className="bg-[#168fe2] text-white hover:bg-[#087bc8]"><Save className="size-4" />{busy ? "Saving…" : "Save"}</Button>
         </div>
       </header>
 
+      <SharedEditorLayout previewMode={previewMode} onExitPreview={() => setPreviewMode(false)}>
       {activeStep === 0 ? (
         <ExhibitionEditorStepLayout
           workflowNavigation={<WorkflowNavigation activeStep={activeStep} busy={busy} onSelect={(step) => void selectWorkflowStep(step)} />}
           previewMode={previewMode}
           canvas={
             <>
-            {activeLevel ? (
-              <ExhibitionEditorViewport
+
+            {!previewMode ? <div className="pointer-events-none absolute left-4 top-4 rounded-md border border-border bg-surface/90 px-3 py-2 text-caption text-muted-foreground">
+              <p>{state.tool === "wall" ? "Click and drag on the grid or a wall endpoint to connect walls" : state.tool === "door" ? "Select a door type, then click a wall to place it" : state.tool === "window" ? "Select a wall to add a window" : state.tool === "stair" ? "Click the grid to place stairs" : "Select an object to edit it ? W: Move ? E: Rotate"}{state.pendingWallStart ? " · Release to create the wall" : ""}</p>
+              <p className="mt-1">Left click select · Alt+left-drag orbit · middle-drag pan · right mouse + W/A/S/D fly · Q down / E up · Shift for 2× speed</p>
+            </div> : null}
+
+            {previewMode ? <button type="button" onClick={() => setPreviewMode(false)} className="absolute right-4 top-4 rounded-full bg-slate-900/80 px-4 py-2 text-sm font-medium text-white shadow-lg">Exit preview</button> : null}
+
+            </>
+          }
+         viewport={<ExhibitionEditorViewport
                 level={activeLevel}
                 scene={state.scene}
                 sceneContent={sharedArtworkContent}
@@ -782,18 +793,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
                 onBeginWallEndpointDrag={handleBeginWallEndpointDrag}
                 onMoveWallEndpoint={handleMoveWallEndpoint}
                 onEndWallEndpointDrag={handleEndWallEndpointDrag}
-              />
-            ) : null}
-            {!previewMode ? <div className="pointer-events-none absolute left-4 top-4 rounded-md border border-border bg-surface/90 px-3 py-2 text-caption text-muted-foreground">
-              <p>{state.tool === "wall" ? "Click and drag on the grid or a wall endpoint to connect walls" : state.tool === "door" ? "Select a door type, then click a wall to place it" : state.tool === "window" ? "Select a wall to add a window" : state.tool === "stair" ? "Click the grid to place stairs" : "Select an object to edit it ? W: Move ? E: Rotate"}{state.pendingWallStart ? " · Release to create the wall" : ""}</p>
-              <p className="mt-1">Left click select · Alt+left-drag orbit · middle-drag pan · right mouse + W/A/S/D fly · Q down / E up · Shift for 2× speed</p>
-            </div> : null}
-
-            {previewMode ? <button type="button" onClick={() => setPreviewMode(false)} className="absolute right-4 top-4 rounded-full bg-slate-900/80 px-4 py-2 text-sm font-medium text-white shadow-lg">Exit preview</button> : null}
-
-            </>
-          }
-        >
+              />}>
             <div className="p-4">
             <div className="flex items-center justify-between">
               <div>
@@ -973,6 +973,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
       ) : activeStep === 2 ? (
         activeLevel ? (
           <AddContentStep
+              previewMode={previewMode}
               workflowNavigation={<WorkflowNavigation activeStep={activeStep} busy={busy} onSelect={(step) => void selectWorkflowStep(step)} />}
               exhibitionId={id}
               cameraPoseRef={cameraPoseRef}
@@ -981,7 +982,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
               walls={contentWalls}
               placementOnlyWallIds={placementOnlyWalls.map((wall) => wall.id)}
               roofLoops={allRoofLoops}
-              style={state.scene.style}
+              style={sceneStyle}
               imagePlacements={state.scene.imagePlacements}
               scene={state.scene}
               onImagePlacementsChange={updateImagePlacements}
@@ -992,8 +993,8 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
         activeLevel ? (
           <ExhibitionEditorStepLayout
             workflowNavigation={<WorkflowNavigation activeStep={activeStep} busy={busy} onSelect={(step) => void selectWorkflowStep(step)} />}
-            canvas={
-              <ExhibitionEditorViewport
+            canvas={null}
+           viewport={<ExhibitionEditorViewport
                 level={activeLevel}
                 scene={state.scene}
                 sceneContent={sharedArtworkContent}
@@ -1026,9 +1027,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
                 onBeginWallEndpointDrag={() => undefined}
                 onMoveWallEndpoint={() => undefined}
                 onEndWallEndpointDrag={() => undefined}
-              />
-            }
-          >
+              />}>
               <CreatePathsStep
                 tab={pathsTab}
                 onTabChange={(tab) => { setPathsTab(tab); setPlacingSpawn(false); setSpawnSelected(false); setPlacementTarget(null); setSelectedGuidedPointId(null); }}
@@ -1070,8 +1069,8 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
         activeLevel ? (
           <ExhibitionEditorStepLayout
             workflowNavigation={<WorkflowNavigation activeStep={activeStep} busy={busy} onSelect={(step) => void selectWorkflowStep(step)} />}
-            canvas={
-              <ExhibitionEditorViewport
+            canvas={null}
+           viewport={<ExhibitionEditorViewport
                 level={activeLevel}
                 scene={state.scene}
                 sceneContent={sharedArtworkContent}
@@ -1093,9 +1092,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
                 onBeginWallEndpointDrag={() => undefined}
                 onMoveWallEndpoint={() => undefined}
                 onEndWallEndpointDrag={() => undefined}
-              />
-            }
-          >
+              />}>
             <PublishStep spawnError={spawnError} exhibition={exhibition} artworkCount={sharedArtworkCount} onPublished={(updated) => { setExhibition(updated); setExhibitionTitle(updated.title); }} />
           </ExhibitionEditorStepLayout>
         ) : null
@@ -1104,6 +1101,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
           {WORKFLOW_STEPS[activeStep]} isn&apos;t available yet — check back after Define Space, Shape Style, and Add Content.
         </div>
       )}
+      </SharedEditorLayout>
       {selectedPremadeModel || confirmingCustomReplacement ? (
         <DialogPrimitive.Root
           open
@@ -1305,7 +1303,18 @@ function ShapeStyleStep({
       previewMode={previewMode}
       canvas={
         <>
-        <ExhibitionEditorViewport
+
+        {wallpaperBrush && !previewMode ? <div className="pointer-events-none absolute left-4 top-4 flex items-center gap-2 rounded-md border border-sky-300/40 bg-slate-900/80 px-3 py-2 text-xs text-white shadow-lg"><Brush className="size-4 text-sky-300" />Wallpaper brush active · Click a wall to paint both sides</div> : <div className="pointer-events-none absolute left-4 top-4 rounded-md border border-white/30 bg-slate-900/70 px-3 py-2 text-xs text-white shadow-lg">Orbit, pan, and zoom to preview your room style.</div>}
+        {previewMode ? <button type="button" onClick={onExitPreview} className="absolute right-4 top-4 rounded-full bg-slate-900/80 px-4 py-2 text-sm font-medium text-white shadow-lg">Exit preview</button> : null}
+        {!previewMode ? <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-full border border-white/10 bg-[#38393e]/90 px-4 py-3 text-white shadow-xl backdrop-blur">
+          <Grid2X2 className="size-4 text-white/70" />
+          <span className="text-xs font-medium">{level.name}</span>
+          <span className="h-5 w-px bg-white/15" />
+          <span className="text-[11px] text-white/60">{walls.length} walls · {doors.length} doors</span>
+        </div> : null}
+        </>
+      }
+     viewport={<ExhibitionEditorViewport
           scene={scene}
           sceneContent={sceneContent}
           level={level}
@@ -1328,18 +1337,7 @@ function ShapeStyleStep({
           onBeginWallEndpointDrag={() => undefined}
           onMoveWallEndpoint={() => undefined}
           onEndWallEndpointDrag={() => undefined}
-        />
-        {wallpaperBrush && !previewMode ? <div className="pointer-events-none absolute left-4 top-4 flex items-center gap-2 rounded-md border border-sky-300/40 bg-slate-900/80 px-3 py-2 text-xs text-white shadow-lg"><Brush className="size-4 text-sky-300" />Wallpaper brush active · Click a wall to paint both sides</div> : <div className="pointer-events-none absolute left-4 top-4 rounded-md border border-white/30 bg-slate-900/70 px-3 py-2 text-xs text-white shadow-lg">Orbit, pan, and zoom to preview your room style.</div>}
-        {previewMode ? <button type="button" onClick={onExitPreview} className="absolute right-4 top-4 rounded-full bg-slate-900/80 px-4 py-2 text-sm font-medium text-white shadow-lg">Exit preview</button> : null}
-        {!previewMode ? <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-full border border-white/10 bg-[#38393e]/90 px-4 py-3 text-white shadow-xl backdrop-blur">
-          <Grid2X2 className="size-4 text-white/70" />
-          <span className="text-xs font-medium">{level.name}</span>
-          <span className="h-5 w-px bg-white/15" />
-          <span className="text-[11px] text-white/60">{walls.length} walls · {doors.length} doors</span>
-        </div> : null}
-        </>
-      }
-    >
+        />}>
         <nav aria-label="Style categories" className="grid grid-cols-4 gap-1 border-b border-slate-300 bg-[#e6e7ea] p-2">
           {["Environment", "Building blocks", "Decorations", "Surfaces"].map((item) => <button key={item} type="button" aria-pressed={category === item} onClick={() => setCategory(item)} className={`rounded-md px-1 py-2 text-[10px] leading-tight ${category === item ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:bg-white/60"}`}>{item}</button>)}
         </nav>

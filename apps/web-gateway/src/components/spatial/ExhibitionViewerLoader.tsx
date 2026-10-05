@@ -16,6 +16,7 @@ interface ExhibitionViewerLoaderProps {
   roomWidth?: number;
   roomDepth?: number;
   levelElevation?: number;
+  levelId?: string;
   wallColor?: string;
   wallSegments?: SceneWall[];
   doors?: ExhibitionSceneDoor[];

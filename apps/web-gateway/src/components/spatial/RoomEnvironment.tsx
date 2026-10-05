@@ -15,9 +15,11 @@ export const ROOM_HEIGHT = EXHIBITION_BOX_HEIGHT;
 
 interface RoomEnvironmentProps {
   templateId?: string;
+  waitForAssets?: boolean;
   width?: number;
   depth?: number;
   elevation?: number;
+  levelId?: string;
   wallColor?: string;
   wallSegments?: SceneWall[];
   doors?: ExhibitionSceneDoor[];
@@ -33,10 +35,12 @@ interface RoomEnvironmentProps {
 
 /** Adapts the legacy rectangular room props to the shared scene renderer. */
 export function RoomEnvironment({
+  waitForAssets = false,
   templateId = EXHIBITION_BUILDER_ROOM_TEMPLATE_ID,
   width,
   depth,
   elevation = 0,
+  levelId = "room",
   wallColor,
   wallSegments,
   doors,
@@ -53,11 +57,11 @@ export function RoomEnvironment({
   const roomWidth = roomOption?.dimensionsMeters?.[0] ?? width ?? ROOM_WIDTH;
   const roomDepth = roomOption?.dimensionsMeters?.[2] ?? depth ?? ROOM_DEPTH;
   const level = useMemo<ExhibitionSceneLevel>(() => ({
-    id: "room",
+    id: levelId,
     name: "Room",
     elevation,
     floor: { width: roomWidth, depth: roomDepth },
-  }), [elevation, roomDepth, roomWidth]);
+  }), [levelId, elevation, roomDepth, roomWidth]);
   const walls = useMemo(
     () => wallSegments === undefined ? roomOption?.modelFile ? [] : createExhibitionBoxWalls(roomWidth, roomDepth, ROOM_HEIGHT) : wallSegments,
     [roomDepth, roomOption?.modelFile, roomWidth, wallSegments],
@@ -69,6 +73,7 @@ export function RoomEnvironment({
 
   return (
     <ExhibitionSceneRenderer
+      waitForAssets={waitForAssets}
       level={level}
       walls={walls}
       doors={doors}

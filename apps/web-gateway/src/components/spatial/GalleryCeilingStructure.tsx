@@ -1,5 +1,7 @@
 "use client";
 
+import { ceilingRuns } from "./ceiling-layout";
+
 interface GalleryCeilingStructureProps {
   width: number;
   depth: number;
@@ -57,6 +59,36 @@ export function GalleryCeilingStructure({ width, depth, elevation, centerX = 0, 
           decay={2}
         />
       )))}
+    </group>
+  );
+}
+
+
+/** Ceiling fixtures clipped to custom room shapes, including concave rooms. */
+export function CustomGalleryCeilingStructure({ points, elevation }: { points: [number, number][]; elevation: number }) {
+  const beams = [0, 1].flatMap((axis) => [1 / 3, 1 / 2, 2 / 3].flatMap((fraction) => ceilingRuns(points, axis as 0 | 1, fraction)));
+  const tracks = [0.28, 0.72].flatMap((fraction) => ceilingRuns(points, 0, fraction));
+  const lamps = tracks.flatMap((run) => [0.22, 0.5, 0.78].map((fraction) => [run.start[0] + (run.end[0] - run.start[0]) * fraction, run.start[1]] as [number, number])).slice(0, 12);
+  return (
+    <group>
+      {beams.map((run, index) => (
+        <mesh key={`beam:${index}`} position={[(run.start[0] + run.end[0]) / 2, elevation - 0.12, (run.start[1] + run.end[1]) / 2]} receiveShadow>
+          <boxGeometry args={[Math.max(0.18, run.end[0] - run.start[0]), 0.22, Math.max(0.18, run.end[1] - run.start[1])]} />
+          <meshStandardMaterial color={BEAM_COLOR} roughness={0.96} />
+        </mesh>
+      ))}
+      {tracks.map((run, index) => (
+        <mesh key={`track:${index}`} position={[(run.start[0] + run.end[0]) / 2, elevation - 0.3, run.start[1]]}>
+          <boxGeometry args={[run.end[0] - run.start[0], 0.045, 0.055]} />
+          <meshStandardMaterial color={TRACK_COLOR} metalness={0.55} roughness={0.4} />
+        </mesh>
+      ))}
+      {lamps.map(([x, z], index) => (
+        <group key={`lamp:${index}`} position={[x, elevation - 0.4, z]}>
+          <mesh><cylinderGeometry args={[0.045, 0.075, 0.14, 12]} /><meshStandardMaterial color={TRACK_COLOR} metalness={0.35} roughness={0.5} /></mesh>
+          {index % 3 !== 1 ? <pointLight position={[0, -0.1, 0]} color="#fff2df" intensity={2.4} distance={12} decay={2} /> : null}
+        </group>
+      ))}
     </group>
   );
 }

@@ -88,6 +88,7 @@ interface ExhibitionLiveSceneProps {
   roomWidth?: number;
   roomDepth?: number;
   levelElevation?: number;
+  levelId?: string;
   wallColor?: string;
   wallSegments?: SceneWall[];
   doors?: ExhibitionSceneDoor[];
@@ -101,6 +102,7 @@ interface ExhibitionLiveSceneProps {
   guidedTourTarget?: GuidedTourTarget | null;
   /** Freezes WASD movement, e.g. while an artwork detail panel is open. */
   paused?: boolean;
+  ready?: boolean;
 }
 
 /**
@@ -114,6 +116,7 @@ export function ExhibitionLiveScene({
   roomWidth,
   roomDepth,
   levelElevation = 0,
+  levelId,
   wallColor,
   wallSegments,
   doors,
@@ -126,6 +129,7 @@ export function ExhibitionLiveScene({
   onArtworkSelect,
   guidedTourTarget = null,
   paused = false,
+  ready = true,
 }: ExhibitionLiveSceneProps) {
   const [isLocked, setIsLocked] = useState(false);
   const [openDoorIds, setOpenDoorIds] = useState<Set<string>>(() => new Set());
@@ -150,7 +154,7 @@ export function ExhibitionLiveScene({
 
   return (
     <>
-      {!guidedTourTarget ? (
+      {ready && !guidedTourTarget ? (
         <ViewerPointerLockControls
           onLock={() => handleLockChange(true)}
           onUnlock={() => handleLockChange(false)}
@@ -159,13 +163,15 @@ export function ExhibitionLiveScene({
 
       <GuidedTourCamera target={guidedTourTarget} elevation={levelElevation} />
 
-      <Player spawn={viewerSpawn} paused={paused || Boolean(guidedTourTarget)} elevation={levelElevation} roomWidth={resolvedRoomWidth} roomDepth={resolvedRoomDepth} wallSegments={wallSegments} doors={doors} openDoorIds={openDoorIds} />
+      <Player spawn={viewerSpawn} paused={!ready || paused || Boolean(guidedTourTarget)} elevation={levelElevation} roomWidth={resolvedRoomWidth} roomDepth={resolvedRoomDepth} wallSegments={wallSegments} doors={doors} openDoorIds={openDoorIds} />
 
       <RoomEnvironment
+        waitForAssets
         templateId={roomTemplateId}
         width={resolvedRoomWidth}
         depth={resolvedRoomDepth}
         elevation={levelElevation}
+        levelId={levelId}
         wallColor={wallColor}
         wallSegments={wallSegments}
         doors={doors}
@@ -173,7 +179,7 @@ export function ExhibitionLiveScene({
         stairs={stairs}
         openDoorIds={openDoorIds}
         onDoorToggle={toggleDoor}
-        doorInteractionsEnabled={!paused && !guidedTourTarget}
+        doorInteractionsEnabled={ready && !paused && !guidedTourTarget}
         style={style}
       />
 

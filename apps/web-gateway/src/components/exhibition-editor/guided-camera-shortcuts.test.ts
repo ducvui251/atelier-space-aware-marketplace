@@ -68,8 +68,8 @@ it("switches selected artwork and uploaded image controls with W/E", () => {
   handler = ts.transpileModule(`const handler = ${handler}`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText.replace(/^const handler = /, "").replace(/;\s*$/, "");
   const setMode = vi.fn();
   class Element { tagName = "DIV"; isContentEditable = false; }
-  const run = (key: string, artwork: string | null, image: string | null, target = new Element()) => {
-    const callback = new Function("busy", "selectedPlacementId", "selectedUploadedImageId", "HTMLElement", "setIsPickingRotationPivot", "setTransformMode", "removeSelectedUploadedImage", "removeSelected", `return (${handler})`)(false, artwork, image, Element, vi.fn(), setMode, vi.fn(), vi.fn());
+  const run = (key: string, artwork: string | null, image: string | null, target = new Element(), previewMode = false) => {
+    const callback = new Function("previewMode", "busy", "selectedPlacementId", "selectedUploadedImageId", "HTMLElement", "setIsPickingRotationPivot", "setTransformMode", "removeSelectedUploadedImage", "removeSelected", `return (${handler})`)(previewMode, false, artwork, image, Element, vi.fn(), setMode, vi.fn(), vi.fn());
     callback({ key, target, preventDefault: vi.fn() });
   };
   run("w", "artwork", null);
@@ -77,6 +77,8 @@ it("switches selected artwork and uploaded image controls with W/E", () => {
   run("e", null, "image");
   expect(setMode).toHaveBeenLastCalledWith("rotate");
   setMode.mockClear();
+  run("w", "artwork", null, new Element(), true);
+  run("e", null, "image", new Element(), true);
   run("w", null, null);
   run("e", "artwork", null, Object.assign(new Element(), { tagName: "INPUT" }));
   expect(setMode).not.toHaveBeenCalled();
@@ -121,4 +123,42 @@ it("clears selection on empty-space clicks without cancelling placement or orbit
   run(undefined, { groundPlacementEnabled: true });
   run(undefined, { rotationPivotPicking: true });
   expect(onDeselect).not.toHaveBeenCalled();
+});
+
+
+it("preserves a camera drag through height-preview rerenders and synchronizes committed moves", () => {
+  const source = ts.createSourceFile("viewport.tsx", readFileSync("src/components/exhibition-editor/ExhibitionEditorViewport.tsx", "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let objectDeclaration = "";
+  let syncEffect = "";
+  function visit(node: ts.Node) {
+    if (ts.isVariableDeclaration(node) && node.name.getText(source) === "cameraObject") objectDeclaration = node.getText(source);
+    if (ts.isCallExpression(node) && node.expression.getText(source) === "useEffect" && node.arguments[0]?.getText(source).includes("cameraRotationRef.current =")) syncEffect = node.getText(source);
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  let memoDeps: unknown[] | undefined;
+  let effectDeps: unknown[] | undefined;
+  let memoObject: unknown;
+  const equal = (a: unknown[] | undefined, b: unknown[]) => a?.length === b.length && a.every((value, index) => Object.is(value, b[index]));
+  const useMemo = (create: () => unknown, deps: unknown[]) => {
+    if (!equal(memoDeps, deps)) { memoObject = create(); memoDeps = deps; }
+    return memoObject;
+  };
+  const useEffect = (effect: () => void, deps: unknown[]) => {
+    if (!equal(effectDeps, deps)) { effectDeps = deps; effect(); }
+  };
+  const THREE = { Object3D: class { position = { set: vi.fn() }; rotation = { order: "", set: vi.fn() }; } };
+  const cameraRotationRef = { current: {} as Record<string, unknown> };
+  const code = ts.transpileModule(`const ${objectDeclaration}; ${syncEffect}; return cameraObject;`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  const render = new Function("point", "guidedCameraPoint", "elevation", "THREE", "useMemo", "useEffect", "cameraRotationRef", code);
+  const point = { id: "point", position: [0, 2.5], height: 1.6, yaw: 0, pitch: 0, roll: 0 };
+  const object = render(point, point, 0, THREE, useMemo, useEffect, cameraRotationRef);
+  cameraRotationRef.current = { pointId: "point", position: [4, -3], height: 1.6, yaw: 0, pitch: 0, roll: 0 };
+  const rerendered = { ...point, position: [...point.position] };
+  expect(render(rerendered, rerendered, 0, THREE, useMemo, useEffect, cameraRotationRef)).toBe(object);
+  expect(cameraRotationRef.current.position).toEqual([4, -3]);
+  const committed = { ...point, position: [4, -3] };
+  const updatedObject = render(committed, committed, 0, THREE, useMemo, useEffect, cameraRotationRef);
+  expect(updatedObject.position.set).toHaveBeenCalledWith(4, 1.6, -3);
+  expect(cameraRotationRef.current.position).toEqual([4, -3]);
 });

@@ -48,6 +48,7 @@ export function ExhibitionLandingClient({ exhibition, creatorName, placedArtwork
           roomDepth={roomDepth}
           viewerSpawn={viewerSpawn}
           levelElevation={activeLevel?.elevation ?? 0}
+          levelId={activeLevel?.id}
           wallColor={exhibition.wallColor}
           wallSegments={wallSegments}
           doors={sceneDoors}
