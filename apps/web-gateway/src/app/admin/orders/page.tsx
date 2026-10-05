@@ -308,7 +308,7 @@ function AdminOrdersView() {
 
 export default function AdminOrdersPage() {
   return (
-    <PageContainer className="py-16">
+    <PageContainer className="py-10">
       <RequireRole role="admin">
         <Suspense fallback={null}>
           <AdminOrdersView />

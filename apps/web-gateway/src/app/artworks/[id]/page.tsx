@@ -20,7 +20,7 @@ export async function generateMetadata({
   params,
 }: ArtworkDetailPageProps): Promise<Metadata> {
   const { id } = await params;
-  const artwork = await findArtwork(id);
+  const artwork = await findArtwork(id, { pricing: "effective" });
   const visible = artwork && artwork.verificationStatus === "verified" ? artwork : null;
   return {
     title: visible ? visible.title : "Artwork",
@@ -34,7 +34,7 @@ export default async function ArtworkDetailPage({
   params,
 }: ArtworkDetailPageProps) {
   const { id } = await params;
-  const artwork = await findArtwork(id);
+  const artwork = await findArtwork(id, { pricing: "effective" });
   // Public detail is verified-only — a pending/rejected artwork's direct
   // URL must 404 the same as a nonexistent one, not just be missing from
   // the listing (the artist's own view goes through /artist/artworks/[id]/edit).

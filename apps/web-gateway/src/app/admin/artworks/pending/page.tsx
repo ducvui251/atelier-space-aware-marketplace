@@ -279,7 +279,7 @@ function PendingArtworksQueue() {
 
 export default function PendingArtworksPage() {
   return (
-    <PageContainer className="py-16">
+    <PageContainer className="py-10">
       <RequireRole role="admin">
         <Suspense fallback={null}>
           <PendingArtworksQueue />

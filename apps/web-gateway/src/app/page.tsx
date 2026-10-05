@@ -3,7 +3,6 @@ import { ArrowRight, ImageOff } from "lucide-react";
 import { Hero } from "@/components/home/Hero";
 import { StyleTiles } from "@/components/home/StyleTiles";
 import { SpaceTeaser } from "@/components/home/SpaceTeaser";
-import { EditorialBand } from "@/components/home/EditorialBand";
 import { Section } from "@/components/layout/Section";
 import { SectionHeader } from "@/components/layout/SectionHeader";
 import { PageContainer } from "@/components/layout/PageContainer";
@@ -170,13 +169,6 @@ export default async function HomePage() {
               description="Artist profiles will appear here as they join the platform."
             />
           )}
-        </PageContainer>
-      </Section>
-
-      {/* Editorial */}
-      <Section spacing="compact">
-        <PageContainer>
-          <EditorialBand />
         </PageContainer>
       </Section>
     </>

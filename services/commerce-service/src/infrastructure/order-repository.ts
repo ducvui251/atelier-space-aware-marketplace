@@ -94,13 +94,69 @@ export async function listOrdersByIds(ids: string[]): Promise<Order[]> {
  * Aggregate figures for Admin's overview. Admin does not query
  * commerce.orders directly — it calls this instead.
  */
-export async function getCommerceStats(): Promise<{ totalOrders: number; revenue: number }> {
-  const rows = await query<{ total_orders: string; revenue: string | null }>(
+/**
+ * The one definition of money collected, used by every revenue figure and chart
+ * (admin card and trend, artist Received and trend): a successful, unrefunded
+ * payment on an order that moved past pending/confirmed.
+ */
+export const PAID_ORDER_SQL = `p.status = 'success' and o.status not in ('pending', 'confirmed')`;
+
+/** Checkout sessions live 30 minutes at Stripe; the sweeper waits 5 more. */
+export const CHECKOUT_WINDOW_MINUTES = 35;
+
+export async function getCommerceStats(): Promise<{ totalOrders: number; revenue: number; paidOrders: number; awaitingPayment: number; statusCounts: Record<string, number> }> {
+  const rows = await query<{ total_orders: string; revenue: string | null; paid_orders: string; awaiting_payment: string | null }>(
     `select count(*)::text as total_orders,
-            coalesce(sum(total_amount) filter (where status <> 'cancelled'), 0)::text as revenue
-     from commerce.orders`,
+            coalesce(sum(o.total_amount) filter (where ${PAID_ORDER_SQL}), 0)::text as revenue,
+            (count(*) filter (where ${PAID_ORDER_SQL}))::text as paid_orders,
+            coalesce(sum(o.total_amount) filter (
+              where o.status = 'pending'
+                and o.created_at > now() - interval '${CHECKOUT_WINDOW_MINUTES} minutes'
+                and exists (select 1 from commerce.checkout_sessions cs where cs.status = 'open' and cs.order_ids ? o.id::text)
+            ), 0)::text as awaiting_payment
+     from commerce.orders o
+     left join commerce.payments p on p.order_id = o.id`,
   );
-  return { totalOrders: Number(rows[0]?.total_orders ?? 0), revenue: Number(rows[0]?.revenue ?? 0) };
+  const statusRows = await query<{ status: string; count: string }>(`select status, count(*)::text as count from commerce.orders group by status`);
+  return {
+    totalOrders: Number(rows[0]?.total_orders ?? 0),
+    revenue: Number(rows[0]?.revenue ?? 0),
+    paidOrders: Number(rows[0]?.paid_orders ?? 0),
+    awaitingPayment: Number(rows[0]?.awaiting_payment ?? 0),
+    statusCounts: Object.fromEntries(statusRows.map((row) => [row.status, Number(row.count)])),
+  };
+}
+
+type TrendPeriod = "day" | "week" | "month";
+
+/**
+ * Revenue per bucket with every bucket in the range present (0 when nothing was
+ * paid), bucketed in UTC. `artworkIds` narrows it to one artist's works.
+ */
+async function revenueSeries(range: { from: string; to: string; period: TrendPeriod; artworkIds?: string[] }): Promise<{ period: string; amount: number }[]> {
+  const rows = await query<{ bucket: string; amount: string }>(
+    `with buckets as (
+       select generate_series(date_trunc($3, $1::date::timestamp), date_trunc($3, $2::date::timestamp), ('1 ' || $3)::interval) as bucket
+     ), sums as (
+       select date_trunc($3, o.created_at at time zone 'UTC') as bucket, sum(o.total_amount) as amount
+       from commerce.orders o
+       join commerce.payments p on p.order_id = o.id
+       where ${PAID_ORDER_SQL}
+         and (o.created_at at time zone 'UTC') >= $1::date
+         and (o.created_at at time zone 'UTC') < $2::date + interval '1 day'
+         and ($4::uuid[] is null or o.artwork_id = any($4::uuid[]))
+       group by 1
+     )
+     select to_char(b.bucket, 'YYYY-MM-DD') as bucket, coalesce(s.amount, 0)::text as amount
+     from buckets b left join sums s on s.bucket = b.bucket
+     order by b.bucket`,
+    [range.from, range.to, range.period, range.artworkIds ?? null],
+  );
+  return rows.map((row) => ({ period: row.bucket, amount: Number(row.amount) }));
+}
+
+export function getRevenueTrend(range: { from: string; to: string; period: TrendPeriod }): Promise<{ period: string; amount: number }[]> {
+  return revenueSeries(range);
 }
 
 /**
@@ -143,7 +199,7 @@ export async function getArtistEarnings(
     // excluded every order placed today until the next day's default `to`
     // rolled forward.
     `select
-       coalesce(sum(o.total_amount) filter (where p.status = 'success' and o.status not in ('pending', 'confirmed')), 0)::text as received,
+       coalesce(sum(o.total_amount) filter (where ${PAID_ORDER_SQL}), 0)::text as received,
        -- Pending payment = money was taken but the order never advanced past
        -- pending/confirmed (a fault somewhere in the flow). Abandoned or
        -- cancelled checkouts are not pending payment. Keep in sync with
@@ -161,15 +217,7 @@ export async function getArtistEarnings(
     [artworkIds, options.from, options.to],
   );
 
-  const trendRows = await query<{ bucket: string; net: string | null }>(
-    `select date_trunc($4, o.created_at)::text as bucket,
-            coalesce(sum(o.total_amount) filter (where p.status = 'success'), 0)::text as net
-     from commerce.orders o
-     left join commerce.payments p on p.order_id = o.id
-     where o.artwork_id = any($1::uuid[]) and o.created_at >= $2::timestamptz and o.created_at < $3::date + interval '1 day'
-     group by bucket order by bucket`,
-    [artworkIds, options.from, options.to, options.period],
-  );
+  const trend = (await revenueSeries({ from: options.from, to: options.to, period: options.period, artworkIds })).map((point) => ({ period: point.period, net: point.amount }));
 
   const row = totals[0];
   return {
@@ -184,7 +232,7 @@ export async function getArtistEarnings(
       cancelled: Number(row?.cancelled ?? 0),
       refunded: Number(row?.refunded_count ?? 0),
     },
-    trend: trendRows.map((t) => ({ period: t.bucket, net: Number(t.net ?? 0) })),
+    trend,
   };
 }
 

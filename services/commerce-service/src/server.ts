@@ -1,15 +1,16 @@
 import { createHash } from "node:crypto";
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import { createLogger } from "@atelier/config/logger";
-import { AdminOrdersQuerySchema, ArtistEarningsQuerySchema, ArtistTopArtworksQuerySchema, CartAddRequestSchema, CheckoutCancelRequestSchema, CheckoutConfirmRequestSchema, CheckoutRequestSchema, ConfirmReceivedRequestSchema, OrderReviewRequestSchema, ShipOrderRequestSchema, ShippingQuoteRequestSchema, StripeWebhookRelaySchema, parseBody, type Artwork } from "@atelier/contracts";
+import { AdminOrdersQuerySchema, MAX_ANALYTICS_RANGE_DAYS, isRangeWithinDays, RevenueTrendQuerySchema, ArtistEarningsQuerySchema, ArtistTopArtworksQuerySchema, CartAddRequestSchema, CheckoutCancelRequestSchema, CheckoutConfirmRequestSchema, CheckoutRequestSchema, ConfirmReceivedRequestSchema, OrderReviewRequestSchema, ShipOrderRequestSchema, ShippingQuoteRequestSchema, StripeWebhookRelaySchema, parseBody, type Artwork } from "@atelier/contracts";
 import { runOutboxPublisher } from "@atelier/events";
 import { ping } from "@atelier/persistence";
 import { resolveCartArtworks } from "./application/checkout-cart.ts";
 import { interpretReservationResponse, type ReservationResponseResult } from "./application/reservation-response.ts";
+import { sweepAbandonedCheckouts } from "./application/abandoned-checkouts.ts";
 import { health } from "./health.ts";
 import { addCartItem, listCart, removeCartItem } from "./infrastructure/cart-repository.ts";
-import { confirmCheckoutSession, findOpenCheckoutSessionByOrder, findOpenCheckoutSessionForBuyer, findPendingOrderArtworkIds, getCheckoutSession, getIdempotencyRecord, handleChargeRefunded, handlePaymentFailed, persistPendingCheckout, recordPaymentEvent, saveCheckoutSession, saveIdempotencyRecord } from "./infrastructure/commerce-repository.ts";
-import { getArtistEarnings, getArtistTopSellingArtworks, getCommerceStats, listAllOrdersForAdmin, listOrders, listOrdersByIds } from "./infrastructure/order-repository.ts";
+import { findStaleOpenCheckoutSessions, confirmCheckoutSession, findOpenCheckoutSessionByOrder, findOpenCheckoutSessionForBuyer, findPendingOrderArtworkIds, getCheckoutSession, getIdempotencyRecord, handleChargeRefunded, handlePaymentFailed, persistPendingCheckout, recordPaymentEvent, saveCheckoutSession, saveIdempotencyRecord } from "./infrastructure/commerce-repository.ts";
+import { CHECKOUT_WINDOW_MINUTES, getArtistEarnings, getArtistTopSellingArtworks, getCommerceStats, getRevenueTrend, listAllOrdersForAdmin, listOrders, listOrdersByIds } from "./infrastructure/order-repository.ts";
 import { confirmReceived, getOrderTrackingStatus, listArtistOrders, saveReview, shipOrder } from "./infrastructure/order-actions-repository.ts";
 import { createCheckoutSession, retrieveCheckoutSession, retrievePaymentIntent } from "./infrastructure/stripe-client.ts";
 import { getArtistOrigin } from "./infrastructure/shipping-repository.ts";
@@ -24,7 +25,7 @@ async function sourceArtworks(correlationId: string): Promise<Artwork[]> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 3000);
   try {
-    const response = await fetch(`${baseUrl.replace(/\/$/, "")}/v1/artist-artwork/artworks?status=all`, {
+    const response = await fetch(`${baseUrl.replace(/\/$/, "")}/v1/artist-artwork/artworks?status=all&pricing=effective`, {
       headers: { ...artistArtworkHeaders(), "x-correlation-id": correlationId },
       signal: controller.signal,
     });
@@ -241,7 +242,7 @@ const routes: Record<string, ServiceRouteHandler> = {
         state: parsed.data.shippingAddress.state,
       });
       const totalAmountFor = (item: Artwork) => item.price + (shippingFees.get(item.id) ?? 0);
-      const orders = await persistPendingCheckout({ buyerId, items: items.map((item) => ({ artworkId: item.id, editionType: item.editionType, totalAmount: totalAmountFor(item), currency: item.currency, title: item.title })), shippingAddress: parsed.data.shippingAddress, method: parsed.data.method, idempotencyKey }, correlationId);
+      const orders = await persistPendingCheckout({ buyerId, items: items.map((item) => ({ artworkId: item.id, editionType: item.editionType, totalAmount: totalAmountFor(item), currency: item.currency, title: item.title, listPrice: item.originalPrice, discountPercent: item.discountPercent })), shippingAddress: parsed.data.shippingAddress, method: parsed.data.method, idempotencyKey }, correlationId);
       const gatewayUrl = (process.env.WEB_GATEWAY_URL ?? "http://localhost:3000").replace(/\/$/, "");
       const session = await createCheckoutSession({
         buyerId,
@@ -414,6 +415,14 @@ const routes: Record<string, ServiceRouteHandler> = {
     const items = await listArtistOrders(artistId, paymentFilter);
     return writeServiceJson(response, 200, { items, total: items.length }, correlationId);
   },
+  "GET /v1/commerce/revenue-trend": async ({ url, response, correlationId }) => {
+    const parsed = parseBody(RevenueTrendQuerySchema, Object.fromEntries(url.searchParams.entries()));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    if (!isRangeWithinDays(parsed.data.from, parsed.data.to, MAX_ANALYTICS_RANGE_DAYS)) {
+      return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: `from must be on or before to, within ${MAX_ANALYTICS_RANGE_DAYS} days`, correlationId, field: "from", retryable: false });
+    }
+    return writeServiceJson(response, 200, { series: await getRevenueTrend(parsed.data) }, correlationId);
+  },
   "GET /v1/commerce/artist-earnings": async ({ url, response, correlationId }) => {
     const artistId = url.searchParams.get("artistId");
     if (!artistId) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "artistId is required", correlationId, field: "artistId", retryable: false });
@@ -424,6 +433,9 @@ const routes: Record<string, ServiceRouteHandler> = {
     const from = parsed.data.from
       ? new Date(`${parsed.data.from}T00:00:00.000Z`)
       : new Date(to.getTime() - 90 * 24 * 60 * 60 * 1000);
+    if (!isRangeWithinDays(from.toISOString(), to.toISOString(), MAX_ANALYTICS_RANGE_DAYS)) {
+      return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: `from must be on or before to, within ${MAX_ANALYTICS_RANGE_DAYS} days`, correlationId, field: "from", retryable: false });
+    }
     const earnings = await getArtistEarnings(artistId, { period: parsed.data.period, from: from.toISOString(), to: to.toISOString() });
     return writeServiceJson(response, 200, earnings, correlationId);
   },
@@ -510,3 +522,34 @@ if (process.env.EVENT_BROKER_URL) {
     producer: "commerce",
   });
 }
+
+/**
+ * Stripe's checkout.session.expired webhook is the normal way an abandoned
+ * checkout closes, but it can be late or never arrive (local dev, outages), which
+ * left orders pending forever and inflated the dashboards. This sweep closes
+ * them on our own clock, after asking Stripe so a paid session is never touched.
+ */
+async function runAbandonedCheckoutSweep(): Promise<void> {
+  const correlationId = crypto.randomUUID();
+  try {
+    const result = await sweepAbandonedCheckouts({
+      findStale: findStaleOpenCheckoutSessions,
+      stripeStatus: async (id) => {
+        try {
+          return (await retrieveCheckoutSession(id)).payment_status === "paid" ? "paid" : "unpaid";
+        } catch {
+          return "unknown";
+        }
+      },
+      expire: handlePaymentFailed,
+      release: releaseReservationsBestEffort,
+      log: (level, message, meta) => logger[level](message, { correlationId, ...meta }),
+    }, CHECKOUT_WINDOW_MINUTES, correlationId);
+    if (result.expired > 0 || result.skipped > 0) logger.info("swept abandoned checkouts", { correlationId, ...result });
+  } catch (error) {
+    logger.error("abandoned checkout sweep failed", { correlationId, error: String(error) });
+  }
+}
+
+setTimeout(runAbandonedCheckoutSweep, 15_000);
+setInterval(runAbandonedCheckoutSweep, 5 * 60_000);

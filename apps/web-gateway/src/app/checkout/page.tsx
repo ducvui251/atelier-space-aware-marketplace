@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ArtworkImage } from "@/components/artwork/ArtworkImage";
 import { cn, formatPrice } from "@/lib/utils";
+import { PriceDisplay } from "@/components/artwork/PriceDisplay";
 import { useAuth, useCart } from "@/lib/client/hooks";
 import { apiFetch, ApiError } from "@/lib/client/api";
 import type { ShippingQuote } from "@/types";
@@ -38,6 +39,11 @@ function CheckoutView() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { items, total, refresh: refreshCart } = useCart();
+  // The summary must show what Stripe will charge now, not what the cart held when it was last loaded.
+  React.useEffect(() => {
+    void refreshCart();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const { currentUser } = useAuth();
   const [formError, setFormError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
@@ -231,9 +237,7 @@ function CheckoutView() {
               </div>
               <div className="flex-1">
                 <p className="text-body-sm text-foreground">{artwork.title}</p>
-                <p className="text-caption text-muted-foreground">
-                  {formatPrice(artwork.price, artwork.currency)}
-                </p>
+                <PriceDisplay price={artwork.price} currency={artwork.currency} originalPrice={artwork.originalPrice} discountPercent={artwork.discountPercent} className="text-caption font-normal text-muted-foreground" />
               </div>
             </div>
           ))}

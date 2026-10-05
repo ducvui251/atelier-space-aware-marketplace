@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { sweepAbandonedCheckouts } from "../src/application/abandoned-checkouts.ts";
+
+function deps(overrides = {}) {
+  const calls = { expire: [], release: [], logs: [] };
+  return {
+    calls,
+    deps: {
+      findStale: async () => [],
+      stripeStatus: async () => "unpaid",
+      expire: async (orderIds) => { calls.expire.push(orderIds); return { reservationIds: [`r-${orderIds[0]}`] }; },
+      release: async (ids) => { calls.release.push(ids); },
+      log: (level, message) => calls.logs.push([level, message]),
+      ...overrides,
+    },
+  };
+}
+
+const sessions = [
+  { stripeSessionId: "s1", orderIds: ["o1"] },
+  { stripeSessionId: "s2", orderIds: ["o2"] },
+  { stripeSessionId: "s3", orderIds: ["o3"] },
+];
+
+test("expires an unpaid stale session and releases its reservations", async () => {
+  const { deps: d, calls } = deps({ findStale: async () => [sessions[0]] });
+  assert.deepEqual(await sweepAbandonedCheckouts(d, 35, "c"), { expired: 1, skipped: 0 });
+  assert.deepEqual(calls.expire, [["o1"]]);
+  assert.deepEqual(calls.release, [["r-o1"]]);
+});
+
+test("never expires a session Stripe reports as paid, and warns about it once", async () => {
+  const { deps: d, calls } = deps({ findStale: async () => [sessions[0], sessions[1]], stripeStatus: async () => "paid" });
+  assert.deepEqual(await sweepAbandonedCheckouts(d, 35, "c"), { expired: 0, skipped: 2 });
+  assert.deepEqual(calls.expire, []);
+  assert.deepEqual(calls.logs, [["warn", "checkout paid at Stripe but still open locally, needs confirmation"]]);
+});
+
+test("never expires a session Stripe cannot be asked about", async () => {
+  const { deps: d, calls } = deps({ findStale: async () => [sessions[0]], stripeStatus: async () => "unknown" });
+  assert.deepEqual(await sweepAbandonedCheckouts(d, 35, "c"), { expired: 0, skipped: 1 });
+  assert.deepEqual(calls.expire, []);
+});
+
+test("one failing session does not stop the rest", async () => {
+  const { deps: d, calls } = deps({
+    findStale: async () => sessions,
+    expire: async (orderIds) => {
+      if (orderIds[0] === "o2") throw new Error("boom");
+      calls.expire.push(orderIds);
+      return { reservationIds: [] };
+    },
+  });
+  assert.deepEqual(await sweepAbandonedCheckouts(d, 35, "c"), { expired: 2, skipped: 1 });
+  assert.deepEqual(calls.expire, [["o1"], ["o3"]]);
+  assert.deepEqual(calls.logs.map(([level]) => level), ["error"]);
+});
+
+test("asks for sessions older than the given number of minutes", async () => {
+  let asked;
+  const { deps: d } = deps({ findStale: async (minutes) => { asked = minutes; return []; } });
+  await sweepAbandonedCheckouts(d, 35, "c");
+  assert.equal(asked, 35);
+});

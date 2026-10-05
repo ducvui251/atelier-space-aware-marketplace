@@ -1,12 +1,13 @@
 import { createServiceServer, getPort, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import { createLogger } from "@atelier/config/logger";
-import { ArtworkSearchQuerySchema, CollectionsListResponseSchema, parseBody, type Artwork } from "@atelier/contracts";
+import { applySale, ArtworkSearchQuerySchema, CollectionsListResponseSchema, parseBody, type Artwork } from "@atelier/contracts";
 import { ArtworkPublishedPayloadSchema, ArtworkReservedPayloadSchema, ArtworkSoldPayloadSchema, ArtworkVerifiedPayloadSchema } from "@atelier/contracts/events";
 import { consumeEvents } from "@atelier/events";
 import { ping } from "@atelier/persistence";
 import { health } from "./health.ts";
 import { searchArtworks } from "./domain/search-rules.ts";
 import { findCollectionBySlug, listCollectionArtworkIds, listCollections } from "./infrastructure/collections-repository.ts";
+import { getActiveSale } from "./infrastructure/active-sale.ts";
 import { listReadModel, removeReadModelArtwork, syncReadModel, upsertReadModelArtwork } from "./infrastructure/read-model-repository.ts";
 
 async function sourceArtworks(): Promise<Artwork[]> {
@@ -65,11 +66,18 @@ async function handleArtworkEvent(event: { type: string; payload: unknown }): Pr
 
 const logger = createLogger("catalog-discovery");
 
+/** Read model stays at base price; the live sale is applied when answering, so filters and cards agree. */
+async function readModelWithSale(): Promise<Artwork[]> {
+  const [artworks, sale] = await Promise.all([listReadModel(), getActiveSale()]);
+  const now = new Date();
+  return sale ? artworks.map((artwork) => applySale(artwork, sale, now)) : artworks;
+}
+
 const routes: Record<string, ServiceRouteHandler> = {
   "GET /v1/catalog/artworks": async ({ url, response, correlationId }) => {
     const parsed = parseBody(ArtworkSearchQuerySchema, Object.fromEntries(url.searchParams.entries()));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
-    const matched = searchArtworks(await listReadModel(), parsed.data);
+    const matched = searchArtworks(await readModelWithSale(), parsed.data);
     const { page, limit } = parsed.data;
     // page/limit are both optional with no default (see ArtworkSearchQuerySchema)
     // specifically so a caller that omits them still gets the full matched
@@ -110,7 +118,7 @@ const routes: Record<string, ServiceRouteHandler> = {
     const collection = await findCollectionBySlug(slug);
     if (!collection) return writeServiceError(response, 404, { code: "NOT_FOUND", message: "Collection not found", correlationId, retryable: false });
     const itemIds = await listCollectionArtworkIds(collection.id);
-    const byId = new Map((await listReadModel()).map((artwork) => [artwork.id, artwork]));
+    const byId = new Map((await readModelWithSale()).map((artwork) => [artwork.id, artwork]));
     // Preserves collection_items.sort_order (the curated order); an id with
     // no read-model match (artwork since unverified/removed) is dropped
     // rather than surfaced as a broken card.

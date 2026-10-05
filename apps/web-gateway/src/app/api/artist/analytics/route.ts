@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
-import { ArtistEarningsQuerySchema, type ArtistArtworkViews, type ArtistAudience, type ArtistEarnings, type ArtworkSaveCount, type ArtworkSaleCount } from "@atelier/contracts";
+import { ArtistEarningsQuerySchema, MAX_ANALYTICS_RANGE_DAYS, isRangeWithinDays, type ArtistArtworkViews, type ArtistAudience, type ArtistEarnings, type ArtworkSaveCount, type ArtworkSaleCount } from "@atelier/contracts";
 import { getAuthUser, requireRole } from "@/lib/server/auth";
 import { json, errorResponse } from "@/lib/server/respond";
 import { listArtistArtworks } from "@/lib/gateway/clients/artwork.client";
+import { selectActiveRows } from "@/lib/artist-performance";
 import { getArtistEarnings, getArtistTopArtworks } from "@/lib/gateway/clients/commerce.client";
 import { getArtistAudience, getArtistSaves, getArtistViews } from "@/lib/gateway/clients/recommendation.client";
 
@@ -47,16 +48,15 @@ export async function GET(request: NextRequest) {
     date.setUTCDate(date.getUTCDate() - 89);
     return date.toISOString().slice(0, 10);
   })();
-  if (from > to) return errorResponse("Analytics from date must be on or before to date", 400);
+  if (!isRangeWithinDays(from, to, MAX_ANALYTICS_RANGE_DAYS)) return errorResponse(`Analytics range must be at most ${MAX_ANALYTICS_RANGE_DAYS} days and from must be on or before to`, 400);
   // Follower growth is compared over the selected date range, so the card matches the filter.
   const periodDays = Math.min(365, Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1);
 
   const [earningsResult, topArtworksResult, audienceResult, savesResult, viewsResult, artworksResult] = await Promise.allSettled([
     getArtistEarnings(artistId, { period, from, to }, DEPENDENCY_TIMEOUT_MS, correlationId),
-    // 20 (the API's max) rather than 5 — Artwork performance below needs
-    // every recently-sold artwork's sale data to sort by recency, not just
-    // the top 5 by count.
-    getArtistTopArtworks(artistId, { from, to, limit: 20 }, DEPENDENCY_TIMEOUT_MS, correlationId),
+    // 500 (the API's max): the performance table needs the sales of every artwork that sold in the
+    // range, not just the first few, or a prolific artist's later sales would read as zero.
+    getArtistTopArtworks(artistId, { from, to, limit: 500 }, DEPENDENCY_TIMEOUT_MS, correlationId),
     getArtistAudience(artistId, periodDays, DEPENDENCY_TIMEOUT_MS, correlationId),
     getArtistSaves(artistId, DEPENDENCY_TIMEOUT_MS, correlationId),
     getArtistViews(artistId, { from, to }, DEPENDENCY_TIMEOUT_MS, correlationId),
@@ -75,10 +75,10 @@ export async function GET(request: NextRequest) {
   const salesByArtwork = new Map((topArtworks.data?.items ?? []).map((s) => [s.artworkId, s]));
   const viewsByArtwork = new Map((views.data?.items ?? []).map((view) => [view.artworkId, view.views]));
 
-  const artworkPerformance = artworksSection.unavailable
+  const performance = artworksSection.unavailable
     ? null
-    : artworks
-        .map((artwork) => ({
+    : selectActiveRows(
+        artworks.map((artwork) => ({
           artworkId: artwork.id,
           title: artwork.title,
           imageUrl: artwork.imageUrl,
@@ -89,15 +89,8 @@ export async function GET(request: NextRequest) {
           salesCount: salesByArtwork.get(artwork.id)?.salesCount ?? 0,
           revenue: salesByArtwork.get(artwork.id)?.revenue ?? 0,
           lastSoldAt: salesByArtwork.get(artwork.id)?.lastSoldAt ?? null,
-        }))
-        // Recently sold first (an artist's most useful glance), then
-        // everything never sold in this window, in its original order.
-        .sort((a, b) => {
-          if (a.lastSoldAt && b.lastSoldAt) return b.lastSoldAt.localeCompare(a.lastSoldAt);
-          if (a.lastSoldAt) return -1;
-          if (b.lastSoldAt) return 1;
-          return 0;
-        });
+        })),
+      );
 
   const conversionUnavailable = views.unavailable || earnings.unavailable || !views.data || !earnings.data;
   const eligibleOrders = earnings.data
@@ -122,7 +115,7 @@ export async function GET(request: NextRequest) {
     earnings,
     audience,
     views,
-    artworkPerformance: { data: artworkPerformance, unavailable: artworksSection.unavailable },
+    artworkPerformance: { data: performance?.rows ?? null, unavailable: artworksSection.unavailable, total: performance?.total ?? 0 },
     conversion,
   });
 }

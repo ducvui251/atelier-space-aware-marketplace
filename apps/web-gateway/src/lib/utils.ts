@@ -1,5 +1,14 @@
 import { type ClassValue, clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
+
+// Custom `text-body-sm` etc. are font sizes; without this twMerge reads them as colors and drops `text-primary-foreground`.
+const twMerge = extendTailwindMerge({
+  extend: {
+    classGroups: {
+      "font-size": [{ text: ["display", "h1", "h2", "h3", "body-lg", "body", "body-sm", "label", "caption", "metadata", "price"] }],
+    },
+  },
+});
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -10,7 +19,9 @@ export function formatPrice(amount: number, currency: string): string {
     return new Intl.NumberFormat("en-US", {
       style: "currency",
       currency,
-      maximumFractionDigits: 0,
+      // Whole-dollar prices stay clean; a price with cents (every sale price can have them) shows them, so the label equals the charge.
+      minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+      maximumFractionDigits: 2,
     }).format(amount);
   } catch {
     return `${currency} ${amount}`;

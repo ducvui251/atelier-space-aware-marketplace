@@ -7,6 +7,7 @@ import {
   ArtistAudienceQuerySchema,
   ArtistEarningsQuerySchema,
   ArtistTopArtworksQuerySchema,
+  RevenueTrendQuerySchema,
   ArtistVerificationReviewRequestSchema,
   ArtworkArtistVerificationRequestSchema,
   ArtworkAvailabilityRequestSchema,
@@ -258,8 +259,22 @@ describe("ArtistTopArtworksQuerySchema", () => {
     if (result.success) expect(result.data.limit).toBe(5);
   });
 
-  it("rejects a limit above 20", () => {
-    expect(ArtistTopArtworksQuerySchema.safeParse({ limit: "21" }).success).toBe(false);
+  it("accepts a limit of 500 and rejects 501", () => {
+    expect(ArtistTopArtworksQuerySchema.safeParse({ limit: "500" }).success).toBe(true);
+    expect(ArtistTopArtworksQuerySchema.safeParse({ limit: "501" }).success).toBe(false);
+  });
+});
+
+describe("RevenueTrendQuerySchema", () => {
+  it("requires from and to and defaults period to day", () => {
+    expect(RevenueTrendQuerySchema.safeParse({ from: "2026-09-01" }).success).toBe(false);
+    const result = RevenueTrendQuerySchema.safeParse({ from: "2026-09-01", to: "2026-10-03" });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.period).toBe("day");
+  });
+  it("rejects a bad date and an unknown period", () => {
+    expect(RevenueTrendQuerySchema.safeParse({ from: "x", to: "2026-10-03" }).success).toBe(false);
+    expect(RevenueTrendQuerySchema.safeParse({ from: "2026-09-01", to: "2026-10-03", period: "year" }).success).toBe(false);
   });
 });
 

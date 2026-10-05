@@ -1,4 +1,4 @@
-import type { AdminNotification, AdminStats, Artist, Artwork, Complaint, Order, Shipment } from "@atelier/contracts";
+import type { PricingOverview, AdminNotification, AdminStats, Artist, Artwork, Complaint, Order, Shipment } from "@atelier/contracts";
 import { requestService } from "../http-client";
 
 export function getVerificationQueue() { return requestService<{ artists: unknown[]; artworks: unknown[] }>("admin", "/v1/admin/verification-queue"); }
@@ -26,3 +26,10 @@ export function getAdminArtists(params: { status?: string }) {
 export function getAdminNotifications() { return requestService<{ items: AdminNotification[] }>("admin", "/v1/admin/notifications", { timeoutMs: 5000 }); }
 export function markNotificationRead(id: string) { return requestService<{ ok: boolean }>("admin", `/v1/admin/notifications/${encodeURIComponent(id)}/read`, { method: "POST" }); }
 export function markAllNotificationsRead() { return requestService<{ ok: boolean }>("admin", "/v1/admin/notifications/read-all", { method: "POST" }); }
+
+export type SiteBanner = { text: string; enabled: boolean };
+export function getSiteBanner() { return requestService<SiteBanner>("admin", "/v1/admin/site-banner", { timeoutMs: 2000 }); }
+export function saveSiteBanner(input: SiteBanner) { return requestService<SiteBanner>("admin", "/v1/admin/site-banner", { method: "PUT", body: input }); }
+/** The sale itself lives with the owner of prices, artist-artwork. */
+export function getPricingOverview() { return requestService<PricingOverview>("artist-artwork", "/v1/artist-artwork/pricing", { timeoutMs: 5000 }); }
+export function savePricing(input: Record<string, unknown>, actor: string) { return requestService<PricingOverview>("artist-artwork", "/v1/artist-artwork/pricing", { method: "PUT", body: { ...input, actor } }); }

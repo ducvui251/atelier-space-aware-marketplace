@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
   if (!user) return errorResponse("Unauthorized", 401);
 
   const { artworkIds } = await getCart(user.id);
-  const items = (await Promise.all(artworkIds.map((id) => findArtwork(id)))).filter((a): a is NonNullable<typeof a> => Boolean(a));
+  const items = (await Promise.all(artworkIds.map((id) => findArtwork(id, { pricing: "effective" })))).filter((a): a is NonNullable<typeof a> => Boolean(a));
   return json({ items, total: items.reduce((sum, a) => sum + a.price, 0) });
 }
 

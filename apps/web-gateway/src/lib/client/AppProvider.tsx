@@ -4,7 +4,7 @@ import * as React from "react";
 import type { AccountProfile, Artist, Artwork } from "@/types";
 import { apiFetch, ApiError } from "./api";
 
-type ActionResult = { success: true } | { error: string };
+type ActionResult = { success: true; role?: string } | { error: string };
 
 export interface AppContextValue {
   ready: boolean;
@@ -124,9 +124,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const login = React.useCallback(
     async (email: string, password: string): Promise<ActionResult> => {
       try {
-        await apiFetch("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+        const { user } = await apiFetch<{ user?: { role?: string } }>("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
         await refreshUser();
-        return { success: true };
+        return { success: true, role: user?.role };
       } catch (error) {
         return { error: error instanceof ApiError ? error.message : "Incorrect email or password." };
       }

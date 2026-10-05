@@ -14,8 +14,9 @@ import { FilterSelect } from "@/components/ui/filter-select";
 import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ArtworkImage } from "@/components/artwork/ArtworkImage";
-import { RevenueTrendChart } from "@/components/admin/RevenueTrendChart";
-import { formatPrice, latestUnpaidOnly } from "@/lib/utils";
+import { TrendChart } from "@/components/charts/TrendChart";
+import { AnimatedValue } from "@/components/charts/AnimatedValue";
+import { cn, formatPrice, latestUnpaidOnly } from "@/lib/utils";
 import { STAGES, stageOf } from "@/lib/order-stage";
 import { useApiResource } from "@/lib/client/hooks";
 import type { Artwork, Order, Shipment } from "@/types";
@@ -49,11 +50,12 @@ interface ArtistAnalyticsResponse {
   artistId: string;
   period: "day" | "week" | "month";
   from: string;
+  to: string;
   correlationId: string;
   earnings: Section<ArtistEarnings>;
   audience: Section<ArtistAudience>;
   views: Section<ArtistArtworkViews>;
-  artworkPerformance: Section<ArtworkPerformanceRow[]>;
+  artworkPerformance: Section<ArtworkPerformanceRow[]> & { total: number };
   conversion: { data: { eligibleOrders: number; views: number; rate: number | null } | null; unavailable: boolean; reason: string | null };
 }
 
@@ -83,12 +85,13 @@ function Delta({ pct }: { pct: number | null }) {
   );
 }
 
-function KpiCard({ label, value, onClick, delta, note }: { label: string; value: string; onClick?: () => void; delta?: number | null; note?: string }) {
+function KpiCard({ label, value, onClick, delta, note }: { label: string; value: ReactNode; onClick?: () => void; delta?: number | null; note?: string }) {
   const content = (
     <div className="h-full rounded-lg border border-border bg-surface p-5">
       <p className="text-caption text-muted-foreground">{label}</p>
-      <p className="mt-2 font-display text-h3 text-foreground">{value}</p>
-      {delta !== undefined ? <Delta pct={delta} /> : note ? <p className="mt-1 text-caption text-muted-foreground">{note}</p> : null}
+      <p className="mt-2 font-display text-h3 tabular-nums text-foreground">{value}</p>
+      {delta !== undefined ? <Delta pct={delta} /> : null}
+      {note ? <p className="mt-1 text-caption text-muted-foreground">{note}</p> : null}
     </div>
   );
   // Clicking opens the order list for this bucket right here as a popup
@@ -366,6 +369,23 @@ function PaymentOrdersDialog({ filter, onOpenChange }: { filter: PaymentFilter |
 }
 
 const ARTWORK_PAGE_SIZE = 10;
+/** Below this many views a conversion rate is noise, so none is shown. */
+const MIN_VIEWS_FOR_CONVERSION = 20;
+
+function orderCountsNote(counts: ArtistEarnings["orderCounts"]): string {
+  return `${counts.processing} processing, ${counts.shipped} shipped, ${counts.completed} completed, ${counts.cancelled} cancelled`;
+}
+
+type ConversionData = { eligibleOrders: number; views: number; rate: number | null } | null;
+
+function conversionLabel(data: ConversionData): string {
+  return data && data.rate !== null && data.views >= MIN_VIEWS_FOR_CONVERSION ? `${(data.rate * 100).toFixed(1)}%` : "—";
+}
+
+function conversionNote(data: ConversionData): string {
+  if (!data || data.rate === null || data.views < MIN_VIEWS_FOR_CONVERSION) return "Not enough views yet";
+  return `${data.eligibleOrders} orders from ${data.views} views`;
+}
 
 const RANGE_OPTIONS = [7, 30, 90] as const;
 type RangeDays = (typeof RANGE_OPTIONS)[number];
@@ -380,7 +400,6 @@ function rangeQuery(days: number, endOffsetDays = 0) {
   const to = addDays(new Date().toISOString().slice(0, 10), -endOffsetDays);
   return { from: addDays(to, -(days - 1)), to };
 }
-
 
 function ArtistAnalyticsView() {
   // Defaults to "day" rather than "month": grouping 90 days of activity
@@ -399,11 +418,13 @@ function ArtistAnalyticsView() {
     `/api/artist/analytics?period=${period}&from=${current.from}&to=${current.to}`,
   );
   // Preceding equal-length window, only used for the KPI deltas. Requested only
-  // once the current range has loaded: each call fans out to several services
+  // once the current range and grouping have loaded (stale data from the old grouping must not count): each call fans out to several services
   // under a 3s timeout, so firing both at once makes both time out.
-  const { data: prev } = useApiResource<ArtistAnalyticsResponse>(
-    data?.from === current.from ? `/api/artist/analytics?period=${period}&from=${previous.from}&to=${previous.to}` : null,
+  const { data: prevData } = useApiResource<ArtistAnalyticsResponse>(
+    data?.from === current.from && data.period === period ? `/api/artist/analytics?period=${period}&from=${previous.from}&to=${previous.to}` : null,
   );
+  // useApiResource keeps the old response while a new one loads; only compare against data for the window being compared.
+  const prev = prevData?.from === previous.from && prevData.to === previous.to ? prevData : null;
 
   return (
     <>
@@ -446,18 +467,20 @@ function ArtistAnalyticsView() {
         </div>
       ) : null}
 
-      {loading ? (
+      {loading && !data ? (
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-[88px] w-full rounded-lg" />
           ))}
         </div>
       ) : data ? (
-        <>
+        // While a new range or grouping loads, the previous figures stay on screen (dimmed) so the chart can move
+        // from the old bars to the new ones instead of the whole page blanking out.
+        <div aria-busy={loading} className={cn("transition-opacity duration-150 ease-out", loading && "opacity-60")}>
           <div className="mt-8 grid gap-4 sm:grid-cols-2">
             <KpiCard
               label="Views"
-              value={data.views.data ? String(data.views.data.totalViews) : "—"}
+              value={data.views.data ? <AnimatedValue value={data.views.data.totalViews} format={String} /> : "—"}
               delta={pctChange(data.views.data?.totalViews, prev?.views.data?.totalViews)}
               onClick={data.artworkPerformance.data ? () => setViewsOpen(true) : undefined}
             />
@@ -466,27 +489,33 @@ function ArtistAnalyticsView() {
             ) : (
               <KpiCard
                 label="Followers"
-                value={String(data.audience.data.totalFollowers)}
+                value={<AnimatedValue value={data.audience.data.totalFollowers} format={String} />}
                 note={`${data.audience.data.growth >= 0 ? "+" : ""}${data.audience.data.growth} in the last ${rangeDays} days`}
                 onClick={() => setFollowersOpen(true)}
               />
             )}
           </div>
 
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div className="mt-4 grid gap-4 sm:grid-cols-3">
             {data.earnings.unavailable || !data.earnings.data ? (
               <UnavailableCard label="Earnings" />
             ) : (
               <>
                 <KpiCard
                   label="Received"
-                  value={formatPrice(data.earnings.data.received, data.earnings.data.currency)}
+                  value={<AnimatedValue value={data.earnings.data.received} format={(n) => formatPrice(n, data.earnings.data!.currency)} />}
                   delta={pctChange(data.earnings.data.received, prev?.earnings.data?.received)}
+                  note={orderCountsNote(data.earnings.data.orderCounts)}
                   onClick={() => setPaymentPopup("received")}
                 />
                 <KpiCard
+                  label="Conversion"
+                  value={conversionLabel(data.conversion.data)}
+                  note={conversionNote(data.conversion.data)}
+                />
+                <KpiCard
                   label="Refunded"
-                  value={formatPrice(data.earnings.data.refunded, data.earnings.data.currency)}
+                  value={<AnimatedValue value={data.earnings.data.refunded} format={(n) => formatPrice(n, data.earnings.data!.currency)} />}
                   onClick={() => setPaymentPopup("refunded")}
                 />
               </>
@@ -498,7 +527,7 @@ function ArtistAnalyticsView() {
             {data.earnings.unavailable || !data.earnings.data ? (
               <UnavailableCard label="Revenue trend" />
             ) : (
-              <RevenueTrendChart
+              <TrendChart
                 label="Revenue received"
                 period={period}
                 series={data.earnings.data.trend.map((t) => ({ period: t.period, amount: t.net }))}
@@ -510,11 +539,13 @@ function ArtistAnalyticsView() {
           </div>
 
           <div className="mt-8">
-            <p className="mb-3 text-caption text-muted-foreground">Artwork performance</p>
+            <p className="mb-3 text-caption text-muted-foreground">
+              Artwork performance{data.artworkPerformance.data ? ` (${data.artworkPerformance.data.length} of ${data.artworkPerformance.total} artworks have activity)` : ""}
+            </p>
             {data.artworkPerformance.unavailable || !data.artworkPerformance.data ? (
               <UnavailableCard label="Artwork performance" />
             ) : data.artworkPerformance.data.length === 0 ? (
-              <p className="text-body-sm text-muted-foreground">No listings yet.</p>
+              <p className="text-body-sm text-muted-foreground">{data.artworkPerformance.total === 0 ? "No listings yet." : `None of your ${data.artworkPerformance.total} artworks has views, saves or sales in this range yet.`}</p>
             ) : (
               <>
                 <div className="overflow-x-auto rounded-lg border border-border">
@@ -568,7 +599,7 @@ function ArtistAnalyticsView() {
               </>
             )}
           </div>
-        </>
+        </div>
       ) : null}
 
       <FollowersDialog from={current.from} to={current.to} open={followersOpen} onOpenChange={setFollowersOpen} />

@@ -144,7 +144,7 @@ function ComplaintsQueue() {
 
 export default function AdminComplaintsPage() {
   return (
-    <PageContainer className="py-16">
+    <PageContainer className="py-10">
       <RequireRole role="admin">
         <Suspense fallback={null}>
           <ComplaintsQueue />

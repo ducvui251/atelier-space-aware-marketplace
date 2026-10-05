@@ -146,7 +146,7 @@ function AdminArtistsView() {
 
 export default function AdminArtistsPage() {
   return (
-    <PageContainer className="py-16">
+    <PageContainer className="py-10">
       <RequireRole role="admin">
         <Suspense fallback={null}>
           <AdminArtistsView />

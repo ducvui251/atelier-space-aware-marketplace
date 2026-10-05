@@ -8,7 +8,7 @@ import { getArtistArtworkSaves, getArtistArtworkViews, getArtworkViewLog, getArt
 
 async function sourceArtworks(): Promise<Artwork[]> {
   const baseUrl = process.env.ARTIST_ARTWORK_SERVICE_URL ?? "http://localhost:4103";
-  const response = await fetch(`${baseUrl.replace(/\/$/, "")}/v1/artist-artwork/artworks`, {
+  const response = await fetch(`${baseUrl.replace(/\/$/, "")}/v1/artist-artwork/artworks?pricing=effective`, {
     headers: process.env.ATELIER_INTERNAL_SERVICE_TOKEN ? { "x-service-token": process.env.ATELIER_INTERNAL_SERVICE_TOKEN } : {},
   });
   if (!response.ok) throw new Error(`Artist artwork service returned ${response.status}`);
