@@ -7,7 +7,7 @@ import { Box3, TextureLoader, Vector3, type Object3D } from "three";
 import { Suspense, useMemo } from "react";
 import { CeilingMesh } from "./CeilingMesh";
 import { DoorMesh } from "./DoorMesh";
-import { GalleryCeilingStructure } from "./GalleryCeilingStructure";
+import { GalleryCeilingStructure, CustomGalleryCeilingStructure } from "./GalleryCeilingStructure";
 import { Lighting } from "./Lighting";
 import { RoomFloor } from "./RoomFloor";
 import { WallMesh } from "./WallMesh";
@@ -70,6 +70,7 @@ interface ExhibitionSceneRendererProps {
   style?: ExhibitionSceneStyle;
   roofLoops?: DerivedRoofLoop[];
   showCeilings?: boolean;
+  waitForAssets?: boolean;
   selectedWallId?: string | null;
   onSelectWall?: (wallId: string) => void;
   onSelectStructure?: (kind: "door" | "window" | "stair", id: string) => void;
@@ -96,6 +97,7 @@ export function ExhibitionSceneRenderer({
   style,
   roofLoops: providedRoofLoops,
   showCeilings = true,
+  waitForAssets = false,
   selectedWallId,
   onSelectWall,
   onSelectStructure,
@@ -152,8 +154,8 @@ export function ExhibitionSceneRenderer({
     <>
       <color attach="background" args={[sceneStyle.environmentColor]} />
       <Lighting templateId={templateId} style={sceneStyle} />
-      {modelFile ? <Suspense fallback={null}><PremadeRoomModel path={`/pre-made-models/${modelFile}`} elevation={level.elevation} /></Suspense> : null}
-      {roomOption?.decor ? <Suspense fallback={null}><group position={[0, level.elevation, 0]}>{roomOption.decor.map((item, index) => <DecorModel key={`${item.file}-${index}`} {...item} />)}</group></Suspense> : null}
+      {modelFile ? waitForAssets ? <PremadeRoomModel path={`/pre-made-models/${modelFile}`} elevation={level.elevation} /> : <Suspense fallback={null}><PremadeRoomModel path={`/pre-made-models/${modelFile}`} elevation={level.elevation} /></Suspense> : null}
+      {roomOption?.decor ? waitForAssets ? <group position={[0, level.elevation, 0]}>{roomOption.decor.map((item, index) => <DecorModel key={`${item.file}-${index}`} {...item} />)}</group> : <Suspense fallback={null}><group position={[0, level.elevation, 0]}>{roomOption.decor.map((item, index) => <DecorModel key={`${item.file}-${index}`} {...item} />)}</group></Suspense> : null}
       <group>
         {levels.map((sceneLevel, index) => {
           const isEditingLevel = sceneLevel.id === activeLevelId;
@@ -175,7 +177,7 @@ export function ExhibitionSceneRenderer({
                     {showCeilings ? (
                       <>
                         <CeilingMesh loop={loop} color={sceneStyle.ceilingColor} map={sceneStyle.ceilingWallpaper ? wallpaperCeiling : concreteTexture} {...ceilingMaterial} />
-                        {rectangle ? <GalleryCeilingStructure {...rectangle} elevation={loop.ceilingElevation} /> : null}
+                        {rectangle ? <GalleryCeilingStructure {...rectangle} elevation={loop.ceilingElevation} /> : <CustomGalleryCeilingStructure points={loop.points} elevation={loop.ceilingElevation} />}
                       </>
                     ) : null}
                   </group>

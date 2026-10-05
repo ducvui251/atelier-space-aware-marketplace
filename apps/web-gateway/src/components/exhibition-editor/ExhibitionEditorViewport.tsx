@@ -268,7 +268,7 @@ function GuidedCameraGizmo({
     object.rotation.order = "YXZ";
     object.rotation.set(point.pitch, point.yaw, point.roll);
     return object;
-  }, [elevation, point.height, point.pitch, point.position, point.yaw, point.roll]);
+  }, [point.id, elevation, point.height, point.pitch, point.position[0], point.position[1], point.yaw, point.roll]);
 
   function updatePreview() {
     changed.current = true;
@@ -914,7 +914,7 @@ export function ExhibitionEditorViewport({ sceneContent, guidedCameraPoint, ...p
   const cameraRotationRef = useRef({ pointId: "", yaw: 0, pitch: 0, roll: 0, height: DEFAULT_GUIDED_CAMERA_HEIGHT, position: [0, 0] as [number, number] });
   useEffect(() => {
     if (guidedCameraPoint) cameraRotationRef.current = { pointId: guidedCameraPoint.id, yaw: guidedCameraPoint.yaw, pitch: guidedCameraPoint.pitch, roll: guidedCameraPoint.roll, height: guidedCameraPoint.height, position: guidedCameraPoint.position };
-  }, [guidedCameraPoint]);
+  }, [guidedCameraPoint?.id, guidedCameraPoint?.yaw, guidedCameraPoint?.pitch, guidedCameraPoint?.roll, guidedCameraPoint?.height, guidedCameraPoint?.position[0], guidedCameraPoint?.position[1]]);
 
   useEffect(() => {
     if (!guidedCameraPoint || contextLost) return;

@@ -211,6 +211,7 @@ function verificationBadge(artwork: Artwork) {
 }
 
 export function AddContentStep({
+  previewMode = false,
   workflowNavigation,
   exhibitionId,
   cameraPoseRef,
@@ -225,6 +226,7 @@ export function AddContentStep({
   onImagePlacementsChange,
   onSaveScene,
 }: {
+  previewMode?: boolean;
   workflowNavigation: ReactNode;
   exhibitionId: string;
   cameraPoseRef?: { current: EditorCameraPose | null };
@@ -586,7 +588,7 @@ export function AddContentStep({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (busy || !selectedPlacementId && !selectedUploadedImageId) return;
+      if (previewMode || busy || !selectedPlacementId && !selectedUploadedImageId) return;
       const target = event.target;
       if (target instanceof HTMLElement && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -604,7 +606,7 @@ export function AddContentStep({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [busy, selectedPlacement, selectedPlacementId, selectedUploadedImage, selectedUploadedImageId]);
+  }, [previewMode, busy, selectedPlacement, selectedPlacementId, selectedUploadedImage, selectedUploadedImageId]);
 
   async function saveLayout() {
     setBusy(true);
@@ -755,9 +757,30 @@ export function AddContentStep({
   return (
     <ExhibitionEditorStepLayout
       workflowNavigation={workflowNavigation}
+      fullscreen={isPreviewFullscreen}
       canvas={
-        <div className={`${isPreviewFullscreen ? "fixed inset-0 z-[60]" : "absolute inset-0"} overflow-hidden bg-muted`}>
-          <ExhibitionEditorViewport
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+
+          {placementsResource.loading ? <div className="pointer-events-none absolute inset-0 grid place-items-center text-caption text-muted-foreground">Loading gallery…</div> : null}
+          <div className="pointer-events-none absolute right-3 top-3 z-10">
+            <Button
+              type="button"
+              size="icon"
+              variant="outline"
+              className="pointer-events-auto bg-surface/90"
+              aria-label={isPreviewFullscreen ? "Exit fullscreen preview" : "Open fullscreen preview"}
+              title={isPreviewFullscreen ? "Exit fullscreen preview" : "Fullscreen preview"}
+              onClick={() => setIsPreviewFullscreen((value) => !value)}
+            >
+              {isPreviewFullscreen ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+            </Button>
+          </div>
+          <div className="pointer-events-none absolute bottom-3 left-3 rounded bg-surface/90 px-2.5 py-1.5 text-caption text-muted-foreground">
+            {isPickingRotationPivot ? "Click a point in the editor to set the rotation center · Esc to cancel" : "Left click select · Alt+left-drag orbit · middle-drag pan · right mouse + W/A/S/D fly · Q down / E up · hold Shift for 2× speed · scroll to zoom"}
+          </div>
+        </div>
+      }
+     viewport={<ExhibitionEditorViewport
             level={level}
             scene={scene}
             walls={walls}
@@ -803,7 +826,7 @@ export function AddContentStep({
                     rotationY: THREE.MathUtils.radToDeg(nextRotation[1]),
                     rotationZ: THREE.MathUtils.radToDeg(nextRotation[2]),
                   });
-                  return placement.id === selectedPlacementId && !isPickingRotationPivot ? (
+                  return !previewMode && placement.id === selectedPlacementId && !isPickingRotationPivot ? (
                     <ArtworkTransformGizmo
                       key={placement.id}
                       position={position}
@@ -826,8 +849,8 @@ export function AddContentStep({
                       heightMeters={(artwork.heightCm / 100) * placement.scale}
                       imageUrl={artwork.imageUrl}
                       frameColor={frameColorFor(placement.frameStyle)}
-                      selected={placement.id === selectedPlacementId}
-                      onSelect={isPickingRotationPivot ? undefined : onSelect}
+                      selected={!previewMode && placement.id === selectedPlacementId}
+                      onSelect={previewMode || isPickingRotationPivot ? undefined : onSelect}
                     />
                   );
                 })}
@@ -847,7 +870,7 @@ export function AddContentStep({
                       } }
                       : placement));
                   };
-                  return id === selectedUploadedImageId && !isPickingRotationPivot ? (
+                  return !previewMode && id === selectedUploadedImageId && !isPickingRotationPivot ? (
                     <ArtworkTransformGizmo
                       key={id}
                       position={position}
@@ -870,12 +893,12 @@ export function AddContentStep({
                       heightMeters={image.heightMeters}
                       imageUrl={image.imageUrl}
                       frameColor="#2a2622"
-                      selected={id === selectedUploadedImageId}
-                      onSelect={isPickingRotationPivot ? undefined : () => selectUploadedImage(id)}
+                      selected={!previewMode && id === selectedUploadedImageId}
+                      onSelect={previewMode || isPickingRotationPivot ? undefined : () => selectUploadedImage(id)}
                     />
                   );
                 })}
-                {pendingImage && pendingPlacement ? (
+                {!previewMode && pendingImage && pendingPlacement ? (
                   <ArtworkMesh
                     key={pendingImage.id}
                     position={[pendingPlacement.positionX, (levelElevationByWallId.get(pendingPlacement.wallId) ?? level.elevation) + pendingPlacement.positionY, pendingPlacement.positionZ]}
@@ -890,27 +913,7 @@ export function AddContentStep({
                 ) : null}
               </>
             }
-          />
-          {placementsResource.loading ? <div className="pointer-events-none absolute inset-0 grid place-items-center text-caption text-muted-foreground">Loading gallery…</div> : null}
-          <div className="pointer-events-none absolute right-3 top-3 z-10">
-            <Button
-              type="button"
-              size="icon"
-              variant="outline"
-              className="pointer-events-auto bg-surface/90"
-              aria-label={isPreviewFullscreen ? "Exit fullscreen preview" : "Open fullscreen preview"}
-              title={isPreviewFullscreen ? "Exit fullscreen preview" : "Fullscreen preview"}
-              onClick={() => setIsPreviewFullscreen((value) => !value)}
-            >
-              {isPreviewFullscreen ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
-            </Button>
-          </div>
-          <div className="pointer-events-none absolute bottom-3 left-3 rounded bg-surface/90 px-2.5 py-1.5 text-caption text-muted-foreground">
-            {isPickingRotationPivot ? "Click a point in the editor to set the rotation center · Esc to cancel" : "Left click select · Alt+left-drag orbit · middle-drag pan · right mouse + W/A/S/D fly · Q down / E up · hold Shift for 2× speed · scroll to zoom"}
-          </div>
-        </div>
-      }
-    >
+          />}>
       <div className="p-3">
         {artworkLibrary}
         <div className="flex items-center justify-between border-b border-border pb-2">
