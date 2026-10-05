@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { DEFAULT_GUIDED_CAMERA_HEIGHT, type Artwork, type ExhibitionPlacement, type ExhibitionSceneDoor, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneStair, type ExhibitionSceneStyle, type ExhibitionSceneWindow, type SceneWall } from "@atelier/contracts";
-import { PointerLockControls } from "@react-three/drei";
+import { DEFAULT_GUIDED_CAMERA_HEIGHT, type Artwork, type ExhibitionViewerSpawn, type ExhibitionPlacement, type ExhibitionSceneDoor, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneStair, type ExhibitionSceneStyle, type ExhibitionSceneWindow, type SceneWall } from "@atelier/contracts";
+import { ViewerPointerLockControls } from "./ViewerPointerLockControls";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { ROOM_DEPTH, ROOM_WIDTH, RoomEnvironment } from "../RoomEnvironment";
@@ -83,6 +83,7 @@ function GuidedTourCamera({ target, elevation }: { target: GuidedTourTarget | nu
 }
 
 interface ExhibitionLiveSceneProps {
+  viewerSpawn?: ExhibitionViewerSpawn;
   roomTemplateId?: string;
   roomWidth?: number;
   roomDepth?: number;
@@ -108,6 +109,7 @@ interface ExhibitionLiveSceneProps {
  * (the /exhibitions/demo spike, which uses a fixed 3-slot layout).
  */
 export function ExhibitionLiveScene({
+  viewerSpawn,
   roomTemplateId = "white-cube",
   roomWidth,
   roomDepth,
@@ -128,8 +130,9 @@ export function ExhibitionLiveScene({
   const [isLocked, setIsLocked] = useState(false);
   const [openDoorIds, setOpenDoorIds] = useState<Set<string>>(() => new Set());
   const modelDimensions = getExhibitionRoomOption(roomTemplateId)?.dimensionsMeters;
-  const resolvedRoomWidth = Math.max(roomWidth ?? ROOM_WIDTH, modelDimensions?.[0] ?? 0);
-  const resolvedRoomDepth = Math.max(roomDepth ?? ROOM_DEPTH, modelDimensions?.[2] ?? 0);
+  // A pre-made model's own footprint wins so a small room (e.g. 6 m wide) isn't walkable out to the default 10 m box.
+  const resolvedRoomWidth = modelDimensions?.[0] ?? roomWidth ?? ROOM_WIDTH;
+  const resolvedRoomDepth = modelDimensions?.[2] ?? roomDepth ?? ROOM_DEPTH;
 
   function toggleDoor(doorId: string) {
     setOpenDoorIds((current) => {
@@ -148,8 +151,7 @@ export function ExhibitionLiveScene({
   return (
     <>
       {!guidedTourTarget ? (
-        <PointerLockControls
-          selector="canvas"
+        <ViewerPointerLockControls
           onLock={() => handleLockChange(true)}
           onUnlock={() => handleLockChange(false)}
         />
@@ -157,7 +159,7 @@ export function ExhibitionLiveScene({
 
       <GuidedTourCamera target={guidedTourTarget} elevation={levelElevation} />
 
-      <Player paused={paused || Boolean(guidedTourTarget)} elevation={levelElevation} roomWidth={resolvedRoomWidth} roomDepth={resolvedRoomDepth} wallSegments={wallSegments} doors={doors} openDoorIds={openDoorIds} />
+      <Player spawn={viewerSpawn} paused={paused || Boolean(guidedTourTarget)} elevation={levelElevation} roomWidth={resolvedRoomWidth} roomDepth={resolvedRoomDepth} wallSegments={wallSegments} doors={doors} openDoorIds={openDoorIds} />
 
       <RoomEnvironment
         templateId={roomTemplateId}

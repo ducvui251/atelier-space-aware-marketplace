@@ -401,7 +401,6 @@ function rangeQuery(days: number, endOffsetDays = 0) {
   return { from: addDays(to, -(days - 1)), to };
 }
 
-
 function ArtistAnalyticsView() {
   // Defaults to "day" rather than "month": grouping 90 days of activity
   // into whole months can collapse everything into a single wide bar,

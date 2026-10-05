@@ -17,7 +17,7 @@ import { axisAlignedRectangle, galleryWindowForType } from "./gallery-window";
 import { deriveRoofLoops, type DerivedRoofLoop } from "./roof-geometry";
 import { materialPropertiesFor, resolveSceneStyle } from "./scene-style";
 import { configureSurfaceTexture, surfaceWallpaperTextureSource } from "./surface-textures";
-import { getExhibitionRoomOption } from "../exhibitions/exhibition-room-options";
+import { getExhibitionRoomOption, type DecorItem } from "../exhibitions/exhibition-room-options";
 
 const PREMADE_ROOM_NONSTRUCTURAL_NODES = /^(ambientlight.*|board|logo.*|sign|exit_sign|start|occupancy_.*|splash_.*|bench.*|fixtures_ovg_.*|lightfixtures|artistpanels.*|rails|inlay|props_ceiling|extinguisher|radiators|sun_.*|t_daylight_glow|daylight_ovg_glow|f_.*|cube)$/i;
 
@@ -43,6 +43,20 @@ function PremadeRoomModel({ path, elevation }: { path: string; elevation: number
   return <group position={[0, elevation, 0]}><primitive object={model} dispose={null} /></group>;
 }
 
+function DecorModel({ file, position, scale, rotationY = 0 }: DecorItem) {
+  const { scene } = useGLTF(`/pre-made-models/decor/${file}`);
+  const model = useMemo(() => {
+    const copy = scene.clone(true);
+    copy.updateMatrixWorld(true);
+    const bounds = new Box3().setFromObject(copy);
+    const center = bounds.getCenter(new Vector3());
+    copy.position.set(-center.x, -bounds.min.y, -center.z);
+    return copy;
+  }, [scene]);
+
+  return <group position={[position[0], 0, position[1]]} rotation-y={rotationY} scale={scale}><primitive object={model} dispose={null} /></group>;
+}
+
 interface ExhibitionSceneRendererProps {
   level: ExhibitionSceneLevel;
   levels?: ExhibitionSceneLevel[];
@@ -58,6 +72,7 @@ interface ExhibitionSceneRendererProps {
   showCeilings?: boolean;
   selectedWallId?: string | null;
   onSelectWall?: (wallId: string) => void;
+  onSelectStructure?: (kind: "door" | "window" | "stair", id: string) => void;
   onPaintWallpaper?: (wallId: string) => void;
   wallDrawingEnabled?: boolean;
   onWallPointerMove?: (event: ThreeEvent<PointerEvent>, wall: SceneWall) => void;
@@ -83,6 +98,7 @@ export function ExhibitionSceneRenderer({
   showCeilings = true,
   selectedWallId,
   onSelectWall,
+  onSelectStructure,
   onPaintWallpaper,
   wallDrawingEnabled = false,
   onWallPointerMove,
@@ -93,7 +109,8 @@ export function ExhibitionSceneRenderer({
   doorInteractionsEnabled = false,
 }: ExhibitionSceneRendererProps) {
   const sceneStyle = useMemo(() => resolveSceneStyle(style, templateId), [style, templateId]);
-  const modelFile = getExhibitionRoomOption(templateId)?.modelFile;
+  const roomOption = getExhibitionRoomOption(templateId);
+  const modelFile = roomOption?.modelFile;
   const placementOnlyWallIdSet = new Set(placementOnlyWallIds);
   const wallMaterial = materialPropertiesFor(sceneStyle.wallMaterial);
   const floorMaterial = materialPropertiesFor(sceneStyle.floorMaterial);
@@ -114,7 +131,7 @@ export function ExhibitionSceneRenderer({
   const windowsToRender = useMemo(() => (windows ?? []).flatMap((window) => {
     const wall = walls.find((candidate) => candidate.id === window.wallId);
     const geometry = wall ? galleryWindowForType(wall, window.type, window.along) : null;
-    return geometry ? [geometry] : [];
+    return geometry ? [{ ...geometry, id: window.id }] : [];
   }), [walls, windows]);
   const concreteTexture = useConcreteTexture(true);
   const [wallpaperWall, wallpaperFloor, wallpaperCeiling] = useLoader(TextureLoader, [
@@ -136,6 +153,7 @@ export function ExhibitionSceneRenderer({
       <color attach="background" args={[sceneStyle.environmentColor]} />
       <Lighting templateId={templateId} style={sceneStyle} />
       {modelFile ? <Suspense fallback={null}><PremadeRoomModel path={`/pre-made-models/${modelFile}`} elevation={level.elevation} /></Suspense> : null}
+      {roomOption?.decor ? <Suspense fallback={null}><group position={[0, level.elevation, 0]}>{roomOption.decor.map((item, index) => <DecorModel key={`${item.file}-${index}`} {...item} />)}</group></Suspense> : null}
       <group>
         {levels.map((sceneLevel, index) => {
           const isEditingLevel = sceneLevel.id === activeLevelId;
@@ -162,12 +180,7 @@ export function ExhibitionSceneRenderer({
                     ) : null}
                   </group>
                 );
-              }) : (
-                <mesh position={[0, sceneLevel.elevation - 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-                  <planeGeometry args={[sceneLevel.floor.width, sceneLevel.floor.depth]} />
-                  <meshStandardMaterial color={isHighlightedLevel ? "#1489ff" : sceneStyle.floorColor} map={isHighlightedLevel ? undefined : sceneStyle.floorWallpaper ? wallpaperFloor : concreteTexture} transparent={isHighlightedLevel || floorOpacity < 1} opacity={isHighlightedLevel ? 0.42 : floorOpacity} depthWrite={!isHighlightedLevel && floorOpacity === 1} {...floorMaterial} />
-                </mesh>
-              )}
+              }) : null}
 
               {levelWalls.map((wall) => (
                 <WallMesh
@@ -182,6 +195,7 @@ export function ExhibitionSceneRenderer({
                   allowPointerThrough={isEditingLevel && wallDrawingEnabled}
                   baseY={sceneLevel.elevation}
                   selected={isEditingLevel && wall.id === selectedWallId}
+                  onSelectWindow={isEditingLevel && onSelectStructure ? (id) => onSelectStructure("window", id) : undefined}
                   onSelect={isEditingLevel && onSelectWall ? () => onSelectWall(wall.id) : undefined}
                   onWallPointerMove={isEditingLevel ? onWallPointerMove : undefined}
                   onWallPointerDown={isEditingLevel ? onWallPointerDown : undefined}
@@ -193,8 +207,7 @@ export function ExhibitionSceneRenderer({
               {levelDoors.map((door) => {
                 const wall = levelWalls.find((candidate) => candidate.id === door.wallId);
                 return wall ? (
-                  <DoorMesh
-                    key={door.id}
+                  <group key={door.id} onClick={isEditingLevel && onSelectStructure ? (event) => { event.stopPropagation(); onSelectStructure("door", door.id); } : undefined}><DoorMesh
                     door={door}
                     wall={wall}
                     levelWalls={levelWalls}
@@ -202,10 +215,10 @@ export function ExhibitionSceneRenderer({
                     open={openDoorIds.has(door.id)}
                     interactive={isEditingLevel && doorInteractionsEnabled}
                     onToggle={onDoorToggle}
-                  />
+                  /></group>
                 ) : null;
               })}
-              {stairs.filter((stair) => stair.levelId === sceneLevel.id).map((stair) => <StaircaseMesh key={stair.id} stair={stair} elevation={sceneLevel.elevation} />)}
+              {stairs.filter((stair) => stair.levelId === sceneLevel.id).map((stair) => <group key={stair.id} onClick={isEditingLevel && onSelectStructure ? (event) => { event.stopPropagation(); onSelectStructure("stair", stair.id); } : undefined}><StaircaseMesh stair={stair} elevation={sceneLevel.elevation} /></group>)}
               {levels.length > 1 ? (
                 <Billboard position={[0, sceneLevel.elevation + 0.1, 0]}>
                   <Text

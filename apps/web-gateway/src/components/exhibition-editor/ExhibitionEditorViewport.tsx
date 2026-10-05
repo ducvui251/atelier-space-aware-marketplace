@@ -2,7 +2,7 @@
 
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Billboard, Grid, Line, OrbitControls, Text, TransformControls } from "@react-three/drei";
+import { Billboard, Grid, Line, OrbitControls, Text, TransformControls, View, PerspectiveCamera } from "@react-three/drei";
 import * as THREE from "three";
 import { DEFAULT_GUIDED_CAMERA_HEIGHT, MIN_GUIDED_CAMERA_HEIGHT, MAX_GUIDED_CAMERA_HEIGHT, type ExhibitionSceneDocument, type ExhibitionSceneDoor, type ExhibitionSceneLevel, type ExhibitionSceneStair, type ExhibitionSceneStyle, type ExhibitionSceneWall, type ExhibitionSceneWindow, type SceneWall } from "@atelier/contracts";
 import type { ThreeEvent } from "@react-three/fiber";
@@ -39,6 +39,7 @@ interface ExhibitionEditorViewportProps {
   guidedCameraPoint?: { id: string; title: string; position: [number, number]; yaw: number; pitch: number; roll: number; height: number };
   guidedCameraRotationRef?: { current: { pointId: string; yaw: number; pitch: number; roll: number; height: number; position: [number, number] } };
   onDeselectGuidedPoint?: () => void;
+  onDeselect?: () => void;
   onSelectGuidedPoint?: (pathId: string, pointId: string) => void;
   guidedCameraMode?: "translate" | "rotate";
   onGuidedCameraModeChange?: (mode: "translate" | "rotate") => void;
@@ -46,6 +47,12 @@ interface ExhibitionEditorViewportProps {
   onGuidedCameraMoveCommit?: (pointId: string, position: [number, number], height: number) => void;
   onGuidedCameraRotationCommit?: (pointId: string, yaw: number, pitch: number, roll: number) => void;
   selectedWallId: string | null;
+  selectedStructure?: { kind: "door" | "window" | "stair"; id: string } | null;
+  onSelectStructure?: (kind: "door" | "window" | "stair", id: string) => void;
+  onOpeningMove?: (kind: "door" | "window", id: string, along: number) => void;
+  onStairTransform?: (id: string, position: [number, number], rotationY: number) => void;
+  wallTransformMode?: "translate" | "rotate";
+  onWallTransformCommit?: (wallId: string, patch: Partial<ExhibitionSceneWall>) => void;
   onSelectWall: (wallId: string) => void;
   onPaintWallpaper?: (wallId: string) => void;
   onGroundPointerDown: (point: [number, number]) => boolean;
@@ -73,7 +80,9 @@ function Ground({
   onPointerDown,
   onPointerUp,
   onPointerCancel,
+  onDeselect,
 }: {
+  onDeselect?: () => void;
   elevation: number;
   onPointerDown: (point: [number, number], clientX: number, clientY: number) => void;
   onPointerUp: (point: [number, number], clientX: number, clientY: number) => void;
@@ -90,6 +99,7 @@ function Ground({
 
   return (
     <mesh
+      onClick={onDeselect ? (event) => { if (event.button === 0 && !event.altKey && event.delta <= 2) onDeselect(); } : undefined}
       position={[0, elevation - 0.02, 0]}
       rotation={[-Math.PI / 2, 0, 0]}
       onPointerDown={(event) => {
@@ -141,7 +151,7 @@ function WorkspaceBoundary({ elevation }: { elevation: number }) {
 
 function GuidedPointMarkers({ points, elevation, onSelectPoint }: { points: NonNullable<ExhibitionEditorViewportProps["guidedPoints"]>; elevation: number; onSelectPoint?: (pathId: string, pointId: string) => void }) {
   return points.map((point) => (
-    <group key={point.id} position={[point.position[0], elevation + 0.08, point.position[1]]} onPointerDown={onSelectPoint ? (event) => { if (event.button === 0) { event.stopPropagation(); onSelectPoint(point.pathId, point.id); } } : undefined}>
+    <group key={point.id} position={[point.position[0], elevation + 0.08, point.position[1]]} onClick={onSelectPoint ? (event) => event.stopPropagation() : undefined} onPointerDown={onSelectPoint ? (event) => { if (event.button === 0) { event.stopPropagation(); onSelectPoint(point.pathId, point.id); } } : undefined}>
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[0.28, 24]} />
         <meshBasicMaterial color={point.selected ? "#0284c7" : "#ffffff"} depthTest={false} />
@@ -164,6 +174,73 @@ function GuidedPointMarkers({ points, elevation, onSelectPoint }: { points: NonN
       </Billboard>
     </group>
   ));
+}
+
+function StructureTransformGizmo({ selected, walls, doors, windows, stairs, elevation, mode, onWallCommit, onOpeningMove, onStairTransform }: {
+  selected: NonNullable<ExhibitionEditorViewportProps["selectedStructure"]>;
+  walls: ExhibitionSceneWall[]; doors: ExhibitionSceneDoor[]; windows: ExhibitionSceneWindow[]; stairs: ExhibitionSceneStair[];
+  elevation: number; mode: "translate" | "rotate";
+  onWallCommit?: ExhibitionEditorViewportProps["onWallTransformCommit"];
+  onOpeningMove?: ExhibitionEditorViewportProps["onOpeningMove"];
+  onStairTransform?: ExhibitionEditorViewportProps["onStairTransform"];
+}) {
+  const stair = selected.kind === "stair" ? stairs.find((item) => item.id === selected.id) : undefined;
+  const opening = (selected.kind === "door" ? doors : windows).find((item) => item.id === selected.id);
+  const wall = walls.find((item) => item.id === opening?.wallId);
+  const object = useMemo(() => {
+    const object = new THREE.Object3D();
+    if (stair) {
+      object.position.set(stair.position[0], elevation + 1, stair.position[1]);
+      object.rotation.y = stair.rotationY ?? 0;
+    } else if (opening && wall) {
+      const length = Math.hypot(wall.end[0] - wall.start[0], wall.end[1] - wall.start[1]);
+      object.position.set(wall.start[0] + (wall.end[0] - wall.start[0]) * opening.along / length, elevation + 1.5, wall.start[1] + (wall.end[1] - wall.start[1]) * opening.along / length);
+      object.rotation.y = -Math.atan2(wall.end[1] - wall.start[1], wall.end[0] - wall.start[0]);
+    }
+    return object;
+  }, [stair, opening, wall, elevation]);
+  const changed = useRef(false);
+  if (wall && mode === "rotate" && onWallCommit) return <WallTransformGizmo wall={wall} elevation={elevation} mode={mode} onCommit={onWallCommit} />;
+  if (!stair && !wall) return null;
+  return <TransformControls object={object} mode={mode} space={stair ? "world" : "local"} showX={mode === "translate"} showY={mode === "rotate"} showZ={Boolean(stair) && mode === "translate"} size={0.8}
+    onMouseDown={() => { changed.current = false; }} onObjectChange={() => { changed.current = true; }}
+    onMouseUp={() => {
+      if (!changed.current) return;
+      changed.current = false;
+      if (stair) onStairTransform?.(stair.id, [object.position.x, object.position.z], object.rotation.y);
+      else if (wall && opening && selected.kind !== "stair") {
+        const dx = wall.end[0] - wall.start[0]; const dz = wall.end[1] - wall.start[1];
+        onOpeningMove?.(selected.kind, opening.id, ((object.position.x - wall.start[0]) * dx + (object.position.z - wall.start[1]) * dz) / Math.hypot(dx, dz));
+      }
+    }} />;
+}
+
+function WallTransformGizmo({ wall, elevation, mode, onCommit }: {
+  wall: ExhibitionSceneWall;
+  elevation: number;
+  mode: "translate" | "rotate";
+  onCommit: NonNullable<ExhibitionEditorViewportProps["onWallTransformCommit"]>;
+}) {
+  const object = useMemo(() => {
+    const object = new THREE.Object3D();
+    object.position.set((wall.start[0] + wall.end[0]) / 2, elevation + wall.height / 2, (wall.start[1] + wall.end[1]) / 2);
+    return object;
+  }, [wall, elevation]);
+  const changed = useRef(false);
+  return <TransformControls object={object} mode={mode} space="world" showX={mode === "translate"} showY={mode === "rotate"} showZ={mode === "translate"} size={0.8}
+    onMouseDown={() => { changed.current = false; }}
+    onObjectChange={() => { changed.current = true; }}
+    onMouseUp={() => {
+      if (!changed.current) return;
+      changed.current = false;
+      const dx = (wall.end[0] - wall.start[0]) / 2;
+      const dz = (wall.end[1] - wall.start[1]) / 2;
+      const cos = Math.cos(object.rotation.y);
+      const sin = Math.sin(object.rotation.y);
+      const x = dx * cos + dz * sin;
+      const z = dz * cos - dx * sin;
+      onCommit(wall.id, { start: [object.position.x - x, object.position.z - z], end: [object.position.x + x, object.position.z + z] });
+    }} />;
 }
 
 function GuidedCameraGizmo({
@@ -191,7 +268,7 @@ function GuidedCameraGizmo({
     object.rotation.order = "YXZ";
     object.rotation.set(point.pitch, point.yaw, point.roll);
     return object;
-  }, [elevation, point.height, point.id, point.pitch, point.position, point.yaw, point.roll]);
+  }, [elevation, point.height, point.pitch, point.position, point.yaw, point.roll]);
 
   function updatePreview() {
     changed.current = true;
@@ -276,8 +353,10 @@ function GuidedCameraPreview({
   rotationRef: { current: { pointId: string; yaw: number; pitch: number; roll: number; height: number; position: [number, number] } };
   sceneContent?: ReactNode;
 }) {
-  const { camera } = useThree();
+  const previewCameraRef = useRef<THREE.PerspectiveCamera>(null);
   useFrame(() => {
+    const camera = previewCameraRef.current;
+    if (!camera) return;
     const rotation = rotationRef.current.pointId === point.id ? rotationRef.current : point;
     camera.position.set(rotation.position[0], level.elevation + rotation.height, rotation.position[1]);
     camera.rotation.order = "YXZ";
@@ -287,6 +366,7 @@ function GuidedCameraPreview({
 
   return (
     <>
+      <PerspectiveCamera ref={previewCameraRef} makeDefault fov={58} near={0.05} far={240} />
       <ExhibitionSceneRenderer
         level={level}
         levels={scene?.levels}
@@ -516,7 +596,14 @@ function ExhibitionEditorScene({
   onGuidedCameraHeightPreview,
   onGuidedCameraMoveCommit,
   selectedWallId,
+  wallTransformMode,
+  selectedStructure,
+  onSelectStructure,
+  onOpeningMove,
+  onStairTransform,
+  onWallTransformCommit,
   onSelectWall,
+  onDeselect,
   onPaintWallpaper,
   onGroundPointerDown,
   onGroundPointerUp,
@@ -731,6 +818,7 @@ function ExhibitionEditorScene({
 
   return (
     <>
+      <group onClick={onDeselect && !groundPlacementEnabled && !rotationPivotPicking ? (event) => { if (event.button === 0 && !event.altKey && event.delta <= 2) onDeselect(); } : undefined}>
       <ExhibitionSceneRenderer
         level={level}
         levels={scene?.levels}
@@ -746,12 +834,14 @@ function ExhibitionEditorScene({
         showCeilings={showCeilings}
         selectedWallId={readOnly ? null : selectedWallId}
         wallDrawingEnabled={!readOnly && tool === "wall"}
-        onSelectWall={readOnly || tool === "wall" || tool === "door" || rotationPivotPicking ? undefined : onSelectWall}
+        onSelectStructure={!readOnly && tool === "select" ? onSelectStructure : undefined}
+        onSelectWall={readOnly || tool === "door" || rotationPivotPicking ? undefined : onSelectWall}
         onPaintWallpaper={onPaintWallpaper}
         onWallPointerMove={onWallPointerMove}
         onWallPointerDown={onWallPointerDown ?? (readOnly ? undefined : tool === "door" ? onPlaceDoor : tool === "window" ? onPlaceWindow : undefined)}
-        onBeginWallEndpointDrag={readOnly || tool === "wall" ? undefined : beginEndpointDrag}
+        onBeginWallEndpointDrag={readOnly ? undefined : beginEndpointDrag}
       />
+      </group>
       <Grid
         args={[EDITOR_WORKSPACE_SIZE, EDITOR_WORKSPACE_SIZE]}
         position={[0, level.elevation, 0]}
@@ -767,11 +857,17 @@ function ExhibitionEditorScene({
       />
       <WorkspaceBoundary elevation={level.elevation} />
       <Ground
+        onDeselect={!groundPlacementEnabled && !rotationPivotPicking ? onDeselect : undefined}
         elevation={level.elevation}
         onPointerDown={readOnly && !groundPlacementEnabled ? () => undefined : beginGroundDrag}
         onPointerUp={readOnly && !groundPlacementEnabled ? () => undefined : finishGroundDrag}
         onPointerCancel={readOnly && !groundPlacementEnabled ? () => undefined : cancelGroundDrag}
       />
+      {!readOnly && selectedStructure && wallTransformMode ? <StructureTransformGizmo selected={selectedStructure} walls={walls} doors={doors} windows={windows ?? []} stairs={stairs ?? []} elevation={level.elevation} mode={wallTransformMode} onWallCommit={onWallTransformCommit} onOpeningMove={onOpeningMove} onStairTransform={onStairTransform} /> : null}
+      {!readOnly && selectedWallId && wallTransformMode && onWallTransformCommit ? (() => {
+        const wall = walls.find((wall) => wall.id === selectedWallId);
+        return wall ? <WallTransformGizmo wall={wall} elevation={level.elevation} mode={wallTransformMode} onCommit={onWallTransformCommit} /> : null;
+      })() : null}
       <GuidedPointMarkers points={guidedPoints} elevation={level.elevation} onSelectPoint={onSelectGuidedPoint} />
       {guidedCameraPoint && guidedCameraRotationRef ? <GuidedCameraGizmo point={guidedCameraPoint} elevation={level.elevation} rotationRef={guidedCameraRotationRef} onCommit={onGuidedCameraRotationCommit} mode={guidedCameraMode} onHeightPreview={onGuidedCameraHeightPreview} onMoveCommit={onGuidedCameraMoveCommit} /> : null}
       {groundDrawPreview ? <WallDrawPreview start={groundDrawPreview.start} end={groundDrawPreview.end} baseY={level.elevation} /> : null}
@@ -800,11 +896,45 @@ function ExhibitionEditorScene({
 }
 
 export function ExhibitionEditorViewport({ sceneContent, guidedCameraPoint, ...props }: ExhibitionEditorViewportProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null!);
+  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
+  const pointPreviewRef = useRef<HTMLDivElement>(null!);
+  const [contextLost, setContextLost] = useState(false);
+  useEffect(() => {
+    if (!canvas) return;
+    const handleContextLost = (event: Event) => {
+      event.preventDefault();
+      setContextLost(true);
+    };
+    canvas.addEventListener("webglcontextlost", handleContextLost);
+    return () => canvas.removeEventListener("webglcontextlost", handleContextLost);
+  }, [canvas]);
   const cameraMode = props.guidedCameraMode ?? "translate";
+  const { onGuidedCameraModeChange, onDeselectGuidedPoint } = props;
   const cameraRotationRef = useRef({ pointId: "", yaw: 0, pitch: 0, roll: 0, height: DEFAULT_GUIDED_CAMERA_HEIGHT, position: [0, 0] as [number, number] });
   useEffect(() => {
     if (guidedCameraPoint) cameraRotationRef.current = { pointId: guidedCameraPoint.id, yaw: guidedCameraPoint.yaw, pitch: guidedCameraPoint.pitch, roll: guidedCameraPoint.roll, height: guidedCameraPoint.height, position: guidedCameraPoint.position };
-  }, [guidedCameraPoint?.id, guidedCameraPoint?.yaw, guidedCameraPoint?.pitch, guidedCameraPoint?.roll, guidedCameraPoint?.height, guidedCameraPoint?.position]);
+  }, [guidedCameraPoint]);
+
+  useEffect(() => {
+    if (!guidedCameraPoint || contextLost) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable)) return;
+      if (event.key === "Escape") onDeselectGuidedPoint?.();
+      if (!guidedCameraPoint || event.ctrlKey || event.metaKey || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key === "w" || key === "e") {
+        event.preventDefault();
+        event.stopPropagation();
+        onGuidedCameraModeChange?.(key === "w" ? "translate" : "rotate");
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [guidedCameraPoint, contextLost, onGuidedCameraModeChange, onDeselectGuidedPoint]);
+
+  if (contextLost) return <WebGLRecoveryMessage />;
 
   return (
     <EditorWebGLBoundary>
@@ -813,53 +943,64 @@ export function ExhibitionEditorViewport({ sceneContent, guidedCameraPoint, ...p
         tabIndex={-1}
         onPointerDown={(event) => { if (event.target instanceof HTMLCanvasElement) event.currentTarget.focus({ preventScroll: true }); }}
         onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) props.onDeselectGuidedPoint?.(); }}
-        onKeyDown={(event) => { if (event.key === "Escape") props.onDeselectGuidedPoint?.(); }}
+
       >
         <Canvas
+          onPointerMissed={(event) => {
+            if (event.button === 0 && !event.altKey && !props.groundPlacementEnabled && !props.rotationPivotPicking) props.onDeselect?.();
+          }}
+          onCreated={({ gl }) => { canvasRef.current = gl.domElement; setCanvas(gl.domElement); }}
           dpr={1}
           gl={{ antialias: false, powerPreference: "low-power" }}
           camera={{ position: [56, 40, 56], fov: 48, near: 0.1, far: 240 }}
         >
           <ExhibitionEditorScene {...props} guidedCameraPoint={guidedCameraPoint} guidedCameraRotationRef={cameraRotationRef} guidedCameraMode={cameraMode} />
           {sceneContent}
+          <View track={canvasRef} index={1} />
+          {guidedCameraPoint ? <View track={pointPreviewRef} index={2}>
+            <GuidedCameraPreview
+              point={guidedCameraPoint}
+              level={props.level}
+              scene={props.scene}
+              walls={props.walls}
+              placementOnlyWallIds={props.placementOnlyWallIds}
+              doors={props.doors}
+              windows={props.windows}
+              stairs={props.stairs}
+              roomTemplateId={props.roomTemplateId}
+              style={props.style}
+              roofLoops={props.roofLoops}
+              rotationRef={cameraRotationRef}
+              sceneContent={sceneContent}
+            />
+          </View> : null}
         </Canvas>
         {guidedCameraPoint ? (
-          <div className="pointer-events-none absolute left-4 top-4 z-30 w-[300px] overflow-hidden rounded-xl border border-slate-300 bg-white/95 text-slate-800 shadow-xl">
-            <div className="flex h-10 items-center justify-between border-b border-slate-200 px-3 text-sm font-semibold">
+          <div className="pointer-events-none absolute left-4 top-4 z-30 w-[300px] overflow-hidden rounded-xl border border-slate-300 text-slate-800 shadow-xl">
+            <div className="flex h-10 items-center justify-between border-b border-slate-200 bg-white/95 px-3 text-sm font-semibold">
               <span>Point view</span>
               <span className="max-w-44 truncate text-xs font-normal text-slate-500">{guidedCameraPoint.title}</span>
             </div>
-            <div className="h-40 bg-slate-100">
-              <Canvas dpr={1} gl={{ antialias: false, powerPreference: "low-power" }} camera={{ position: [0, 0, 0], fov: 58, near: 0.05, far: 240 }}>
-                <GuidedCameraPreview
-                  point={guidedCameraPoint}
-                  level={props.level}
-                  scene={props.scene}
-                  walls={props.walls}
-                  placementOnlyWallIds={props.placementOnlyWallIds}
-                  doors={props.doors}
-                  windows={props.windows}
-                  stairs={props.stairs}
-                  roomTemplateId={props.roomTemplateId}
-                  style={props.style}
-                  roofLoops={props.roofLoops}
-                  rotationRef={cameraRotationRef}
-                  sceneContent={sceneContent}
-                />
-              </Canvas>
-            </div>
-            <div className="pointer-events-auto flex gap-2 px-3 py-2">
+            <div ref={pointPreviewRef} className="h-40" />
+            <div className="pointer-events-auto flex gap-2 bg-white/95 px-3 py-2">
               <label className="flex items-center gap-2 text-xs">
                 <input type="checkbox" checked={cameraMode === "rotate"} onChange={(event) => props.onGuidedCameraModeChange?.(event.target.checked ? "rotate" : "translate")} />
                 Rotate camera
               </label>
             </div>
-            <div className="px-3 pb-2 text-[11px] text-slate-600">{cameraMode === "translate" ? "Drag the X, Y or Z arrow to move the camera." : "Drag the X, Y or Z ring to rotate the camera freely."}</div>
+            <div className="bg-white/95 px-3 pb-2 text-[11px] text-slate-600">{cameraMode === "translate" ? "Drag the X, Y or Z arrow to move the camera." : "Drag the X, Y or Z ring to rotate the camera freely."} W: Move · E: Rotate</div>
           </div>
         ) : null}
       </div>
     </EditorWebGLBoundary>
   );
+}
+
+function WebGLRecoveryMessage() {
+  return <div role="alert" className="flex h-full min-h-48 flex-col items-center justify-center gap-3 bg-slate-950 p-6 text-center text-white">
+    <p className="text-sm">The browser lost the 3D graphics context. Reload to restore the preview.</p>
+    <button type="button" onClick={() => window.location.reload()} className="rounded-md bg-white px-4 py-2 text-sm font-medium text-slate-900">Reload preview</button>
+  </div>;
 }
 
 class EditorWebGLBoundary extends Component<{ children: ReactNode }, { error: unknown | null }> {
@@ -877,14 +1018,7 @@ class EditorWebGLBoundary extends Component<{ children: ReactNode }, { error: un
 
   render() {
     if (this.state.error) {
-      return (
-        <div role="alert" className="flex h-full min-h-48 flex-col items-center justify-center gap-3 bg-slate-950 p-6 text-center text-white">
-          <p className="text-sm">The 3D preview could not start because the browser graphics context was lost.</p>
-          <button type="button" onClick={() => window.location.reload()} className="rounded-md bg-white px-4 py-2 text-sm font-medium text-slate-900">
-            Reload preview
-          </button>
-        </div>
-      );
+      return <WebGLRecoveryMessage />;
     }
     return this.props.children;
   }

@@ -4783,7 +4783,10 @@
                       "hotel-lobby-model",
                       "covered-market-hall",
                       "modern-showroom",
-                      "vr-modern-gallery-room"
+                      "vr-modern-gallery-room",
+                      "richards-art-gallery",
+                      "vr-modern-gallery-decorated",
+                      "wood-skylight-gallery"
                     ]
                   },
                   "roomWidth": {
@@ -5178,6 +5181,9 @@
                               },
                               "minItems": 2,
                               "maxItems": 2
+                            },
+                            "rotationY": {
+                              "type": "number"
                             }
                           },
                           "required": [
@@ -5527,6 +5533,60 @@
                           ],
                           "additionalProperties": false
                         }
+                      },
+                      "viewerSpawn": {
+                        "type": "object",
+                        "properties": {
+                          "cameraHeight": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 20
+                          },
+                          "cameraPitch": {
+                            "type": "number",
+                            "minimum": -1.5707963267948966,
+                            "maximum": 1.5707963267948966
+                          },
+                          "cameraYaw": {
+                            "type": "number",
+                            "minimum": -6.283185307179586,
+                            "maximum": 6.283185307179586
+                          },
+                          "cameraRoll": {
+                            "type": "number",
+                            "minimum": -6.283185307179586,
+                            "maximum": 6.283185307179586
+                          },
+                          "levelId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          "position": {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": -25,
+                                  "maximum": 25
+                                },
+                                {
+                                  "type": "number",
+                                  "minimum": -25,
+                                  "maximum": 25
+                                }
+                              ]
+                            },
+                            "minItems": 2,
+                            "maxItems": 2
+                          }
+                        },
+                        "required": [
+                          "levelId",
+                          "position"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -5706,7 +5766,10 @@
                       "hotel-lobby-model",
                       "covered-market-hall",
                       "modern-showroom",
-                      "vr-modern-gallery-room"
+                      "vr-modern-gallery-room",
+                      "richards-art-gallery",
+                      "vr-modern-gallery-decorated",
+                      "wood-skylight-gallery"
                     ]
                   },
                   "roomWidth": {
@@ -6101,6 +6164,9 @@
                               },
                               "minItems": 2,
                               "maxItems": 2
+                            },
+                            "rotationY": {
+                              "type": "number"
                             }
                           },
                           "required": [
@@ -6450,6 +6516,60 @@
                           ],
                           "additionalProperties": false
                         }
+                      },
+                      "viewerSpawn": {
+                        "type": "object",
+                        "properties": {
+                          "cameraHeight": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 20
+                          },
+                          "cameraPitch": {
+                            "type": "number",
+                            "minimum": -1.5707963267948966,
+                            "maximum": 1.5707963267948966
+                          },
+                          "cameraYaw": {
+                            "type": "number",
+                            "minimum": -6.283185307179586,
+                            "maximum": 6.283185307179586
+                          },
+                          "cameraRoll": {
+                            "type": "number",
+                            "minimum": -6.283185307179586,
+                            "maximum": 6.283185307179586
+                          },
+                          "levelId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          "position": {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": -25,
+                                  "maximum": 25
+                                },
+                                {
+                                  "type": "number",
+                                  "minimum": -25,
+                                  "maximum": 25
+                                }
+                              ]
+                            },
+                            "minItems": 2,
+                            "maxItems": 2
+                          }
+                        },
+                        "required": [
+                          "levelId",
+                          "position"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [

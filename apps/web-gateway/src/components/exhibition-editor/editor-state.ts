@@ -1,4 +1,4 @@
-import { MAX_EXHIBITION_LEVELS, type Exhibition, type ExhibitionDoorType, type ExhibitionSceneDocument, type ExhibitionSceneGuidedPath, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneStairType, type ExhibitionSceneStyle, type ExhibitionSceneWall, type ExhibitionSceneWindowType } from "@atelier/contracts";
+import { MAX_EXHIBITION_LEVELS, type Exhibition, type ExhibitionDoorType, type ExhibitionSceneDocument, type ExhibitionSceneGuidedPath, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneStairType, type ExhibitionSceneStyle, type ExhibitionSceneWall, type ExhibitionSceneWindowType, type ExhibitionViewerSpawn } from "@atelier/contracts";
 import { createExhibitionBoxWalls, EXHIBITION_BOX_DEPTH, EXHIBITION_BOX_WIDTH } from "../spatial/exhibition-box";
 import { clampDoorAlong, doorOpening, doorOverlapsExisting } from "../spatial/door-geometry";
 import { galleryWindowForType } from "../spatial/gallery-window";
@@ -39,6 +39,9 @@ export type EditorAction =
   | { type: "delete-stair"; stairId: string }
   | { type: "cancel-wall" }
   | { type: "select-wall"; wallId: string | null }
+  | { type: "set-viewer-spawn"; spawn: ExhibitionViewerSpawn | undefined }
+  | { type: "move-opening"; kind: "door" | "window"; id: string; along: number }
+  | { type: "transform-stair"; id: string; position: Point2D; rotationY: number }
   | { type: "update-wall"; wallId: string; patch: Partial<ExhibitionSceneWall> }
   | { type: "update-style"; patch: Partial<ExhibitionSceneStyle> }
   | { type: "update-image-placements"; imagePlacements: ExhibitionSceneImagePlacement[] }
@@ -84,7 +87,7 @@ export function createDefaultScene(): ExhibitionSceneDocument {
 export function createSceneFromExhibition(exhibition: Pick<Exhibition, "roomWidth" | "roomDepth" | "wallSegments">): ExhibitionSceneDocument {
   const width = exhibition.roomWidth ?? EXHIBITION_BOX_WIDTH;
   const depth = exhibition.roomDepth ?? EXHIBITION_BOX_DEPTH;
-  const legacyWalls = exhibition.wallSegments?.length ? exhibition.wallSegments : createExhibitionBoxWalls(width, depth);
+  const legacyWalls = exhibition.wallSegments ?? createExhibitionBoxWalls(width, depth);
 
   return {
     version: 1,
@@ -227,6 +230,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         stairs: state.scene.stairs?.filter((stair) => stair.levelId !== removedLevel.id),
         imagePlacements: state.scene.imagePlacements?.filter((placement) => !removedWallIds.has(placement.wallId)),
         guidedPaths: state.scene.guidedPaths?.filter((path) => path.levelId !== removedLevel.id),
+        viewerSpawn: state.scene.viewerSpawn?.levelId === removedLevel.id ? undefined : state.scene.viewerSpawn,
       });
       return { ...withHistory(state, scene), selectedWallId: null };
     }
@@ -327,6 +331,42 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return { ...state, pendingWallStart: null };
     case "select-wall":
       return { ...state, selectedWallId: action.wallId, pendingWallStart: null };
+    case "transform-stair":
+      if (!Number.isFinite(action.rotationY) || !action.position.every(Number.isFinite)) return state;
+      return withHistory(state, { ...state.scene, stairs: (state.scene.stairs ?? []).map((stair) => stair.id === action.id ? { ...stair, position: clampPointToWorkspace(action.position), rotationY: action.rotationY } : stair) });
+    case "set-viewer-spawn":
+      return withHistory(state, { ...state.scene, viewerSpawn: action.spawn });
+    case "move-opening": {
+      if (!Number.isFinite(action.along)) return state;
+      const doors = state.scene.doors ?? [];
+      const windows = state.scene.windows ?? [];
+      const opening = (action.kind === "door" ? doors : windows).find((item) => item.id === action.id);
+      const wall = state.scene.walls.find((wall) => wall.id === opening?.wallId);
+      if (!opening || !wall) return state;
+      const door = action.kind === "door" ? doors.find((item) => item.id === action.id) : undefined;
+      const window = action.kind === "window" ? windows.find((item) => item.id === action.id) : undefined;
+      const along = door ? clampDoorAlong(wall, action.along, door.type) : galleryWindowForType(wall, window!.type, action.along)?.along;
+      if (along == null) return state;
+      const boundsForWindow = (item: NonNullable<typeof window>) => {
+        const geometry = galleryWindowForType(wall, item.type, item.along);
+        return geometry ? { start: geometry.along - geometry.width / 2, end: geometry.along + geometry.width / 2, bottom: geometry.bottom, top: geometry.bottom + geometry.height } : null;
+      };
+      const boundsForDoor = (item: NonNullable<typeof door>) => {
+        const bounds = doorOpening(wall, item);
+        return { start: bounds.start, end: bounds.end, bottom: 0, top: bounds.height };
+      };
+      const bounds = door ? boundsForDoor({ ...door, along }) : boundsForWindow({ ...window!, along });
+      if (!bounds) return state;
+      const others = [
+        ...doors.filter((item) => item.wallId === wall.id && item.id !== action.id).map(boundsForDoor),
+        ...windows.filter((item) => item.wallId === wall.id && item.id !== action.id).map(boundsForWindow),
+      ];
+      if (others.some((other) => other && bounds.start < other.end && bounds.end > other.start && bounds.bottom < other.top && bounds.top > other.bottom)) return state;
+      return withHistory(state, { ...state.scene,
+        doors: doors.map((item) => action.kind === "door" && item.id === action.id ? { ...item, along } : item),
+        windows: windows.map((item) => action.kind === "window" && item.id === action.id ? { ...item, along } : item),
+      });
+    }
     case "update-wall": {
       const patch = clampWallPatch(action.patch);
       const walls = state.scene.walls.map((wall) => wall.id === action.wallId ? { ...wall, ...patch } : wall);

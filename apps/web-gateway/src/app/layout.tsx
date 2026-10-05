@@ -26,7 +26,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${body.variable}`}>
+    <html lang="en" data-scroll-behavior="smooth" className={`${body.variable}`}>
       <body className="min-h-screen bg-background font-sans text-foreground antialiased">
         <AppProvider>
           <SiteChrome header={<Header />} footer={<Footer />}>

@@ -227,10 +227,9 @@ export function ExhibitionCreationStudio({ mode }: { mode: "premade" | "custom" 
           ) : (
             <div className="mt-4 grid gap-3">
               <div className="rounded-md border border-primary/30 bg-primary/5 p-3 text-caption text-primary">
-                Select Wall, then click and drag on the grid. Walls snap to 0.5 m.
+                Drag on the grid to draw a wall. Left-click an existing wall to edit it.
               </div>
-              <div className="grid grid-cols-3 gap-2">
-                <Button variant={state.tool === "select" ? "primary" : "outline"} onClick={() => selectTool("select")}>Select</Button>
+              <div className="grid grid-cols-2 gap-2">
                 <Button variant={state.tool === "wall" ? "primary" : "outline"} onClick={() => selectTool("wall")}><Plus className="size-4" /> Wall</Button>
                 <Button variant={state.tool === "door" ? "primary" : "outline"} onClick={() => selectTool("door")}>Door</Button>
               </div>

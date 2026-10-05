@@ -97,10 +97,11 @@ const TRANSFORM_FIELDS: Array<{ name: TransformField; label: string; min: number
   { name: "scale", label: "Scale", min: 0.1, max: 5, step: 0.05 },
 ];
 
-function ArtworkRotationGizmo({
+function ArtworkTransformGizmo({
   position,
   rotation,
   pivotPosition,
+  mode,
   widthMeters,
   heightMeters,
   imageUrl,
@@ -111,6 +112,7 @@ function ArtworkRotationGizmo({
   position: [number, number, number];
   rotation: [number, number, number];
   pivotPosition: [number, number, number];
+  mode: "translate" | "rotate";
   widthMeters: number;
   heightMeters: number;
   imageUrl: string;
@@ -147,7 +149,7 @@ function ArtworkRotationGizmo({
   return (
     <TransformControls
       object={pivotRef}
-      mode="rotate"
+      mode={mode}
       space="world"
       showX
       showY
@@ -285,6 +287,7 @@ export function AddContentStep({
   const [imageView, setImageView] = useState<"grid" | "list">("grid");
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const [isPreviewFullscreen, setIsPreviewFullscreen] = useState(false);
+  const [transformMode, setTransformMode] = useState<"translate" | "rotate">("translate");
   const [rotationPivot, setRotationPivot] = useState<[number, number, number] | null>(null);
   const [isPickingRotationPivot, setIsPickingRotationPivot] = useState(false);
 
@@ -305,6 +308,7 @@ export function AddContentStep({
   const handleRotationPivotPick = useCallback((point: [number, number, number]) => {
     setRotationPivot(point);
     setIsPickingRotationPivot(false);
+    setTransformMode("rotate");
     setSavedMessage("Rotation pivot set. Drag a rotation ring to rotate around it.");
   }, []);
 
@@ -582,9 +586,18 @@ export function AddContentStep({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Delete" || busy || !selectedPlacementId && !selectedUploadedImageId) return;
+      if (busy || !selectedPlacementId && !selectedUploadedImageId) return;
       const target = event.target;
-      if (target instanceof HTMLElement && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      if (target instanceof HTMLElement && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key === "w" || key === "e") {
+        event.preventDefault();
+        setIsPickingRotationPivot(false);
+        setTransformMode(key === "w" ? "translate" : "rotate");
+        return;
+      }
+      if (event.key !== "Delete") return;
       event.preventDefault();
       if (selectedUploadedImageId) removeSelectedUploadedImage();
       else void removeSelected();
@@ -763,6 +776,11 @@ export function AddContentStep({
             onRotationPivotPick={handleRotationPivotPick}
             onWallPointerMove={handleWallPointerMove}
             onWallPointerDown={handleWallPointerDown}
+            onDeselect={() => {
+              if (pendingArtwork || pendingImage || isPickingRotationPivot) return;
+              setSelectedPlacementId(null);
+              setSelectedUploadedImageId(null);
+            }}
             selectedWallId={null}
             onSelectWall={() => undefined}
             onGroundPointerDown={() => false}
@@ -786,11 +804,12 @@ export function AddContentStep({
                     rotationZ: THREE.MathUtils.radToDeg(nextRotation[2]),
                   });
                   return placement.id === selectedPlacementId && !isPickingRotationPivot ? (
-                    <ArtworkRotationGizmo
+                    <ArtworkTransformGizmo
                       key={placement.id}
                       position={position}
                       rotation={rotation}
-                      pivotPosition={rotationPivot ?? position}
+                      pivotPosition={transformMode === "rotate" ? rotationPivot ?? position : position}
+                      mode={transformMode}
                       widthMeters={(artwork.widthCm / 100) * placement.scale}
                       heightMeters={(artwork.heightCm / 100) * placement.scale}
                       imageUrl={artwork.imageUrl}
@@ -829,11 +848,12 @@ export function AddContentStep({
                       : placement));
                   };
                   return id === selectedUploadedImageId && !isPickingRotationPivot ? (
-                    <ArtworkRotationGizmo
+                    <ArtworkTransformGizmo
                       key={id}
                       position={position}
                       rotation={rotation}
-                      pivotPosition={rotationPivot ?? position}
+                      pivotPosition={transformMode === "rotate" ? rotationPivot ?? position : position}
+                      mode={transformMode}
                       widthMeters={image.widthMeters}
                       heightMeters={image.heightMeters}
                       imageUrl={image.imageUrl}
@@ -904,8 +924,9 @@ export function AddContentStep({
         </div>
 
         {selectedUploadedImage || selectedPlacement ? (
-          <div className="flex gap-2 pt-3">
-            <Button type="button" variant={isPickingRotationPivot ? "primary" : "outline"} disabled={busy || Boolean(pendingImage)} onClick={() => setIsPickingRotationPivot((value) => !value)}>
+          <div className="flex flex-wrap gap-2 pt-3">
+            <span className="w-full text-caption text-muted-foreground">W: Move ? E: Rotate</span>
+            <Button type="button" variant={isPickingRotationPivot ? "primary" : "outline"} disabled={busy || Boolean(pendingImage)} onClick={() => { setTransformMode("rotate"); setIsPickingRotationPivot((value) => !value); }}>
               {isPickingRotationPivot ? "Cancel pivot" : rotationPivot ? "Change rotation pivot" : "Set rotation pivot"}
             </Button>
             {rotationPivot ? <Button type="button" variant="outline" disabled={busy} onClick={() => setRotationPivot(null)}>Reset</Button> : null}
