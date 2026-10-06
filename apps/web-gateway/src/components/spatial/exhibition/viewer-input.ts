@@ -156,6 +156,14 @@ export function fitWithin(box: { w: number; h: number }, imageAspect: number): {
   return imageAspect >= box.w / box.h ? { w: box.w, h: box.w / imageAspect } : { w: box.h * imageAspect, h: box.h };
 }
 
+/**
+ * How many failed downloads should stop the viewer. A failed artwork photo is not one of them: that
+ * work hangs as a plain colour panel (see ArtworkMesh), and one bad image must not lock out the room.
+ */
+export function countFatalLoadErrors(urls: readonly string[]): number {
+  return urls.filter((url) => !url.startsWith("/_next/image") && !url.startsWith("/img/")).length;
+}
+
 /** The line under the progress ring while an exhibition loads. */
 export function loadingMessage(state: { failed: boolean; complete: boolean; active: boolean; loaded: number; total: number }): string {
   if (state.failed) return "Some exhibition assets could not load.";

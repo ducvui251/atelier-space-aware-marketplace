@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availabilityLabel, canSelectWork, clampPitch, dragLook, fitWithin, hintText, initialYaw, isClickDelta, loadingMessage, moveWithWalls, resolveWalkTarget, stepToward, viewSpot, walkBoundsFromSurfaces } from "./viewer-input";
+import { availabilityLabel, canSelectWork, clampPitch, countFatalLoadErrors, dragLook, fitWithin, hintText, initialYaw, isClickDelta, loadingMessage, moveWithWalls, resolveWalkTarget, stepToward, viewSpot, walkBoundsFromSurfaces } from "./viewer-input";
 
 const PITCH_LIMIT = (70 * Math.PI) / 180;
 
@@ -214,6 +214,16 @@ describe("fitWithin", () => {
 
   it("keeps the box when the image's shape is unknown or unusable", () => {
     for (const aspect of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) expect(fitWithin({ w: 2, h: 1 }, aspect)).toEqual({ w: 2, h: 1 });
+  });
+});
+
+describe("countFatalLoadErrors", () => {
+  it("ignores a failed artwork photo, which hangs as a plain colour panel instead", () => {
+    expect(countFatalLoadErrors(["/_next/image?url=https%3A%2F%2Fimages.unsplash.com%2Fx&w=1080&q=85", "/img/art-01.jpg"])).toBe(0);
+  });
+
+  it("counts a failed room model or other asset", () => {
+    expect(countFatalLoadErrors(["/pre-made-models/vr_modern_gallery_room.glb", "/_next/image?url=a&w=1080&q=85", "/pre-made-models/decor/bench.glb"])).toBe(2);
   });
 });
 

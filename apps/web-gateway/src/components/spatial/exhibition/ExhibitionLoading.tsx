@@ -4,7 +4,7 @@ import { Component, useRef, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useProgress } from "@react-three/drei";
 import { Box, Check, X } from "lucide-react";
-import { loadingMessage } from "./viewer-input";
+import { countFatalLoadErrors, loadingMessage } from "./viewer-input";
 
 /** Mounted inside the scene's Suspense boundary, after room geometry commits. */
 export function SceneReady({ onReady, errorBaseline = 0 }: { onReady: () => void; errorBaseline?: number }) {
@@ -12,7 +12,7 @@ export function SceneReady({ onReady, errorBaseline = 0 }: { onReady: () => void
   const notified = useRef(false);
   useFrame(() => {
     const { active, errors } = useProgress.getState();
-    if (active || errors.length > errorBaseline) { frames.current = 0; return; }
+    if (active || countFatalLoadErrors(errors) > errorBaseline) { frames.current = 0; return; }
     // Allow artwork effects to finish and textures to upload before revealing the canvas.
     if (++frames.current >= 8 && !notified.current) { notified.current = true; onReady(); }
   });
@@ -24,7 +24,7 @@ export function ExhibitionLoading({ title, complete, onExit, errorBaseline = 0, 
   const highest = useRef(0);
   highest.current = Math.max(highest.current, Math.min(99, progress));
   const value = complete ? 100 : highest.current;
-  const failed = renderFailed || errors.length > errorBaseline;
+  const failed = renderFailed || countFatalLoadErrors(errors) > errorBaseline;
   return (
     <div className="absolute inset-0 z-30 flex items-center justify-center overflow-hidden bg-[#11151c] text-white" aria-busy={!complete}>
       <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 h-[440px] w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-amber-100/5 blur-3xl" />
