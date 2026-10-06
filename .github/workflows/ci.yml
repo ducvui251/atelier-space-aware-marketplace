@@ -234,6 +234,11 @@ jobs:
 
           cd "$repo"
           docker compose build
+          # Schema first, so a failing migration aborts the deploy while the
+          # old containers are still serving. Migrations must stay additive:
+          # the previous release keeps running against the new schema until
+          # `up -d` below swaps it.
+          bash scripts/apply-migrations.sh
           docker compose up -d
           bash scripts/wait-for-healthy.sh 180
           export ATELIER_INTERNAL_SERVICE_TOKEN="$(grep '^ATELIER_INTERNAL_SERVICE_TOKEN=' .env | cut -d= -f2-)"
