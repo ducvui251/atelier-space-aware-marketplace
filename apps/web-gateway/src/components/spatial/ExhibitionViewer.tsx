@@ -1,14 +1,19 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import type { Artwork, ExhibitionViewerSpawn, ExhibitionSceneDoor, ExhibitionSceneGuidedPath, ExhibitionSceneImagePlacement, ExhibitionSceneStair, ExhibitionSceneStyle, ExhibitionSceneWindow, SceneWall } from "@atelier/contracts";
 import { useProgress } from "@react-three/drei";
 import { ExhibitionLoading, SceneReady, ExhibitionLoadBoundary } from "./exhibition/ExhibitionLoading";
 import { SpatialCanvas } from "./SpatialCanvas";
 import { ExhibitionLiveScene, type GuidedTourTarget, type PlacedArtwork } from "./exhibition/ExhibitionLiveScene";
-import { ArtworkDetailSheet } from "./exhibition/ArtworkDetailSheet";
+import { ArtworkSpotlight } from "./exhibition/ArtworkSpotlight";
+import { ViewerHud } from "./exhibition/ViewerHud";
+import { WorksPanel } from "./exhibition/WorksPanel";
+import { viewSpot, type WalkRequest } from "./exhibition/viewer-input";
 import { Button } from "@/components/ui/button";
+
+const HINT_VISIBLE_MS = 5000;
 
 interface ExhibitionViewerProps {
   viewerSpawn?: ExhibitionViewerSpawn;
@@ -42,6 +47,18 @@ export function ExhibitionViewer({ viewerSpawn, title, roomTemplateId, roomWidth
     return () => window.clearTimeout(timer);
   }, [sceneReady]);
   const [locked, setLocked] = useState(false);
+  const [immersive, setImmersive] = useState(false);
+  const [worksOpen, setWorksOpen] = useState(false);
+  const [hintVisible, setHintVisible] = useState(false);
+  const [coarsePointer, setCoarsePointer] = useState(false);
+  const walkApi = useRef<((request: WalkRequest) => void) | null>(null);
+  useEffect(() => setCoarsePointer(window.matchMedia("(pointer: coarse)").matches), []);
+  useEffect(() => {
+    if (!exploreReady) return undefined;
+    setHintVisible(true);
+    const timer = window.setTimeout(() => setHintVisible(false), HINT_VISIBLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [exploreReady]);
   const [selectedArtwork, setSelectedArtwork] = useState<Artwork | null>(null);
   const [selectedPathId, setSelectedPathId] = useState<string | null>(null);
   const [tourPlaying, setTourPlaying] = useState(false);
@@ -90,8 +107,15 @@ export function ExhibitionViewer({ viewerSpawn, title, roomTemplateId, roomWidth
     setTourPlaying((playing) => !playing);
   }
 
+  function goToWork({ placement, artwork }: PlacedArtwork) {
+    const spot = viewSpot({ x: placement.positionX, z: placement.positionZ, rotationYDeg: placement.rotationY });
+    setWorksOpen(false);
+    walkApi.current?.({ x: spot.x, z: spot.z, yaw: spot.yaw, onArrive: () => setSelectedArtwork(artwork) });
+  }
+
   return (
     <div className="relative h-full w-full overflow-hidden bg-background">
+      <div role="application" aria-label={`${title}. A 3D gallery. Use the Works button for a list of artworks.`} className="absolute inset-0">
       <ExhibitionLoadBoundary onError={() => setLoadFailed(true)}>
       <SpatialCanvas cameraPosition={[viewerSpawn?.position[0] ?? 0, (levelElevation ?? 0) + (viewerSpawn?.cameraHeight ?? 1.6), viewerSpawn?.position[1] ?? 2.5]}>
         <Suspense fallback={null}>
@@ -111,7 +135,10 @@ export function ExhibitionViewer({ viewerSpawn, title, roomTemplateId, roomWidth
           style={style}
           imagePlacements={imagePlacements}
           placedArtworks={placedArtworks}
-          onLockChange={setLocked}
+          immersive={immersive}
+          walkApi={walkApi}
+          selectedArtworkId={selectedArtwork?.id ?? null}
+          onLockChange={(isLocked) => { setLocked(isLocked); if (!isLocked) setImmersive(false); }}
           onArtworkSelect={exploreReady ? setSelectedArtwork : undefined}
           guidedTourTarget={guidedTourTarget}
           paused={!exploreReady || selectedArtwork !== null || tourPlaying}
@@ -120,19 +147,20 @@ export function ExhibitionViewer({ viewerSpawn, title, roomTemplateId, roomWidth
         </Suspense>
       </SpatialCanvas>
       </ExhibitionLoadBoundary>
+      </div>
       {!exploreReady ? <ExhibitionLoading title={title} complete={sceneReady} onExit={onExit} errorBaseline={errorBaseline.current} failed={loadFailed} /> : null}
 
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between p-4">
-        <div className="pointer-events-auto flex items-center gap-3 rounded-md border border-border bg-surface/95 px-4 py-2 shadow-sm">
-          <p className="text-body-sm font-medium text-foreground">{title}</p>
-          <span className="text-caption text-muted-foreground">
-            {placedArtworks.length} {placedArtworks.length === 1 ? "artwork" : "artworks"}
-          </span>
-        </div>
-        <Button variant="outline" size="sm" onClick={onExit} className="pointer-events-auto">
-          <X /> Exit
-        </Button>
-      </div>
+      <ViewerHud
+        title={title}
+        count={placedArtworks.length}
+        onExit={onExit}
+        immersive={immersive}
+        onToggleImmersive={() => setImmersive((on) => !on)}
+        hintVisible={hintVisible && exploreReady}
+        onToggleHint={() => setHintVisible((on) => !on)}
+        coarsePointer={coarsePointer}
+        onOpenWorks={() => setWorksOpen(true)}
+      />
 
       {exploreReady && visiblePaths.length ? (
         <div className="absolute right-4 top-16 z-10 w-72 rounded-md border border-border bg-surface/95 p-3 shadow-lg">
@@ -173,16 +201,8 @@ export function ExhibitionViewer({ viewerSpawn, title, roomTemplateId, roomWidth
         />
       ) : null}
 
-      {exploreReady && !locked && !tourPlaying ? (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-background/40">
-          <div className="rounded-md border border-border bg-surface px-4 py-3 text-center shadow-sm">
-            <p className="text-body-sm font-medium text-foreground">Click to look around</p>
-          <p className="mt-1 text-caption text-muted-foreground">WASD to move · Click doors to open/close · Esc to exit</p>
-          </div>
-        </div>
-      ) : null}
-
-      <ArtworkDetailSheet artwork={selectedArtwork} onClose={() => setSelectedArtwork(null)} />
+      <WorksPanel open={worksOpen} works={placedArtworks} onClose={() => setWorksOpen(false)} onGo={goToWork} />
+      <ArtworkSpotlight artwork={selectedArtwork} onClose={() => setSelectedArtwork(null)} />
     </div>
   );
 }

@@ -8,6 +8,8 @@ interface ArtworkImageProps {
   fill?: boolean;
   priority?: boolean;
   sizes?: string;
+  /** next/image quality (1-100); the default 75 is visibly soft on large artwork views. */
+  quality?: number;
   className?: string;
 }
 
@@ -16,7 +18,7 @@ interface ArtworkImageProps {
  * imageUrl: "" for an artwork with no persisted image row — render an
  * explicit placeholder instead of letting that reach <Image>.
  */
-export function ArtworkImage({ src, alt, fill, priority, sizes, className }: ArtworkImageProps) {
+export function ArtworkImage({ src, alt, fill, priority, sizes, quality, className }: ArtworkImageProps) {
   if (!src) {
     return (
       <div
@@ -41,6 +43,7 @@ export function ArtworkImage({ src, alt, fill, priority, sizes, className }: Art
       fill={fill}
       priority={priority}
       sizes={sizes}
+      quality={quality}
       className={className}
     />
   );

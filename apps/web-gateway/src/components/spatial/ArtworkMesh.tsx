@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Html } from "@react-three/drei";
-import type { ThreeEvent } from "@react-three/fiber";
+import { useThree, type ThreeEvent } from "@react-three/fiber";
 import { SRGBColorSpace, TextureLoader, type Texture } from "three";
 import { textureImageUrl } from "@/lib/image-hosts";
+import { fitWithin, isClickDelta } from "./exhibition/viewer-input";
 
 interface ArtworkMeshProps {
   position: [number, number, number];
@@ -16,6 +17,8 @@ interface ArtworkMeshProps {
   frameColor?: string;
   imageUrl?: string;
   sold?: boolean;
+  /** Badge under the work ("Reserved", "Sold"); when given (even as null) it replaces the `sold` flag. */
+  statusLabel?: string | null;
   selected?: boolean;
   /** When provided, the artwork is hoverable/clickable and shows a highlight. */
   onSelect?: () => void;
@@ -50,13 +53,20 @@ function TexturedPanel({
   heightMeters,
   textureUrl,
   color,
+  onAspect,
 }: {
   widthMeters: number;
   heightMeters: number;
   textureUrl: string;
   color: string;
+  /** Called once with the photo's real width / height so the parent can size the frame to it. */
+  onAspect?: (aspect: number) => void;
 }) {
   const [texture, setTexture] = useState<Texture | null>(null);
+  // Anisotropic filtering keeps a painting sharp when it is seen at an angle along a wall.
+  const anisotropy = useThree((state) => Math.min(8, state.gl.capabilities.getMaxAnisotropy()));
+  const onAspectRef = useRef(onAspect);
+  onAspectRef.current = onAspect;
   useEffect(() => {
     let active = true;
     let loadedTexture: Texture | null = null;
@@ -66,8 +76,11 @@ function TexturedPanel({
         return;
       }
       loaded.colorSpace = SRGBColorSpace;
+      loaded.anisotropy = anisotropy;
       loaded.needsUpdate = true;
       loadedTexture = loaded;
+      const image = loaded.image as { width?: number; height?: number } | undefined;
+      if (image?.width && image.height) onAspectRef.current?.(image.width / image.height);
       setTexture(loaded);
     }, undefined, () => {
       if (active) setTexture(null);
@@ -76,7 +89,7 @@ function TexturedPanel({
       active = false;
       loadedTexture?.dispose();
     };
-  }, [textureUrl]);
+  }, [anisotropy, textureUrl]);
 
   if (!texture) return <ColorPanel widthMeters={widthMeters} heightMeters={heightMeters} color={color} />;
   return <mesh position={[0, 0, FRAME_DEPTH / 2 + 0.001]}><planeGeometry args={[widthMeters, heightMeters]} /><meshStandardMaterial map={texture} /></mesh>;
@@ -100,6 +113,7 @@ export function ArtworkMesh({
   frameColor = "#2a2622",
   imageUrl,
   sold = false,
+  statusLabel,
   selected = false,
   onSelect,
   onPointerMove,
@@ -109,6 +123,10 @@ export function ArtworkMesh({
   const interactive = Boolean(onSelect);
   const highlighted = hovered || selected;
   const textureUrl = textureImageUrl(imageUrl);
+  const [measured, setMeasured] = useState<{ url: string; aspect: number } | null>(null);
+  // The photo's own shape wins over the catalog size (cm), which often includes mounts and would stretch it.
+  const aspect = measured && measured.url === textureUrl ? measured.aspect : null;
+  const shown = aspect ? fitWithin({ w: widthMeters, h: heightMeters }, aspect) : { w: widthMeters, h: heightMeters };
   const placeholder = <ColorPanel widthMeters={widthMeters} heightMeters={heightMeters} color={color} />;
 
   const handlePointerOver = (event: ThreeEvent<PointerEvent>) => {
@@ -121,7 +139,9 @@ export function ArtworkMesh({
     setHovered(false);
     document.body.style.cursor = "auto";
   };
+  const badge = statusLabel !== undefined ? statusLabel : sold ? "Sold" : null;
   const handleClick = (event: ThreeEvent<MouseEvent>) => {
+    if (!isClickDelta(event.delta)) return; // a look-around drag that happened to end on this work
     event.stopPropagation();
     onPlace?.();
     if (!onPlace) onSelect?.();
@@ -137,7 +157,7 @@ export function ArtworkMesh({
       onClick={interactive || onPlace ? handleClick : undefined}
     >
       <mesh>
-        <boxGeometry args={[widthMeters + FRAME_BORDER, heightMeters + FRAME_BORDER, FRAME_DEPTH]} />
+        <boxGeometry args={[shown.w + FRAME_BORDER, shown.h + FRAME_BORDER, FRAME_DEPTH]} />
         <meshStandardMaterial
           color={highlighted ? HOVER_COLOR : frameColor}
           emissive={highlighted ? HOVER_COLOR : "#000000"}
@@ -145,14 +165,14 @@ export function ArtworkMesh({
         />
       </mesh>
       {textureUrl ? (
-        <TexturedPanel key={textureUrl} widthMeters={widthMeters} heightMeters={heightMeters} textureUrl={textureUrl} color={color} />
+        <TexturedPanel key={textureUrl} widthMeters={shown.w} heightMeters={shown.h} textureUrl={textureUrl} color={color} onAspect={(next) => setMeasured({ url: textureUrl, aspect: next })} />
       ) : (
         placeholder
       )}
-      {sold ? (
-        <Html position={[0, -heightMeters / 2 - 0.12, FRAME_DEPTH / 2 + 0.01]} center distanceFactor={8}>
+      {badge ? (
+        <Html position={[0, -shown.h / 2 - 0.12, FRAME_DEPTH / 2 + 0.01]} center distanceFactor={8}>
           <span className="rounded bg-black/80 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
-            Sold
+            {badge}
           </span>
         </Html>
       ) : null}

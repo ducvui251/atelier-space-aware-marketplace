@@ -77,11 +77,27 @@
     && !/test/i.test(artwork.title)
     && (artwork.verificationStatus ?? artwork.status ?? "verified") === "verified");
 
+  // Catalog sizes often include mounts (scrolls, albums) and do not match the photo; skip works whose catalog shape
+  // differs from the image's by more than 30%, since they would hang as tiny or oddly shaped pictures.
+  const MAX_STRETCH = 1.3;
+  const naturalAspect = (url) => new Promise((resolve) => {
+    if (typeof Image === "undefined") return resolve(null); // offline check (node): no image to measure
+    const image = new Image();
+    image.onload = () => resolve(image.naturalHeight ? image.naturalWidth / image.naturalHeight : null);
+    image.onerror = () => resolve(null);
+    image.src = url;
+  });
+
   // Greedy: alternate walls, take the first gap along the wall that fits the work.
   const plan = [];
   const need = Math.max(0, cfg.total - placements.length);
   for (const artwork of candidates) {
     if (plan.length >= need) break;
+    const imageAspect = await naturalAspect(artwork.imageUrl);
+    if (imageAspect) {
+      const stretch = (artwork.widthCm / artwork.heightCm) / imageAspect;
+      if (stretch > MAX_STRETCH || stretch < 1 / MAX_STRETCH) continue;
+    }
     const longSide = Math.max(artwork.widthCm, artwork.heightCm) / 100;
     const [minSide, maxSide, targetSide] = room.fit; // works outside [min, max] are scaled to the target so the wall reads evenly
     const scale = longSide < minSide || longSide > maxSide ? targetSide / longSide : 1;

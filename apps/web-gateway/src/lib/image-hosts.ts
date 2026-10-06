@@ -35,8 +35,10 @@ export function displayableImageUrl(url: string | undefined | null): string {
 // resident in GPU memory at once (three.js doesn't unmount off-screen
 // meshes, only skips drawing them), so this was reported as visibly janky
 // camera rotation with 4-7 artworks in one room at the original 1080 — 750
-// is still sharp at the distances artwork is actually viewed from.
-const TEXTURE_WIDTH = 750;
+// was chosen then. Textures are now sharper (anisotropic filtering, and the
+// canvas renders at the display's pixel ratio), so artworks are viewed up
+// close at 1080 again; the old jank came from per-frame work, not from this size.
+const TEXTURE_WIDTH = 1080;
 
 /**
  * Same-origin URL for loading an artwork image as a WebGL texture, or
@@ -54,5 +56,5 @@ const TEXTURE_WIDTH = 750;
 export function textureImageUrl(url: string | undefined | null): string | undefined {
   if (!url || !isDisplayableImageUrl(url)) return undefined;
   if (url.startsWith("/")) return url;
-  return `/_next/image?url=${encodeURIComponent(url)}&w=${TEXTURE_WIDTH}&q=80`;
+  return `/_next/image?url=${encodeURIComponent(url)}&w=${TEXTURE_WIDTH}&q=85`;
 }

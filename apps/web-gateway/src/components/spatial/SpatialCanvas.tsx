@@ -28,7 +28,8 @@ export function SpatialCanvas({ children, cameraPosition = [0, 1.6, 4] }: Spatia
       // Diagnosing the shadow-camera frustum wasn't worth it for a gallery
       // scene where wall/floor lighting alone already reads as flat and
       // clean — enough for the editor and public viewer.
-      dpr={1}
+      // Render at the display's pixel ratio (capped at 2): at 1 a Retina/HiDPI screen stretches the canvas and everything looks soft.
+      dpr={[1, 2]}
       gl={(defaults) => {
         const context = (defaults.canvas as HTMLCanvasElement).getContext("webgl2", { antialias: false, powerPreference: "low-power", alpha: true });
         if (!context) throw new Error("WebGL context unavailable");

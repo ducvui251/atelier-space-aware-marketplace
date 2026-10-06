@@ -5,6 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { ExhibitionSceneDoor, SceneWall } from "@atelier/contracts";
 import { doorCenter, doorOpening, doorWidth, DOOR_MAX_OPEN_ANGLE } from "./door-geometry";
+import { isClickDelta } from "./exhibition/viewer-input";
 
 interface DoorMeshProps {
   door: ExhibitionSceneDoor;
@@ -67,7 +68,9 @@ export function DoorMesh({ door, wall, levelWalls, baseY = 0, open = false, inte
     <group
       position={center.position}
       rotation={[0, center.rotationY, 0]}
-      onPointerDown={interactive ? (event) => {
+      onClick={interactive ? (event) => {
+        // A click (not the start of a look-around drag), and it must not also become a floor click that walks.
+        if (!isClickDelta(event.delta)) return;
         event.stopPropagation();
         if (event.button === 0 && event.altKey) return;
         onToggle?.(door.id);
