@@ -10,7 +10,7 @@ import { ExhibitionLiveScene, type GuidedTourTarget, type PlacedArtwork } from "
 import { ArtworkSpotlight } from "./exhibition/ArtworkSpotlight";
 import { ViewerHud } from "./exhibition/ViewerHud";
 import { WorksPanel } from "./exhibition/WorksPanel";
-import { viewSpot, type WalkRequest } from "./exhibition/viewer-input";
+import { countFatalLoadErrors, viewSpot, type WalkRequest } from "./exhibition/viewer-input";
 import { Button } from "@/components/ui/button";
 
 const HINT_VISIBLE_MS = 5000;
@@ -36,7 +36,7 @@ interface ExhibitionViewerProps {
 }
 
 export function ExhibitionViewer({ viewerSpawn, title, roomTemplateId, roomWidth, roomDepth, levelElevation, levelId, wallColor, wallSegments, doors, windows, stairs, style, imagePlacements, guidedPaths = [], placedArtworks, onExit }: ExhibitionViewerProps) {
-  const errorBaseline = useRef(useProgress.getState().errors.length);
+  const errorBaseline = useRef(countFatalLoadErrors(useProgress.getState().errors));
   const [loadFailed, setLoadFailed] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
   const [exploreReady, setExploreReady] = useState(false);
