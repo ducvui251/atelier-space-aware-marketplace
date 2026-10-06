@@ -4,6 +4,7 @@ import { Component, useRef, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useProgress } from "@react-three/drei";
 import { Box, Check, X } from "lucide-react";
+import { loadingMessage } from "./viewer-input";
 
 /** Mounted inside the scene's Suspense boundary, after room geometry commits. */
 export function SceneReady({ onReady, errorBaseline = 0 }: { onReady: () => void; errorBaseline?: number }) {
@@ -19,7 +20,7 @@ export function SceneReady({ onReady, errorBaseline = 0 }: { onReady: () => void
 }
 
 export function ExhibitionLoading({ title, complete, onExit, errorBaseline = 0, failed: renderFailed = false }: { title: string; complete: boolean; onExit: () => void; errorBaseline?: number; failed?: boolean }) {
-  const { active, progress, errors } = useProgress();
+  const { active, progress, errors, loaded, total } = useProgress();
   const highest = useRef(0);
   highest.current = Math.max(highest.current, Math.min(99, progress));
   const value = complete ? 100 : highest.current;
@@ -29,7 +30,7 @@ export function ExhibitionLoading({ title, complete, onExit, errorBaseline = 0, 
       <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 h-[440px] w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-amber-100/5 blur-3xl" />
       <button onClick={onExit} aria-label="Exit exhibition" className="absolute right-5 top-5 rounded-full border border-white/15 p-2 text-white/60 hover:text-white"><X className="size-4" /></button>
       <div className="relative flex max-w-sm flex-col items-center px-6 text-center">
-        <span className="mb-9 text-[10px] font-medium uppercase tracking-[0.35em] text-white/40">Atelier ? Exhibition</span>
+        <span className="mb-9 text-[10px] font-medium uppercase tracking-[0.35em] text-white/40">Atelier · Exhibition</span>
         <div className="relative size-32" role="progressbar" aria-label="Loading exhibition" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value)}>
           <svg viewBox="0 0 120 120" className="size-full -rotate-90" aria-hidden>
             <circle cx="60" cy="60" r="53" fill="none" stroke="rgba(255,255,255,.08)" strokeWidth="2" />
@@ -38,7 +39,7 @@ export function ExhibitionLoading({ title, complete, onExit, errorBaseline = 0, 
           <div className="absolute inset-0 flex items-center justify-center">{complete ? <Check className="size-9 text-[#dfc8a1]" /> : <Box className="size-9 text-[#dfc8a1]" strokeWidth={1} />}</div>
         </div>
         <h2 className="mt-8 font-display text-2xl">{title}</h2>
-        <p role="status" className="mt-3 text-sm text-white/55">{failed ? "Some exhibition assets could not load." : complete ? "Your exhibition is ready" : active ? "Bringing the space and artwork into focus?" : "Preparing your first view?"}</p>
+        <p role="status" className="mt-3 text-sm text-white/55">{loadingMessage({ failed, complete, active, loaded, total })}</p>
         {failed ? <button onClick={() => window.location.reload()} className="mt-6 rounded-full border border-white/25 px-5 py-2 text-sm hover:bg-white/10">Try again</button> : <div aria-hidden className="mt-7 flex gap-2">{[20, 55, 85].map((step) => <span key={step} className={`h-1 w-8 rounded-full transition-colors ${value >= step ? "bg-[#dfc8a1]" : "bg-white/10"}`} />)}</div>}
       </div>
     </div>

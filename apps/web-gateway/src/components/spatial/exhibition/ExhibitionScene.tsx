@@ -6,6 +6,7 @@ import { ViewerPointerLockControls } from "./ViewerPointerLockControls";
 import { RoomEnvironment, ROOM_DEPTH, ROOM_HEIGHT, ROOM_WIDTH } from "../RoomEnvironment";
 import { ArtworkMesh } from "../ArtworkMesh";
 import { Player } from "./Player";
+import { availabilityLabel } from "./viewer-input";
 
 const ARTWORK_HEIGHT_Y = ROOM_HEIGHT / 2;
 const WALL_INSET = 0.06;
@@ -74,7 +75,7 @@ export function ExhibitionScene({
             widthMeters={artwork.widthCm * METERS_PER_CM}
             heightMeters={artwork.heightCm * METERS_PER_CM}
             imageUrl={artwork.imageUrl}
-            sold={artwork.availability !== "available"}
+            statusLabel={availabilityLabel(artwork.availability)}
             onSelect={
               onArtworkSelect
                 ? () => {

@@ -6,6 +6,8 @@ import * as THREE from "three";
 import { ROOM_DEPTH, ROOM_WIDTH } from "../RoomEnvironment";
 import { VIEWER_RADIUS, type ExhibitionViewerSpawn, type ExhibitionSceneDoor, type SceneWall } from "@atelier/contracts";
 import { collisionWallsForDoors } from "../door-geometry";
+import { prefersReducedMotion } from "./reduced-motion";
+import { moveWithWalls, stepToward, type Bounds, type WalkRequest } from "./viewer-input";
 
 const MOVE_SPEED = 3.2;
 const PLAYER_RADIUS = VIEWER_RADIUS;
@@ -34,55 +36,29 @@ interface PlayerProps {
   /** Room footprint for the collision bounds — must match the RoomEnvironment rendered alongside this Player. */
   roomWidth?: number;
   roomDepth?: number;
-  /**
-   * Custom Artsteps-style wall segments for raycast collision.
-   * When provided, overrides simple rectangular clamping with line-segment collision.
-   */
+  /** Where the visitor's centre may stand; overrides the box derived from roomWidth/roomDepth (use the room's real wall faces). */
+  bounds?: Bounds;
+  /** Custom wall segments the visitor cannot walk through (open doors leave a gap). */
   wallSegments?: SceneWall[];
   doors?: ExhibitionSceneDoor[];
   openDoorIds?: ReadonlySet<string>;
+  /** A pending click-to-move request. The Player walks to it through the same collision as WASD; a key press or `paused` cancels it. */
+  walk?: { current: WalkRequest | null };
+  /** Yaw (radians) to enter facing when the exhibition's own viewer start does not set one. */
+  firstFrameYaw?: number;
 }
 
 /**
- * Tests whether the line segment [from, to] intersects the wall segment
- * [wa, wb] on the XZ plane. Returns true if they cross within the step
- * distance, which means movement is blocked.
+ * WASD + mouse-look player. Movement keeps the visitor's body (radius plus half the wall thickness)
+ * clear of every wall segment, sliding along walls, and inside `bounds` (the room's real wall faces
+ * when known, else a box derived from the room size).
  */
-function segmentIntersectsWall(
-  from: THREE.Vector3,
-  to: THREE.Vector3,
-  wa: THREE.Vector3,
-  wb: THREE.Vector3,
-): boolean {
-  // Segment from→to
-  const fxt = to.x - from.x;
-  const fzt = to.z - from.z;
-  // Segment wa→wb
-  const wxt = wb.x - wa.x;
-  const wzt = wb.z - wa.z;
-  const denom = fxt * wzt - fzt * wxt;
-  if (Math.abs(denom) < 1e-8) return false; // parallel
-  const dx = wa.x - from.x;
-  const dz = wa.z - from.z;
-  const t = (dx * wzt - dz * wxt) / denom;
-  const u = (dx * fzt - dz * fxt) / denom;
-  return t >= 0 && t <= 1 && u >= 0 && u <= 1;
-}
-
-/**
- * WASD + mouse-look player with optional raycast-based wall collision.
- * When `wallSegments` is provided, movement is clamped against each wall
- * segment using line-segment distance checks. Falls back to rectangular
- * bounding-box clamping when no segments are given.
- */
-export function Player({ spawn, paused = false, elevation = 0, roomWidth = ROOM_WIDTH, roomDepth = ROOM_DEPTH, wallSegments, doors, openDoorIds = new Set<string>() }: PlayerProps) {
+export function Player({ spawn, paused = false, elevation = 0, roomWidth = ROOM_WIDTH, roomDepth = ROOM_DEPTH, wallSegments, doors, openDoorIds = new Set<string>(), walk, firstFrameYaw, bounds }: PlayerProps) {
   const { camera } = useThree();
   const position = useRef(new THREE.Vector3(0, elevation + EYE_HEIGHT, 2.5));
-  const boundsX = roomWidth / 2 - PLAYER_RADIUS;
-  const boundsZ = roomDepth / 2 - PLAYER_RADIUS;
-  // Cache wall segment endpoints in Three.js vectors to avoid reallocation.
-  const wallCache = useRef<{ a: THREE.Vector3; b: THREE.Vector3 }[]>([]);
+  const limits: Bounds = bounds ?? { minX: -(roomWidth / 2 - PLAYER_RADIUS), maxX: roomWidth / 2 - PLAYER_RADIUS, minZ: -(roomDepth / 2 - PLAYER_RADIUS), maxZ: roomDepth / 2 - PLAYER_RADIUS };
   const collisionWalls = useMemo(() => collisionWallsForDoors(wallSegments, doors, openDoorIds), [doors, openDoorIds, wallSegments]);
+  const walls = useMemo(() => (collisionWalls ?? []).map((wall) => ({ start: wall.start, end: wall.end, thickness: wall.thickness })), [collisionWalls]);
   const spawnX = spawn?.position[0] ?? 0;
   const spawnZ = spawn?.position[1] ?? 2.5;
 
@@ -90,8 +66,8 @@ export function Player({ spawn, paused = false, elevation = 0, roomWidth = ROOM_
     position.current.set(spawnX, elevation + (spawn?.cameraHeight ?? EYE_HEIGHT), spawnZ);
     camera.position.copy(position.current);
     camera.rotation.order = "YXZ";
-    camera.rotation.set(spawn?.cameraPitch ?? 0, spawn?.cameraYaw ?? 0, spawn?.cameraRoll ?? 0);
-  }, [camera, elevation, spawnX, spawnZ, spawn?.cameraHeight, spawn?.cameraPitch, spawn?.cameraYaw, spawn?.cameraRoll]);
+    camera.rotation.set(spawn?.cameraPitch ?? 0, spawn?.cameraYaw ?? firstFrameYaw ?? 0, spawn?.cameraRoll ?? 0);
+  }, [camera, elevation, spawnX, spawnZ, spawn?.cameraHeight, spawn?.cameraPitch, spawn?.cameraYaw, spawn?.cameraRoll, firstFrameYaw]);
 
   useEffect(() => {
     if (!paused) position.current.copy(camera.position);
@@ -115,27 +91,15 @@ export function Player({ spawn, paused = false, elevation = 0, roomWidth = ROOM_
     };
   }, []);
 
-  // Rebuild wall cache when segments change.
-  useEffect(() => {
-    if (!collisionWalls || collisionWalls.length === 0) {
-      wallCache.current = [];
-      return;
-    }
-    wallCache.current = collisionWalls.map((w) => ({
-      a: new THREE.Vector3(w.start[0], 0, w.start[1]),
-      b: new THREE.Vector3(w.end[0], 0, w.end[1]),
-    }));
-  }, [collisionWalls]);
-
   const forward = useMemo(() => new THREE.Vector3(), []);
   const right = useMemo(() => new THREE.Vector3(), []);
   const moveDir = useMemo(() => new THREE.Vector3(), []);
-  const candidatePos = useMemo(() => new THREE.Vector3(), []);
-  const wallA = useMemo(() => new THREE.Vector3(), []);
-  const wallB = useMemo(() => new THREE.Vector3(), []);
 
   useFrame((_, delta) => {
-    if (paused) return;
+    if (paused) {
+      if (walk) walk.current = null;
+      return;
+    }
 
     camera.getWorldDirection(forward);
     forward.y = 0;
@@ -148,56 +112,31 @@ export function Player({ spawn, paused = false, elevation = 0, roomWidth = ROOM_
     if (pressedKeys.has("right")) moveDir.add(right);
     if (pressedKeys.has("left")) moveDir.sub(right);
 
-    if (moveDir.lengthSq() === 0) return;
-
-    moveDir.normalize().multiplyScalar(MOVE_SPEED * delta);
-    candidatePos.copy(position.current).add(moveDir);
-
-    if (collisionWalls && collisionWalls.length > 0) {
-      // Raycast-style collision: test whether the movement step crosses
-      // any wall segment on the XZ plane.  Check X and Z axes independently
-      // so diagonal movement still slides along walls.
-      const moveX = Math.abs(moveDir.x) > 0.001;
-      const moveZ = Math.abs(moveDir.z) > 0.001;
-
-      if (moveX) {
-        let blocked = false;
-        for (const seg of wallCache.current) {
-          wallA.copy(seg.a);
-          wallB.copy(seg.b);
-          if (segmentIntersectsWall(position.current, candidatePos, wallA, wallB)) {
-            blocked = true;
-            break;
-          }
-        }
-        if (!blocked) {
-          candidatePos.x = position.current.x + moveDir.x;
-        }
+    const request = walk?.current;
+    let walking = false;
+    if (moveDir.lengthSq() > 0) {
+      if (walk) walk.current = null; // a key press cancels a click-to-move
+      moveDir.normalize().multiplyScalar(MOVE_SPEED * delta);
+    } else if (request) {
+      const step = stepToward({ x: position.current.x, z: position.current.z }, request, prefersReducedMotion() ? Infinity : MOVE_SPEED * delta);
+      moveDir.set(step.x - position.current.x, 0, step.z - position.current.z);
+      walking = !step.arrived;
+      if (step.arrived) {
+        if (walk) walk.current = null;
+        if (request.yaw !== undefined) camera.rotation.y = request.yaw;
+        request.onArrive?.();
       }
-
-      if (moveZ) {
-        const zCandidate = new THREE.Vector3(candidatePos.x, 0, position.current.z + moveDir.z);
-        let blocked = false;
-        for (const seg of wallCache.current) {
-          wallA.copy(seg.a);
-          wallB.copy(seg.b);
-          if (segmentIntersectsWall(position.current, zCandidate, wallA, wallB)) {
-            blocked = true;
-            break;
-          }
-        }
-        if (!blocked) {
-          candidatePos.z = position.current.z + moveDir.z;
-        }
-      }
-
-      position.current.x = THREE.MathUtils.clamp(candidatePos.x, -boundsX, boundsX);
-      position.current.z = THREE.MathUtils.clamp(candidatePos.z, -boundsZ, boundsZ);
-    } else {
-      // Fallback: simple rectangular bounds (original behavior)
-      position.current.x = THREE.MathUtils.clamp(candidatePos.x, -boundsX, boundsX);
-      position.current.z = THREE.MathUtils.clamp(candidatePos.z, -boundsZ, boundsZ);
     }
+
+    if (moveDir.lengthSq() === 0) return;
+    const beforeX = position.current.x;
+    const beforeZ = position.current.z;
+    const moved = moveWithWalls({ x: beforeX, z: beforeZ }, { dx: moveDir.x, dz: moveDir.z }, walls, PLAYER_RADIUS);
+    position.current.x = THREE.MathUtils.clamp(moved.x, limits.minX, limits.maxX);
+    position.current.z = THREE.MathUtils.clamp(moved.z, limits.minZ, limits.maxZ);
+
+    // A click-to-move that a wall or the room bounds keeps from advancing is abandoned, not pushed against forever.
+    if (walking && walk && Math.hypot(position.current.x - beforeX, position.current.z - beforeZ) < 0.0005) walk.current = null;
 
     camera.position.x = position.current.x;
     camera.position.z = position.current.z;

@@ -20,6 +20,6 @@ it("handles blocked contexts before constructing Three and uses reduced graphics
   const context = {};
   canvas.props.gl({ canvas: { getContext: () => context } });
   expect(renderer).toHaveBeenCalledWith(expect.objectContaining({ context, antialias: false, powerPreference: "low-power" }));
-  expect(canvas.props.dpr).toBe(1);
+  expect(canvas.props.dpr).toEqual([1, 2]); // the display's pixel ratio, capped at 2, so Retina screens are not stretched and soft
   vi.unstubAllGlobals();
 });

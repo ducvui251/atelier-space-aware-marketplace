@@ -24,3 +24,11 @@ it("enters at the saved world position, level height, and facing", () => {
   Player({});
   expect(state.camera.position.toArray()).toEqual([0, 1.6, 2.5]);
 });
+
+it("faces the art on entry when the exhibition sets no yaw, and an explicit yaw still wins", () => {
+  state.camera = new PerspectiveCamera();
+  Player({ paused: true, firstFrameYaw: 0.5 });
+  expect(state.camera.rotation.y).toBe(0.5);
+  Player({ paused: true, firstFrameYaw: 0.5, spawn: { levelId: "main", position: [0, 2.5], cameraYaw: 1.2 } });
+  expect(state.camera.rotation.y).toBe(1.2);
+});
