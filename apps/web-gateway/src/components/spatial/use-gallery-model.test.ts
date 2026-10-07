@@ -14,7 +14,8 @@ const { gl, loader, model, useGLTF } = vi.hoisted(() => ({
 }));
 vi.mock("@react-three/fiber", () => ({ useThree: (select: (state: unknown) => unknown) => select({ gl }) }));
 vi.mock("@react-three/drei", () => ({ useGLTF }));
-import { useGalleryModel } from "./use-gallery-model";
+// React hooks are mocked above; exercise the loader wiring directly.
+import { useGalleryModel as loadGalleryModel } from "./use-gallery-model";
 
 it("shares a locally hosted KTX2 decoder for rooms and decor while retaining geometry decoders", () => {
   useGLTF.mockImplementation((_path, _draco, _meshopt, extendLoader) => {
@@ -23,7 +24,7 @@ it("shares a locally hosted KTX2 decoder for rooms and decor while retaining geo
   });
   const paths = ["/pre-made-models/gallery.glb", "/pre-made-models/decor/bench.glb"];
   for (const path of paths) {
-    expect(useGalleryModel(path)).toBe(model);
+    expect(loadGalleryModel(path)).toBe(model);
     expect(useGLTF).toHaveBeenCalledWith(path, "/draco/", true, expect.any(Function));
   }
   const decoder = loader.setKTX2Loader.mock.calls[0][0];
