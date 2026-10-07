@@ -1,3 +1,4 @@
+import { getGalleryArtworkSlot, gallerySlotTransform } from "@atelier/contracts";
 import type { SceneWall } from "@atelier/contracts";
 import { MIN_RENDERABLE_WALL_LENGTH } from "../spatial/wall-geometry";
 
@@ -5,6 +6,8 @@ export const WALL_INSET = 0.1;
 export const DEFAULT_ARTWORK_HEIGHT = 1.6;
 
 export function clampArtworkHeight(wall: SceneWall, heightMeters: number, positionY: number) {
+  const slot = getGalleryArtworkSlot(wall.id);
+  if (slot) return slot.center[1];
   const wallHeight = Number.isFinite(wall.height) && wall.height > 0 ? wall.height : 3.2;
   const minY = heightMeters / 2 + 0.05;
   const maxY = Math.max(minY, wallHeight - heightMeters / 2 - 0.05);
@@ -12,6 +15,8 @@ export function clampArtworkHeight(wall: SceneWall, heightMeters: number, positi
 }
 
 export function wallPlacementAtPoint(wall: SceneWall, point: [number, number, number], heightMeters: number, elevation: number, walls: SceneWall[]) {
+  const slot = getGalleryArtworkSlot(wall.id);
+  if (slot) return { wallId: wall.id, ...gallerySlotTransform(slot) };
   const length = wallLength(wall);
   const along = length > 0 ? ((point[0] - wall.start[0]) * (wall.end[0] - wall.start[0]) + (point[2] - wall.start[1]) * (wall.end[1] - wall.start[1])) / length : 0;
   return {
@@ -71,6 +76,8 @@ export function wallInwardNormal(wall: SceneWall, levelWalls: SceneWall[]): [num
 
 /** Maps a distance along a wall to an interior-facing artwork transform. */
 export function wallTransformFor(wall: SceneWall, along: number, levelWalls: SceneWall[]): WallPlacementTransform {
+  const slot = getGalleryArtworkSlot(wall.id);
+  if (slot) return gallerySlotTransform(slot);
   const length = wallLength(wall);
   if (!Number.isFinite(length) || length < MIN_RENDERABLE_WALL_LENGTH) {
     return {

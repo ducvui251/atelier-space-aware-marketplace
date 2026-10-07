@@ -1,3 +1,4 @@
+import { gallerySlotPlacementError, GALLERY_ARTWORK_SLOTS } from "@atelier/contracts";
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import {
   CreateBuyerRoomRequestSchema,
@@ -81,6 +82,9 @@ const routes: Record<string, ServiceRouteHandler> = {
   "POST /v1/room-preview/exhibitions": async ({ request, response, correlationId }) => {
     const parsed = parseBody(CreateExhibitionRequestSchema, await readJson(request));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    const images = parsed.data.scene?.imagePlacements ?? [];
+    const slotError = images.map((item) => gallerySlotPlacementError(parsed.data.roomTemplateId, item, images)).find(Boolean);
+    if (slotError) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: slotError, correlationId, field: "scene.imagePlacements", retryable: false });
     const exhibition = await createExhibition(parsed.data);
     return exhibition
       ? writeServiceJson(response, 201, exhibition, correlationId)
@@ -107,6 +111,14 @@ const routes: Record<string, ServiceRouteHandler> = {
       const scene = patch.scene ?? existing.scene;
       const spawnError = scene ? getViewerSpawnError(scene) : null;
       if (spawnError) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: spawnError, correlationId, field: "scene.viewerSpawn", retryable: false });
+    }
+    const templateId = patch.roomTemplateId ?? existing.roomTemplateId;
+    if (GALLERY_ARTWORK_SLOTS[templateId]) {
+      const published = templateId === existing.roomTemplateId ? await listExhibitionPlacements(id) : [];
+      const images = (patch.scene ?? existing.scene)?.imagePlacements ?? [];
+      const occupied = [...published, ...images];
+      const slotError = occupied.map((item) => gallerySlotPlacementError(templateId, item, occupied)).find(Boolean);
+      if (slotError) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: slotError, correlationId, field: "scene.imagePlacements", retryable: false });
     }
     const updated = await updateExhibition(id, patch);
     return updated
@@ -146,6 +158,9 @@ const routes: Record<string, ServiceRouteHandler> = {
     if (!(await canUseArtwork(placementInput.artworkId, actor, correlationId))) {
       return writeServiceError(response, 403, { code: "FORBIDDEN", message: "This artwork can't be placed — it must be your own (or, for admins, any artist's) and verified", correlationId, field: "artworkId", retryable: false });
     }
+    const occupied = [...await listExhibitionPlacements(id), ...(exhibition.scene?.imagePlacements ?? [])];
+    const slotError = gallerySlotPlacementError(exhibition.roomTemplateId, placementInput, occupied);
+    if (slotError) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: slotError, correlationId, field: "wallId", retryable: false });
     const placement = await createExhibitionPlacement(id, placementInput);
     return writeServiceJson(response, 201, placement, correlationId);
   },
@@ -161,6 +176,11 @@ const routes: Record<string, ServiceRouteHandler> = {
     if (!canManageExhibition(exhibition, { id: requesterId, role: requesterRole })) {
       return writeServiceError(response, 403, { code: "FORBIDDEN", message: "You do not have permission to edit this exhibition", correlationId, retryable: false });
     }
+    const placements = await listExhibitionPlacements(id);
+    const current = placements.find((item) => item.id === placementId);
+    if (!current) return writeServiceError(response, 404, { code: "NOT_FOUND", message: "Placement not found", correlationId, retryable: false });
+    const slotError = gallerySlotPlacementError(exhibition.roomTemplateId, { ...current, ...patch }, [...placements, ...(exhibition.scene?.imagePlacements ?? [])]);
+    if (slotError) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: slotError, correlationId, field: "wallId", retryable: false });
     const updated = await updateExhibitionPlacement(id, placementId, patch);
     return updated
       ? writeServiceJson(response, 200, updated, correlationId)

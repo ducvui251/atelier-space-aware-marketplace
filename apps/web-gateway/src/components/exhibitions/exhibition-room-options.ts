@@ -1,4 +1,4 @@
-import type { ExhibitionRoomTemplateId } from "@atelier/contracts";
+import { resolveViewerSpawn, type ExhibitionSceneDocument, type ExhibitionRoomTemplateId } from "@atelier/contracts";
 
 /** A free-standing prop (public/pre-made-models/decor/<file>) placed on the floor, in the room's centered frame. */
 export interface DecorItem {
@@ -14,6 +14,10 @@ interface ExhibitionRoomOption {
   description: string;
   swatches: readonly [string, string, string];
   modelFile?: string;
+  modelScale?: number;
+  modelOrigin?: readonly [number, number, number];
+  preserveModelContent?: boolean;
+  viewerSpawnPosition?: readonly [number, number];
   decor?: readonly DecorItem[];
   thumbnailFile?: string;
   dimensionsMeters?: readonly [number, number, number];
@@ -125,7 +129,16 @@ const VR_MODERN_SURFACES = [
   { center: [-0.13, 12.41], width: 10.5, axis: "x", normal: [0, -1] },
 ] as const satisfies readonly PlacementSurface[];
 
-const ALL_EXHIBITION_ROOM_OPTIONS = [
+const NEW_GALLERY_OPTIONS: ExhibitionRoomOption[] = [
+  { id: "gallery-3-fitz-favourites", name: "Gallery 3 - Fitz Favourites", description: "The Fitzwilliam Museum gallery. Place artwork over the existing paintings. Fitzwilliam Museum, CC BY 4.0.", swatches: ["bg-rose-950", "bg-amber-600", "bg-amber-100"], modelFile: "gallery-3-fitz-favourites.glb", thumbnailFile: "gallery-3-fitz-favourites.png", modelScale: 0.0254, preserveModelContent: true, dimensionsMeters: [21.26, 6.67, 12.34], viewerSpawnPosition: [0, 2.5] },
+  { id: "the-picture-gallery", name: "The Picture Gallery", description: "The Hallwyl Museum picture gallery. Place artwork over the existing paintings. Hallwyl Museum, CC BY 4.0.", swatches: ["bg-amber-800", "bg-amber-200", "bg-stone-700"], modelFile: "the-picture-gallery.glb", thumbnailFile: "the-picture-gallery.png", modelScale: 20, modelOrigin: [0.081597193, 0.347876598, -0.305398758], preserveModelContent: true, dimensionsMeters: [7.4, 4.04, 15.78], viewerSpawnPosition: [1.5, 2.5] },
+  { id: "vr-gallery-house-baked", name: "VR Gallery House - Baked", description: "A baked-lit gallery house with fourteen fixed painting slots. Elin, CC BY 4.0.", swatches: ["bg-amber-100", "bg-orange-900", "bg-stone-200"], modelFile: "vr-gallery-house-baked.glb", thumbnailFile: "vr-gallery-house-baked.png", modelOrigin: [-0.79666, -0.45, -4.15988], preserveModelContent: true, dimensionsMeters: [13.76, 4.93, 16.88], viewerSpawnPosition: [0.8, 4.5] },
+  { id: "art-gallery", name: "Art Gallery", description: "A modern skylit gallery with bare display walls. Zeps3D, CC BY 4.0.", swatches: ["bg-stone-100", "bg-stone-500", "bg-zinc-800"], modelFile: "art-gallery.glb", thumbnailFile: "art-gallery.png", modelOrigin: [5.26468456, -0.062, 0.03083396], preserveModelContent: true, dimensionsMeters: [30.6, 6.48, 15.12], placementWallHeightMeters: 4.2, placementSurfaces: [{ center: [-5.2, -7.32], width: 19.8, axis: "x", normal: [0, 1] }, { center: [-5.2, 7.26], width: 19.8, axis: "x", normal: [0, -1] }, { center: [-15.12, 0], width: 14.5, axis: "z", normal: [1, 0] }], viewerSpawnPosition: [0, 2.5] },
+  { id: "sbhs-art-gallery", name: "SBHS Art Gallery", description: "A school art gallery with fixed painting slots. WV_ArtDev / WorldViz, CC BY-NC-ND 4.0.", swatches: ["bg-stone-200", "bg-amber-700", "bg-zinc-900"], modelFile: "sbhs-art-gallery.glb", thumbnailFile: "sbhs-art-gallery.png", preserveModelContent: true, dimensionsMeters: [40.69, 6.7, 29.31], viewerSpawnPosition: [5, 5] },
+];
+
+const ALL_EXHIBITION_ROOM_OPTIONS: ExhibitionRoomOption[] = [
+  ...NEW_GALLERY_OPTIONS,
   {
     id: "white-cube",
     name: "White Cube",
@@ -195,8 +208,8 @@ const ALL_EXHIBITION_ROOM_OPTIONS = [
     name: "Skylight Gallery",
     description: "A simple exhibition hall with a high roof and skylight framing.",
     swatches: ["bg-cyan-100", "bg-blue-500", "bg-slate-800"],
-    modelFile: "gallery-skylight-partition.glb",
-    thumbnailFile: "gallery-skylight-partition.png",
+    modelFile: "skylight-gallery.glb",
+    thumbnailFile: "skylight-gallery.png",
     dimensionsMeters: [18.6, 7.85, 34.6],
     placementSurfaces: SKYLIGHT_GALLERY_SURFACES,
   },
@@ -213,8 +226,8 @@ const ALL_EXHIBITION_ROOM_OPTIONS = [
     name: "Modern Entry Gallery",
     description: "A tall, clean-lined entrance hall with a skylit ceiling structure.",
     swatches: ["bg-amber-50", "bg-amber-200", "bg-stone-400"],
-    modelFile: "gallery-entry-modern.glb",
-    thumbnailFile: "gallery-entry-modern.png",
+    modelFile: "modern-entry-gallery.glb",
+    thumbnailFile: "modern-entry-gallery.png",
     dimensionsMeters: [21, 11.1, 33],
     placementSurfaces: MODERN_ENTRY_SURFACES,
   },
@@ -223,8 +236,8 @@ const ALL_EXHIBITION_ROOM_OPTIONS = [
     name: "Rotunda Gallery · Dark",
     description: "A circular gallery with a dark, restrained exhibition finish.",
     swatches: ["bg-amber-100", "bg-stone-300", "bg-orange-900"],
-    modelFile: "gallery-rotunda-dark.glb",
-    thumbnailFile: "gallery-rotunda-dark.png",
+    modelFile: "rotunda-gallery-dark.glb",
+    thumbnailFile: "rotunda-gallery-dark.png",
     dimensionsMeters: [31.24, 10.56, 31.24],
     placementRadiusMeters: [14.34, 14.34],
   },
@@ -241,8 +254,8 @@ const ALL_EXHIBITION_ROOM_OPTIONS = [
     name: "VR Modern Gallery Room",
     description: "A baked-lit gallery with a skylit ceiling. Model by Maxim Mavrichev under CC Attribution.",
     swatches: ["bg-stone-100", "bg-slate-200", "bg-slate-400"],
-    modelFile: "vr_modern_gallery_room.glb",
-    thumbnailFile: "vr_modern_gallery_room.png",
+    modelFile: "vr-modern-gallery-decorated.glb",
+    thumbnailFile: "vr-modern-gallery-decorated.png",
     dimensionsMeters: [12.94, 8.25, 24.9],
     placementWallHeightMeters: 5.98,
     placementSurfaces: VR_MODERN_SURFACES,
@@ -252,7 +265,8 @@ const ALL_EXHIBITION_ROOM_OPTIONS = [
     name: "VR Modern Gallery · Decorated",
     description: "The VR Modern Gallery Room furnished with plants, benches, marble statues and floor lamps. Props credited in models.json.",
     swatches: ["bg-stone-100", "bg-emerald-200", "bg-slate-400"],
-    modelFile: "vr_modern_gallery_room.glb",
+    modelFile: "vr-modern-gallery-decorated.glb",
+    thumbnailFile: "vr-modern-gallery-decorated.png",
     dimensionsMeters: [12.94, 8.25, 24.9],
     placementWallHeightMeters: 5.98,
     placementSurfaces: VR_MODERN_SURFACES,
@@ -266,10 +280,10 @@ const ALL_EXHIBITION_ROOM_OPTIONS = [
       { file: "monstera.glb", position: [4.2, 11], scale: 1 },
       { file: "bench.glb", position: [-2.6, -9], scale: 0.7 },
       { file: "bench.glb", position: [2.4, 9], scale: 0.7 },
-      { file: "lamp.glb", position: [-2.6, -3], scale: 1 },
-      { file: "lamp.glb", position: [2.4, -3], scale: 1 },
-      { file: "lamp.glb", position: [-2.6, 3], scale: 1 },
-      { file: "lamp.glb", position: [2.4, 3], scale: 1 },
+      { file: "floor-lamp.glb", position: [-2.6, -3], scale: 1 },
+      { file: "floor-lamp.glb", position: [2.4, -3], scale: 1 },
+      { file: "floor-lamp.glb", position: [-2.6, 3], scale: 1 },
+      { file: "floor-lamp.glb", position: [2.4, 3], scale: 1 },
     ],
   },
   {
@@ -277,7 +291,8 @@ const ALL_EXHIBITION_ROOM_OPTIONS = [
     name: "Wood Skylight Gallery",
     description: "A warm 6 × 12 m hall with a wooden floor and a skylit ceiling grid. Model by Loïc Norgeot under CC Attribution.",
     swatches: ["bg-amber-100", "bg-amber-800", "bg-stone-200"],
-    modelFile: "gallery-wood-skylight.glb",
+    modelFile: "wood-skylight-gallery.glb",
+    thumbnailFile: "wood-skylight-gallery.png",
     dimensionsMeters: [6, 3.29, 12.08],
     placementWallHeightMeters: 2.95,
     placementSurfaces: WOOD_SKYLIGHT_SURFACES,
@@ -295,8 +310,8 @@ const ALL_EXHIBITION_ROOM_OPTIONS = [
     name: "Richard's Art Gallery",
     description: "Two circular galleries joined by a corridor, with clean display walls. By shinymagic, CC BY 4.0.",
     swatches: ["bg-stone-100", "bg-stone-200", "bg-amber-50"],
-    modelFile: "richards-gallery-clean.glb",
-    thumbnailFile: "richards-gallery-clean.png",
+    modelFile: "richards-art-gallery.glb",
+    thumbnailFile: "richards-art-gallery.png",
     dimensionsMeters: [29.36, 4.66, 11.04],
     placementWallHeightMeters: 2.6,
     placementSurfaces: [
@@ -308,7 +323,7 @@ const ALL_EXHIBITION_ROOM_OPTIONS = [
 ] satisfies readonly ExhibitionRoomOption[];
 
 export const EXHIBITION_ROOM_OPTIONS = ALL_EXHIBITION_ROOM_OPTIONS.filter(({ id }) =>
-  id === "covered-market-hall" || id === "aquarium-gallery" || id === "hotel-lobby-model" || id === "vr-modern-gallery-room" || id === "richards-art-gallery" || id === "vr-modern-gallery-decorated" || id === "wood-skylight-gallery",
+  NEW_GALLERY_OPTIONS.some((option) => option.id === id) || id === "covered-market-hall" || id === "aquarium-gallery" || id === "hotel-lobby-model" || id === "richards-art-gallery" || id === "vr-modern-gallery-decorated" || id === "wood-skylight-gallery",
 );
 
 export function getExhibitionRoomName(templateId: string) {
@@ -317,4 +332,12 @@ export function getExhibitionRoomName(templateId: string) {
 
 export function getExhibitionRoomOption(templateId?: string) {
   return ALL_EXHIBITION_ROOM_OPTIONS.find((option) => option.id === templateId);
+}
+
+export function getExhibitionViewerSpawn(scene: ExhibitionSceneDocument, templateId?: string) {
+  const position = getExhibitionRoomOption(templateId)?.viewerSpawnPosition;
+  return resolveViewerSpawn(!scene.viewerSpawn && position ? {
+    ...scene,
+    viewerSpawn: { levelId: scene.activeLevelId, position: [...position] as [number, number] },
+  } : scene);
 }

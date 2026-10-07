@@ -660,7 +660,7 @@ function ExhibitionEditorScene({
       cameraPoseInitialized.current = true;
       saveCameraPose();
     }
-  }, [camera, cameraPoseRef, level.id, cameraTargetY, saveCameraPose]);
+  }, [camera, cameraPoseRef, level.id, cameraTargetY, saveCameraPose, roomTemplateId]);
 
   const getGroundPoint = useCallback((event: PointerEvent): [number, number] | null => {
     const bounds = gl.domElement.getBoundingClientRect();

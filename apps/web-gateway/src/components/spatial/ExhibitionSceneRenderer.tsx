@@ -2,7 +2,7 @@
 
 import type { ExhibitionSceneDoor, ExhibitionSceneLevel, ExhibitionSceneStair, ExhibitionSceneStyle, ExhibitionSceneWindow, SceneWall } from "@atelier/contracts";
 import { useLoader, type ThreeEvent } from "@react-three/fiber";
-import { Billboard, Text, useGLTF } from "@react-three/drei";
+import { Billboard, Text } from "@react-three/drei";
 import { Box3, TextureLoader, Vector3, type Object3D } from "three";
 import { Suspense, useMemo } from "react";
 import { CeilingMesh } from "./CeilingMesh";
@@ -18,33 +18,37 @@ import { deriveRoofLoops, type DerivedRoofLoop } from "./roof-geometry";
 import { materialPropertiesFor, resolveSceneStyle } from "./scene-style";
 import { configureSurfaceTexture, surfaceWallpaperTextureSource } from "./surface-textures";
 import { getExhibitionRoomOption, type DecorItem } from "../exhibitions/exhibition-room-options";
+import { useGalleryModel } from "./use-gallery-model";
 
 const PREMADE_ROOM_NONSTRUCTURAL_NODES = /^(ambientlight.*|board|logo.*|sign|exit_sign|start|occupancy_.*|splash_.*|bench.*|fixtures_ovg_.*|lightfixtures|artistpanels.*|rails|inlay|props_ceiling|extinguisher|radiators|sun_.*|t_daylight_glow|daylight_ovg_glow|f_.*|cube)$/i;
 
-function PremadeRoomModel({ path, elevation }: { path: string; elevation: number }) {
-  const { scene } = useGLTF(path);
+function PremadeRoomModel({ path, elevation, templateId }: { path: string; elevation: number; templateId?: string }) {
+  const { scene } = useGalleryModel(path);
   const model = useMemo(() => {
     const copy = scene.clone(true);
+    const option = getExhibitionRoomOption(templateId);
+    copy.scale.multiplyScalar(option?.modelScale ?? 1);
     const remove: Object3D[] = [];
     copy.traverse((node) => {
-      if (PREMADE_ROOM_NONSTRUCTURAL_NODES.test(node.name)) remove.push(node);
+      if (!option?.preserveModelContent && PREMADE_ROOM_NONSTRUCTURAL_NODES.test(node.name)) remove.push(node);
     });
     remove.forEach((node) => node.parent?.remove(node));
     copy.updateMatrixWorld(true);
 
     const bounds = new Box3().setFromObject(copy);
     const center = bounds.getCenter(new Vector3());
-    copy.position.x -= center.x;
-    copy.position.y -= bounds.min.y;
-    copy.position.z -= center.z;
+    const origin = option?.modelOrigin ?? [center.x, bounds.min.y, center.z];
+    copy.position.x -= origin[0];
+    copy.position.y -= origin[1];
+    copy.position.z -= origin[2];
     return copy;
-  }, [scene]);
+  }, [scene, templateId]);
 
   return <group position={[0, elevation, 0]}><primitive object={model} dispose={null} /></group>;
 }
 
 function DecorModel({ file, position, scale, rotationY = 0 }: DecorItem) {
-  const { scene } = useGLTF(`/pre-made-models/decor/${file}`);
+  const { scene } = useGalleryModel(`/pre-made-models/decor/${file}`);
   const model = useMemo(() => {
     const copy = scene.clone(true);
     copy.updateMatrixWorld(true);
@@ -154,7 +158,7 @@ export function ExhibitionSceneRenderer({
     <>
       <color attach="background" args={[sceneStyle.environmentColor]} />
       <Lighting templateId={templateId} style={sceneStyle} />
-      {modelFile ? waitForAssets ? <PremadeRoomModel path={`/pre-made-models/${modelFile}`} elevation={level.elevation} /> : <Suspense fallback={null}><PremadeRoomModel path={`/pre-made-models/${modelFile}`} elevation={level.elevation} /></Suspense> : null}
+      {modelFile ? waitForAssets ? <PremadeRoomModel templateId={templateId} path={`/pre-made-models/${modelFile}`} elevation={level.elevation} /> : <Suspense fallback={null}><PremadeRoomModel templateId={templateId} path={`/pre-made-models/${modelFile}`} elevation={level.elevation} /></Suspense> : null}
       {roomOption?.decor ? waitForAssets ? <group position={[0, level.elevation, 0]}>{roomOption.decor.map((item, index) => <DecorModel key={`${item.file}-${index}`} {...item} />)}</group> : <Suspense fallback={null}><group position={[0, level.elevation, 0]}>{roomOption.decor.map((item, index) => <DecorModel key={`${item.file}-${index}`} {...item} />)}</group></Suspense> : null}
       <group>
         {levels.map((sceneLevel, index) => {

@@ -1,14 +1,15 @@
 """Remove the original artwork and presentation effects; retain the gallery shell.
 
-Run: python scripts/clean-richards-gallery.py
+Run: python scripts/clean-richards-gallery.py path/to/downloaded-original.glb
 The downloaded GLB stays untouched. Assertions also verify the cleaned asset.
 """
 import json
 import struct
+import sys
 from pathlib import Path
 
 folder = Path(__file__).resolve().parents[1] / "apps/web-gateway/public/pre-made-models"
-source = folder / "richards_art_gallery_-_audio_tour.glb"
+source = Path(sys.argv[1])
 target = folder / "richards-gallery-clean.glb"
 data = source.read_bytes()
 assert data[:4] == b"glTF"

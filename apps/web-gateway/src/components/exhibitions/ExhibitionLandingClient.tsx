@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { resolveViewerSpawn, type Exhibition } from "@atelier/contracts";
+import type { Exhibition } from "@atelier/contracts";
+import { getExhibitionViewerSpawn } from "./exhibition-room-options";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { ArtworkImage } from "@/components/artwork/ArtworkImage";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,7 @@ export function ExhibitionLandingClient({ exhibition, creatorName, placedArtwork
   const [entered, setEntered] = useState(false);
   const previewImageUrl = displayableImageUrl(placedArtworks[0]?.artwork.imageUrl ?? exhibition.scene?.imagePlacements?.[0]?.imageUrl);
   const artworkCount = placedArtworks.length + (exhibition.scene?.imagePlacements?.length ?? 0);
-  const viewerSpawn = exhibition.scene ? resolveViewerSpawn(exhibition.scene) : undefined;
+  const viewerSpawn = exhibition.scene ? getExhibitionViewerSpawn(exhibition.scene, exhibition.roomTemplateId) : undefined;
   const activeLevel = exhibition.scene?.levels.find((level) => level.id === (viewerSpawn?.levelId ?? exhibition.scene?.activeLevelId)) ?? exhibition.scene?.levels[0];
   const sceneWalls = activeLevel
     ? exhibition.scene?.walls

@@ -3,11 +3,27 @@ import { createExhibitionBoxWalls, EXHIBITION_BOX_DEPTH, EXHIBITION_BOX_WIDTH } 
 import { clampDoorAlong, doorOpening, doorOverlapsExisting } from "../spatial/door-geometry";
 import { galleryWindowForType } from "../spatial/gallery-window";
 import { resolveSceneStyle } from "../spatial/scene-style";
+import { getExhibitionRoomOption, getExhibitionViewerSpawn } from "../exhibitions/exhibition-room-options";
 
 export type EditorTool = "select" | "wall" | "door" | "window" | "stair";
 export type Point2D = [number, number];
 export type WallEndpoint = "start" | "end";
 export interface EditorCameraPose { position: [number, number, number]; target: [number, number, number]; levelId: string; }
+
+export function initialEditorCameraPose(scene: ExhibitionSceneDocument, templateId?: string): EditorCameraPose | null {
+  if (!scene.viewerSpawn && !getExhibitionRoomOption(templateId)?.viewerSpawnPosition) return null;
+  const spawn = getExhibitionViewerSpawn(scene, templateId);
+  const level = scene.levels.find((item) => item.id === scene.activeLevelId);
+  if (!spawn || !level || spawn.levelId !== level.id) return null;
+  const [x, z] = spawn.position;
+  const y = level.elevation + (spawn.cameraHeight ?? 1.6);
+  const yaw = spawn.cameraYaw ?? 0;
+  const pitch = spawn.cameraPitch ?? 0;
+  return {
+    levelId: level.id, position: [x, y, z],
+    target: [x - 4 * Math.sin(yaw) * Math.cos(pitch), y + 4 * Math.sin(pitch), z - 4 * Math.cos(yaw) * Math.cos(pitch)],
+  };
+}
 
 export const EDITOR_WORKSPACE_SIZE = 50;
 export const EDITOR_WORKSPACE_HALF_SIZE = EDITOR_WORKSPACE_SIZE / 2;

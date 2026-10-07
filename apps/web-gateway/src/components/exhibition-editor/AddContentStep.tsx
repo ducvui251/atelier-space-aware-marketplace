@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { getGalleryArtworkSlot, gallerySlotTransform, GALLERY_ARTWORK_SLOTS } from "@atelier/contracts";
 import { ArtworkMesh } from "@/components/spatial/ArtworkMesh";
 import type { DerivedRoofLoop } from "@/components/spatial/roof-geometry";
 import { clampArtworkHeight, wallPlacementAtPoint, wallInwardNormal, wallLength, wallTransformFor, type WallPlacementTransform } from "./wall-placement-geometry";
@@ -69,7 +70,7 @@ function fromSceneImagePlacement(placement: ExhibitionSceneImagePlacement): Uplo
   };
 }
 
-function toSceneImagePlacement(placement: UploadedImagePlacement): ExhibitionSceneImagePlacement {
+export function toSceneImagePlacement(placement: UploadedImagePlacement): ExhibitionSceneImagePlacement {
   return {
     id: placement.id,
     name: placement.image.name,
@@ -77,7 +78,11 @@ function toSceneImagePlacement(placement: UploadedImagePlacement): ExhibitionSce
     widthMeters: placement.image.widthMeters,
     heightMeters: placement.image.heightMeters,
     wallId: placement.wallId,
-    ...placement.transform,
+    positionX: placement.transform.positionX,
+    positionY: placement.transform.positionY,
+    positionZ: placement.transform.positionZ,
+    rotationX: placement.transform.rotationX,
+    rotationY: placement.transform.rotationY,
     rotationZ: placement.transform.rotationZ,
   };
 }
@@ -366,11 +371,16 @@ export function AddContentStep({
     setSavedMessage(null);
   }
 
+  const fixedSlots = Boolean(GALLERY_ARTWORK_SLOTS[roomTemplateId]);
+  function slotOccupied(wallId: string, exceptId?: string) {
+    return fixedSlots && [...placements, ...placedUploadedImages].some((item) => item.wallId === wallId && item.id !== exceptId);
+  }
+
   function startImagePlacement(image: UploadedImage) {
     setPendingArtwork(null);
-    const wall = walls[0];
+    const wall = walls.find((candidate) => !slotOccupied(candidate.id));
     if (!wall) {
-      setUploadError("Draw a wall in Define Space before placing an image.");
+      setUploadError(fixedSlots ? "All artwork slots are occupied. Remove an artwork to free a slot." : "Draw a wall in Define Space before placing an image.");
       return;
     }
     const transform = wallTransformFor(wall, wallLength(wall) / 2, walls);
@@ -380,7 +390,7 @@ export function AddContentStep({
     setMovingUploadedPlacement(null);
     setPendingImage(image);
     setPendingPlacement({ wallId: wall.id, ...transform, positionY: clampArtworkHeight(wall, image.heightMeters, transform.positionY) });
-    setSavedMessage(`Move “${image.name}” over a wall, then click to hang it.`);
+    setSavedMessage(`Move “${image.name}” over ${fixedSlots ? "an empty artwork slot" : "a wall"}, then click to hang it.`);
     setUploadError(null);
   }
 
@@ -395,12 +405,13 @@ export function AddContentStep({
   }
 
   function handleWallPointerMove(event: ThreeEvent<PointerEvent>, wall: SceneWall) {
-    if (!pendingImage || busy) return;
+    if (!pendingImage || busy || slotOccupied(wall.id)) return;
     setPendingPlacement(placementAtPointer(wall, event, pendingImage));
   }
 
   async function placePendingImage(placement = pendingPlacement) {
     if (!pendingImage || !placement || placingArtworkRef.current) return;
+    if (slotOccupied(placement.wallId)) { setError("This artwork slot is already occupied."); return; }
     if (pendingArtwork) {
       placingArtworkRef.current = true;
       setBusy(true);
@@ -433,12 +444,13 @@ export function AddContentStep({
       }
       return;
     }
+    const slot = getGalleryArtworkSlot(placement.wallId);
     const placementId = movingUploadedPlacement?.id ?? `uploaded-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     updateUploadedPlacements([
       ...placedUploadedImages,
       {
         id: placementId,
-        image: pendingImage,
+        image: slot ? { ...pendingImage, widthMeters: slot.width, heightMeters: slot.height } : pendingImage,
         wallId: placement.wallId,
         transform: { ...placement, rotationX: placement.rotationX ?? 0, rotationZ: placement.rotationZ ?? 0 },
       },
@@ -487,7 +499,7 @@ export function AddContentStep({
     setPendingImage(selectedUploadedImage.image);
     setPendingPlacement({ wallId: selectedUploadedImage.wallId, ...selectedUploadedImage.transform });
     setSelectedUploadedImageId(null);
-    setSavedMessage(`Move “${selectedUploadedImage.image.name}” over a wall, then click to hang it.`);
+    setSavedMessage(`Move “${selectedUploadedImage.image.name}” over ${fixedSlots ? "an empty artwork slot" : "a wall"}, then click to hang it.`);
   }
 
   function removeSelectedUploadedImage() {
@@ -540,6 +552,10 @@ export function AddContentStep({
 
   function updateSelected(patch: Partial<ExhibitionPlacement>) {
     if (!selectedPlacement) return;
+    const nextWallId = patch.wallId ?? selectedPlacement.wallId;
+    const slot = getGalleryArtworkSlot(nextWallId);
+    if (fixedSlots && (!slot || !nextWallId || slotOccupied(nextWallId, selectedPlacement.id))) { setError("Choose an empty artwork slot."); return; }
+    if (slot) patch = { ...patch, ...gallerySlotTransform(slot) };
     setPlacements((current) => current.map((placement) => (placement.id === selectedPlacement.id ? { ...placement, ...patch } : placement)));
     markDirty(selectedPlacement.id);
   }
@@ -674,12 +690,13 @@ export function AddContentStep({
           </div>
           <input ref={uploadInputRef} type="file" accept={IMAGE_UPLOAD_ALLOWED_MIME_TYPES.join(",")} className="hidden" onChange={handleImageInputChange} />
           <div className="mt-2 flex items-center justify-between gap-2">
-            <span className="text-caption text-muted-foreground">Search your published artworks or upload an image, select it, then click a wall to hang it.</span>
+            <span className="text-caption text-muted-foreground">Search your published artworks or upload an image, select it, then click a wall or an empty artwork slot to hang it.</span>
             <div className="flex shrink-0 rounded border border-border p-0.5" role="group" aria-label="Image view">
               <button type="button" className={`rounded px-1.5 py-0.5 text-[11px] ${imageView === "grid" ? "bg-muted text-foreground" : "text-muted-foreground"}`} onClick={() => setImageView("grid")}>Grid</button>
               <button type="button" className={`rounded px-1.5 py-0.5 text-[11px] ${imageView === "list" ? "bg-muted text-foreground" : "text-muted-foreground"}`} onClick={() => setImageView("list")}>List</button>
             </div>
           </div>
+          {fixedSlots ? <p className="mt-2 text-caption text-muted-foreground">Place artwork over an existing painting. Images crop to fill the slot; empty slots show the originals.</p> : null}
           {uploadingImage ? <p className="mt-2 text-caption text-muted-foreground">Uploading image...</p> : null}
           {uploadError ? <p className="mt-2 text-caption text-destructive-foreground">{uploadError}</p> : null}
           {!hasWalls ? <p className="mt-2 text-caption text-muted-foreground">Draw a wall in Define Space to enable artwork placement.</p> : null}
@@ -743,7 +760,7 @@ export function AddContentStep({
                     <span className="text-caption text-muted-foreground">In gallery</span>
                   ) : (
                     <Button size="sm" variant="outline" className="h-7 w-full text-caption" disabled={busy || !hasWalls || Boolean(pendingImage)} title={hasWalls ? undefined : "Draw a wall before adding artwork."} onClick={() => addArtwork(artwork)}>
-                      <Plus className="size-3" /> {pendingArtwork?.id === artwork.id ? "Click a wall" : "Select to place"}
+                      <Plus className="size-3" /> {pendingArtwork?.id === artwork.id ? (fixedSlots ? "Click an empty slot" : "Click a wall") : "Select to place"}
                     </Button>
                   )}
                 </div>
@@ -826,7 +843,7 @@ export function AddContentStep({
                     rotationY: THREE.MathUtils.radToDeg(nextRotation[1]),
                     rotationZ: THREE.MathUtils.radToDeg(nextRotation[2]),
                   });
-                  return !previewMode && placement.id === selectedPlacementId && !isPickingRotationPivot ? (
+                  return !fixedSlots && !previewMode && placement.id === selectedPlacementId && !isPickingRotationPivot ? (
                     <ArtworkTransformGizmo
                       key={placement.id}
                       position={position}
@@ -842,6 +859,7 @@ export function AddContentStep({
                     />
                   ) : (
                     <ArtworkMesh
+                      wallId={placement.wallId}
                       key={placement.id}
                       position={position}
                       rotation={rotation}
@@ -870,7 +888,7 @@ export function AddContentStep({
                       } }
                       : placement));
                   };
-                  return !previewMode && id === selectedUploadedImageId && !isPickingRotationPivot ? (
+                  return !fixedSlots && !previewMode && id === selectedUploadedImageId && !isPickingRotationPivot ? (
                     <ArtworkTransformGizmo
                       key={id}
                       position={position}
@@ -886,6 +904,7 @@ export function AddContentStep({
                     />
                   ) : (
                     <ArtworkMesh
+                      wallId={wallId}
                       key={id}
                       position={position}
                       rotation={rotation}
@@ -900,6 +919,7 @@ export function AddContentStep({
                 })}
                 {!previewMode && pendingImage && pendingPlacement ? (
                   <ArtworkMesh
+                    wallId={pendingPlacement.wallId}
                     key={pendingImage.id}
                     position={[pendingPlacement.positionX, (levelElevationByWallId.get(pendingPlacement.wallId) ?? level.elevation) + pendingPlacement.positionY, pendingPlacement.positionZ]}
                     rotationY={(pendingPlacement.rotationY * Math.PI) / 180}
@@ -926,7 +946,7 @@ export function AddContentStep({
           </Button>
         </div>
 
-        {selectedUploadedImage || selectedPlacement ? (
+        {!fixedSlots && (selectedUploadedImage || selectedPlacement) ? (
           <div className="flex flex-wrap gap-2 pt-3">
             <span className="w-full text-caption text-muted-foreground">W: Move ? E: Rotate</span>
             <Button type="button" variant={isPickingRotationPivot ? "primary" : "outline"} disabled={busy || Boolean(pendingImage)} onClick={() => { setTransformMode("rotate"); setIsPickingRotationPivot((value) => !value); }}>
@@ -945,14 +965,14 @@ export function AddContentStep({
         ) : selectedPlacement ? (
           <div className="grid gap-3 pt-3">
             <label className="grid gap-1 text-caption font-medium text-foreground">
-              Wall
+              {fixedSlots ? "Artwork slot" : "Wall"}
               <select
                 className="focus-ring h-9 w-full rounded-md border border-border bg-surface px-2 text-caption"
                 value={walls.some((wall) => wall.id === selectedPlacement.wallId) ? selectedPlacement.wallId : walls[0].id}
                 disabled={busy}
                 onChange={(event) => changeWall(event.target.value)}
               >
-                {walls.map((wall, index) => <option key={wall.id} value={wall.id}>Wall {index + 1}</option>)}
+                {walls.map((wall, index) => <option key={wall.id} value={wall.id} disabled={slotOccupied(wall.id, selectedPlacement.id)}>{fixedSlots ? "Slot" : "Wall"} {index + 1}</option>)}
               </select>
             </label>
 
@@ -967,7 +987,7 @@ export function AddContentStep({
                     step={field.step}
                     className="h-8 text-caption"
                     value={selectedPlacement[field.name]}
-                    disabled={busy}
+                    disabled={busy || fixedSlots}
                     onChange={(event) => {
                       if (event.target.value.trim()) updateSelected({ [field.name]: Number(event.target.value) } as Partial<ExhibitionPlacement>);
                     }}
