@@ -90,7 +90,7 @@ describe("Richard's cleaned gallery", () => {
     const center = bounds.getCenter(new Vector3());
     const misplaced: unknown[] = [];
     for (const surface of option.placementSurfaces!) {
-      const angle = "angleRadians" in surface ? surface.angleRadians : 0;
+      const angle = surface.angleRadians ?? (surface.axis === "x" ? 0 : Math.PI / 2);
       for (const fraction of [-0.5, 0, 0.5]) {
         const point = new Vector3(
           surface.center[0] + center.x + fraction * surface.width * Math.cos(angle),

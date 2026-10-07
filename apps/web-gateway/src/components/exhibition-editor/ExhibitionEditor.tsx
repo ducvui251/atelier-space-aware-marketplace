@@ -66,7 +66,7 @@ function createPremadePlacementWalls(model: PremadeStructureModel, levelId: stri
     return model.placementSurfaces.map((surface, index) => {
       const [centerX, centerZ] = surface.center;
       const halfWidth = surface.width / 2;
-      const angle = "angleRadians" in surface ? surface.angleRadians : surface.axis === "x" ? 0 : Math.PI / 2;
+      const angle = surface.angleRadians ?? (surface.axis === "x" ? 0 : Math.PI / 2);
       const dx = halfWidth * Math.cos(angle);
       const dz = halfWidth * Math.sin(angle);
       const start: [number, number] = [centerX - dx, centerZ - dz];
