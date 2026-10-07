@@ -262,13 +262,15 @@ function GuidedCameraGizmo({
 }) {
   const changed = useRef(false);
   useEffect(() => () => onHeightPreview?.(null), [point.id, onHeightPreview]);
+  const [pointX, pointZ] = point.position;
   const cameraObject = useMemo(() => {
     const object = new THREE.Object3D();
-    object.position.set(point.position[0], elevation + point.height, point.position[1]);
+    object.name = point.id;
+    object.position.set(pointX, elevation + point.height, pointZ);
     object.rotation.order = "YXZ";
     object.rotation.set(point.pitch, point.yaw, point.roll);
     return object;
-  }, [point.id, elevation, point.height, point.pitch, point.position[0], point.position[1], point.yaw, point.roll]);
+  }, [point.id, elevation, point.height, point.pitch, pointX, pointZ, point.yaw, point.roll]);
 
   function updatePreview() {
     changed.current = true;
@@ -660,7 +662,7 @@ function ExhibitionEditorScene({
       cameraPoseInitialized.current = true;
       saveCameraPose();
     }
-  }, [camera, cameraPoseRef, level.id, cameraTargetY, saveCameraPose]);
+  }, [camera, cameraPoseRef, level.id, cameraTargetY, saveCameraPose, roomTemplateId]);
 
   const getGroundPoint = useCallback((event: PointerEvent): [number, number] | null => {
     const bounds = gl.domElement.getBoundingClientRect();
@@ -912,9 +914,14 @@ export function ExhibitionEditorViewport({ sceneContent, guidedCameraPoint, ...p
   const cameraMode = props.guidedCameraMode ?? "translate";
   const { onGuidedCameraModeChange, onDeselectGuidedPoint } = props;
   const cameraRotationRef = useRef({ pointId: "", yaw: 0, pitch: 0, roll: 0, height: DEFAULT_GUIDED_CAMERA_HEIGHT, position: [0, 0] as [number, number] });
+  const { id: pointId, yaw, pitch, roll, height } = guidedCameraPoint ?? {};
+  const pointX = guidedCameraPoint?.position[0];
+  const pointZ = guidedCameraPoint?.position[1];
   useEffect(() => {
-    if (guidedCameraPoint) cameraRotationRef.current = { pointId: guidedCameraPoint.id, yaw: guidedCameraPoint.yaw, pitch: guidedCameraPoint.pitch, roll: guidedCameraPoint.roll, height: guidedCameraPoint.height, position: guidedCameraPoint.position };
-  }, [guidedCameraPoint?.id, guidedCameraPoint?.yaw, guidedCameraPoint?.pitch, guidedCameraPoint?.roll, guidedCameraPoint?.height, guidedCameraPoint?.position[0], guidedCameraPoint?.position[1]]);
+    if (pointId !== undefined && yaw !== undefined && pitch !== undefined && roll !== undefined && height !== undefined && pointX !== undefined && pointZ !== undefined) {
+      cameraRotationRef.current = { pointId, yaw, pitch, roll, height, position: [pointX, pointZ] };
+    }
+  }, [pointId, yaw, pitch, roll, height, pointX, pointZ]);
 
   useEffect(() => {
     if (!guidedCameraPoint || contextLost) return;

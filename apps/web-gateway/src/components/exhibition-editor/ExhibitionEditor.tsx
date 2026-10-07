@@ -1,5 +1,7 @@
 "use client";
 
+import { GALLERY_ARTWORK_SLOTS } from "@atelier/contracts";
+
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -16,6 +18,7 @@ import { useApiResource } from "@/lib/client/hooks";
 import { ArtworkMesh } from "@/components/spatial/ArtworkMesh";
 import {
   createSceneFromExhibition,
+  initialEditorCameraPose,
   createDefaultScene,
   createInitialEditorState,
   clampPointToWorkspace,
@@ -51,12 +54,19 @@ type PlacementOnlyWall = ExhibitionSceneWall & {
 };
 
 function createPremadePlacementWalls(model: PremadeStructureModel, levelId: string): PlacementOnlyWall[] {
+  const slots = GALLERY_ARTWORK_SLOTS[model.id];
+  if (slots) return slots.map((slot, index) => {
+    const [x, , z] = slot.center;
+    const dx = slot.normal[1] * slot.width / 2;
+    const dz = -slot.normal[0] * slot.width / 2;
+    return { id: `premade-${model.id}-${index}`, levelId, start: [x - dx, z - dz] as [number, number], end: [x + dx, z + dz] as [number, number], height: slot.center[1] + slot.height / 2, thickness: 0.01, placementOnly: true, inwardNormal: [...slot.normal] as [number, number] };
+  });
   const height = model.placementWallHeightMeters ?? model.dimensionsMeters?.[1] ?? 3.2;
   if (model.placementSurfaces) {
     return model.placementSurfaces.map((surface, index) => {
       const [centerX, centerZ] = surface.center;
       const halfWidth = surface.width / 2;
-      const angle = "angleRadians" in surface ? surface.angleRadians : surface.axis === "x" ? 0 : Math.PI / 2;
+      const angle = surface.angleRadians ?? (surface.axis === "x" ? 0 : Math.PI / 2);
       const dx = halfWidth * Math.cos(angle);
       const dz = halfWidth * Math.sin(angle);
       const start: [number, number] = [centerX - dx, centerZ - dz];
@@ -239,6 +249,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
       .then((loaded) => {
         if (cancelled) return;
         const scene = loaded.scene ?? createSceneFromExhibition(loaded);
+        cameraPoseRef.current = initialEditorCameraPose(scene, loaded.roomTemplateId);
         dispatch({ type: "load", scene });
         setSelectedPathId(scene.guidedPaths?.find((path) => path.levelId === scene.activeLevelId)?.id ?? null);
         setPlacementTarget(null);
@@ -302,7 +313,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
     () => premadeModel && activeLevel ? createPremadePlacementWalls(premadeModel, activeLevel.id) : [],
     [activeLevel, premadeModel],
   );
-  const contentWalls = useMemo(() => [...activeWalls, ...placementOnlyWalls], [activeWalls, placementOnlyWalls]);
+  const contentWalls = useMemo(() => premadeModel && GALLERY_ARTWORK_SLOTS[premadeModel.id] ? placementOnlyWalls : [...activeWalls, ...placementOnlyWalls], [activeWalls, placementOnlyWalls, premadeModel]);
   const activeDoors = useMemo(
     () => (state.scene.doors ?? []).filter((door) => door.levelId === activeLevel?.id),
     [activeLevel?.id, state.scene.doors],
@@ -323,6 +334,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
           return artwork ? (
             <ArtworkMesh
               key={placement.id}
+              wallId={placement.wallId}
               position={[placement.positionX, (elevationByWallId.get(placement.wallId ?? "") ?? activeLevel?.elevation ?? 0) + placement.positionY, placement.positionZ]}
               rotation={[
                 (placement.rotationX * Math.PI) / 180,
@@ -339,6 +351,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
         {(state.scene.imagePlacements ?? []).map((image) => (
           <ArtworkMesh
             key={`uploaded-${image.id}`}
+            wallId={image.wallId}
             position={[image.positionX, (elevationByWallId.get(image.wallId) ?? activeLevel?.elevation ?? 0) + image.positionY, image.positionZ]}
             rotation={[(image.rotationX ?? 0) * Math.PI / 180, image.rotationY * Math.PI / 180, (image.rotationZ ?? 0) * Math.PI / 180]}
             widthMeters={image.widthMeters}
@@ -609,6 +622,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
         method: "PATCH",
         body: JSON.stringify({ roomTemplateId, scene: replacementScene, wallSegments: [] }),
       });
+      cameraPoseRef.current = initialEditorCameraPose(replacementScene, roomTemplateId);
       dispatch({ type: "load", scene: replacementScene });
       setSavedScene(replacementScene);
       setExhibition(updated);
@@ -642,6 +656,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
     const initialScene = createDefaultScene();
     const replacementScene: ExhibitionSceneDocument = {
       ...initialScene,
+      ...(model.viewerSpawnPosition ? { viewerSpawn: { levelId: initialScene.levels[0].id, position: [...model.viewerSpawnPosition] as [number, number], cameraYaw: 0 } } : {}),
       levels: initialScene.levels.map((level) => ({
         ...level,
         floor: {

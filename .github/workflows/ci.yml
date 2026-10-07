@@ -190,13 +190,28 @@ jobs:
             "$VPS_USER@$VPS_HOST" bash -s -- "$VPS_DEPLOY_PATH" <<'REMOTE'
           set -euo pipefail
           repo="$1"
-          test "$(git -C "$repo" branch --show-current)" = main
-          test -z "$(git -C "$repo" status --porcelain)"
+          branch="$(git -C "$repo" branch --show-current)"
+          if [ "$branch" != main ]; then
+            echo "VPS deployment requires main; current branch: ${branch:-detached HEAD}" >&2
+            exit 1
+          fi
+          changes="$(git -C "$repo" status --porcelain)"
+          if [ -n "$changes" ]; then
+            echo "VPS working tree contains local changes; deployment stopped:" >&2
+            printf '%s\n' "$changes" >&2
+            exit 1
+          fi
           git -C "$repo" rev-parse HEAD
           REMOTE
           )"
-          [[ "$deployed_sha" =~ ^[0-9a-f]{40}$ ]]
-          git merge-base --is-ancestor "$deployed_sha" "$GITHUB_SHA"
+          if [[ ! "$deployed_sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "VPS returned an invalid revision instead of a commit SHA" >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$deployed_sha" "$GITHUB_SHA"; then
+            echo "VPS revision $deployed_sha is not an ancestor of deployment revision $GITHUB_SHA" >&2
+            exit 1
+          fi
           echo "sha=$deployed_sha" >> "$GITHUB_OUTPUT"
 
       - name: Create incremental Git bundle

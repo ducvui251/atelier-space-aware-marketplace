@@ -436,3 +436,5 @@ export * from "./v1.ts";
 export * from "./pricing.ts";
 export * from "./ranges.ts";
 export * from "./exhibition-spawn.ts";
+
+export * from "./gallery-artwork-slots.ts";

@@ -4,7 +4,7 @@
     {
       "title": "Skylight Gallery",
       "sourceFile": "T_pannels_school_B.glb",
-      "file": "gallery-skylight-partition.glb",
+      "file": "skylight-gallery.glb",
       "dimensionsMeters": [
         18.6,
         7.85,
@@ -14,7 +14,7 @@
     {
       "title": "Rotunda Gallery - Dark",
       "sourceFile": "T_root_dark_B.glb",
-      "file": "gallery-rotunda-dark.glb",
+      "file": "rotunda-gallery-dark.glb",
       "dimensionsMeters": [
         31.24,
         10.56,
@@ -24,7 +24,7 @@
     {
       "title": "Modern Entry Gallery",
       "sourceFile": "T_root_modern_B.glb",
-      "file": "gallery-entry-modern.glb",
+      "file": "modern-entry-gallery.glb",
       "dimensionsMeters": [
         21,
         11.1,
@@ -37,14 +37,16 @@
   "sourceUrl": "https://github.com/lbartworks/openvgal",
   "source": "OpenVGAL gallery templates",
   "licenseUrl": "https://github.com/lbartworks/openvgal/blob/main/LICENSE",
-  "notes": "The editor removes baked signs, sample artwork, logos, furniture, lights, and occupancy marker meshes. Placement guides use the template wall occupancy coordinates and floor-centered pivots.",
+  "notes": "OpenVGAL templates remove baked signs, sample artwork, logos, furniture, lights, and occupancy markers. Newly added third-party galleries preserve their original content. Fitz Favourites, The Picture Gallery, VR Gallery House Baked, and SBHS use fixed artwork slots; occupied slots cover originals and empty slots retain them. Slot coordinates are in packages/contracts/src/gallery-artwork-slots.ts.",
   "thirdPartyAttributions": [
     {
       "title": "VR Modern Gallery Room",
       "creator": "Maxim Mavrichev",
-      "file": "vr_modern_gallery_room.glb",
+      "file": "vr-modern-gallery-decorated.glb",
+      "notes": "4096px texture resolution retained, converted to KTX2 Basis ETC1S quality 128 with mipmaps; geometry compressed with Draco.",
       "sourceUrl": "https://sketchfab.com/3d-models/vr-modern-gallery-room-499f13ada6234cb8a914a072c3013e82",
-      "license": "Creative Commons Attribution (CC Attribution)"
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "sourceFile": "vr_modern_gallery_room.glb"
     },
     {
       "title": "Monstera Deliciosa Potted Mid-Century plant",
@@ -52,7 +54,8 @@
       "file": "decor/monstera.glb",
       "sourceUrl": "https://sketchfab.com/3d-models/1ab9bf841df04c07b1819be596327629",
       "license": "Creative Commons Attribution (CC Attribution)",
-      "notes": "Textures resized to 1024px and converted to WebP."
+      "notes": "Textures resized to 1024px and converted to WebP.",
+      "sourceFile": "decor/monstera.glb"
     },
     {
       "title": "Angel (old marble version)",
@@ -60,7 +63,8 @@
       "file": "decor/angel.glb",
       "sourceUrl": "https://sketchfab.com/3d-models/2c879fc654b44f5e8d12527948535b51",
       "license": "Creative Commons Attribution (CC Attribution)",
-      "notes": "Textures resized to 1024px and converted to WebP."
+      "notes": "Textures resized to 1024px and converted to WebP.",
+      "sourceFile": "decor/angel.glb"
     },
     {
       "title": "Sitzbank",
@@ -68,23 +72,84 @@
       "file": "decor/bench.glb",
       "sourceUrl": "https://sketchfab.com/3d-models/8fabd594213d4adfaa82874306ec9118",
       "license": "Creative Commons Attribution (CC Attribution)",
-      "notes": "Textures resized to 1024px and converted to WebP."
+      "notes": "Textures resized to 1024px and converted to WebP.",
+      "sourceFile": "decor/bench.glb"
     },
     {
       "title": "Floor Lamp",
       "creator": "bilgehan.korkmaz",
-      "file": "decor/lamp.glb",
+      "file": "decor/floor-lamp.glb",
       "sourceUrl": "https://sketchfab.com/3d-models/33eb258d9873435690254cfbb0ea46ec",
       "license": "Creative Commons Attribution (CC Attribution)",
-      "notes": "Textures resized to 1024px and converted to WebP."
+      "notes": "Textures resized to 1024px and converted to WebP.",
+      "sourceFile": "decor/lamp.glb"
     },
     {
       "title": "WIP - Exhibition room",
-      "creator": "Loïc Norgeot",
-      "file": "gallery-wood-skylight.glb",
+      "creator": "LoÃ¯c Norgeot",
+      "file": "wood-skylight-gallery.glb",
       "sourceUrl": "https://sketchfab.com/3d-models/f962e5da8fed46508daec928dc740301",
       "license": "Creative Commons Attribution (CC Attribution)",
-      "notes": "Rescaled from centimetres to metres, the six side statues and plinths removed, statue material changed from metal to matte stone, textures resized to 1024px and converted to WebP."
+      "notes": "Rescaled from centimetres to metres, the six side statues and plinths removed, statue material changed from metal to matte stone, textures resized to 1024px and converted to WebP.",
+      "sourceFile": "gallery-wood-skylight.glb"
     }
-  ]
+  ],
+  "compression": {
+    "textures": "KTX2 Basis ETC1S, quality 128, mipmaps, original resolution; textureless galleries require only Draco.",
+    "geometry": "Draco, position 16 bits, normal 14 bits, texture coordinates 14 bits.",
+    "sources": "Only runtime compressed models are stored locally. Conversion scripts require an external source directory.",
+    "additionalModels": [
+      {
+        "file": "richards-art-gallery.glb",
+        "creator": "shinymagic",
+        "license": "CC BY 4.0",
+        "sourceFile": "richards-gallery-clean.glb"
+      },
+      {
+        "title": "Gallery 3 - Fitz Favourites",
+        "file": "gallery-3-fitz-favourites.glb",
+        "sourceFile": "gallery_3_-_fitz_favourites.glb",
+        "creator": "Fitzwilliam Museum",
+        "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+        "sourceUrl": "https://sketchfab.com/3d-models/gallery-3-fitz-favourites-07a83971260648348a43bace2b049050",
+        "notes": "KTX2 ETC1S quality 128 with mipmaps, original texture resolution; Draco position 16 bits, normal and UV 14 bits."
+      },
+      {
+        "title": "The Picture Gallery",
+        "file": "the-picture-gallery.glb",
+        "sourceFile": "the_picture_gallery.glb",
+        "creator": "The Hallwyl Museum (Hallwylska museet) (https://sketchfab.com/TheHallwylMuseum)",
+        "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+        "sourceUrl": "https://sketchfab.com/3d-models/the-picture-gallery-231fdb3e9e354c6faaa3c250f8c9988f",
+        "notes": "Original 8192 x 8192 KTX2 texture retained unchanged. Removed 158 oversized scan-artifact triangles behind the two doorways; Draco re-encoding also discarded 96 degenerate triangles. Draco position 16 bits, normal and UV 14 bits. Room transforms and artwork-slot alignment unchanged."
+      },
+      {
+        "title": "VR Gallery House (baked)",
+        "file": "vr-gallery-house-baked.glb",
+        "sourceFile": "vr_gallery_house_baked.glb",
+        "creator": "Elin (https://sketchfab.com/ElinHohler)",
+        "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+        "sourceUrl": "https://sketchfab.com/3d-models/vr-gallery-house-baked-8e3b280476eb4790af97e2abd3d9be59",
+        "notes": "KTX2 ETC1S quality 128 with mipmaps, original texture resolution; Draco position 16 bits, normal and UV 14 bits."
+      },
+      {
+        "title": "Art Gallery",
+        "file": "art-gallery.glb",
+        "sourceFile": "art_gallery.glb",
+        "creator": "Zeps3D (https://sketchfab.com/Zeps3D)",
+        "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+        "sourceUrl": "https://sketchfab.com/3d-models/art-gallery-720b507d814740278c713d100def4c99",
+        "notes": "KTX2 ETC1S quality 128 with mipmaps, original texture resolution; Draco position 16 bits, normal and UV 14 bits."
+      },
+      {
+        "title": "SBHS Art Gallery",
+        "file": "sbhs-art-gallery.glb",
+        "sourceFile": "sbhs_art_gallery.glb",
+        "creator": "WV_ArtDev (https://sketchfab.com/worldviz)",
+        "license": "CC-BY-NC-ND-4.0 (http://creativecommons.org/licenses/by-nc-nd/4.0/)",
+        "sourceUrl": "https://sketchfab.com/3d-models/sbhs-art-gallery-804b34d352734ce1807eeebbb78d492a",
+        "notes": "Higher-resolution download: seven 2048 x 2048 textures and fourteen 512 x 512 textures retained. KTX2 ETC1S quality 128 with mipmaps; Draco position 16 bits, normal and UV 14 bits. Geometry and artwork-slot alignment unchanged."
+      }
+    ]
+  }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SceneWall } from "@atelier/contracts";
+import { GALLERY_ARTWORK_SLOTS, gallerySlotTransform, type SceneWall } from "@atelier/contracts";
 import { wallInwardNormal, wallTransformFor, wallPlacementAtPoint } from "./wall-placement-geometry";
 
 function wall(id: string, start: [number, number], end: [number, number], thickness = 0.2): SceneWall {
@@ -40,4 +40,12 @@ describe("wall placement geometry", () => {
     expect(transform.positionZ).toBeCloseTo(1.6414, 4);
     expect(transform.rotationY).toBeCloseTo(-45, 4);
   });
+});
+
+
+it("uses the original painting center regardless of the click or requested height", () => {
+  const slot = GALLERY_ARTWORK_SLOTS["vr-gallery-house-baked"][0];
+  const surface = wall("premade-vr-gallery-house-baked-0", [-4, 0], [4, 0]);
+  expect(wallTransformFor(surface, 99, [surface])).toEqual(gallerySlotTransform(slot));
+  expect(wallPlacementAtPoint(surface, [99, 99, 99], 12, 4, [surface])).toEqual({ wallId: surface.id, ...gallerySlotTransform(slot) });
 });

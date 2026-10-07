@@ -1,9 +1,34 @@
 import { describe, expect, it } from "vitest";
 import { Euler, Quaternion, Vector3 } from "three";
 import { DEFAULT_GUIDED_CAMERA_HEIGHT, ExhibitionSceneDocumentSchema } from "@atelier/contracts";
-import { clampPointToWorkspace, createDefaultScene, createInitialEditorState, createSceneFromExhibition, editorReducer, snapPoint } from "./editor-state";
+import { clampPointToWorkspace, createDefaultScene, createInitialEditorState, createSceneFromExhibition, editorReducer, initialEditorCameraPose, snapPoint } from "./editor-state";
+import { getExhibitionRoomOption, getExhibitionViewerSpawn } from "../exhibitions/exhibition-room-options";
 
 describe("Exhibition Editor state", () => {
+  it("uses our saved viewer start and facing in every newly imported gallery", () => {
+    for (const id of ["gallery-3-fitz-favourites", "the-picture-gallery", "vr-gallery-house-baked", "art-gallery", "sbhs-art-gallery"]) {
+      const scene = createDefaultScene();
+      const option = getExhibitionRoomOption(id)!;
+      expect(getExhibitionViewerSpawn(scene, id)?.position).toEqual(option.viewerSpawnPosition);
+      expect(initialEditorCameraPose(scene, id)?.position).toEqual([option.viewerSpawnPosition![0], 1.6, option.viewerSpawnPosition![1]]);
+      expect(scene.viewerSpawn).toBeUndefined();
+      scene.levels[0].elevation = 4;
+      scene.viewerSpawn = { levelId: scene.activeLevelId, position: [1, -2], cameraHeight: 1.8, cameraYaw: 1.2, cameraPitch: -0.1 };
+      const snapshot = JSON.stringify(scene);
+      expect(getExhibitionViewerSpawn(scene, id)).toBe(scene.viewerSpawn);
+      const pose = initialEditorCameraPose(scene, id)!;
+      expect(pose.position).toEqual([1, 5.8, -2]);
+      const direction = new Vector3(...pose.target).sub(new Vector3(...pose.position)).normalize();
+      const expected = new Vector3(0, 0, -1).applyEuler(new Euler(-0.1, 1.2, 0, "YXZ"));
+      expect(direction.distanceTo(expected)).toBeLessThan(1e-10);
+      expect(JSON.stringify(scene)).toBe(snapshot);
+    }
+    expect(initialEditorCameraPose(createDefaultScene(), "white-cube")).toBeNull();
+    const invalid = createDefaultScene();
+    invalid.viewerSpawn = { levelId: invalid.activeLevelId, position: [100, 100] };
+    expect(getExhibitionViewerSpawn(invalid, "the-picture-gallery")?.position).toEqual([0, 2.5]);
+  });
+
   it("saves the viewer start independently from paths and supports undo", () => {
     let state = createInitialEditorState();
     const spawn = { levelId: state.scene.activeLevelId, position: [12, -8] as [number, number], cameraYaw: 1 };

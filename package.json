@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "pnpm --filter @atelier/web-gateway dev",
     "dev:gateway": "pnpm --filter @atelier/web-gateway dev",
+    "models:ktx2": "pnpm dlx @gltf-transform/cli@4.4.0 etc1s",
+    "models:compress": "powershell -NoProfile -File scripts/compress-gallery-models.ps1",
     "build": "pnpm --filter @atelier/web-gateway build",
     "start": "pnpm --filter @atelier/web-gateway start",
     "tunnel:quick": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/start-quick-tunnel.ps1",

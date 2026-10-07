@@ -227,6 +227,7 @@ export function ExhibitionLiveScene({
       {placedArtworks.map(({ placement, artwork }) => (
         <ArtworkMesh
           key={placement.id}
+          wallId={placement.wallId}
           position={[placement.positionX, levelElevation + placement.positionY, placement.positionZ]}
           rotation={[
             placement.rotationX * DEGREES_TO_RADIANS,
@@ -250,6 +251,7 @@ export function ExhibitionLiveScene({
       {imagePlacements?.map((image) => (
         <ArtworkMesh
           key={`uploaded-${image.id}`}
+          wallId={image.wallId}
           position={[image.positionX, levelElevation + image.positionY, image.positionZ]}
           rotation={[(image.rotationX ?? 0) * DEGREES_TO_RADIANS, image.rotationY * DEGREES_TO_RADIANS, (image.rotationZ ?? 0) * DEGREES_TO_RADIANS]}
           widthMeters={image.widthMeters}

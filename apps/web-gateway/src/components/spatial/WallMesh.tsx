@@ -1,6 +1,6 @@
 "use client";
 
-import type { ExhibitionSceneDoor, SceneWall } from "@atelier/contracts";
+import { getGalleryArtworkSlot, gallerySlotTransform, type ExhibitionSceneDoor, type SceneWall } from "@atelier/contracts";
 import type { ThreeEvent } from "@react-three/fiber";
 import { getWallMeshTransform } from "./wall-geometry";
 import { doorOpening } from "./door-geometry";
@@ -112,6 +112,16 @@ function EndpointHandle({
 }
 
 export function WallMesh({ wall, placementOnly = false, wallColor, wallpaperMap, onPaintWallpaper, selected = false, onSelect, onSelectWindow, onWallPointerMove, onWallPointerDown, allowPointerThrough = false, onBeginEndpointDrag, doors = [], windows = [], baseY = 0, roughness = 0.9, metalness = 0 }: WallMeshProps) {
+  const slot = placementOnly ? getGalleryArtworkSlot(wall.id) : undefined;
+  if (slot) {
+    const transform = gallerySlotTransform(slot);
+    return <mesh position={[transform.positionX, baseY + transform.positionY, transform.positionZ]} rotation={[0, transform.rotationY * Math.PI / 180, 0]}
+      onPointerMove={onWallPointerMove ? (event) => { event.stopPropagation(); onWallPointerMove(event, wall); } : undefined}
+      onPointerDown={onWallPointerDown ? (event) => { event.stopPropagation(); onWallPointerDown(event, wall); } : undefined}>
+      <planeGeometry args={[slot.width, slot.height]} />
+      <meshBasicMaterial transparent opacity={0} depthWrite={false} side={2} />
+    </mesh>;
+  }
   const transform = getWallMeshTransform(wall, baseY);
   if (!transform) return null;
   const wallTexture = getWallTextureMaps();
