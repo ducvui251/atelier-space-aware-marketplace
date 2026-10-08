@@ -1,0 +1,166 @@
+import { describe, expect, it } from "vitest";
+import { createStageController, type StageView } from "./stage-controller";
+
+type Controller = ReturnType<typeof createStageController>;
+
+/**
+ * The hops seen while ticking from `from` to `to` every 10 ms, in order, as "a→b" in the direction played:
+ * t rising means outer→inner, t falling means inner→outer, so 0→1, 1→0, 0→1 stays three entries.
+ */
+function hopsSeen(c: Controller, from: number, to: number) {
+  const seen: string[] = [];
+  let prev: StageView["hop"] = null;
+  for (let now = from; now <= to; now += 10) {
+    const { hop } = c.tick(now);
+    if (hop && prev && hop.outer === prev.outer && hop.inner === prev.inner && hop.t !== prev.t) {
+      const key = hop.t > prev.t ? `${hop.outer}→${hop.inner}` : `${hop.inner}→${hop.outer}`;
+      if (seen.at(-1) !== key) seen.push(key);
+    }
+    prev = hop;
+  }
+  return seen;
+}
+
+describe("createStageController", () => {
+  it("shows the first route without travel, and ignores the room it already stands in", () => {
+    const c = createStageController();
+    c.setRoute(0, 0);
+    expect(c.tick(0)).toEqual({ room: 0, hop: null, crossfade: null, copy: "visible", copyRoom: 0, door: null, veil: false });
+    c.setRoute(0, 50);
+    expect(c.tick(50)).toMatchObject({ room: 0, hop: null, copy: "visible" });
+  });
+
+  it("hides the copy, waits exitMs, then plays one 1700 ms hop to a neighbour", () => {
+    const c = createStageController();
+    c.setRoute(0, 0);
+    c.setRoute(1, 100);
+    expect(c.tick(100)).toMatchObject({ room: 0, hop: null, copy: "hidden", copyRoom: 0 });
+    expect(c.tick(100 + 140).hop).toEqual({ outer: 0, inner: 1, t: 0 });
+    expect(c.tick(100 + 140 + 850).hop?.t).toBeCloseTo(0.5, 9);
+    expect(c.tick(100 + 140 + 1699)).toMatchObject({ copy: "hidden", copyRoom: 0 });
+    expect(c.tick(100 + 140 + 1700)).toEqual({ room: 1, hop: null, crossfade: null, copy: "visible", copyRoom: 1, door: null, veil: false });
+  });
+
+  it("chains 0 -> 3 as three 900 ms hops in order, copy hidden until the last ends", () => {
+    const c = createStageController();
+    c.setRoute(0, 0);
+    c.setRoute(3, 1000);
+    expect(hopsSeen(c, 1000, 3840)).toEqual(["0→1", "1→2", "2→3"]);
+    expect(c.tick(1140 + 450)).toMatchObject({ room: 0, hop: { outer: 0, inner: 1, t: 0.5 } });
+    expect(c.tick(1140 + 900 + 450)).toMatchObject({ room: 1, hop: { outer: 1, inner: 2, t: 0.5 } });
+    expect(c.tick(1140 + 1800 + 450)).toMatchObject({ room: 2, hop: { outer: 2, inner: 3, t: 0.5 } });
+    expect(c.tick(3839)).toMatchObject({ copy: "hidden", copyRoom: 0 });
+    expect(c.tick(3840)).toMatchObject({ room: 3, hop: null, copy: "visible", copyRoom: 3 });
+  });
+
+  it("plays 3 -> 0 backwards: outer 2, 1, 0 with t falling from 1", () => {
+    const c = createStageController();
+    c.setRoute(3, 0);
+    c.setRoute(0, 1000);
+    expect(hopsSeen(c, 1000, 3840)).toEqual(["3→2", "2→1", "1→0"]);
+    expect(c.tick(1140).hop).toEqual({ outer: 2, inner: 3, t: 1 });
+    expect(c.tick(1140 + 450)).toMatchObject({ room: 3, hop: { outer: 2, inner: 3, t: 0.5 } });
+    expect(c.tick(1140 + 900 + 225).hop).toEqual({ outer: 1, inner: 2, t: 0.75 });
+    expect(c.tick(1140 + 1800 + 675).hop).toEqual({ outer: 0, inner: 1, t: 0.25 });
+    expect(c.tick(3840)).toMatchObject({ room: 0, hop: null, copy: "visible", copyRoom: 0 });
+  });
+
+  it("retargets during a hop: finishes 0 -> 1, then goes on to 2 without going back", () => {
+    const c = createStageController();
+    c.setRoute(0, 0);
+    c.setRoute(1, 1000); // hop 0->1 runs 1140..2840
+    c.setRoute(2, 1990);
+    expect(c.tick(2415).hop).toEqual({ outer: 0, inner: 1, t: 0.75 });
+    expect(hopsSeen(c, 1990, 4540)).toEqual(["0→1", "1→2"]);
+    expect(c.tick(2840 + 850)).toMatchObject({ room: 1, hop: { outer: 1, inner: 2, t: 0.5 }, copy: "hidden", copyRoom: 0 });
+    expect(c.tick(4540)).toMatchObject({ room: 2, hop: null, copy: "visible", copyRoom: 2 });
+  });
+
+  it("retargets back to the origin: finishes 0 -> 1, then plays 1 -> 0 in reverse", () => {
+    const c = createStageController();
+    c.setRoute(0, 0);
+    c.setRoute(1, 1000);
+    c.setRoute(0, 1990);
+    expect(hopsSeen(c, 1990, 4540)).toEqual(["0→1", "1→0"]);
+    expect(c.tick(2839).hop?.t).toBeCloseTo(1, 2);
+    expect(c.tick(2840)).toMatchObject({ room: 1, hop: { outer: 0, inner: 1, t: 1 }, copy: "hidden" });
+    expect(c.tick(2840 + 850).hop?.t).toBeCloseTo(0.5, 9);
+    expect(c.tick(4540)).toMatchObject({ room: 0, hop: null, copy: "visible", copyRoom: 0 });
+  });
+
+  it("turns the stage off on null mid-travel, and re-enters without travel while the cancelled trip would still run", () => {
+    const c = createStageController();
+    c.setRoute(0, 0);
+    c.setRoute(3, 1000); // would run until 3840
+    c.setRoute(null, 1500);
+    expect(c.tick(1500)).toMatchObject({ room: null, hop: null, crossfade: null, copyRoom: null });
+    expect(c.tick(1800)).toMatchObject({ room: null, hop: null });
+    c.setRoute(2, 2000);
+    for (const now of [2000, 2500, 3000, 3839, 4000]) {
+      expect(c.tick(now)).toMatchObject({ room: 2, hop: null, crossfade: null, copy: "visible", copyRoom: 2 });
+    }
+  });
+
+  it("survives rapid clicks: 0 -> 3, then 1 and 2 mid-hop, plays only 0→1 then 1→2", () => {
+    const c = createStageController();
+    c.setRoute(0, 0);
+    c.setRoute(3, 100); // exit 100..240, hop 0->1 240..1140 (chained, 900 ms)
+    c.setRoute(1, 500);
+    c.setRoute(2, 900); // after 0->1: hop 1->2 is a single step, 1700 ms
+    expect(hopsSeen(c, 100, 3000)).toEqual(["0→1", "1→2"]);
+    expect(c.tick(240).hop).toEqual({ outer: 0, inner: 1, t: 0 });
+    expect(c.tick(1139).hop).toMatchObject({ outer: 0, inner: 1 });
+    expect(c.tick(1140)).toMatchObject({ room: 1, hop: { outer: 1, inner: 2, t: 0 } });
+    expect(c.tick(2839)).toMatchObject({ room: 1, hop: { outer: 1, inner: 2 }, copy: "hidden", copyRoom: 0 });
+    for (const now of [2840, 3000, 6000]) {
+      expect(c.tick(now)).toEqual({ room: 2, hop: null, crossfade: null, copy: "visible", copyRoom: 2, door: null, veil: false });
+    }
+  });
+
+  it("retargets back to the origin during the exit wait without ever hopping", () => {
+    const c = createStageController();
+    c.setRoute(0, 0);
+    c.setRoute(1, 100);
+    c.setRoute(0, 110);
+    expect(c.tick(110)).toMatchObject({ room: 0, hop: null, copy: "hidden" });
+    for (let now = 100; now <= 2000; now += 10) expect(c.tick(now).hop).toBeNull();
+    expect(c.tick(240)).toMatchObject({ room: 0, hop: null, copy: "visible", copyRoom: 0 });
+  });
+
+  it("keeps hop t within 0..1 for a tick before a retargeted segment's start", () => {
+    const forward = createStageController();
+    forward.setRoute(0, 0);
+    forward.setRoute(1, 100); // hop 0->1 starts at 240
+    forward.setRoute(2, 1000);
+    expect(forward.tick(239).hop).toEqual({ outer: 0, inner: 1, t: 0 });
+
+    const reverse = createStageController();
+    reverse.setRoute(1, 0);
+    reverse.setRoute(0, 100); // hop 1->0 starts at 240
+    reverse.setRoute(1, 1000);
+    expect(reverse.tick(239).hop).toEqual({ outer: 0, inner: 1, t: 1 });
+  });
+
+  it("cross-fades for fadeMs instead of hopping in fade mode (mode is read at each setRoute)", () => {
+    let mode: "full" | "fade" = "fade";
+    const c = createStageController({ mode: () => mode });
+    c.setRoute(0, 0);
+    c.setRoute(3, 1000);
+    expect(c.tick(1000)).toMatchObject({ room: 0, crossfade: null, copy: "hidden" });
+    expect(c.tick(1140).crossfade).toEqual({ from: 0, to: 3, t: 0 });
+    expect(c.tick(1240)).toMatchObject({ room: 0, crossfade: { from: 0, to: 3, t: 0.5 }, copy: "hidden", copyRoom: 0 });
+    expect(hopsSeen(c, 1000, 1340)).toEqual([]);
+    expect(c.tick(1340)).toMatchObject({ room: 3, crossfade: null, copy: "visible", copyRoom: 3 });
+    mode = "full";
+    c.setRoute(2, 2000);
+    expect(c.tick(2140)).toMatchObject({ crossfade: null, hop: { outer: 2, inner: 3, t: 1 } });
+  });
+
+  it("snaps to the target once travel outlasts failsafeMs", () => {
+    const c = createStageController({ failsafeMs: 1000, hopMs: 5000 });
+    c.setRoute(0, 0);
+    c.setRoute(1, 100);
+    expect(c.tick(1100).hop).not.toBeNull();
+    expect(c.tick(100 + 1001)).toMatchObject({ room: 1, hop: null, copy: "visible", copyRoom: 1 });
+  });
+});

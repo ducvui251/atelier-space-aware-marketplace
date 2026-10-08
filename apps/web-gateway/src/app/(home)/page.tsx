@@ -27,7 +27,10 @@ export default async function HomePage() {
 
   return (
     <>
-      <Hero />
+      {/* paper hero: hidden while the photo stage is on, shown again if the stills fail */}
+      <div data-stage-hide>
+        <Hero />
+      </div>
 
       {/* Popular starting points */}
       <Section spacing="compact">
