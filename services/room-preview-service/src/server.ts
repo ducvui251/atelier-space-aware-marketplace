@@ -5,6 +5,7 @@ import {
   CreateExhibitionPlacementRequestSchema,
   CreateExhibitionRequestSchema,
   CreatePlacementRequestSchema,
+  ExploreQuerySchema,
   UpdateExhibitionPlacementRequestSchema,
   UpdateExhibitionRequestSchema,
   getViewerSpawnError,
@@ -14,6 +15,8 @@ import { ping } from "@atelier/persistence";
 import { health } from "./health.ts";
 import { rooms } from "./infrastructure/rooms.ts";
 import { createBuyerRoom, createPlacement, deletePlacement, listBuyerRooms, listPlacements } from "./infrastructure/room-repository.ts";
+import { buildExploreStatus } from "./application/explore.ts";
+import { findFeaturedArtworkIds, findPublishedExhibitionsFor } from "./infrastructure/explore-repository.ts";
 import {
   canManageExhibition,
   canUseArtwork,
@@ -202,6 +205,14 @@ const routes: Record<string, ServiceRouteHandler> = {
       ? writeServiceJson(response, 200, { removed: true }, correlationId)
       : writeServiceError(response, 404, { code: "NOT_FOUND", message: "Placement not found", correlationId, retryable: false });
   },
+  "GET /v1/room-preview/explore": async ({ url, response, correlationId }) => {
+    const parsed = ExploreQuerySchema.safeParse(Object.fromEntries(url.searchParams));
+    if (!parsed.success) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "artworkIds must be 1-100 comma-separated UUIDs", correlationId, field: "artworkIds", retryable: false });
+    const ids = parsed.data.artworkIds;
+    return writeServiceJson(response, 200, { items: buildExploreStatus(ids, await findPublishedExhibitionsFor(ids)) }, correlationId);
+  },
+  "GET /v1/room-preview/explore/featured": async ({ response, correlationId }) =>
+    writeServiceJson(response, 200, { artworkIds: await findFeaturedArtworkIds() }, correlationId),
 };
 
 async function ready() {

@@ -2,7 +2,7 @@ import type { Artwork } from "@atelier/contracts";
 import { query, transaction } from "@atelier/persistence";
 
 export async function listReadModel(): Promise<Artwork[]> {
-  const rows = await query<{ payload: Artwork }>(`select payload from catalog_discovery.artwork_read_models order by (payload->>'title')`);
+  const rows = await query<{ payload: Artwork }>(`select payload from catalog_discovery.artwork_read_models order by (payload->>'title'), (payload->>'id')`);
   return rows.map((row) => row.payload);
 }
 

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { Exhibition } from "@atelier/contracts";
 import { getExhibitionViewerSpawn } from "./exhibition-room-options";
+import { resolveFocusSpawn } from "./explore-spawn";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { ArtworkImage } from "@/components/artwork/ArtworkImage";
 import { Button } from "@/components/ui/button";
@@ -14,14 +15,20 @@ interface ExhibitionLandingClientProps {
   exhibition: Exhibition;
   creatorName: string;
   placedArtworks: PlacedArtwork[];
+  focusArtworkId?: string;
 }
 
-export function ExhibitionLandingClient({ exhibition, creatorName, placedArtworks }: ExhibitionLandingClientProps) {
-  const [entered, setEntered] = useState(false);
+export function ExhibitionLandingClient({ exhibition, creatorName, placedArtworks, focusArtworkId }: ExhibitionLandingClientProps) {
   const previewImageUrl = displayableImageUrl(placedArtworks[0]?.artwork.imageUrl ?? exhibition.scene?.imagePlacements?.[0]?.imageUrl);
   const artworkCount = placedArtworks.length + (exhibition.scene?.imagePlacements?.length ?? 0);
-  const viewerSpawn = exhibition.scene ? getExhibitionViewerSpawn(exhibition.scene, exhibition.roomTemplateId) : undefined;
-  const activeLevel = exhibition.scene?.levels.find((level) => level.id === (viewerSpawn?.levelId ?? exhibition.scene?.activeLevelId)) ?? exhibition.scene?.levels[0];
+  const normalSpawn = exhibition.scene ? getExhibitionViewerSpawn(exhibition.scene, exhibition.roomTemplateId) : undefined;
+  const findLevel = (levelId: string | undefined) => exhibition.scene?.levels.find((level) => level.id === levelId) ?? exhibition.scene?.levels[0];
+  // Deep link (?artwork=<id>): enter straight at that artwork once; "Exit" clears it so later entries use the normal spawn.
+  const focusSpawn = resolveFocusSpawn(placedArtworks, focusArtworkId, exhibition.scene, findLevel(normalSpawn?.levelId ?? exhibition.scene?.activeLevelId)?.id);
+  const [focused, setFocused] = useState(Boolean(focusSpawn));
+  const [entered, setEntered] = useState(Boolean(focusSpawn));
+  const viewerSpawn = focused ? focusSpawn : normalSpawn;
+  const activeLevel = findLevel(viewerSpawn?.levelId ?? exhibition.scene?.activeLevelId);
   const sceneWalls = activeLevel
     ? exhibition.scene?.walls
         .filter((wall) => wall.levelId === activeLevel.id)
@@ -59,7 +66,10 @@ export function ExhibitionLandingClient({ exhibition, creatorName, placedArtwork
           imagePlacements={exhibition.scene?.imagePlacements}
           guidedPaths={exhibition.scene?.guidedPaths?.filter((path) => path.levelId === activeLevel?.id)}
           placedArtworks={placedArtworks}
-          onExit={() => setEntered(false)}
+          onExit={() => {
+            setEntered(false);
+            setFocused(false);
+          }}
         />
       </div>
     );

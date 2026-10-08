@@ -7,6 +7,7 @@ import type { Artwork } from "@/types";
 import { cn } from "@/lib/utils";
 import { artworkAspect } from "@/lib/artwork-aspect";
 import { useAppState, useSaved } from "@/lib/client/hooks";
+import { buttonVariants } from "@/components/ui/button";
 import { ArtworkImage } from "./ArtworkImage";
 import { PriceDisplay } from "./PriceDisplay";
 import { SaveButton } from "./SaveButton";
@@ -16,9 +17,10 @@ interface ArtworkCardProps {
   artwork: Artwork;
   priority?: boolean;
   className?: string;
+  explore?: { slug: string };
 }
 
-export function ArtworkCard({ artwork, priority, className }: ArtworkCardProps) {
+export function ArtworkCard({ artwork, priority, className, explore }: ArtworkCardProps) {
   const router = useRouter();
   const { currentUser } = useAppState();
   const { isSaved, toggleSaved } = useSaved();
@@ -35,12 +37,10 @@ export function ArtworkCard({ artwork, priority, className }: ArtworkCardProps) 
   }
 
   return (
+    <div className={explore ? cn("relative self-start", className) : className}>
     <Link
       href={`/artworks/${live.id}`}
-      className={cn(
-        "group focus-ring flex flex-col rounded-lg",
-        className,
-      )}
+      className="group focus-ring flex flex-col rounded-lg"
     >
       <div
         className={cn(
@@ -76,7 +76,7 @@ export function ArtworkCard({ artwork, priority, className }: ArtworkCardProps) 
         <p className="mt-1 text-caption text-subdued">
           {live.widthCm} × {live.heightCm} cm
         </p>
-        <div className="mt-2 flex items-center gap-1.5 text-caption text-muted-foreground">
+        <div className={cn("mt-2 flex items-center gap-1.5 text-caption text-muted-foreground", explore && "pr-32")}>
           <span className="capitalize">
             {live.editionType === "original" ? "Original" : "Limited edition"}
           </span>
@@ -93,5 +93,15 @@ export function ArtworkCard({ artwork, priority, className }: ArtworkCardProps) 
         </div>
       </div>
     </Link>
+    {explore ? (
+      <Link
+        href={`/exhibitions/${encodeURIComponent(explore.slug)}?artwork=${live.id}`}
+        aria-label={`Explore more: ${live.title}`}
+        className={cn(buttonVariants({ variant: "primary", size: "sm" }), "absolute -bottom-1.5 right-0 h-7 px-3")}
+      >
+        Explore more
+      </Link>
+    ) : null}
+    </div>
   );
 }

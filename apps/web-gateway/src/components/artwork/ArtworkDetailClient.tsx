@@ -24,6 +24,7 @@ import { ArtworkArQrModal } from "@/components/artwork/ArtworkArQrModal";
 import { ArtworkCard } from "@/components/artwork/ArtworkCard";
 import { ArtworkImage } from "@/components/artwork/ArtworkImage";
 import { PriceDisplay } from "@/components/artwork/PriceDisplay";
+import { ExploreSwitch } from "@/components/artwork/ExploreSwitch";
 import { VerificationBadge } from "@/components/artwork/VerificationBadge";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -189,10 +190,13 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
 
           {/* Purchase / details panel */}
           <div>
-            <VerificationBadge
-              verificationStatus={artwork.verificationStatus}
-              editionType={artwork.editionType}
-            />
+            <div className="flex flex-wrap items-center gap-3">
+              <VerificationBadge
+                verificationStatus={artwork.verificationStatus}
+                editionType={artwork.editionType}
+              />
+              <ExploreSwitch artwork={artwork} />
+            </div>
             <h1 className="mt-4 font-display text-h1 text-foreground">{artwork.title}</h1>
             <Link
               href={`/artists/${artwork.artistId}`}

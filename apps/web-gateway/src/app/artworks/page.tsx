@@ -65,6 +65,7 @@ export default async function ArtworksPage({ searchParams }: ArtworksPageProps) 
       maxPrice,
       page,
       limit: ARTWORKS_PAGE_SIZE,
+      exploreFirst: "true",
     }),
   ]);
 
