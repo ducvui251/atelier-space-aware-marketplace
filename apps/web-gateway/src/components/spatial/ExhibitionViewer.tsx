@@ -110,6 +110,8 @@ export function ExhibitionViewer({ viewerSpawn, title, roomTemplateId, roomWidth
   function goToWork({ placement, artwork }: PlacedArtwork) {
     const spot = viewSpot({ x: placement.positionX, z: placement.positionZ, rotationYDeg: placement.rotationY });
     setWorksOpen(false);
+    setTourPlaying(false);
+    setSelectedArtwork(null);
     walkApi.current?.({ x: spot.x, z: spot.z, yaw: spot.yaw, onArrive: () => setSelectedArtwork(artwork) });
   }
 
