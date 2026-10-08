@@ -293,6 +293,20 @@
   animation-delay: calc(var(--i, 0) * 40ms + 200ms);
 }
 
+/* Global top progress bar for slow client navigations (NavigationProgress); inline style drives transform/opacity */
+.nav-progress {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 2px;
+  z-index: 60;
+  background: var(--primary);
+  transform: scaleX(0);
+  transform-origin: left;
+  pointer-events: none;
+  transition: transform var(--duration-normal) var(--ease-out), opacity var(--duration-fast) linear;
+  opacity: 0;
+}
+
 /* ---- Reduced motion: respect preference ---- */
 @media (prefers-reduced-motion: reduce) {
   *,

@@ -7,6 +7,9 @@ const nextConfig: NextConfig = {
     "@atelier/config",
     "@atelier/contracts",
   ],
+  async redirects() {
+    return [{ source: "/exhibitions/manage/:id/studio", destination: "/exhibitions/manage/:id", permanent: false }];
+  },
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "images.unsplash.com" },
