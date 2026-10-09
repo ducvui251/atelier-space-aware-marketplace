@@ -110,7 +110,7 @@ describe("scroll cost guard", () => {
   const stage = readFileSync(new URL("../../components/stage/Stage.tsx", import.meta.url), "utf8");
 
   it("switches the per-card blur off while scrolling and Stage.tsx sets and clears the flag", () => {
-    expect(css).toMatch(/:root\[data-scrolling\][^{]*bg-surface[^{]*\{[^}]*backdrop-filter:\s*none/);
+    expect(css).toMatch(/html\[data-scrolling\][^{]*bg-surface[^{]*\{[^}]*backdrop-filter:\s*none/);
     expect(stage).toContain('root.dataset.scrolling = ""');
     expect(stage).toContain("delete root.dataset.scrolling");
   });
