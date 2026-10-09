@@ -58,7 +58,7 @@ export default async function ExhibitionsPage() {
       </section>
 
       {exhibitions.length ? (
-        <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div data-reveal-stagger="" className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {exhibitions.map((exhibition, index) => (
             <ExhibitionCard
               key={exhibition.id}

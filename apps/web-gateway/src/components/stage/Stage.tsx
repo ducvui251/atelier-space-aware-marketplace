@@ -4,6 +4,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { STAGE_ROOMS, roomIndexForPath } from "@/lib/stage/stage-rooms";
 import { SCRIM_VARS } from "@/lib/stage/stage-scrim";
+import { dimOpacity, dimStyles } from "@/lib/stage/stage-glass";
 import { serverStageMode, stageStore } from "@/lib/stage/stage-store";
 import { STAGE_SIZES, liveCapability, pct, srcSet, useStageView } from "./use-stage-view";
 
@@ -34,6 +35,9 @@ export function Stage() {
   const mode = useSyncExternalStore(stageStore.subscribe, stageStore.get, serverStageMode);
   const { photos, walls, full, bloom, veil } = useStageView(room);
   const img = useRef<HTMLImageElement>(null);
+  const dim = useRef<HTMLDivElement>(null);
+  const scrim = useRef<HTMLDivElement>(null);
+  const shown = room !== null && mode !== "off" && photos !== null;
 
   useEffect(() => {
     if (liveCapability() === "off") stageStore.set("off");
@@ -44,10 +48,36 @@ export function Stage() {
     if (img.current?.complete && !img.current.naturalWidth) stageStore.set("off");
   }, [photos?.walls]);
 
+  // The photo dims and softens as the page scrolls over it while the hero scrim hands over to the dim: opacity only,
+  // one frame per burst of scroll events, idle otherwise.
+  useEffect(() => {
+    const [el, sc] = [dim.current, scrim.current];
+    if (!el || !sc) return;
+    const hero = document.querySelector<HTMLElement>(".stage-hero");
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const o = dimStyles(dimOpacity(scrollY, hero?.offsetHeight ?? 0));
+      el.style.opacity = String(o.dim);
+      sc.style.opacity = String(o.scrim);
+    };
+    const schedule = () => {
+      frame ||= requestAnimationFrame(update);
+    };
+    update(); // mount, reload mid-page, and the next room's route (its scroll reset already ran in StageMain's layout effect)
+    addEventListener("scroll", schedule, { passive: true });
+    addEventListener("resize", schedule, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      removeEventListener("scroll", schedule);
+      removeEventListener("resize", schedule);
+    };
+  }, [shown, room]);
+
   // The white-out lives outside the stage, keyed so it keeps its DOM node (and the opacity the frame loop wrote)
   // when the layers go: it must outlive the route change into the viewer.
   const veilLayer = <div key="veil" ref={veil} className="stage-veil" aria-hidden="true" />;
-  if (room === null || mode === "off" || !photos) return veilLayer;
+  if (!shown) return veilLayer;
   const { arch } = STAGE_ROOMS[photos.walls]; // the arch the camera walks through: the outer room's
 
   return (
@@ -73,9 +103,10 @@ export function Stage() {
             style={{ background: `radial-gradient(ellipse at ${pct(arch.cx)} ${pct(arch.cy)}, rgb(255 226 170 / 0.95), rgb(255 226 170 / 0) 70%)` }}
           />
         </div>
-        <div className="stage-fx stage-scrim" style={SCRIM_VARS as React.CSSProperties} />
+        <div ref={scrim} className="stage-fx stage-scrim" style={SCRIM_VARS as React.CSSProperties} />
         <div className="stage-fx stage-vignette" />
         <div className="stage-fx stage-grain" />
+        <div ref={dim} className="stage-fx stage-dim" />
       </div>
       {veilLayer}
     </>

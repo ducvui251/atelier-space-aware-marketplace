@@ -34,7 +34,7 @@ export function DualViewToggle({ className }: DualViewToggleProps) {
         onClick={() => router.push(`/artworks${suffix}`)}
         className={cn(
           "focus-ring inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-label transition-colors",
-          !isRoom ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground",
+          !isRoom ? "bg-foreground text-inverse" : "text-muted-foreground hover:text-foreground",
         )}
       >
         <LayoutGrid className="size-4" />
@@ -46,7 +46,7 @@ export function DualViewToggle({ className }: DualViewToggleProps) {
         onClick={() => router.push(`/rooms${suffix}`)}
         className={cn(
           "focus-ring inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-label transition-colors",
-          isRoom ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground",
+          isRoom ? "bg-foreground text-inverse" : "text-muted-foreground hover:text-foreground",
         )}
       >
         <Sofa className="size-4" />

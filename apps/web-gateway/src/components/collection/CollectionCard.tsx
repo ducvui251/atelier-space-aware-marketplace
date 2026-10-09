@@ -25,18 +25,18 @@ export function CollectionCard({ collection, className }: CollectionCardProps) {
         sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
         className="object-cover transition-transform duration-normal [transition-timing-function:var(--ease-out)] group-hover:scale-[1.03]"
       />
-      <div className="absolute inset-0 bg-gradient-to-t from-foreground/70 via-foreground/10 to-transparent" />
-      <div className="relative p-5 text-surface">
-        <p className="eyebrow text-surface/70">
+      <div className="absolute inset-0 bg-gradient-to-t from-ink/70 via-ink/10 to-transparent" />
+      <div className="relative p-5 text-on-image">
+        <p className="eyebrow text-on-image/70">
           {collection.artworkCount} works
         </p>
         <div className="mt-1 flex items-center gap-2">
-          <h3 className="font-display text-h3 text-surface">
+          <h3 className="font-display text-h3 text-on-image">
             {collection.title}
           </h3>
-          <ArrowUpRight className="size-4 text-surface/80 transition-transform duration-normal group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+          <ArrowUpRight className="size-4 text-on-image/80 transition-transform duration-normal group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
         </div>
-        <p className="mt-1 line-clamp-2 text-body-sm text-surface/80">
+        <p className="mt-1 line-clamp-2 text-body-sm text-on-image/80">
           {collection.description}
         </p>
       </div>

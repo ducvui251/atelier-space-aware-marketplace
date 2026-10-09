@@ -81,13 +81,14 @@ export default async function ArtworksPage({ searchParams }: ArtworksPageProps) 
 
   return (
     <PageContainer className="py-10">
-      <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
+      {/* the title and the glass toggle reveal as two leaves (a revealing row would keep the toggle from frosting until it settles) */}
+      <div data-reveal-stagger="" className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
         <div>
           <h1 className="font-display text-h1 text-foreground">
             Artworks
           </h1>
         </div>
-        <div className="flex items-center gap-3">
+        <div data-reveal-stagger="" className="flex items-center gap-3">
           <DualViewToggle />
         </div>
       </div>

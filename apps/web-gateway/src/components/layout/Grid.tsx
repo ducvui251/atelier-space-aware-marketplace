@@ -23,6 +23,7 @@ export interface GridProps
 
 export function Grid({ className, columns, ...props }: GridProps) {
   return (
-    <div className={cn(gridVariants({ columns }), className)} {...props} />
+    // data-reveal-stagger: on the stage pages its children reveal one after another (components/stage/use-reveal.ts)
+    <div data-reveal-stagger="" className={cn(gridVariants({ columns }), className)} {...props} />
   );
 }

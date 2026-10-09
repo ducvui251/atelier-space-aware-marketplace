@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { SiteBanner } from "@/components/layout/SiteBanner";
 import { Stage } from "@/components/stage/Stage";
 import { StageMain } from "@/components/stage/StageMain";
+import { glassVars } from "@/lib/stage/stage-glass";
 import { roomIndexForPath } from "@/lib/stage/stage-rooms";
 import { serverStageMode, stageStore } from "@/lib/stage/stage-store";
 
@@ -13,14 +14,15 @@ export function SiteChrome({ header, footer, children }: { header: React.ReactNo
   const pathname = usePathname();
   const mode = useSyncExternalStore(stageStore.subscribe, stageStore.get, serverStageMode);
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return <>{children}</>;
+  const isStage = roomIndexForPath(pathname) !== null;
   return (
-    <div className="flex min-h-screen flex-col" data-stage={roomIndexForPath(pathname) === null ? "off" : mode}>
+    <div className="flex min-h-screen flex-col" data-stage={isStage ? mode : "off"} style={glassVars() as React.CSSProperties}>
       <Stage />
       <SiteBanner />
       {header}
       <StageMain>{children}</StageMain>
-      {/* opaque so the fixed photo never shows through the footer or its top margin */}
-      <div className="relative z-10 flow-root bg-background">{footer}</div>
+      {/* opaque paper off-stage; on a live stage the tokens turn it into glass over the photo (globals.css) */}
+      <div className={`relative z-10 flow-root bg-background${isStage ? " stage-footer" : ""}`}>{footer}</div>
     </div>
   );
 }

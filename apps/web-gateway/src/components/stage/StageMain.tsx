@@ -3,12 +3,13 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowRight } from "lucide-react";
+import { ArrowDown, ArrowRight } from "lucide-react";
 import { STAGE_ROOMS, roomIndexForPath } from "@/lib/stage/stage-rooms";
 import { shouldResetScroll } from "@/lib/stage/scroll-policy";
 import { serverStageCopy, stageActions, stageStore } from "@/lib/stage/stage-store";
+import { useReveal } from "./use-reveal";
 
-/** On stage routes: a 100svh hero (copy over the photo), then the page on an opaque sheet. Elsewhere: the plain main. */
+/** On stage routes: a 100svh hero (copy over the photo), then the page on the glass sheet over the photo. Elsewhere: the plain main. */
 export function StageMain({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -83,6 +84,16 @@ export function StageMain({ children }: { children: React.ReactNode }) {
     };
   }, [isStage]);
 
+  useReveal(sheet, isStage ? pathname : null);
+
+  // "View full page": the anchor's own jump would glide (html is scroll-behavior: smooth) and keep the reveal waiting,
+  // so jump at once with everything shown; the anchor still moves the focus start and works without JS.
+  const viewFullPage = (e: React.MouseEvent) => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; // new tab/window etc.: the browser's own
+    sheet.current?.setAttribute("data-reveal-skip", "");
+    sheet.current?.scrollIntoView({ behavior: "instant" });
+  };
+
   // The copy follows the camera: the old room's copy leaves when travel starts, the new one arrives with it.
   const shown = copyRoom ?? room ?? 0; // off-stage there is no hero; 0 only keeps the lookup valid
   const { kicker, title, text, cta } = STAGE_ROOMS[shown];
@@ -110,6 +121,10 @@ export function StageMain({ children }: { children: React.ReactNode }) {
                     {cta.label}
                   </button>
                 )}
+                <a href="#stage-content" className="stage-ghost" onClick={viewFullPage}>
+                  View full page
+                  <ArrowDown className="size-4" aria-hidden />
+                </a>
                 {shown > 0 && (
                   <Link href={STAGE_ROOMS[shown - 1].route} className="stage-back" aria-label={`Back to ${STAGE_ROOMS[shown - 1].label}`}>
                     Back
@@ -127,7 +142,7 @@ export function StageMain({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       )}
-      <main ref={sheet} className={isStage ? "stage-sheet" : "flex-1"}>
+      <main ref={sheet} id={isStage ? "stage-content" : undefined} className={isStage ? "stage-sheet" : "flex-1"}>
         {children}
       </main>
     </>

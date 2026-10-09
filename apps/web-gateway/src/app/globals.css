@@ -41,6 +41,13 @@
 
   --discount: var(--warning);
 
+  /* ---- Color: roles that differ on the photo stage's glass. On paper each one IS the token it names
+     (resolved here at :root, so a scope that re-maps --foreground/--surface never reaches --ink/--on-image) ---- */
+  --ink: var(--foreground);        /* scrims and dark marks over a picture: dark everywhere */
+  --on-image: var(--surface);      /* text and light chips over a picture: white everywhere */
+  --inverse: var(--background);    /* text on a --foreground fill; the glass turns it to dark ink */
+  --selection: var(--accent-soft);
+
   /* ---- Type scale ---- */
   --font-sans: var(--font-body), "Helvetica Neue", Helvetica, Arial, ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-sans);
@@ -83,6 +90,9 @@
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-subdued: var(--subdued);
+  --color-ink: var(--ink);
+  --color-on-image: var(--on-image);
+  --color-inverse: var(--inverse);
 
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
@@ -178,7 +188,7 @@
   }
 
   ::selection {
-    background-color: var(--accent-soft);
+    background-color: var(--selection);
     color: var(--foreground);
   }
 
@@ -309,7 +319,7 @@
 }
 
 /* ---- Photo stage: the room photo fixed behind /, /artworks, /artists, /exhibitions (Stage.tsx),
-   the hero copy and the opaque sheet (StageMain.tsx). The SiteChrome wrapper carries
+   the hero copy and the glass sheet (StageMain.tsx). The SiteChrome wrapper carries
    data-stage="hero|sheet|off". Only transform and opacity ever animate here. ---- */
 .stage {
   position: fixed;
@@ -389,7 +399,14 @@
   animation: stage-grain 1s steps(6) infinite;
 }
 [data-stage="sheet"] .stage-grain {
-  animation-play-state: paused; /* the opaque sheet covers the photo */
+  animation-play-state: paused; /* the dim and the glass cover it: nothing runs at idle */
+}
+/* Dims and softens the photo under the sheet; Stage.tsx writes only its opacity, from the scroll (lib/stage/stage-glass.ts) */
+.stage-dim {
+  background: rgb(var(--glass-dim-rgb) / var(--glass-dim-alpha));
+  -webkit-backdrop-filter: blur(var(--glass-photo-blur));
+  backdrop-filter: blur(var(--glass-photo-blur));
+  opacity: 0;
 }
 @keyframes stage-grain {
   0%, 100% { transform: translate(0, 0); }
@@ -485,7 +502,8 @@
   gap: 12px;
 }
 .stage-cta,
-.stage-back {
+.stage-back,
+.stage-ghost {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -501,8 +519,9 @@
   color: var(--primary-foreground);
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
 }
-/* secondary: the glass ghost button (same material as the counter) */
-.stage-back {
+/* secondary: the glass ghost buttons (same material as the counter) */
+.stage-back,
+.stage-ghost {
   border: 1px solid rgb(255 255 255 / 0.26);
   background: rgb(255 255 255 / 0.1);
   -webkit-backdrop-filter: blur(18px) saturate(1.5);
@@ -512,15 +531,18 @@
 .stage-cta:hover {
   background: var(--primary-hover);
 }
-.stage-back:hover {
+.stage-back:hover,
+.stage-ghost:hover {
   background: rgb(255 255 255 / 0.18);
 }
 .stage-cta:hover,
-.stage-back:hover {
+.stage-back:hover,
+.stage-ghost:hover {
   transform: translateY(-1px);
 }
 .stage-cta:focus-visible,
-.stage-back:focus-visible {
+.stage-back:focus-visible,
+.stage-ghost:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
 }
@@ -560,13 +582,98 @@
     display: none;
   }
 }
-/* the page itself, on opaque paper that scrolls up over the fixed photo */
+/* the page itself, scrolling up over the fixed photo with no paper of its own */
 .stage-sheet {
   position: relative;
   z-index: 10;
   flex: 1;
-  background: var(--background);
   scroll-margin-top: 64px; /* the door button's scroll lands under the header, just past the hero observer's edge */
+}
+/* Warm glass: the same components with their tokens swapped, only while the photo is live (never "off", never :root).
+   Every value is a --glass-* variable from lib/stage/stage-glass.ts (SiteChrome sets them). */
+:is([data-stage="hero"], [data-stage="sheet"]) :is(.stage-sheet, .stage-footer),
+[data-stage="sheet"] > header {
+  --background: transparent;
+  --foreground: var(--glass-text);
+  --muted-foreground: var(--glass-text-muted);
+  --subdued: var(--glass-text-subdued);
+  --border: var(--glass-border);
+  --border-strong: var(--glass-border);
+  --surface: var(--glass-surface);
+  --surface-strong: var(--glass-surface);
+  --muted: var(--glass-highlight);
+  --ring: var(--glass-text);
+  --inverse: var(--glass-ink);
+  --selection: var(--primary);
+  --success-foreground: var(--glass-success);
+  --success-soft: var(--glass-success-soft);
+  --warning-foreground: var(--glass-warning);
+  --warning-soft: var(--glass-warning-soft);
+  color: var(--glass-text);
+}
+/* a highlight never stacks (an image box and its "No image" placeholder): on paper both are opaque, so nothing changes */
+:is([data-stage="hero"], [data-stage="sheet"]) .stage-sheet .bg-muted .bg-muted {
+  background-color: transparent;
+}
+/* cards, chips and panels on a surface token become the glass material (a bg-surface* class, not a hover:bg-surface variant) */
+:is([data-stage="hero"], [data-stage="sheet"]) :is(.stage-sheet, .stage-footer) :is([class^="bg-surface"], [class*=" bg-surface"]) {
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  box-shadow: var(--glass-shadow);
+}
+/* the header over the scrolled page: dark glass, cream text (the paper header is for "off" only) */
+[data-stage="sheet"] > header {
+  background-color: var(--glass-header);
+  -webkit-backdrop-filter: blur(var(--glass-header-blur));
+  backdrop-filter: blur(var(--glass-header-blur));
+}
+
+/* Ferrari-style reveal of the sheet (components/stage/use-reveal.ts, numbers from lib/stage/reveal.ts): a blurred
+   shadow slides up into focus, pictures are uncovered top-down. One time per element, the only place where filter and
+   clip-path animate (rulings R3, R5). Nothing hides without JS, with reduced motion, in print or after "View full page". */
+@media screen and (prefers-reduced-motion: no-preference) {
+  #stage-content:not([data-reveal-skip]) [data-reveal] {
+    will-change: opacity, transform, filter;
+  }
+  #stage-content:not([data-reveal-skip]) [data-reveal="pending"] {
+    opacity: 0;
+    transform: translateY(40px);
+    filter: blur(12px);
+  }
+  #stage-content:not([data-reveal-skip]) [data-reveal="in"] {
+    transition-property: opacity, transform, filter;
+    transition-duration: 800ms;
+    transition-timing-function: var(--ease-arrive);
+    transition-delay: var(--reveal-delay, 0ms);
+  }
+  #stage-content:not([data-reveal-skip]) [data-reveal="pending"] img {
+    clip-path: inset(0 0 100% 0);
+    transform: scale(1.06);
+  }
+  #stage-content:not([data-reveal-skip]) [data-reveal="in"] img {
+    clip-path: inset(0); /* not none: a shape to a shape, or the curtain snaps */
+    transition-property: clip-path, transform;
+    transition-duration: 900ms;
+    transition-timing-function: var(--ease-arrive);
+    transition-delay: calc(var(--reveal-delay, 0ms) + 100ms);
+  }
+  /* a focused card is never invisible: keyboard focus shows it at once */
+  #stage-content:not([data-reveal-skip]) [data-reveal]:focus-within {
+    opacity: 1;
+    transform: none;
+    filter: none;
+    transition: none;
+  }
+  #stage-content:not([data-reveal-skip]) [data-reveal]:focus-within img {
+    clip-path: none;
+    transform: none;
+    transition: none;
+  }
+  /* "View full page": everything at rest at once */
+  [data-reveal-skip] [data-reveal],
+  [data-reveal-skip] [data-reveal] img {
+    transition: none;
+  }
 }
 
 /* ---- Reduced motion: respect preference ---- */

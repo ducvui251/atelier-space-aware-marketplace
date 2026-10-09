@@ -150,7 +150,8 @@ export function FilterableArtworks({ results, allArtworks, query, unavailable, t
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    // search, filters, count, results and pages reveal one after another (components/stage/use-reveal.ts)
+    <div data-reveal-stagger="" className="flex flex-col gap-6">
       <SearchInput
         id="search"
         className="max-w-xl"

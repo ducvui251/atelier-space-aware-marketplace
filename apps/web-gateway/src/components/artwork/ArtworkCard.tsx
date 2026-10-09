@@ -61,7 +61,7 @@ export function ArtworkCard({ artwork, priority, className, explore }: ArtworkCa
         />
         <SaveButton saved={isSaved(live.id)} onToggle={handleSaveToggle} />
         {unavailable ? (
-          <span className="absolute left-3 top-3 rounded-full bg-foreground/85 px-2.5 py-1 text-metadata font-medium capitalize text-background">
+          <span className="absolute left-3 top-3 rounded-full bg-foreground/85 px-2.5 py-1 text-metadata font-medium capitalize text-inverse">
             {live.availability}
           </span>
         ) : null}
