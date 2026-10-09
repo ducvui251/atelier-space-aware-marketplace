@@ -61,7 +61,14 @@ export function Stage() {
       el.style.opacity = String(o.dim);
       sc.style.opacity = String(o.scrim);
     };
+    // The cards' live blur is what costs frames over moving content: it is switched off while the page scrolls and
+    // back on 150 ms after it stops (the photo behind is already soft, so the swap is barely visible).
+    const root = document.documentElement;
+    let idle = 0;
     const schedule = () => {
+      root.dataset.scrolling = "";
+      clearTimeout(idle);
+      idle = window.setTimeout(() => delete root.dataset.scrolling, 150);
       frame ||= requestAnimationFrame(update);
     };
     update(); // mount, reload mid-page, and the next room's route (its scroll reset already ran in StageMain's layout effect)
@@ -69,6 +76,8 @@ export function Stage() {
     addEventListener("resize", schedule, { passive: true });
     return () => {
       cancelAnimationFrame(frame);
+      clearTimeout(idle);
+      delete root.dataset.scrolling;
       removeEventListener("scroll", schedule);
       removeEventListener("resize", schedule);
     };

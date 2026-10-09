@@ -615,11 +615,16 @@
 :is([data-stage="hero"], [data-stage="sheet"]) .stage-sheet .bg-muted .bg-muted {
   background-color: transparent;
 }
-/* cards, chips and panels on a surface token become the glass material (a bg-surface* class, not a hover:bg-surface variant).
-   No backdrop-filter here on purpose: the photo behind is already softened by .stage-dim, and a live blur per card over
-   moving content is what drops the scroll below the display's refresh rate. */
+/* cards, chips and panels on a surface token become the glass material (a bg-surface* class, not a hover:bg-surface variant) */
 :is([data-stage="hero"], [data-stage="sheet"]) :is(.stage-sheet, .stage-footer) :is([class^="bg-surface"], [class*=" bg-surface"]) {
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   box-shadow: var(--glass-shadow);
+}
+/* while the page scrolls (Stage.tsx sets data-scrolling) the per-card blur is off: it is what drops the frame rate */
+html[data-scrolling] :is([data-stage="hero"], [data-stage="sheet"]) :is(.stage-sheet, .stage-footer) :is([class^="bg-surface"], [class*=" bg-surface"]) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 /* the header over the scrolled page: dark glass, cream text (the paper header is for "off" only) */
 [data-stage="sheet"] > header {
