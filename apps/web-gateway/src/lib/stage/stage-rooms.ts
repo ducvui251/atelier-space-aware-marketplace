@@ -95,6 +95,12 @@ export function roomIndexForPath(pathname: string): number | null {
   return i < 0 ? null : i;
 }
 
+/** An exhibition's own landing page (/exhibitions/<slug>): not a room of the walk, but it wears the same glass over the exhibitions photo. */
+export function isGlassLanding(pathname: string): boolean {
+  const m = /^\/exhibitions\/([^/]+)$/.exec(pathname);
+  return m !== null && m[1] !== "manage" && m[1] !== "demo";
+}
+
 /** full = play the walk-through, fade = plain cross-fade, off = no stage at all. */
 export function stageCapability(env: {
   reducedMotion: boolean;

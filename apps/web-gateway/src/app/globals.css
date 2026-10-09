@@ -656,3 +656,27 @@ html[data-scrolling] :is([data-stage="hero"], [data-stage="sheet"]) :is(.stage-s
     scroll-behavior: auto !important;
   }
 }
+
+/* an exhibition's landing page: the exhibitions room photo, softened and dimmed, behind the glass page (SiteChrome gives
+   it data-stage="sheet"; the glass tokens come from the sheet theme above) */
+.glass-landing-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: rgb(var(--glass-dim-rgb));
+}
+.glass-landing-bg img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(var(--glass-photo-blur));
+  transform: scale(1.04); /* hides the soft edge the blur leaves */
+}
+.glass-landing-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgb(var(--glass-dim-rgb) / var(--glass-dim-alpha));
+}

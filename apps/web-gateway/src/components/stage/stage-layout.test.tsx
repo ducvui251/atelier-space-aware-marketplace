@@ -103,3 +103,21 @@ it("non-stage routes: data-stage off, no hero copy, no photo, plain main", () =>
   expect(html).toContain('<main class="flex-1"><p>sheet content</p></main>');
   expect(html).not.toMatch(/stage-footer|stage-dim/); // paper footer, no dim
 });
+
+it("an exhibition's landing page wears the glass without a hero or a walk", () => {
+  const html = render("/exhibitions/vr");
+  expect(html).toContain('data-stage="sheet"'); // glass header and tokens
+  expect(html).toContain('<main class="stage-sheet"><p>sheet content</p></main>'); // no hero, nothing to scroll past
+  expect(html).toContain("stage-footer");
+  expect(html).not.toContain("stage-hero");
+  expect(html).not.toContain("<picture"); // the stage photo layers belong to the rooms; the page draws its own backdrop
+});
+
+it("the manage pages and the demo stay paper", () => {
+  for (const p of ["/exhibitions/manage", "/exhibitions/demo"]) {
+    const html = render(p);
+    expect(html).toContain('data-stage="off"');
+    expect(html).toContain('<main class="flex-1">');
+  }
+});
+

@@ -10,6 +10,9 @@ import { Button } from "@/components/ui/button";
 import { ExhibitionViewerLoader } from "@/components/spatial/ExhibitionViewerLoader";
 import type { PlacedArtwork } from "@/components/spatial/exhibition/ExhibitionLiveScene";
 import { displayableImageUrl } from "@/lib/image-hosts";
+import { STAGE_ROOMS } from "@/lib/stage/stage-rooms";
+
+const PHOTO = STAGE_ROOMS.find((r) => r.id === "exhibitions")!.image; // the exhibitions room still, as on /exhibitions
 
 interface ExhibitionLandingClientProps {
   exhibition: Exhibition;
@@ -78,9 +81,17 @@ export function ExhibitionLandingClient({ exhibition, creatorName, placedArtwork
   }
 
   return (
-    <PageContainer className="py-10">
-      <div className="grid gap-8 md:grid-cols-2 md:items-center">
-        <div>
+    <>
+      {/* the same room photo as the Exhibitions tab, softened and dimmed behind the glass (header and footer turn to glass with it) */}
+      <div className="glass-landing-bg" aria-hidden="true">
+        <picture>
+          <source type="image/avif" srcSet={`${PHOTO}-1280.avif 1280w, ${PHOTO}-1920.avif 1920w`} sizes="100vw" />
+          <img src={`${PHOTO}-1280.webp`} srcSet={`${PHOTO}-1280.webp 1280w, ${PHOTO}-1920.webp 1920w`} sizes="100vw" alt="" draggable={false} />
+        </picture>
+      </div>
+    <PageContainer className="flex min-h-[70svh] items-center py-10">
+      <div className="grid w-full gap-8 md:grid-cols-2 md:items-center">
+        <div className="bg-surface rounded-xl p-8 md:p-10">
           <p className="eyebrow">Curated by {creatorName}</p>
           <h1 className="mt-2 font-display text-h1 text-foreground">{exhibition.title}</h1>
           {exhibition.description ? (
@@ -98,5 +109,6 @@ export function ExhibitionLandingClient({ exhibition, creatorName, placedArtwork
         </div>
       </div>
     </PageContainer>
+    </>
   );
 }

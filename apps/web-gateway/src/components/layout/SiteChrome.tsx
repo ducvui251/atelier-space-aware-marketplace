@@ -6,7 +6,7 @@ import { SiteBanner } from "@/components/layout/SiteBanner";
 import { Stage } from "@/components/stage/Stage";
 import { StageMain } from "@/components/stage/StageMain";
 import { glassVars } from "@/lib/stage/stage-glass";
-import { roomIndexForPath } from "@/lib/stage/stage-rooms";
+import { isGlassLanding, roomIndexForPath } from "@/lib/stage/stage-rooms";
 import { serverStageMode, stageStore } from "@/lib/stage/stage-store";
 
 /** Storefront header/footer everywhere except /admin, which ships its own shell. */
@@ -15,14 +15,15 @@ export function SiteChrome({ header, footer, children }: { header: React.ReactNo
   const mode = useSyncExternalStore(stageStore.subscribe, stageStore.get, serverStageMode);
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return <>{children}</>;
   const isStage = roomIndexForPath(pathname) !== null;
+  const landing = isGlassLanding(pathname); // an exhibition page: glass theme on its own photo, no hero and no walk
   return (
-    <div className="flex min-h-screen flex-col" data-stage={isStage ? mode : "off"} style={glassVars() as React.CSSProperties}>
+    <div className="flex min-h-screen flex-col" data-stage={landing ? "sheet" : isStage ? mode : "off"} style={glassVars() as React.CSSProperties}>
       <Stage />
       <SiteBanner />
       {header}
       <StageMain>{children}</StageMain>
       {/* opaque paper off-stage; on a live stage the tokens turn it into glass over the photo (globals.css) */}
-      <div className={`relative z-10 flow-root bg-background${isStage ? " stage-footer" : ""}`}>{footer}</div>
+      <div className={`relative z-10 flow-root bg-background${isStage || landing ? " stage-footer" : ""}`}>{footer}</div>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react"
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowDown, ArrowRight } from "lucide-react";
-import { STAGE_ROOMS, roomIndexForPath } from "@/lib/stage/stage-rooms";
+import { STAGE_ROOMS, isGlassLanding, roomIndexForPath } from "@/lib/stage/stage-rooms";
 import { shouldResetScroll } from "@/lib/stage/scroll-policy";
 import { serverStageCopy, stageActions, stageStore } from "@/lib/stage/stage-store";
 import { useReveal } from "./use-reveal";
@@ -135,7 +135,7 @@ export function StageMain({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       )}
-      <main ref={sheet} id={isStage ? "stage-content" : undefined} className={isStage ? "stage-sheet" : "flex-1"}>
+      <main ref={sheet} id={isStage ? "stage-content" : undefined} className={isStage || isGlassLanding(pathname) ? "stage-sheet" : "flex-1"}>
         {children}
       </main>
     </>

@@ -1,9 +1,16 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { roomIndexForPath, STAGE_ROOMS, STAGE_WIDTHS, stageCapability } from "./stage-rooms";
+import { isGlassLanding, roomIndexForPath, STAGE_ROOMS, STAGE_WIDTHS, stageCapability } from "./stage-rooms";
 
 const clear = { reducedMotion: false, saveData: false };
+
+describe("isGlassLanding", () => {
+  it("is an exhibition's own page, not the list, the manage pages or the demo", () => {
+    for (const p of ["/exhibitions/vr", "/exhibitions/123", "/exhibitions/jonathan-mark-retrospective"]) expect(isGlassLanding(p)).toBe(true);
+    for (const p of ["/exhibitions", "/exhibitions/manage", "/exhibitions/demo", "/exhibitions/manage/abc", "/exhibitions/vr/extra", "/artworks/abc", "/"]) expect(isGlassLanding(p)).toBe(false);
+  });
+});
 
 describe("roomIndexForPath", () => {
   it("matches the four tab routes exactly", () => {
