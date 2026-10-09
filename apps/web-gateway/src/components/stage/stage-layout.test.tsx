@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { STAGE_ROOMS } from "@/lib/stage/stage-rooms";
 
 const nav = vi.hoisted(() => ({ pathname: "/" }));
-vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
+vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname, useRouter: () => ({}) }));
 
 import { SiteChrome } from "@/components/layout/SiteChrome";
 
@@ -44,7 +44,13 @@ it("other rooms put the hero title in a <p>, never an <h1>", () => {
 });
 
 it("the door room's CTA is a button, not a link", () => {
-  expect(render("/exhibitions")).toMatch(/<button[^>]*>Enter exhibition<\/button>/);
+  expect(render("/exhibitions")).toMatch(/<button type="button" class="stage-cta">Enter exhibition<\/button>/);
+});
+
+it("the white-out veil renders on stage and non-stage routes alike (it must outlive the route change into the viewer)", () => {
+  for (const route of ["/", "/exhibitions", "/exhibitions/some-show", "/artworks/abc"]) {
+    expect(render(route)).toContain('<div class="stage-veil" aria-hidden="true"></div>');
+  }
 });
 
 const hrefOf = (html: string, cls: string) =>

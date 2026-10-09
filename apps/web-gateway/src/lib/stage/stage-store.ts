@@ -33,6 +33,9 @@ export const stageStore = {
   },
 };
 
+/** Set by the mounted Stage: the door button starts the door shot; `onVeil` runs once the white-out covers the page. */
+export const stageActions: { enter: ((onVeil: () => void) => void) | null } = { enter: null };
+
 /** SSR has no scroll or image state yet, so a stage route always starts in the hero. */
 export const serverStageMode = (): StageMode => "hero";
 /** SSR (and before the first travel tick): the pathname's own copy, visible. */

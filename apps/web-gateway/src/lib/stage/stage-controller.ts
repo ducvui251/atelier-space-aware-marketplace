@@ -4,17 +4,19 @@ export type StageView = {
   crossfade: { from: number; to: number; t: number } | null;
   copy: "visible" | "hidden";
   copyRoom: number | null;
-  door: { t: number } | null; // the exhibition door shot (outer room 3, light inner); Task 9
-  veil: boolean; // white-out after the door shot; Task 9
+  door: { t: number } | null; // the exhibition door shot: room 3 dollies into its door, light beyond; t 0..1
+  veil: boolean; // white-out after the door shot, held until the landing route commits
 };
 
 export type StageOptions = {
   exitMs?: number;
   hopMs?: number;
   chainHopMs?: number;
+  doorMs?: number;
   arriveMs?: number; // the component runs the arrival; listed so all timings share one options type
   fadeMs?: number;
-  failsafeMs?: number;
+  veilMs?: number; // the veil stays this long after the landing route commits
+  failsafeMs?: number; // also caps the veil, counted from the end of the door shot
   mode?: () => "full" | "fade";
 };
 
@@ -27,7 +29,9 @@ export function createStageController({
   exitMs = 140,
   hopMs = 1700,
   chainHopMs = 900,
+  doorMs = 1900,
   fadeMs = 200,
+  veilMs = 300,
   failsafeMs = 8000,
   mode = () => "full",
 }: StageOptions = {}): {
@@ -40,6 +44,8 @@ export function createStageController({
   let segments: Segment[] = [];
   let segmentStart = 0; // when segments[0] started
   let travelStart = 0;
+  let doorEnd: number | null = null; // when the door shot ends and the veil goes up; null = no door
+  let veilEnd = 0; // when the veil comes down; the door and veil are over from then on
 
   // The segment playing at `now`, when it started and how far along it is; null once the trip is over.
   function locate(now: number) {
@@ -65,6 +71,9 @@ export function createStageController({
   return {
     setRoute(room, now) {
       if (room === target) return;
+      // The door's landing route (stage off) lowers the veil veilMs later; any other change cancels the door and veil.
+      if (doorEnd !== null && room === null && now >= doorEnd) veilEnd = Math.min(veilEnd, now + veilMs);
+      else doorEnd = null;
       if (room === null || target === null) {
         segments = [];
       } else {
@@ -81,9 +90,20 @@ export function createStageController({
       }
       target = room;
     },
-    enter() {}, // the door shot; Task 9 implements it
+    enter(now) {
+      if (target === null || (doorEnd !== null && now < veilEnd) || locate(now)) return; // off, already entering, or travelling
+      doorEnd = mode() === "fade" ? now : now + exitMs + doorMs; // fade: no shot, straight to the veil
+      veilEnd = doorEnd + failsafeMs;
+    },
     tick(now) {
-      if (target === null) return OFF;
+      const veil = doorEnd !== null && now >= doorEnd && now < veilEnd;
+      if (target === null) return veil ? { ...OFF, veil } : OFF;
+      if (doorEnd !== null && now < veilEnd) {
+        // The copy leaves (exitMs), the camera walks into the door (doorMs), then the veil holds the room.
+        const start = doorEnd - doorMs;
+        const door = now >= start && now < doorEnd ? { t: (now - start) / doorMs } : null;
+        return { room: target, hop: null, crossfade: null, copy: "hidden", copyRoom: target, door, veil };
+      }
       const at = locate(now);
       if (!at) return { room: target, hop: null, crossfade: null, copy: "visible", copyRoom: target, door: null, veil: false };
       const { seg, p } = at;

@@ -2,21 +2,53 @@
 
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { STAGE_ROOMS, roomIndexForPath } from "@/lib/stage/stage-rooms";
 import { shouldResetScroll } from "@/lib/stage/scroll-policy";
-import { serverStageCopy, stageStore } from "@/lib/stage/stage-store";
+import { serverStageCopy, stageActions, stageStore } from "@/lib/stage/stage-store";
 
 /** On stage routes: a 100svh hero (copy over the photo), then the page on an opaque sheet. Elsewhere: the plain main. */
 export function StageMain({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const room = roomIndexForPath(pathname);
   const hero = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLElement>(null);
   const isStage = room !== null;
+  const isDoor = room === STAGE_ROOMS.length - 1;
+  const latest = useRef<string | null>(null); // slug behind the door; null = none, still loading, or the lookup failed
   const prevPath = useRef<string | null>(null);
   const popTarget = useRef<string | null>(null);
   const { copyRoom, copyVisible } = useSyncExternalStore(stageStore.subscribe, stageStore.getCopy, serverStageCopy);
+
+  // The door room looks up the latest published exhibition once the page is idle.
+  useEffect(() => {
+    if (!isDoor) return;
+    const load = () =>
+      fetch("/api/exhibitions/latest")
+        .then((r) => r.json())
+        .then(
+          (d: { slug?: string | null }) => {
+            latest.current = d.slug ?? null;
+          },
+          () => {}, // offline: the button keeps pointing at the list
+        );
+    if (typeof requestIdleCallback === "function") requestIdleCallback(load, { timeout: 2000 });
+    else setTimeout(load, 200); // Safari
+  }, [isDoor]);
+
+  // Door shot, then the viewer; with nothing to enter yet the list below is the way in (never a dead button).
+  const enterExhibition = () => {
+    const slug = latest.current;
+    if (!slug) {
+      sheet.current?.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+    const href = `/exhibitions/${encodeURIComponent(slug)}`;
+    router.prefetch(href);
+    (stageActions.enter ?? ((onVeil) => onVeil()))(() => router.push(href));
+  };
 
   // Back/forward: remember where the traversal went (capture, so it is recorded before Next handles the same event).
   useEffect(() => {
@@ -73,7 +105,9 @@ export function StageMain({ children }: { children: React.ReactNode }) {
                   <ArrowRight className="size-4" aria-hidden />
                 </Link>
               ) : (
-                <button type="button" className="stage-cta">{cta.label}</button>
+                <button type="button" className="stage-cta" onClick={enterExhibition}>
+                  {cta.label}
+                </button>
               )}
               {shown > 0 && (
                 <Link href={STAGE_ROOMS[shown - 1].route} className="stage-back">
@@ -91,7 +125,9 @@ export function StageMain({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </div>
-      <main className="stage-sheet">{children}</main>
+      <main ref={sheet} className="stage-sheet">
+        {children}
+      </main>
     </>
   );
 }

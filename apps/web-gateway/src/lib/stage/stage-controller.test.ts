@@ -164,3 +164,101 @@ describe("createStageController", () => {
     expect(c.tick(100 + 1001)).toMatchObject({ room: 1, hop: null, copy: "visible", copyRoom: 1 });
   });
 });
+
+describe("enter: the exhibition door", () => {
+  const OFF: StageView = { room: null, hop: null, crossfade: null, copy: "hidden", copyRoom: null, door: null, veil: false };
+  const inRoom3 = (v: Partial<StageView>): StageView => ({ room: 3, hop: null, crossfade: null, copy: "hidden", copyRoom: 3, door: null, veil: false, ...v });
+
+  /** Room 3 settled, door entered at 1000: the copy leaves until 1140, the door plays 1140..3040, the veil is up from 3040. */
+  function entered() {
+    const c = createStageController();
+    c.setRoute(3, 0);
+    c.enter(1000);
+    return c;
+  }
+
+  it("hides the copy at once, waits exitMs, plays door t 0 -> 1 over 1900 ms in room 3, then raises the veil", () => {
+    const c = entered();
+    expect(c.tick(1000)).toEqual(inRoom3({}));
+    expect(c.tick(1139)).toEqual(inRoom3({}));
+    expect(c.tick(1140)).toEqual(inRoom3({ door: { t: 0 } }));
+    expect(c.tick(1140 + 475)).toEqual(inRoom3({ door: { t: 0.25 } }));
+    expect(c.tick(1140 + 950)).toEqual(inRoom3({ door: { t: 0.5 } }));
+    expect(c.tick(3039).door?.t).toBeCloseTo(1, 2);
+    expect(c.tick(3040)).toEqual(inRoom3({ veil: true }));
+    expect(c.tick(6000)).toEqual(inRoom3({ veil: true })); // holds until the landing route commits
+  });
+
+  it("the landing route (stage off) keeps the veil 300 ms, then the stage is simply off", () => {
+    const c = entered();
+    c.setRoute(null, 3200);
+    expect(c.tick(3200)).toEqual({ ...OFF, veil: true });
+    expect(c.tick(3499)).toEqual({ ...OFF, veil: true });
+    expect(c.tick(3500)).toEqual(OFF);
+    expect(c.tick(20000)).toEqual(OFF);
+  });
+
+  it("a stage route clears the veil at once: back to Exhibitions shows the room, another room travels from 3", () => {
+    const back = entered();
+    back.setRoute(null, 3200);
+    back.setRoute(3, 3300);
+    expect(back.tick(3300)).toEqual(inRoom3({ copy: "visible" }));
+
+    const away = entered();
+    away.setRoute(2, 3200); // e.g. browser back while the veil is still up
+    expect(away.tick(3200)).toEqual(inRoom3({}));
+    expect(away.tick(3340).hop).toEqual({ outer: 2, inner: 3, t: 1 });
+    expect(away.tick(3340 + 1700)).toMatchObject({ room: 2, hop: null, copy: "visible", door: null, veil: false });
+  });
+
+  it("failsafe: the veil drops 8000 ms after the door ends if no route ever commits, and the door works again", () => {
+    const c = entered();
+    expect(c.tick(3040 + 7999).veil).toBe(true);
+    expect(c.tick(3040 + 8000)).toEqual(inRoom3({ copy: "visible" }));
+    c.enter(12000);
+    expect(c.tick(12140)).toEqual(inRoom3({ door: { t: 0 } }));
+  });
+
+  it("the failsafe still caps a late landing route", () => {
+    const c = entered();
+    c.setRoute(null, 3040 + 7900); // 300 ms later would overrun the failsafe
+    expect(c.tick(3040 + 7999).veil).toBe(true);
+    expect(c.tick(3040 + 8000)).toEqual(OFF);
+  });
+
+  it("leaving mid-door cancels it: no veil", () => {
+    const c = entered();
+    c.setRoute(null, 2000);
+    for (const now of [2000, 3040, 4000]) expect(c.tick(now)).toEqual(OFF);
+  });
+
+  it("is ignored while a hop runs, while the door already runs, and when the stage is off", () => {
+    const c = createStageController();
+    c.setRoute(2, 0);
+    c.setRoute(3, 100); // exit 100..240, hop 2->3 240..1940
+    c.enter(150);
+    c.enter(1000);
+    for (let now = 150; now < 1940; now += 10) expect(c.tick(now)).toMatchObject({ door: null, veil: false });
+    expect(c.tick(1940)).toEqual(inRoom3({ copy: "visible" }));
+
+    c.enter(2000); // door 2140..4040
+    c.enter(2500);
+    expect(c.tick(2140 + 950).door).toEqual({ t: 0.5 });
+    expect(c.tick(4040).veil).toBe(true);
+
+    const off = createStageController();
+    off.enter(0);
+    expect(off.tick(5000)).toEqual(OFF);
+  });
+
+  it("fade mode skips the door: the veil goes up at once", () => {
+    const c = createStageController({ mode: () => "fade" });
+    c.setRoute(3, 0);
+    c.enter(1000);
+    expect(c.tick(1000)).toEqual(inRoom3({ veil: true }));
+    for (let now = 1000; now <= 4000; now += 10) expect(c.tick(now).door).toBeNull();
+    c.setRoute(null, 1100);
+    expect(c.tick(1399).veil).toBe(true);
+    expect(c.tick(1400)).toEqual(OFF);
+  });
+});

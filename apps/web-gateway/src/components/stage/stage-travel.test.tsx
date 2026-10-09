@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { StageView } from "@/lib/stage/stage-controller";
 import { shot } from "@/lib/stage/stage-math";
 import { STAGE_ROOMS } from "@/lib/stage/stage-rooms";
-import { layerStyles } from "./use-stage-view";
+import { layerStyles, veilStyle } from "./use-stage-view";
 
 const view = (v: Partial<StageView>): StageView => ({ room: 0, hop: null, crossfade: null, copy: "hidden", copyRoom: 0, door: null, veil: false, ...v });
 const MOVING = "transform, opacity";
@@ -65,4 +65,43 @@ it("cross-fade 0 -> 3 at t .25: walls at .75 over room 3 at .25, no transform, n
 
 it("stage off (room null): nothing to draw", () => {
   expect(layerStyles(view({ room: null, copyRoom: null }))).toBeNull();
+});
+
+it("door at t .5: walls dolly into room 3's door, the light (no photo) in the arch and the full frame", () => {
+  const s = shot(STAGE_ROOMS[3].arch, 0.5);
+  expect(s.scale).toBeGreaterThan(1.5);
+  expect(layerStyles(view({ room: 3, copyRoom: 3, door: { t: 0.5 } }))).toEqual({
+    photos: { walls: 3, arch: "light", full: "light" },
+    walls: { transform: `translate(0%, ${s.translateYPct}%) scale(${s.scale})`, transformOrigin: "50% 47%", opacity: s.wallOpacity, willChange: MOVING },
+    full: { transform: `scale(${s.settle})`, opacity: 1, willChange: MOVING },
+    bloom: { transform: `scale(${s.bloomSizePct / 70})`, transformOrigin: "50% 47%", opacity: s.bloom },
+  });
+});
+
+it("door past the dolly (t .9): the walls are gone, only the light remains", () => {
+  expect(layerStyles(view({ room: 3, door: { t: 0.9 } }))?.walls.opacity).toBe(0);
+});
+
+it("under the veil room 3 rests (what shows if the failsafe lowers it without a route change)", () => {
+  expect(layerStyles(view({ room: 3, copyRoom: 3, veil: true }))).toEqual(resting(3));
+});
+
+const OFF_VEIL = { opacity: 0, transition: "opacity 300ms linear", pointerEvents: "none" };
+const ON_VEIL = { transition: "none", pointerEvents: "auto" };
+
+it("veil: invisible and click-through at rest and in travel", () => {
+  expect(veilStyle(view({ room: 1, copy: "visible" }))).toEqual(OFF_VEIL);
+  expect(veilStyle(view({ room: 0, hop: { outer: 0, inner: 1, t: 0.5 } }))).toEqual(OFF_VEIL);
+});
+
+it("veil: blocks clicks through the door shot, fading in only over its settle (t .78 -> 1)", () => {
+  expect(veilStyle(view({ room: 3, door: { t: 0 } }))).toEqual({ ...ON_VEIL, opacity: 0 });
+  expect(veilStyle(view({ room: 3, door: { t: 0.78 } }))).toEqual({ ...ON_VEIL, opacity: 0 });
+  expect(veilStyle(view({ room: 3, door: { t: 0.89 } })).opacity).toBeCloseTo(0.5, 9);
+  expect(veilStyle(view({ room: 3, door: { t: 0.999 } })).opacity).toBeCloseTo(1, 2);
+});
+
+it("veil up: opaque white that blocks clicks, also once the stage is off (the landing route)", () => {
+  expect(veilStyle(view({ room: 3, veil: true }))).toEqual({ ...ON_VEIL, opacity: 1 });
+  expect(veilStyle(view({ room: null, copyRoom: null, veil: true }))).toEqual({ ...ON_VEIL, opacity: 1 });
 });

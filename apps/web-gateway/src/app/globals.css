@@ -356,6 +356,21 @@
   mix-blend-mode: screen;
   opacity: 0;
 }
+/* the light beyond the exhibition door (the door shot's inner "room"): static, never repainted */
+.stage-light {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 60% 60% at 50% 50%, #fffdf6, #ffe9c4);
+}
+/* the white-out after the door, above everything; use-stage-view writes its opacity, transition and pointer-events */
+.stage-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
 /* Scrim stops kept together: a contrast check on the real photos mirrors these values. */
 .stage-scrim {
   --scrim-foot: rgb(14 9 6 / 0.78) 0%;
@@ -556,6 +571,7 @@
   z-index: 10;
   flex: 1;
   background: var(--background);
+  scroll-margin-top: 64px; /* the door button's scroll lands under the header, just past the hero observer's edge */
 }
 
 /* ---- Reduced motion: respect preference ---- */
