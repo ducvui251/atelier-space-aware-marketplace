@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import dynamic from "next/dynamic";
 import type { PlacedArtwork } from "./exhibition/ExhibitionLiveScene";
 import { ExhibitionLoading } from "./exhibition/ExhibitionLoading";
-import type { ExhibitionViewerSpawn, ExhibitionSceneDoor, ExhibitionSceneGuidedPath, ExhibitionSceneImagePlacement, ExhibitionSceneStair, ExhibitionSceneStyle, ExhibitionSceneWindow, SceneWall } from "@atelier/contracts";
+import type { ExhibitionSceneDocument, ExhibitionViewerSpawn, ExhibitionSceneDoor, ExhibitionSceneGuidedPath, ExhibitionSceneImagePlacement, ExhibitionSceneStair, ExhibitionSceneStyle, ExhibitionSceneWindow, SceneWall } from "@atelier/contracts";
 
 const ExhibitionViewer = dynamic(
   () => import("./ExhibitionViewer").then((mod) => mod.ExhibitionViewer),
@@ -12,6 +12,7 @@ const ExhibitionViewer = dynamic(
 );
 
 interface ExhibitionViewerLoaderProps {
+  scene?: ExhibitionSceneDocument;
   viewerSpawn?: ExhibitionViewerSpawn;
   title: string;
   roomTemplateId?: string;

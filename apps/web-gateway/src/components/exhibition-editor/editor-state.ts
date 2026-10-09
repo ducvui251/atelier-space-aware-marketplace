@@ -1,4 +1,4 @@
-import { MAX_EXHIBITION_LEVELS, type Exhibition, type ExhibitionDoorType, type ExhibitionSceneDocument, type ExhibitionSceneGuidedPath, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneStairType, type ExhibitionSceneStyle, type ExhibitionSceneWall, type ExhibitionSceneWindowType, type ExhibitionViewerSpawn } from "@atelier/contracts";
+import { getSceneStairPlacementError, MAX_EXHIBITION_LEVELS, type Exhibition, type ExhibitionDoorType, type ExhibitionSceneDocument, type ExhibitionSceneGuidedPath, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneStairType, type ExhibitionSceneStyle, type ExhibitionSceneWall, type ExhibitionSceneWindowType, type ExhibitionViewerSpawn } from "@atelier/contracts";
 import { createExhibitionBoxWalls, EXHIBITION_BOX_DEPTH, EXHIBITION_BOX_WIDTH } from "../spatial/exhibition-box";
 import { clampDoorAlong, doorOpening, doorOverlapsExisting } from "../spatial/door-geometry";
 import { galleryWindowForType } from "../spatial/gallery-window";
@@ -36,6 +36,7 @@ export interface EditorState {
   past: ExhibitionSceneDocument[];
   future: ExhibitionSceneDocument[];
   dragStartScene: ExhibitionSceneDocument | null;
+  structureError?: string | null;
 }
 
 export type EditorAction =
@@ -51,13 +52,14 @@ export type EditorAction =
   | { type: "place-door"; wallId: string; along: number; doorType: ExhibitionDoorType }
   | { type: "place-window"; wallId: string; along: number; windowType: ExhibitionSceneWindowType }
   | { type: "place-stair"; point: Point2D; stairType: ExhibitionSceneStairType }
+  | { type: "delete-door"; doorId: string }
   | { type: "delete-window"; windowId: string }
   | { type: "delete-stair"; stairId: string }
   | { type: "cancel-wall" }
   | { type: "select-wall"; wallId: string | null }
   | { type: "set-viewer-spawn"; spawn: ExhibitionViewerSpawn | undefined }
-  | { type: "move-opening"; kind: "door" | "window"; id: string; along: number }
-  | { type: "transform-stair"; id: string; position: Point2D; rotationY: number }
+  | { type: "move-opening"; kind: "door" | "window"; id: string; along: number; doorType?: ExhibitionDoorType; windowType?: ExhibitionSceneWindowType }
+  | { type: "transform-stair"; id: string; position: Point2D; rotationY: number; stairType?: ExhibitionSceneStairType; toLevelId?: string | null }
   | { type: "update-wall"; wallId: string; patch: Partial<ExhibitionSceneWall> }
   | { type: "update-style"; patch: Partial<ExhibitionSceneStyle> }
   | { type: "update-image-placements"; imagePlacements: ExhibitionSceneImagePlacement[] }
@@ -68,6 +70,7 @@ export type EditorAction =
   | { type: "update-guided-point"; pathId: string; pointId: string; patch: Partial<ExhibitionSceneGuidedPoint> }
   | { type: "delete-guided-point"; pathId: string; pointId: string }
   | { type: "place-guided-point"; pathId: string; pointId: string; position: Point2D }
+  | { type: "begin-transform" }
   | { type: "begin-wall-drag"; wallId: string }
   | { type: "preview-wall-endpoint"; wallId: string; endpoint: WallEndpoint; point: Point2D }
   | { type: "end-wall-drag" }
@@ -196,7 +199,7 @@ export function createInitialEditorState(scene = createDefaultScene()): EditorSt
   const normalizedScene = clampSceneToWorkspace(scene);
   return {
     scene: normalizedScene,
-    tool: "wall",
+    tool: "select",
     selectedWallId: null,
     pendingWallStart: null,
     past: [],
@@ -206,6 +209,16 @@ export function createInitialEditorState(scene = createDefaultScene()): EditorSt
 }
 
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
+  const next = reduceEditorState(state, action);
+  if (next.scene === state.scene || action.type === "load" || action.type === "undo" || action.type === "redo") return next;
+  if (next.scene.stairs !== state.scene.stairs || next.scene.walls !== state.scene.walls || next.scene.levels !== state.scene.levels || next.scene.viewerSpawn !== state.scene.viewerSpawn) {
+    const error = getSceneStairPlacementError(next.scene, state.scene);
+    if (error) return { ...state, structureError: error };
+  }
+  return { ...next, structureError: null };
+}
+
+function reduceEditorState(state: EditorState, action: EditorAction): EditorState {
   switch (action.type) {
     case "load":
       return createInitialEditorState(action.scene);
@@ -243,7 +256,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         walls: state.scene.walls.filter((wall) => wall.levelId !== removedLevel.id),
         doors: state.scene.doors?.filter((door) => door.levelId !== removedLevel.id && !removedWallIds.has(door.wallId)),
         windows: state.scene.windows?.filter((window) => window.levelId !== removedLevel.id && !removedWallIds.has(window.wallId)),
-        stairs: state.scene.stairs?.filter((stair) => stair.levelId !== removedLevel.id),
+        stairs: state.scene.stairs?.filter((stair) => stair.levelId !== removedLevel.id && stair.toLevelId !== removedLevel.id),
         imagePlacements: state.scene.imagePlacements?.filter((placement) => !removedWallIds.has(placement.wallId)),
         guidedPaths: state.scene.guidedPaths?.filter((path) => path.levelId !== removedLevel.id),
         viewerSpawn: state.scene.viewerSpawn?.levelId === removedLevel.id ? undefined : state.scene.viewerSpawn,
@@ -336,9 +349,12 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const limitX = Math.max(0, level.floor.width / 2 - 2.2);
       const limitZ = Math.max(0, level.floor.depth / 2 - 2.2);
       const position: Point2D = [Math.min(limitX, Math.max(-limitX, action.point[0])), Math.min(limitZ, Math.max(-limitZ, action.point[1]))];
-      const stair = { id: createId("stair"), levelId: level.id, type: action.stairType, position };
+      const destination = state.scene.levels.filter((item) => item.elevation > level.elevation).sort((a, b) => a.elevation - b.elevation)[0];
+      const stair = { id: createId("stair"), levelId: level.id, ...(destination ? { toLevelId: destination.id } : {}), type: action.stairType, position };
       return withHistory(state, { ...state.scene, stairs: [...(state.scene.stairs ?? []), stair] });
     }
+    case "delete-door":
+      return withHistory(state, { ...state.scene, doors: (state.scene.doors ?? []).filter((door) => door.id !== action.doorId) });
     case "delete-window":
       return withHistory(state, { ...state.scene, windows: (state.scene.windows ?? []).filter((window) => window.id !== action.windowId) });
     case "delete-stair":
@@ -347,9 +363,11 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return { ...state, pendingWallStart: null };
     case "select-wall":
       return { ...state, selectedWallId: action.wallId, pendingWallStart: null };
-    case "transform-stair":
+    case "transform-stair": {
       if (!Number.isFinite(action.rotationY) || !action.position.every(Number.isFinite)) return state;
-      return withHistory(state, { ...state.scene, stairs: (state.scene.stairs ?? []).map((stair) => stair.id === action.id ? { ...stair, position: clampPointToWorkspace(action.position), rotationY: action.rotationY } : stair) });
+      const scene = { ...state.scene, stairs: (state.scene.stairs ?? []).map((stair) => stair.id === action.id ? { ...stair, type: action.stairType ?? stair.type, toLevelId: action.toLevelId === null ? undefined : action.toLevelId ?? stair.toLevelId, position: clampPointToWorkspace(action.position), rotationY: action.rotationY } : stair) };
+      return state.dragStartScene ? { ...state, scene } : withHistory(state, scene);
+    }
     case "set-viewer-spawn":
       return withHistory(state, { ...state.scene, viewerSpawn: action.spawn });
     case "move-opening": {
@@ -359,8 +377,10 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const opening = (action.kind === "door" ? doors : windows).find((item) => item.id === action.id);
       const wall = state.scene.walls.find((wall) => wall.id === opening?.wallId);
       if (!opening || !wall) return state;
-      const door = action.kind === "door" ? doors.find((item) => item.id === action.id) : undefined;
-      const window = action.kind === "window" ? windows.find((item) => item.id === action.id) : undefined;
+      const existingDoor = doors.find((item) => item.id === action.id);
+      const door = action.kind === "door" && existingDoor ? { ...existingDoor, type: action.doorType ?? existingDoor.type } : undefined;
+      const existingWindow = windows.find((item) => item.id === action.id);
+      const window = action.kind === "window" && existingWindow ? { ...existingWindow, type: action.windowType ?? existingWindow.type } : undefined;
       const along = door ? clampDoorAlong(wall, action.along, door.type) : galleryWindowForType(wall, window!.type, action.along)?.along;
       if (along == null) return state;
       const boundsForWindow = (item: NonNullable<typeof window>) => {
@@ -378,17 +398,20 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         ...windows.filter((item) => item.wallId === wall.id && item.id !== action.id).map(boundsForWindow),
       ];
       if (others.some((other) => other && bounds.start < other.end && bounds.end > other.start && bounds.bottom < other.top && bounds.top > other.bottom)) return state;
-      return withHistory(state, { ...state.scene,
-        doors: doors.map((item) => action.kind === "door" && item.id === action.id ? { ...item, along } : item),
-        windows: windows.map((item) => action.kind === "window" && item.id === action.id ? { ...item, along } : item),
-      });
+      const scene = { ...state.scene,
+        doors: doors.map((item) => action.kind === "door" && item.id === action.id ? { ...item, type: door!.type, along } : item),
+        windows: windows.map((item) => action.kind === "window" && item.id === action.id ? { ...item, type: window!.type, along } : item),
+      };
+      return state.dragStartScene ? { ...state, scene } : withHistory(state, scene);
     }
     case "update-wall": {
+      if ([...(action.patch.start ?? []), ...(action.patch.end ?? [])].some((value) => !Number.isFinite(value))) return state;
       const patch = clampWallPatch(action.patch);
       const walls = state.scene.walls.map((wall) => wall.id === action.wallId ? { ...wall, ...patch } : wall);
       const updatedWall = walls.find((wall) => wall.id === action.wallId);
       if (updatedWall && distanceBetween(updatedWall.start, updatedWall.end) < MIN_WALL_LENGTH) return state;
-      return withHistory(state, stackLevels({ ...state.scene, walls }));
+      const scene = stackLevels({ ...state.scene, walls });
+      return state.dragStartScene ? { ...state, scene } : withHistory(state, scene);
     }
     case "update-style":
       return withHistory(state, { ...state.scene, style: { ...resolveSceneStyle(state.scene.style), ...action.patch } });
@@ -433,6 +456,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
           points: path.points.map((point) => point.id === action.pointId ? { ...point, position: clampPointToWorkspace(action.position) } : point),
         } : path),
       });
+    case "begin-transform":
+      return { ...state, dragStartScene: state.scene };
     case "begin-wall-drag":
       return { ...state, selectedWallId: action.wallId, dragStartScene: state.scene };
     case "preview-wall-endpoint": {

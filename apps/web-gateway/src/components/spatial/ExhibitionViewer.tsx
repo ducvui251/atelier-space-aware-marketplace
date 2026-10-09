@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
-import type { Artwork, ExhibitionViewerSpawn, ExhibitionSceneDoor, ExhibitionSceneGuidedPath, ExhibitionSceneImagePlacement, ExhibitionSceneStair, ExhibitionSceneStyle, ExhibitionSceneWindow, SceneWall } from "@atelier/contracts";
+import type { ExhibitionSceneDocument, Artwork, ExhibitionViewerSpawn, ExhibitionSceneDoor, ExhibitionSceneGuidedPath, ExhibitionSceneImagePlacement, ExhibitionSceneStair, ExhibitionSceneStyle, ExhibitionSceneWindow, SceneWall } from "@atelier/contracts";
 import { useProgress } from "@react-three/drei";
 import { ExhibitionLoading, SceneReady, ExhibitionLoadBoundary } from "./exhibition/ExhibitionLoading";
 import { SpatialCanvas } from "./SpatialCanvas";
@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 const HINT_VISIBLE_MS = 5000;
 
 interface ExhibitionViewerProps {
+  scene?: ExhibitionSceneDocument;
   viewerSpawn?: ExhibitionViewerSpawn;
   title: string;
   roomTemplateId?: string;
@@ -35,7 +36,7 @@ interface ExhibitionViewerProps {
   onExit: () => void;
 }
 
-export function ExhibitionViewer({ viewerSpawn, title, roomTemplateId, roomWidth, roomDepth, levelElevation, levelId, wallColor, wallSegments, doors, windows, stairs, style, imagePlacements, guidedPaths = [], placedArtworks, onExit }: ExhibitionViewerProps) {
+export function ExhibitionViewer({ scene, viewerSpawn, title, roomTemplateId, roomWidth, roomDepth, levelElevation, levelId, wallColor, wallSegments, doors, windows, stairs, style, imagePlacements, guidedPaths = [], placedArtworks, onExit }: ExhibitionViewerProps) {
   const errorBaseline = useRef(countFatalLoadErrors(useProgress.getState().errors));
   const [loadFailed, setLoadFailed] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
@@ -122,6 +123,7 @@ export function ExhibitionViewer({ viewerSpawn, title, roomTemplateId, roomWidth
       <SpatialCanvas cameraPosition={[viewerSpawn?.position[0] ?? 0, (levelElevation ?? 0) + (viewerSpawn?.cameraHeight ?? 1.6), viewerSpawn?.position[1] ?? 2.5]}>
         <Suspense fallback={null}>
         <ExhibitionLiveScene
+          scene={scene}
           ready={exploreReady}
           viewerSpawn={viewerSpawn}
           roomTemplateId={roomTemplateId}

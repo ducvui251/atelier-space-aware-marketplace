@@ -1,6 +1,6 @@
 "use client";
 
-import type { ExhibitionSceneStair } from "@atelier/contracts";
+import { stairLocalRoute, STAIR_WIDTH, type ExhibitionSceneStair } from "@atelier/contracts";
 
 const STEP_COUNT = 16;
 const STEP_RISE = 0.2;
@@ -16,7 +16,26 @@ function StairStep({ position, size }: { position: [number, number, number]; siz
   );
 }
 
-export function StaircaseMesh({ stair, elevation = 0 }: { stair: ExhibitionSceneStair; elevation?: number }) {
+export function StaircaseMesh({ stair, elevation = 0, rise }: { stair: ExhibitionSceneStair; elevation?: number; rise?: number }) {
+  if (rise !== undefined) {
+    const route = stairLocalRoute(stair);
+    const spans = route.slice(1).map((point, index) => Math.hypot(point[0] - route[index][0], point[1] - route[index][1]));
+    const total = spans.reduce((sum, span) => sum + span, 0);
+    const treads: Array<{ position: [number, number, number]; size: [number, number, number] }> = [];
+    let progress = 0;
+    for (let leg = 0; leg < spans.length; leg++) {
+      const start = route[leg], end = route[leg + 1], span = spans[leg];
+      const count = Math.max(1, Math.ceil(span / 0.25), Math.ceil(rise * span / total / 0.2));
+      for (let step = 0; step < count; step++) {
+        const fraction = (step + 0.5) / count;
+        const height = rise * (progress + span * (step + 1) / count) / total;
+        treads.push({ position: [start[0] + (end[0] - start[0]) * fraction, height / 2, start[1] + (end[1] - start[1]) * fraction], size: start[0] === end[0] ? [STAIR_WIDTH, height, span / count] : [span / count, height, STAIR_WIDTH] });
+      }
+      progress += span;
+      if (leg < spans.length - 1) treads.push({ position: [end[0], rise * progress / total - 0.06, end[1]], size: [STAIR_WIDTH, 0.12, STAIR_WIDTH] });
+    }
+    return <group position={[stair.position[0], elevation, stair.position[1]]} rotation={[0, stair.rotationY ?? 0, 0]}>{treads.map((step, index) => <StairStep key={index} {...step} />)}</group>;
+  }
   const steps: Array<{ position: [number, number, number]; size: [number, number, number] }> = [];
   const side = stair.type.endsWith("left") ? -1 : 1;
 

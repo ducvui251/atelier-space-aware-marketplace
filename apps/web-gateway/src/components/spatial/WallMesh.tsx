@@ -5,6 +5,7 @@ import type { ThreeEvent } from "@react-three/fiber";
 import { getWallMeshTransform } from "./wall-geometry";
 import { doorOpening } from "./door-geometry";
 import type { GalleryWindow } from "./gallery-window";
+import { isClickDelta } from "./exhibition/viewer-input";
 import { getWallTextureMaps } from "./concrete-texture";
 import type { Texture } from "three";
 
@@ -164,16 +165,15 @@ export function WallMesh({ wall, placementOnly = false, wallColor, wallpaperMap,
         position={transform.position}
         rotation={transform.rotation}
         onClick={onSelect ? (event) => {
-          if (event.button !== 0 || event.altKey || event.delta > 4) return;
+          if (event.button !== 0 || event.altKey || !isClickDelta(event.delta)) return;
           event.stopPropagation();
-          if (allowPointerThrough) onSelect();
+          onSelect();
         } : undefined}
         onPointerDown={allowPointerThrough ? undefined : (event) => {
+          if (event.button !== 0 || event.altKey) return;
           event.stopPropagation();
-          if (event.button === 0 && event.altKey) return;
           onWallPointerDown?.(event, wall);
           onPaintWallpaper?.(wall);
-          onSelect?.();
         }}
         onPointerMove={onWallPointerMove ? (event) => {
           event.stopPropagation();
@@ -186,7 +186,9 @@ export function WallMesh({ wall, placementOnly = false, wallColor, wallpaperMap,
             <meshStandardMaterial color={selected ? "#2563eb" : wallColor} map={wallpaperMap ?? wallTexture.map} bumpMap={wallTexture.bumpMap} bumpScale={0.018} side={2 /* THREE.DoubleSide */} roughness={roughness} metalness={metalness} transparent={placementOnly} opacity={placementOnly ? 0 : 1} depthWrite={!placementOnly} />
           </mesh>
         ))}
-        {windows.map((window, index) => <group key={`${window.wallId}:${index}`} onClick={onSelectWindow && window.id ? (event) => { event.stopPropagation(); onSelectWindow(window.id!); } : undefined}><WindowFrame window={window} wall={wall} /></group>)}
+        {windows.map((window, index) => <group key={`${window.wallId}:${index}`}
+          onPointerDown={onSelectWindow && window.id ? (event) => { if (event.button === 0 && !event.altKey) event.stopPropagation(); } : undefined}
+          onClick={onSelectWindow && window.id ? (event) => { if (event.button !== 0 || event.altKey || !isClickDelta(event.delta)) return; event.stopPropagation(); onSelectWindow(window.id!); } : undefined}><WindowFrame window={window} wall={wall} /></group>)}
       </group>
       {selected && onBeginEndpointDrag ? (
         <>

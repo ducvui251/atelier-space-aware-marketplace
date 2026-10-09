@@ -1,0 +1,180 @@
+# Local development: pnpm docker:dev (Docker Compose >= 2.32.0).
+# Bind each checkout at /app; Linux dependencies and Next output stay in Docker.
+x-dev: &dev
+  image: atelier-dev:local
+  build:
+    context: .
+    dockerfile: infra/Dockerfile.dev
+  pull_policy: never
+  working_dir: /app
+  init: true
+  volumes: &dev-volumes
+    - .:/app
+    - dev-pnpm-store:/pnpm/store
+    - dev-root-modules:/app/node_modules
+    - dev-next:/app/apps/web-gateway/.next
+    - dev-apps-web-gateway-modules:/app/apps/web-gateway/node_modules
+    - dev-services-account-service-modules:/app/services/account-service/node_modules
+    - dev-services-catalog-discovery-service-modules:/app/services/catalog-discovery-service/node_modules
+    - dev-services-artist-artwork-service-modules:/app/services/artist-artwork-service/node_modules
+    - dev-services-commerce-service-modules:/app/services/commerce-service/node_modules
+    - dev-services-recommendation-service-modules:/app/services/recommendation-service/node_modules
+    - dev-services-verification-service-modules:/app/services/verification-service/node_modules
+    - dev-services-room-preview-service-modules:/app/services/room-preview-service/node_modules
+    - dev-services-admin-service-modules:/app/services/admin-service/node_modules
+    - dev-packages-config-modules:/app/packages/config/node_modules
+    - dev-packages-contracts-modules:/app/packages/contracts/node_modules
+    - dev-packages-events-modules:/app/packages/events/node_modules
+    - dev-packages-persistence-modules:/app/packages/persistence/node_modules
+  environment:
+    NODE_ENV: development
+  deploy:
+    resources:
+      limits: { memory: 512m, cpus: "1.0" }
+
+services:
+  dev-dependencies:
+    image: atelier-dev:local
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.dev
+    working_dir: /app
+    init: true
+    volumes: *dev-volumes
+    command: ["pnpm", "install", "--frozen-lockfile", "--store-dir", "/pnpm/store", "--config.public-hoist-pattern[]=@img/*"]
+    environment:
+      CI: "true"
+    restart: "no"
+
+  account-service:
+    <<: *dev
+    command: ["pnpm", "--filter", "@atelier/account-service", "start"]
+    develop:
+      watch:
+        - action: restart
+          path: ./services/account-service/src
+        - action: restart
+          path: ./packages
+    depends_on:
+      dev-dependencies: { condition: service_completed_successfully }
+
+  catalog-discovery-service:
+    <<: *dev
+    command: ["pnpm", "--filter", "@atelier/catalog-discovery-service", "start"]
+    develop:
+      watch:
+        - action: restart
+          path: ./services/catalog-discovery-service/src
+        - action: restart
+          path: ./packages
+    depends_on:
+      dev-dependencies: { condition: service_completed_successfully }
+
+  artist-artwork-service:
+    <<: *dev
+    command: ["pnpm", "--filter", "@atelier/artist-artwork-service", "start"]
+    develop:
+      watch:
+        - action: restart
+          path: ./services/artist-artwork-service/src
+        - action: restart
+          path: ./packages
+    depends_on:
+      dev-dependencies: { condition: service_completed_successfully }
+
+  commerce-service:
+    <<: *dev
+    command: ["pnpm", "--filter", "@atelier/commerce-service", "start"]
+    develop:
+      watch:
+        - action: restart
+          path: ./services/commerce-service/src
+        - action: restart
+          path: ./packages
+    depends_on:
+      dev-dependencies: { condition: service_completed_successfully }
+
+  recommendation-service:
+    <<: *dev
+    command: ["pnpm", "--filter", "@atelier/recommendation-service", "start"]
+    develop:
+      watch:
+        - action: restart
+          path: ./services/recommendation-service/src
+        - action: restart
+          path: ./packages
+    depends_on:
+      dev-dependencies: { condition: service_completed_successfully }
+
+  verification-service:
+    <<: *dev
+    command: ["pnpm", "--filter", "@atelier/verification-service", "start"]
+    develop:
+      watch:
+        - action: restart
+          path: ./services/verification-service/src
+        - action: restart
+          path: ./packages
+    depends_on:
+      dev-dependencies: { condition: service_completed_successfully }
+
+  room-preview-service:
+    <<: *dev
+    command: ["pnpm", "--filter", "@atelier/room-preview-service", "start"]
+    develop:
+      watch:
+        - action: restart
+          path: ./services/room-preview-service/src
+        - action: restart
+          path: ./packages
+    depends_on:
+      dev-dependencies: { condition: service_completed_successfully }
+
+  admin-service:
+    <<: *dev
+    command: ["pnpm", "--filter", "@atelier/admin-service", "start"]
+    develop:
+      watch:
+        - action: restart
+          path: ./services/admin-service/src
+        - action: restart
+          path: ./packages
+    depends_on:
+      dev-dependencies: { condition: service_completed_successfully }
+
+  web-gateway:
+    <<: *dev
+    command: ["pnpm", "--filter", "@atelier/web-gateway", "dev", "--hostname", "0.0.0.0"]
+    environment:
+      NODE_ENV: development
+      WATCHPACK_POLLING: "true"
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}
+    deploy:
+      resources:
+        limits: { memory: 2048m, cpus: "2.0" }
+    healthcheck:
+      start_period: 120s
+      interval: 15s
+      timeout: 30s
+    depends_on:
+      dev-dependencies: { condition: service_completed_successfully }
+
+volumes:
+  dev-pnpm-store:
+  dev-root-modules:
+  dev-next:
+  dev-apps-web-gateway-modules:
+  dev-services-account-service-modules:
+  dev-services-catalog-discovery-service-modules:
+  dev-services-artist-artwork-service-modules:
+  dev-services-commerce-service-modules:
+  dev-services-recommendation-service-modules:
+  dev-services-verification-service-modules:
+  dev-services-room-preview-service-modules:
+  dev-services-admin-service-modules:
+  dev-packages-config-modules:
+  dev-packages-contracts-modules:
+  dev-packages-events-modules:
+  dev-packages-persistence-modules:

@@ -28,6 +28,42 @@ bash scripts/wait-for-healthy.sh
 
 Gateway on `http://localhost:3000`; services on `4101`–`4108`.
 
+### Live source code in all application containers
+
+Use Docker Compose 2.32.0 or newer and the same `.env` described above:
+
+```bash
+pnpm docker:dev
+# Keep this terminal open for backend reloads; use another terminal for:
+pnpm docker:dev:logs
+# Stop the stack without removing any volumes:
+pnpm docker:dev:stop
+```
+
+`docker-compose.dev.yml` mounts this checkout at `/app` in the gateway and all
+eight TypeScript services. Next.js uses its development server (with polling for
+Docker Desktop); Compose watches source files on the host and restarts backend
+containers when their source or shared packages change. Postgres and RabbitMQ keep their existing images and data.
+The artwork image volume also remains mounted, preserving imported images.
+
+Linux `node_modules`, the pnpm cache, and Next.js output live in separate Docker volumes, keeping them
+apart from dependencies installed on Windows/macOS. A startup dependency container runs
+`pnpm install --frozen-lockfile` before applications start. After pulling changes to
+`package.json`, `pnpm-lock.yaml`, or environment/configuration, run `pnpm docker:dev`
+again; ordinary source edits do not require a rebuild. `pnpm docker:dev` runs in the
+foreground so Compose can watch edits on Windows, macOS, and Linux. A collaborator pulls these
+files, creates their own `.env`, and runs the same command from their checkout.
+Secrets, databases, and ignored artwork assets do not travel through Git.
+
+To return to the compiled production setup locally:
+
+```bash
+pnpm docker:dev:stop
+docker compose up -d --build --remove-orphans
+```
+
+Do not use `down -v` to switch modes: that removes the database and image volumes.
+
 ### Sample data
 
 A fresh volume only has the 3 artists + handful of artworks seeded by

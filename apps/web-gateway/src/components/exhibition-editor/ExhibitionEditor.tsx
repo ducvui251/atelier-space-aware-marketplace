@@ -269,6 +269,14 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
     };
   }, [id, reloadToken]);
 
+  const deleteSelection = useCallback(() => {
+    if (selectedStructure?.kind === "door") dispatch({ type: "delete-door", doorId: selectedStructure.id });
+    else if (selectedStructure?.kind === "window") dispatch({ type: "delete-window", windowId: selectedStructure.id });
+    else if (selectedStructure?.kind === "stair") dispatch({ type: "delete-stair", stairId: selectedStructure.id });
+    else dispatch({ type: "delete-selected" });
+    setSelectedStructure(null);
+  }, [selectedStructure]);
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (previewMode) return;
@@ -296,12 +304,12 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
       }
       if (activeStep === 0 && event.key === "Delete" && !editingText) {
         event.preventDefault();
-        dispatch({ type: "delete-selected" });
+        deleteSelection();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeStep, state.selectedWallId, selectedStructure, previewMode]);
+  }, [activeStep, state.selectedWallId, selectedStructure, previewMode, deleteSelection]);
 
   const activeLevel = state.scene.levels.find((level) => level.id === state.scene.activeLevelId) ?? state.scene.levels[0];
   const activeWalls = useMemo(
@@ -377,6 +385,23 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
     () => (state.scene.stairs ?? []).filter((stair) => stair.levelId === activeLevel?.id),
     [activeLevel?.id, state.scene.stairs],
   );
+  const selectedDoor = selectedStructure?.kind === "door" ? activeDoors.find((item) => item.id === selectedStructure.id) : undefined;
+  const selectedWindow = selectedStructure?.kind === "window" ? activeWindows.find((item) => item.id === selectedStructure.id) : undefined;
+  const selectedStair = selectedStructure?.kind === "stair" ? activeStairs.find((item) => item.id === selectedStructure.id) : undefined;
+
+  useEffect(() => {
+    if (selectedStructure && !selectedDoor && !selectedWindow && !selectedStair) setSelectedStructure(null);
+  }, [selectedStructure, selectedDoor, selectedWindow, selectedStair]);
+
+
+  function selectStructure(kind: "door" | "window" | "stair", id: string) {
+    setSelectedStructure({ kind, id });
+    setCustomComponent(kind === "door" ? "doors" : kind === "window" ? "windows" : "stairs");
+    setWallTransformMode("translate");
+    dispatch({ type: "set-tool", tool: "select" });
+    dispatch({ type: "select-wall", wallId: null });
+  }
+
   const levelGuidedPaths = (state.scene.guidedPaths ?? []).filter((path) => path.levelId === activeLevel?.id);
   const activeGuidedPath = levelGuidedPaths.find((path) => path.id === selectedPathId) ?? levelGuidedPaths[0] ?? null;
   const placedGuidedPoints = [...(activeGuidedPath?.points ?? [])].filter((point) => point.position).sort((a, b) => a.order - b.order);
@@ -404,6 +429,8 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
   const dirty = JSON.stringify(state.scene) !== JSON.stringify(savedScene);
 
   function selectTool(tool: EditorTool) {
+    setSelectedStructure(null);
+    dispatch({ type: "select-wall", wallId: null });
     dispatch({ type: "set-tool", tool });
     if (tool === "wall" || tool === "door" || tool === "window" || tool === "stair") {
       setCustomComponent(tool === "wall" ? "walls" : tool === "door" ? "doors" : tool === "window" ? "windows" : "stairs");
@@ -462,10 +489,10 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
   }, [id, state.scene]);
 
   useEffect(() => {
-    if (loading || busy || !dirty || failedAutoSaveScene.current === state.scene) return;
+    if (loading || busy || state.dragStartScene || !dirty || failedAutoSaveScene.current === state.scene) return;
     const timer = window.setTimeout(() => void saveScene(state.scene), 700);
     return () => window.clearTimeout(timer);
-  }, [busy, dirty, loading, saveScene, state.scene]);
+  }, [busy, dirty, loading, saveScene, state.scene, state.dragStartScene]);
 
   function updateImagePlacements(imagePlacements: ExhibitionSceneImagePlacement[]) {
     dispatch({ type: "update-image-placements", imagePlacements });
@@ -793,13 +820,15 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
                 readOnly={previewMode}
                 onDeselect={() => { setSelectedStructure(null); dispatch({ type: "select-wall", wallId: null }); }}
                 selectedStructure={selectedStructure}
-                onSelectStructure={(kind, id) => { setSelectedStructure({ kind, id }); setWallTransformMode("translate"); dispatch({ type: "select-wall", wallId: null }); }}
+                onSelectStructure={selectStructure}
                 onOpeningMove={(kind, id, along) => dispatch({ type: "move-opening", kind, id, along })}
                 onStairTransform={(id, position, rotationY) => dispatch({ type: "transform-stair", id, position, rotationY })}
                 wallTransformMode={wallTransformMode}
                 onWallTransformCommit={(wallId, patch) => dispatch({ type: "update-wall", wallId, patch })}
+                onBeginTransform={() => dispatch({ type: "begin-transform" })}
+                onEndTransform={handleEndWallEndpointDrag}
                 selectedWallId={state.selectedWallId}
-                onSelectWall={(wallId) => { setSelectedStructure(null); dispatch({ type: "select-wall", wallId }); }}
+                onSelectWall={(wallId) => { setSelectedStructure(null); setCustomComponent("walls"); setWallTransformMode("translate"); dispatch({ type: "set-tool", tool: "select" }); dispatch({ type: "select-wall", wallId }); }}
                 onGroundPointerDown={handleGroundPointerDown}
                 onGroundPointerUp={handleGroundPointerUp}
                 onGroundPointerCancel={handleGroundPointerCancel}
@@ -854,8 +883,9 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
                   onRemove={removeActiveLevel}
                 />
               </div>
+              <Button className="mt-3" size="sm" variant="outline" aria-pressed={state.tool === "select"} onClick={() => selectTool("select")}>Select objects (V)</Button>
               <div className="mt-4 grid grid-cols-4 gap-1" role="tablist" aria-label="Space components">
-                {(["walls", "doors", "windows", "stairs"] as const).map((component) => <button key={component} type="button" role="tab" aria-selected={customComponent === component} onClick={() => { setCustomComponent(component); selectTool(component === "walls" ? "wall" : component === "doors" ? "door" : "select"); }} className={`rounded-md border px-1 py-2 text-caption capitalize ${customComponent === component ? "border-sky-400 bg-sky-50 text-sky-800" : "border-slate-200 bg-white text-slate-600"}`}>{component}</button>)}
+                {(["walls", "doors", "windows", "stairs"] as const).map((component) => <button key={component} type="button" role="tab" aria-selected={customComponent === component} onClick={() => { setCustomComponent(component); selectTool("select"); }} className={`rounded-md border px-1 py-2 text-caption capitalize ${customComponent === component ? "border-sky-400 bg-sky-50 text-sky-800" : "border-slate-200 bg-white text-slate-600"}`}>{component}</button>)}
               </div>
 
             {customComponent === "doors" ? (
@@ -867,9 +897,9 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
                     <button
                       key={type}
                       type="button"
-                      aria-pressed={doorType === type}
-                      onClick={() => setDoorType(type)}
-                      className={`rounded-md border p-3 text-left transition-colors ${doorType === type ? "border-primary bg-primary/10 text-primary" : "border-border bg-background text-muted-foreground hover:text-foreground"}`}
+                      aria-pressed={doorType === type && state.tool === "door"}
+                      onClick={() => { setDoorType(type); selectTool("door"); }}
+                      className={`rounded-md border p-3 text-left transition-colors ${doorType === type && state.tool === "door" ? "border-primary bg-primary/10 text-primary" : "border-border bg-background text-muted-foreground hover:text-foreground"}`}
                     >
                       <span className="block text-body-sm font-medium capitalize">{type}</span>
                       <span className="mt-1 block text-caption">{type === "single" ? "One leaf" : "Two leaves"}</span>
@@ -878,6 +908,8 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
                 </div>
               </div>
             ) : null}
+
+            {customComponent === "doors" && activeDoors.length ? <div className="mt-3 grid gap-1">{activeDoors.map((door) => <button key={door.id} type="button" aria-pressed={selectedDoor?.id === door.id} onClick={() => selectStructure("door", door.id)} className="rounded border border-slate-200 bg-white p-2 text-left text-caption capitalize">{door.type} | Wall {activeWalls.findIndex((wall) => wall.id === door.wallId) + 1}</button>)}</div> : null}
 
             {customComponent === "walls" ? (
               <div className="mt-3 grid grid-cols-2 gap-2">
@@ -899,7 +931,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
                     </button>
                   ))}
                 </div>
-                {activeWindows.length ? <div className="mt-3 grid gap-1 border-t border-slate-200 pt-2">{activeWindows.map((window) => <div key={window.id} className="flex items-center justify-between text-caption"><span className="capitalize text-slate-700">{window.type} · Wall {activeWalls.findIndex((wall) => wall.id === window.wallId) + 1}</span><button type="button" aria-label={`Remove ${window.type} window`} onClick={() => dispatch({ type: "delete-window", windowId: window.id })} className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Trash2 className="size-4" /></button></div>)}</div> : null}
+                {activeWindows.length ? <div className="mt-3 grid gap-1 border-t border-slate-200 pt-2">{activeWindows.map((window) => <div key={window.id} className="flex items-center justify-between text-caption"><button type="button" aria-pressed={selectedWindow?.id === window.id} onClick={() => selectStructure("window", window.id)} className="capitalize text-slate-700">{window.type} · Wall {activeWalls.findIndex((wall) => wall.id === window.wallId) + 1}</button><button type="button" aria-label={`Remove ${window.type} window`} onClick={() => dispatch({ type: "delete-window", windowId: window.id })} className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Trash2 className="size-4" /></button></div>)}</div> : null}
               </div>
             ) : null}
             {customComponent === "stairs" ? (
@@ -913,7 +945,35 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
                     </button>
                   ))}
                 </div>
-                {activeStairs.length ? <div className="mt-3 grid gap-1 border-t border-slate-200 pt-2">{activeStairs.map((stair) => <div key={stair.id} className="flex items-center justify-between text-caption"><span className="capitalize text-slate-700">{STAIR_OPTIONS.find((option) => option.type === stair.type)?.name ?? stair.type}</span><button type="button" aria-label={`Remove ${stair.type} stairs`} onClick={() => dispatch({ type: "delete-stair", stairId: stair.id })} className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Trash2 className="size-4" /></button></div>)}</div> : null}
+                {activeStairs.length ? <div className="mt-3 grid gap-1 border-t border-slate-200 pt-2">{activeStairs.map((stair) => <div key={stair.id} className="flex items-center justify-between text-caption"><button type="button" aria-pressed={selectedStair?.id === stair.id} onClick={() => selectStructure("stair", stair.id)} className="capitalize text-slate-700">{STAIR_OPTIONS.find((option) => option.type === stair.type)?.name ?? stair.type}</button><button type="button" aria-label={`Remove ${stair.type} stairs`} onClick={() => dispatch({ type: "delete-stair", stairId: stair.id })} className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Trash2 className="size-4" /></button></div>)}</div> : null}
+              </div>
+            ) : null}
+
+            {selectedStructure && (selectedDoor || selectedWindow || selectedStair) ? (
+              <div className="mt-5 border-t border-border pt-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-medium text-foreground">Selected {selectedStructure.kind}</h3>
+                  <Button size="icon" variant="ghost" aria-label={`Delete selected ${selectedStructure.kind}`} onClick={deleteSelection}><Trash2 className="size-4" /></Button>
+                </div>
+                <p className="mt-1 text-caption text-muted-foreground">W: Move | E: Rotate | Delete: Remove</p>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  {selectedDoor ? <>
+                    <label className="grid gap-1 text-caption text-muted-foreground">Type<select aria-label="Door type" value={selectedDoor.type} onChange={(event) => dispatch({ type: "move-opening", kind: "door", id: selectedDoor.id, along: selectedDoor.along, doorType: event.target.value as ExhibitionDoorType })}>{["single", "double"].map((type) => <option key={type} value={type}>{type}</option>)}</select></label>
+                    <NumberField label="Along wall (m)" value={selectedDoor.along} onChange={(along) => dispatch({ type: "move-opening", kind: "door", id: selectedDoor.id, along })} />
+                  </> : null}
+                  {selectedWindow ? <>
+                    <label className="grid gap-1 text-caption text-muted-foreground">Type<select aria-label="Window type" value={selectedWindow.type} onChange={(event) => dispatch({ type: "move-opening", kind: "window", id: selectedWindow.id, along: selectedWindow.along, windowType: event.target.value as ExhibitionSceneWindowType })}>{WINDOW_OPTIONS.map((option) => <option key={option.type} value={option.type}>{option.name}</option>)}</select></label>
+                    <NumberField label="Along wall (m)" value={selectedWindow.along} onChange={(along) => dispatch({ type: "move-opening", kind: "window", id: selectedWindow.id, along })} />
+                  </> : null}
+                  {selectedStair ? <>
+                    <label className="col-span-2 grid gap-1 text-caption text-muted-foreground">Connect to floor<select aria-label="Stair destination floor" value={selectedStair.toLevelId ?? ""} onChange={(event) => dispatch({ type: "transform-stair", id: selectedStair.id, position: selectedStair.position, rotationY: selectedStair.rotationY ?? 0, toLevelId: event.target.value || null })}><option value="">Decorative (no floor connection)</option>{state.scene.levels.filter((level) => level.elevation > (activeLevel?.elevation ?? 0)).sort((a, b) => a.elevation - b.elevation).slice(0, 1).map((level) => <option key={level.id} value={level.id}>{level.name}</option>)}</select></label>
+                    <p className="col-span-2 text-caption text-muted-foreground">Connected stairs climb to the next floor. Keep both landings clear.</p>
+                    <label className="grid gap-1 text-caption text-muted-foreground">Type<select aria-label="Stair type" value={selectedStair.type} onChange={(event) => dispatch({ type: "transform-stair", id: selectedStair.id, position: selectedStair.position, rotationY: selectedStair.rotationY ?? 0, stairType: event.target.value as ExhibitionSceneStairType })}>{STAIR_OPTIONS.map((option) => <option key={option.type} value={option.type}>{option.name}</option>)}</select></label>
+                    <NumberField label="Position X (m)" value={selectedStair.position[0]} onChange={(value) => dispatch({ type: "transform-stair", id: selectedStair.id, position: [value, selectedStair.position[1]], rotationY: selectedStair.rotationY ?? 0 })} />
+                    <NumberField label="Position Z (m)" value={selectedStair.position[1]} onChange={(value) => dispatch({ type: "transform-stair", id: selectedStair.id, position: [selectedStair.position[0], value], rotationY: selectedStair.rotationY ?? 0 })} />
+                    <NumberField label="Rotation (degrees)" value={(selectedStair.rotationY ?? 0) * 180 / Math.PI} onChange={(value) => dispatch({ type: "transform-stair", id: selectedStair.id, position: selectedStair.position, rotationY: value * Math.PI / 180 })} />
+                  </> : null}
+                </div>
               </div>
             ) : null}
 
@@ -928,7 +988,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
               </div>
             ) : null}
 
-            {customComponent === "walls" || customComponent === "doors" ? (selectedWall ? (
+            {customComponent === "walls" ? (selectedWall ? (
               <div className="mt-5 border-t border-border pt-4">
                 <div className="flex items-center justify-between">
                   <div>
@@ -956,6 +1016,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
               </>
             )}
 
+            {state.structureError ? <p role="alert" className="mt-4 text-caption text-destructive-foreground">{state.structureError}</p> : null}
             {error ? <p className="mt-4 text-caption text-destructive-foreground">{error}</p> : null}
             {savedMessage ? <p className="mt-4 text-caption text-primary">{savedMessage}</p> : null}
             <p className="mt-5 text-caption text-muted-foreground">{activeWalls.length} wall{activeWalls.length === 1 ? "" : "s"} · {activeDoors.length} door{activeDoors.length === 1 ? "" : "s"} on this level · 50 × 50 m workspace · 0.5 m snap</p>
