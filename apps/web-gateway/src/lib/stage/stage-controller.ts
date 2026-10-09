@@ -11,10 +11,10 @@ export type StageView = {
 export type StageOptions = {
   exitMs?: number;
   hopMs?: number;
-  chainHopMs?: number;
   doorMs?: number;
   arriveMs?: number; // the component runs the arrival; listed so all timings share one options type
   fadeMs?: number;
+  skipFadeMs?: number; // a jump over one or more rooms dissolves instead of walking through each one
   veilMs?: number; // the veil stays this long after the landing route commits
   failsafeMs?: number; // also caps the veil, counted from the end of the door shot
   mode?: () => "full" | "fade";
@@ -28,9 +28,9 @@ const OFF: StageView = { room: null, hop: null, crossfade: null, copy: "hidden",
 export function createStageController({
   exitMs = 140,
   hopMs = 1700,
-  chainHopMs = 900,
   doorMs = 1900,
   fadeMs = 200,
+  skipFadeMs = 520,
   veilMs = 300,
   failsafeMs = 8000,
   mode = () => "full",
@@ -62,10 +62,9 @@ export function createStageController({
   function moves(from: number, to: number): Segment[] {
     if (from === to) return [];
     if (mode() === "fade") return [{ kind: "fade", from, to, ms: fadeMs }];
-    const step = to > from ? 1 : -1;
-    const count = Math.abs(to - from);
-    const ms = count === 1 ? hopMs : chainHopMs;
-    return Array.from({ length: count }, (_, i) => ({ kind: "hop", from: from + i * step, to: from + (i + 1) * step, ms }));
+    // Only the next room along the axis is a walk; skipping rooms is one soft dissolve straight to the tab.
+    if (Math.abs(to - from) > 1) return [{ kind: "fade", from, to, ms: skipFadeMs }];
+    return [{ kind: "hop", from, to, ms: hopMs }];
   }
 
   return {
