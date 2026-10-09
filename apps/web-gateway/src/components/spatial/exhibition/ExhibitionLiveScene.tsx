@@ -1,16 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { DEFAULT_GUIDED_CAMERA_HEIGHT, VIEWER_RADIUS, type Artwork, type ExhibitionViewerSpawn, type ExhibitionPlacement, type ExhibitionSceneDoor, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneStair, type ExhibitionSceneStyle, type ExhibitionSceneWindow, type SceneWall } from "@atelier/contracts";
+import { VIEWER_RADIUS, type Artwork, type ExhibitionViewerSpawn, type ExhibitionPlacement, type ExhibitionSceneDoor, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneStair, type ExhibitionSceneStyle, type ExhibitionSceneWindow, type SceneWall } from "@atelier/contracts";
 import { ViewerPointerLockControls } from "./ViewerPointerLockControls";
-import { useFrame, useThree } from "@react-three/fiber";
-import * as THREE from "three";
+import { useThree } from "@react-three/fiber";
 import { ROOM_DEPTH, ROOM_WIDTH, RoomEnvironment } from "../RoomEnvironment";
 import { ArtworkMesh } from "../ArtworkMesh";
 import { Player } from "./Player";
 import { ViewerInputController } from "./ViewerInputController";
 import { availabilityLabel, canSelectWork, initialYaw, resolveWalkTarget, walkBoundsFromSurfaces, type WalkRequest } from "./viewer-input";
-import { prefersReducedMotion } from "./reduced-motion";
+import { GuidedTourCamera } from "./GuidedTourCamera";
 import { collisionWallsForDoors } from "../door-geometry";
 import { getExhibitionRoomOption } from "../../exhibitions/exhibition-room-options";
 
@@ -23,68 +22,10 @@ export interface PlacedArtwork {
 }
 
 export interface GuidedTourTarget {
-  point: ExhibitionSceneGuidedPoint & { position: [number, number] };
+  point: Pick<ExhibitionSceneGuidedPoint, "id" | "cameraYaw" | "cameraPitch" | "cameraRoll" | "cameraHeight"> & { position: [number, number] };
   nextPosition?: [number, number];
 }
 
-function GuidedTourCamera({ target, elevation }: { target: GuidedTourTarget | null; elevation: number }) {
-  const { camera } = useThree();
-  const transition = useRef<{
-    fromPosition: THREE.Vector3;
-    toPosition: THREE.Vector3;
-    fromQuaternion: THREE.Quaternion;
-    toQuaternion: THREE.Quaternion;
-    elapsed: number;
-  } | null>(null);
-
-  const pointId = target?.point.id;
-  const x = target?.point.position[0];
-  const z = target?.point.position[1];
-  const cameraYaw = target?.point.cameraYaw;
-  const cameraPitch = target?.point.cameraPitch;
-  const cameraRoll = target?.point.cameraRoll;
-  const cameraHeight = target?.point.cameraHeight ?? DEFAULT_GUIDED_CAMERA_HEIGHT;
-  const nextX = target?.nextPosition?.[0];
-  const nextZ = target?.nextPosition?.[1];
-
-  useEffect(() => {
-    if (!pointId || x === undefined || z === undefined) return;
-    const y = elevation + cameraHeight;
-    const toPosition = new THREE.Vector3(x, y, z);
-    const lookObject = new THREE.Object3D();
-    lookObject.position.copy(toPosition);
-    if (cameraYaw !== undefined || cameraPitch !== undefined || cameraRoll !== undefined) {
-      lookObject.rotation.order = "YXZ";
-      lookObject.rotation.set(cameraPitch ?? 0, cameraYaw ?? 0, cameraRoll ?? 0);
-    } else {
-      const lookAt = nextX !== undefined && nextZ !== undefined
-        ? new THREE.Vector3(nextX, y, nextZ)
-        : new THREE.Vector3(0, y, 0);
-      if (lookAt.distanceToSquared(toPosition) < 0.1) lookAt.z -= 1;
-      lookObject.lookAt(lookAt);
-    }
-    transition.current = {
-      fromPosition: camera.position.clone(),
-      toPosition,
-      fromQuaternion: camera.quaternion.clone(),
-      toQuaternion: lookObject.quaternion,
-      elapsed: 0,
-    };
-  }, [camera, cameraHeight, cameraPitch, cameraRoll, cameraYaw, elevation, pointId, x, z, nextX, nextZ]);
-
-  useFrame((_, delta) => {
-    const motion = transition.current;
-    if (!motion) return;
-    motion.elapsed += delta;
-    const progress = prefersReducedMotion() ? 1 : Math.min(motion.elapsed / 1.25, 1);
-    const eased = progress * progress * (3 - 2 * progress);
-    camera.position.lerpVectors(motion.fromPosition, motion.toPosition, eased);
-    camera.quaternion.slerpQuaternions(motion.fromQuaternion, motion.toQuaternion, eased);
-    if (progress >= 1) transition.current = null;
-  });
-
-  return null;
-}
 
 interface ExhibitionLiveSceneProps {
   viewerSpawn?: ExhibitionViewerSpawn;
@@ -111,7 +52,7 @@ interface ExhibitionLiveSceneProps {
   selectedArtworkId?: string | null;
   /** Pointer lock ("Immersive") mode: mouse-look instead of drag-to-look and click-to-move. */
   immersive?: boolean;
-  /** Filled with a function that starts a walk to a spot (used by the Works list). */
+  /** Filled with a function that transitions to a viewing spot (used by the Works list). */
   walkApi?: { current: ((request: WalkRequest) => void) | null };
 }
 
@@ -147,6 +88,7 @@ export function ExhibitionLiveScene({
   const [openDoorIds, setOpenDoorIds] = useState<Set<string>>(() => new Set());
   const [locked, setLocked] = useState(false);
   const walk = useRef<WalkRequest | null>(null);
+  const [workTarget, setWorkTarget] = useState<WalkRequest | null>(null);
   const modelDimensions = getExhibitionRoomOption(roomTemplateId)?.dimensionsMeters;
   // A pre-made model's own footprint wins so a small room (e.g. 6 m wide) isn't walkable out to the default 10 m box.
   const resolvedRoomWidth = modelDimensions?.[0] ?? roomWidth ?? ROOM_WIDTH;
@@ -178,10 +120,13 @@ export function ExhibitionLiveScene({
     // Same clamping as a floor click, so a spot behind a wall or outside the room cannot leave the walk hanging.
     walkApi.current = (request) => {
       const spot = resolveWalkTarget({ x: sceneCamera.position.x, z: sceneCamera.position.z }, request, limits);
-      walk.current = { ...request, x: spot.x, z: spot.z };
+      walk.current = null;
+      setWorkTarget({ ...request, x: spot.x, z: spot.z });
     };
     return () => { walkApi.current = null; };
   }, [limits, sceneCamera, walkApi]);
+
+  const cameraTarget = workTarget ? { point: { id: "work", position: [workTarget.x, workTarget.z] as [number, number], cameraYaw: workTarget.yaw, cameraPitch: 0, cameraRoll: 0, cameraHeight: sceneCamera.position.y - levelElevation } } : guidedTourTarget;
 
   function toggleDoor(doorId: string) {
     setOpenDoorIds((current) => {
@@ -194,17 +139,17 @@ export function ExhibitionLiveScene({
 
   return (
     <>
-      {ready && immersive && !guidedTourTarget ? (
+      {ready && immersive && !cameraTarget ? (
         <ViewerPointerLockControls
           onLock={() => { setLocked(true); onLockChange?.(true); }}
           onUnlock={() => { setLocked(false); onLockChange?.(false); }}
         />
       ) : null}
 
-      <GuidedTourCamera target={guidedTourTarget} elevation={levelElevation} />
+      <GuidedTourCamera target={cameraTarget} elevation={levelElevation} onArrive={workTarget ? () => { setWorkTarget(null); workTarget.onArrive?.(); } : undefined} />
 
-      <Player spawn={viewerSpawn} paused={!ready || paused || Boolean(guidedTourTarget)} elevation={levelElevation} roomWidth={resolvedRoomWidth} roomDepth={resolvedRoomDepth} wallSegments={wallSegments} doors={doors} openDoorIds={openDoorIds} walk={walk} firstFrameYaw={firstFrameYaw} bounds={walkBounds} />
-      <ViewerInputController enabled={ready && !paused && !guidedTourTarget && !immersive} elevation={levelElevation} walk={walk} limits={limits} />
+      <Player spawn={viewerSpawn} paused={!ready || paused || Boolean(cameraTarget)} elevation={levelElevation} roomWidth={resolvedRoomWidth} roomDepth={resolvedRoomDepth} wallSegments={wallSegments} doors={doors} openDoorIds={openDoorIds} walk={walk} firstFrameYaw={firstFrameYaw} bounds={walkBounds} />
+      <ViewerInputController enabled={ready && !paused && !cameraTarget && !immersive} elevation={levelElevation} walk={walk} limits={limits} />
 
       <RoomEnvironment
         waitForAssets
@@ -220,7 +165,7 @@ export function ExhibitionLiveScene({
         stairs={stairs}
         openDoorIds={openDoorIds}
         onDoorToggle={toggleDoor}
-        doorInteractionsEnabled={ready && !paused && !guidedTourTarget}
+        doorInteractionsEnabled={ready && !paused && !cameraTarget}
         style={style}
       />
 
@@ -242,7 +187,7 @@ export function ExhibitionLiveScene({
           onSelect={
             onArtworkSelect
               ? () => {
-                  if (canSelectWork({ paused, immersive, locked })) onArtworkSelect(artwork);
+                  if (canSelectWork({ paused: paused || Boolean(cameraTarget), immersive, locked })) onArtworkSelect(artwork);
                 }
               : undefined
           }
