@@ -59,6 +59,7 @@ export const ArtworkSearchQuerySchema = z.object({
   // needs every artwork, not one page of them.
   page: z.coerce.number().int().min(1).max(10_000).optional(),
   limit: z.coerce.number().int().min(1).max(60).optional(),
+  exploreFirst: z.enum(["true"]).optional(),
 });
 
 // The Gateway boundary (what the browser submits) and the internal-service

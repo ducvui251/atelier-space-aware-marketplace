@@ -53,6 +53,7 @@ import {
   UpdateExhibitionPlacementRequestSchema,
   UpdateExhibitionRequestSchema,
 } from "./v1.ts";
+import { ExploreFeaturedResponseSchema, ExploreQuerySchema } from "./explore.ts";
 import type { ServiceName } from "./index.ts";
 
 /**
@@ -156,6 +157,8 @@ export const ROUTES: RouteDefinition[] = [
   { method: "GET", path: "/v1/room-preview/rooms/{id}/placements", service: "room-preview", summary: "List placements in a room", auth: "internal", successStatus: 200, errorStatuses: [401] },
   { method: "POST", path: "/v1/room-preview/rooms/{id}/placements", service: "room-preview", summary: "Persist an artwork placement in a room", auth: "internal", requestSchema: CreatePlacementRequestSchema, requestLocation: "body", successStatus: 201, errorStatuses: [400, 401, 404] },
   { method: "DELETE", path: "/v1/room-preview/rooms/{id}/placements/{placementId}", service: "room-preview", summary: "Remove a placement (buyer-owned only)", auth: "internal", successStatus: 200, errorStatuses: [400, 401, 404] },
+  { method: "GET", path: "/v1/room-preview/explore", service: "room-preview", summary: "Explore-more status and latest published exhibition for a batch of artworks", auth: "internal", requestSchema: ExploreQuerySchema, requestLocation: "query", successStatus: 200, errorStatuses: [400, 401] },
+  { method: "GET", path: "/v1/room-preview/explore/featured", service: "room-preview", summary: "Artwork ids that hang in at least one published exhibition", auth: "internal", responseSchema: ExploreFeaturedResponseSchema, successStatus: 200, errorStatuses: [401] },
   { method: "GET", path: "/v1/room-preview/exhibitions", service: "room-preview", summary: "List exhibitions, optionally filtered by creatorId, status, or slug", auth: "internal", successStatus: 200, errorStatuses: [401] },
   { method: "POST", path: "/v1/room-preview/exhibitions", service: "room-preview", summary: "Create a draft exhibition owned by an artist or admin", auth: "internal", requestSchema: CreateExhibitionRequestSchema, requestLocation: "body", successStatus: 201, errorStatuses: [400, 401, 409] },
   { method: "GET", path: "/v1/room-preview/exhibitions/{id}", service: "room-preview", summary: "Get one exhibition by id", auth: "internal", successStatus: 200, errorStatuses: [401, 404] },

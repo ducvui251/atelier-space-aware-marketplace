@@ -27,7 +27,10 @@ export default async function HomePage() {
 
   return (
     <>
-      <Hero />
+      {/* paper hero: hidden while the photo stage is on, shown again if the stills fail */}
+      <div data-stage-hide>
+        <Hero />
+      </div>
 
       {/* Popular starting points */}
       <Section spacing="compact">
@@ -37,7 +40,8 @@ export default async function HomePage() {
             title="Browse what you love"
             description="Quick starting points for your search."
           />
-          <div className="mt-8 flex flex-wrap items-center gap-2">
+          {/* each glass chip is its own reveal leaf: a revealing row would cut them off from the photo until it settles */}
+          <div data-reveal-stagger="" className="mt-8 flex flex-wrap items-center gap-2">
             <FilterChipAsLink label="Abstract" href="/artworks?style=Abstract" />
             <FilterChipAsLink label="Minimal" href="/artworks?style=Minimal" />
             <FilterChipAsLink label="Photography" href="/artworks?style=Photography" />
@@ -108,8 +112,8 @@ export default async function HomePage() {
             description="Hand-picked groupings by a small editorial team."
             action={
               <Button variant="ghost" asChild>
-                <Link href="/artworks">
-                  Explore
+                <Link href="/collections">
+                  View all
                   <ArrowRight className="size-4" />
                 </Link>
               </Button>

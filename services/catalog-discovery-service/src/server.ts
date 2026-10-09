@@ -5,9 +5,11 @@ import { ArtworkPublishedPayloadSchema, ArtworkReservedPayloadSchema, ArtworkSol
 import { consumeEvents } from "@atelier/events";
 import { ping } from "@atelier/persistence";
 import { health } from "./health.ts";
+import { pinFirst } from "./domain/pin-first.ts";
 import { searchArtworks } from "./domain/search-rules.ts";
 import { findCollectionBySlug, listCollectionArtworkIds, listCollections } from "./infrastructure/collections-repository.ts";
 import { getActiveSale } from "./infrastructure/active-sale.ts";
+import { getFeaturedArtworkIds } from "./infrastructure/explore-featured.ts";
 import { listReadModel, removeReadModelArtwork, syncReadModel, upsertReadModelArtwork } from "./infrastructure/read-model-repository.ts";
 
 async function sourceArtworks(): Promise<Artwork[]> {
@@ -77,7 +79,11 @@ const routes: Record<string, ServiceRouteHandler> = {
   "GET /v1/catalog/artworks": async ({ url, response, correlationId }) => {
     const parsed = parseBody(ArtworkSearchQuerySchema, Object.fromEntries(url.searchParams.entries()));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
-    const matched = searchArtworks(await readModelWithSale(), parsed.data);
+    // Explore: exhibition artworks first (stable), applied before slicing so pages stay exact.
+    // The featured lookup runs in parallel with the read model so a slow room-preview adds no extra wait.
+    const featured = parsed.data.exploreFirst ? getFeaturedArtworkIds() : undefined;
+    const found = searchArtworks(await readModelWithSale(), parsed.data);
+    const matched = featured ? pinFirst(found, await featured) : found;
     const { page, limit } = parsed.data;
     // page/limit are both optional with no default (see ArtworkSearchQuerySchema)
     // specifically so a caller that omits them still gets the full matched

@@ -6,12 +6,12 @@ const moods = [
   { label: "Gestural", className: "bg-primary text-primary-foreground" },
   { label: "Photography", className: "bg-muted text-foreground" },
   { label: "Interior", className: "bg-border text-foreground" },
-  { label: "Monochrome", className: "bg-foreground text-background" },
+  { label: "Monochrome", className: "bg-foreground text-inverse" },
 ];
 
 export function StyleTiles() {
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+    <div data-reveal-stagger="" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
       {moods.map((mood) => (
         <Link
           key={mood.label}

@@ -8,6 +8,7 @@ import type { PlacedArtwork } from "@/components/spatial/exhibition/ExhibitionLi
 
 interface ExhibitionPageProps {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ artwork?: string | string[]; enter?: string | string[] }>;
 }
 
 // Exhibition data is service-backed and can change (publish/unpublish,
@@ -29,8 +30,9 @@ export async function generateMetadata({ params }: ExhibitionPageProps): Promise
   };
 }
 
-export default async function ExhibitionPage({ params }: ExhibitionPageProps) {
+export default async function ExhibitionPage({ params, searchParams }: ExhibitionPageProps) {
   const { slug } = await params;
+  const { artwork, enter } = await searchParams;
   const exhibition = await loadPublishedExhibition(slug);
   if (!exhibition) notFound();
 
@@ -51,5 +53,5 @@ export default async function ExhibitionPage({ params }: ExhibitionPageProps) {
   const creator = exhibition.creatorType === "admin" ? null : await findArtist(exhibition.creatorId).catch(() => null);
   const creatorName = exhibition.creatorType === "admin" ? "Atelier" : (creator?.displayName ?? "An Atelier artist");
 
-  return <ExhibitionLandingClient exhibition={exhibition} creatorName={creatorName} placedArtworks={placedArtworks} />;
+  return <ExhibitionLandingClient exhibition={exhibition} creatorName={creatorName} placedArtworks={placedArtworks} focusArtworkId={typeof artwork === "string" ? artwork : undefined} enter={enter} />;
 }

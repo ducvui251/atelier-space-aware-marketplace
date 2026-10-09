@@ -41,6 +41,13 @@
 
   --discount: var(--warning);
 
+  /* ---- Color: roles that differ on the photo stage's glass. On paper each one IS the token it names
+     (resolved here at :root, so a scope that re-maps --foreground/--surface never reaches --ink/--on-image) ---- */
+  --ink: var(--foreground);        /* scrims and dark marks over a picture: dark everywhere */
+  --on-image: var(--surface);      /* text and light chips over a picture: white everywhere */
+  --inverse: var(--background);    /* text on a --foreground fill; the glass turns it to dark ink */
+  --selection: var(--accent-soft);
+
   /* ---- Type scale ---- */
   --font-sans: var(--font-body), "Helvetica Neue", Helvetica, Arial, ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-sans);
@@ -69,6 +76,7 @@
   --duration-slow: 420ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.45, 0, 0.15, 1);
+  --ease-arrive: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* ---- Tailwind v4 theme mapping (numeric -> named utilities) ---- */
@@ -82,6 +90,9 @@
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-subdued: var(--subdued);
+  --color-ink: var(--ink);
+  --color-on-image: var(--on-image);
+  --color-inverse: var(--inverse);
 
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
@@ -177,7 +188,7 @@
   }
 
   ::selection {
-    background-color: var(--accent-soft);
+    background-color: var(--selection);
     color: var(--foreground);
   }
 
@@ -293,6 +304,347 @@
   animation-delay: calc(var(--i, 0) * 40ms + 200ms);
 }
 
+/* Global top progress bar for slow client navigations (NavigationProgress); inline style drives transform/opacity */
+.nav-progress {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 2px;
+  z-index: 60;
+  background: var(--primary);
+  transform: scaleX(0);
+  transform-origin: left;
+  pointer-events: none;
+  transition: transform var(--duration-normal) var(--ease-out), opacity var(--duration-fast) linear;
+  opacity: 0;
+}
+
+/* ---- Photo stage: the room photo fixed behind /, /artworks, /artists, /exhibitions (Stage.tsx),
+   the hero copy and the glass sheet (StageMain.tsx). The SiteChrome wrapper carries
+   data-stage="hero|sheet|off". Only transform and opacity ever animate here. ---- */
+.stage {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: #120d0a;
+}
+/* 16:9 box covering the viewport, centred (lvh: still covers when the mobile toolbar retracts) */
+.stage-frame {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100vw, 177.78lvh);
+  aspect-ratio: 16 / 9;
+  transform: translate(-50%, -50%);
+}
+.stage-full,
+.stage-walls,
+.stage-bloom,
+.stage-fx {
+  position: absolute;
+  inset: 0;
+}
+/* every still fills its layer; in the arch window that is the next room by height, centred */
+.stage-frame img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+}
+/* the doorway the next room shows through */
+.stage-arch {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 999px 999px 0 0;
+  -webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 80%, transparent 100%);
+}
+.stage-bloom {
+  mix-blend-mode: screen;
+  opacity: 0;
+}
+/* the light beyond the exhibition door (the door shot's inner "room"): static, never repainted */
+.stage-light {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 60% 60% at 50% 50%, #fffdf6, #ffe9c4);
+}
+/* the white-out after the door, above everything; use-stage-view writes its opacity, transition and pointer-events */
+.stage-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+/* The stops come from lib/stage/stage-scrim.ts (Stage.tsx sets the --scrim-* variables), the contrast test measures them. */
+.stage-scrim {
+  background:
+    linear-gradient(to top, var(--scrim-foot), var(--scrim-mid), var(--scrim-clear)),
+    linear-gradient(to bottom, var(--scrim-head), var(--scrim-head-clear));
+}
+.stage-vignette {
+  background: radial-gradient(ellipse at 50% 46%, transparent 45%, rgb(8 5 3 / 0.55) 100%);
+}
+/* film grain, oversized and moved with transform (not background-position) so it stays on the compositor */
+.stage-grain {
+  inset: -60px;
+  opacity: 0.16;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  animation: stage-grain 1s steps(6) infinite;
+}
+[data-stage="sheet"] .stage-grain {
+  display: none; /* the dim covers it, and a full-viewport blend layer is the costliest thing to scroll over */
+}
+/* Dims and softens the photo under the sheet; Stage.tsx writes only its opacity, from the scroll (lib/stage/stage-glass.ts) */
+.stage-dim {
+  background: rgb(var(--glass-dim-rgb) / var(--glass-dim-alpha));
+  -webkit-backdrop-filter: blur(var(--glass-photo-blur));
+  backdrop-filter: blur(var(--glass-photo-blur));
+  opacity: 0;
+}
+@keyframes stage-grain {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-40px, 22px); }
+  40% { transform: translate(30px, -50px); }
+  60% { transform: translate(-60px, -10px); }
+  80% { transform: translate(20px, 44px); }
+}
+
+/* Transparent header over the photo: the same Header with its tokens swapped */
+[data-stage="hero"] > header {
+  --background: transparent;
+  --foreground: #faf6f0;
+  --muted-foreground: rgb(250 246 240 / 0.78);
+  --border: rgb(255 255 255 / 0.22);
+  --muted: rgb(255 255 255 / 0.12); /* icon hover chip */
+  --ring: #faf6f0;
+}
+[data-stage="hero"] [data-stage-hide],
+[data-stage="sheet"] [data-stage-hide],
+[data-stage="off"] .stage-hero {
+  display: none;
+}
+
+/* Hero: one viewport tall, pulled up under the sticky header (h-16 / md:h-[72px] + 1px border) */
+.stage-hero {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  height: 100svh;
+  margin-top: -65px;
+  color: #faf6f0;
+}
+@media (min-width: 48rem) {
+  .stage-hero {
+    margin-top: -73px;
+  }
+}
+.stage-hero-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 2rem;
+  padding-bottom: clamp(24px, 6vh, 64px);
+}
+.stage-copy {
+  max-width: 720px;
+}
+/* travel (StageMain data-copy): the copy leaves in 140 ms, the next room's arrives in 520 ms with a 60 ms stagger */
+.stage-copy > * {
+  transition: opacity 520ms var(--ease-arrive), transform 520ms var(--ease-arrive);
+}
+.stage-copy > :nth-child(2) {
+  transition-delay: 60ms;
+}
+.stage-copy > :nth-child(3) {
+  transition-delay: 120ms;
+}
+.stage-copy > :nth-child(4) {
+  transition-delay: 180ms;
+}
+.stage-copy[data-copy="hidden"] > * {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 140ms linear, transform 140ms linear;
+}
+.stage-kicker {
+  margin-bottom: 14px;
+  font-size: 12px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+.stage-title {
+  margin-bottom: 16px;
+  font-size: clamp(38px, 6.2vw, 94px);
+  font-weight: 300;
+  line-height: 1.02;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+  text-shadow: 0 2px 30px rgb(0 0 0 / 0.35);
+}
+.stage-text {
+  margin-bottom: 24px;
+  max-width: 46ch;
+  font-size: clamp(15px, 1.3vw, 18px);
+  line-height: 1.5;
+  opacity: 0.92;
+}
+.stage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.stage-cta,
+.stage-back,
+.stage-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 48px;
+  padding: 0 24px;
+  border-radius: 999px;
+  font-size: 15px;
+  transition: transform var(--duration-normal) var(--ease-arrive);
+}
+.stage-cta {
+  border: 1px solid rgb(255 255 255 / 0.18);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+/* secondary: the glass ghost buttons (glass material) */
+.stage-back,
+.stage-ghost {
+  border: 1px solid rgb(255 255 255 / 0.26);
+  background: rgb(255 255 255 / 0.1);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  backdrop-filter: blur(18px) saturate(1.5);
+  color: #faf6f0;
+}
+.stage-cta:hover {
+  background: var(--primary-hover);
+}
+.stage-back:hover,
+.stage-ghost:hover {
+  background: rgb(255 255 255 / 0.18);
+}
+.stage-cta:hover,
+.stage-back:hover,
+.stage-ghost:hover {
+  transform: translateY(-1px);
+}
+.stage-cta:focus-visible,
+.stage-back:focus-visible,
+.stage-ghost:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+/* the page itself, scrolling up over the fixed photo with no paper of its own */
+.stage-sheet {
+  position: relative;
+  z-index: 10;
+  flex: 1;
+  scroll-margin-top: 64px; /* the door button's scroll lands under the header, just past the hero observer's edge */
+}
+/* Warm glass: the same components with their tokens swapped, only while the photo is live (never "off", never :root).
+   Every value is a --glass-* variable from lib/stage/stage-glass.ts (SiteChrome sets them). */
+:is([data-stage="hero"], [data-stage="sheet"]) :is(.stage-sheet, .stage-footer),
+[data-stage="sheet"] > header {
+  --background: transparent;
+  --foreground: var(--glass-text);
+  --muted-foreground: var(--glass-text-muted);
+  --subdued: var(--glass-text-subdued);
+  --border: var(--glass-border);
+  --border-strong: var(--glass-border);
+  --surface: var(--glass-surface);
+  --surface-strong: var(--glass-surface);
+  --muted: var(--glass-highlight);
+  --ring: var(--glass-text);
+  --inverse: var(--glass-ink);
+  --selection: var(--primary);
+  --success-foreground: var(--glass-success);
+  --success-soft: var(--glass-success-soft);
+  --warning-foreground: var(--glass-warning);
+  --warning-soft: var(--glass-warning-soft);
+  color: var(--glass-text);
+}
+/* a highlight never stacks (an image box and its "No image" placeholder): on paper both are opaque, so nothing changes */
+:is([data-stage="hero"], [data-stage="sheet"]) .stage-sheet .bg-muted .bg-muted {
+  background-color: transparent;
+}
+/* cards, chips and panels on a surface token become the glass material (a bg-surface* class, not a hover:bg-surface variant) */
+:is([data-stage="hero"], [data-stage="sheet"]) :is(.stage-sheet, .stage-footer) :is([class^="bg-surface"], [class*=" bg-surface"]) {
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  box-shadow: var(--glass-shadow);
+}
+/* while the page scrolls (Stage.tsx sets data-scrolling) the per-card blur is off: it is what drops the frame rate */
+html[data-scrolling] :is([data-stage="hero"], [data-stage="sheet"]) :is(.stage-sheet, .stage-footer) :is([class^="bg-surface"], [class*=" bg-surface"]) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* the header over the scrolled page: dark glass, cream text (the paper header is for "off" only) */
+[data-stage="sheet"] > header {
+  background-color: var(--glass-header);
+  -webkit-backdrop-filter: blur(var(--glass-header-blur));
+  backdrop-filter: blur(var(--glass-header-blur));
+}
+
+/* Ferrari-style reveal of the sheet (components/stage/use-reveal.ts, numbers from lib/stage/reveal.ts): a blurred
+   shadow slides up into focus, pictures are uncovered top-down. One time per element, the only place where filter and
+   clip-path animate (rulings R3, R5). Nothing hides without JS, with reduced motion, in print or after "View full page". */
+@media screen and (prefers-reduced-motion: no-preference) {
+  #stage-content:not([data-reveal-skip]) [data-reveal] {
+    will-change: opacity, transform, filter;
+  }
+  #stage-content:not([data-reveal-skip]) [data-reveal="pending"] {
+    opacity: 0;
+    transform: translateY(40px);
+    filter: blur(12px);
+  }
+  #stage-content:not([data-reveal-skip]) [data-reveal="in"] {
+    transition-property: opacity, transform, filter;
+    transition-duration: 800ms;
+    transition-timing-function: var(--ease-arrive);
+    transition-delay: var(--reveal-delay, 0ms);
+  }
+  #stage-content:not([data-reveal-skip]) [data-reveal="pending"] img {
+    clip-path: inset(0 0 100% 0);
+    transform: scale(1.06);
+  }
+  #stage-content:not([data-reveal-skip]) [data-reveal="in"] img {
+    clip-path: inset(0); /* not none: a shape to a shape, or the curtain snaps */
+    transition-property: clip-path, transform;
+    transition-duration: 900ms;
+    transition-timing-function: var(--ease-arrive);
+    transition-delay: calc(var(--reveal-delay, 0ms) + 100ms);
+  }
+  /* a focused card is never invisible: keyboard focus shows it at once */
+  #stage-content:not([data-reveal-skip]) [data-reveal]:focus-within {
+    opacity: 1;
+    transform: none;
+    filter: none;
+    transition: none;
+  }
+  #stage-content:not([data-reveal-skip]) [data-reveal]:focus-within img {
+    clip-path: none;
+    transform: none;
+    transition: none;
+  }
+  /* "View full page": everything at rest at once */
+  [data-reveal-skip] [data-reveal],
+  [data-reveal-skip] [data-reveal] img {
+    transition: none;
+  }
+}
+
 /* ---- Reduced motion: respect preference ---- */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -304,3 +656,53 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* an exhibition's landing page: the exhibitions room photo, softened and dimmed, behind the glass page (SiteChrome gives
+   it data-stage="sheet"; the glass tokens come from the sheet theme above) */
+.glass-landing-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: rgb(var(--glass-dim-rgb));
+}
+.glass-landing-bg img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(var(--glass-photo-blur));
+  transform: scale(1.04); /* hides the soft edge the blur leaves */
+}
+.glass-landing-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgb(var(--glass-dim-rgb) / var(--glass-dim-alpha));
+}
+
+/* Arriving on an exhibition's page: the room photo comes up first, then the glass card and the picture follow one after
+   the other (0.15 s apart): a blurred shadow sliding into focus, the picture uncovered top-down like the sheet reveal.
+   Played once on mount; the global reduced-motion rule makes it instant. */
+.landing-fade {
+  animation: landing-fade 450ms var(--ease-arrive) both;
+}
+.landing-rise {
+  animation: landing-rise 700ms var(--ease-arrive) var(--landing-delay, 0ms) both;
+}
+.landing-wipe img {
+  animation: landing-wipe 900ms var(--ease-arrive) calc(var(--landing-delay, 0ms) + 100ms) both;
+}
+@keyframes landing-fade {
+  from { opacity: 0; transform: scale(1.06); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes landing-rise {
+  from { opacity: 0; transform: translateY(32px); filter: blur(10px); }
+  to { opacity: 1; transform: none; filter: blur(0); }
+}
+@keyframes landing-wipe {
+  from { clip-path: inset(0 0 100% 0); transform: scale(1.06); }
+  to { clip-path: inset(0); transform: none; }
+}
+

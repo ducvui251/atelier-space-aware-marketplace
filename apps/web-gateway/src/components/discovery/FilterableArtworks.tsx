@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { FilterSelect as RoundedSelect } from "@/components/ui/filter-select";
 import { cn } from "@/lib/utils";
+import { useExploreLinks } from "@/lib/client/explore";
 import { PRICE_BUCKETS, type ArtworkFilterQuery } from "@/lib/artwork-filters";
 
 export type { ArtworkFilterQuery };
@@ -98,6 +99,7 @@ export function FilterableArtworks({ results, allArtworks, query, unavailable, t
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [isPending, startTransition] = React.useTransition();
+  const explore = useExploreLinks(results.map((a) => a.id));
 
   const styleOptions = React.useMemo(() => deriveOptions(allArtworks, (a) => a.style), [allArtworks]);
   const colorOptions = React.useMemo(() => deriveOptions(allArtworks, (a) => a.dominantColors), [allArtworks]);
@@ -148,7 +150,8 @@ export function FilterableArtworks({ results, allArtworks, query, unavailable, t
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    // search, filters, count, results and pages reveal one after another (components/stage/use-reveal.ts)
+    <div data-reveal-stagger="" className="flex flex-col gap-6">
       <SearchInput
         id="search"
         className="max-w-xl"
@@ -181,7 +184,7 @@ export function FilterableArtworks({ results, allArtworks, query, unavailable, t
         {isPending ? (
           <ArtworkGridSkeleton />
         ) : results.length > 0 ? (
-          <ArtworkGrid artworks={results} columns={3} />
+          <ArtworkGrid artworks={results} columns={3} explore={explore} />
         ) : (
           <EmptyState
             icon={SearchX}

@@ -27,7 +27,8 @@ const EMPTY = "__empty__";
 export function FilterSelect<T extends string>({ label, ariaLabel, value, options, onChange, disabled, compact, capitalize, eyebrow }: FilterSelectProps<T>) {
   const current = options.find((o) => o.value === value);
   return (
-    <div className="flex flex-col gap-1.5">
+    // data-reveal-stagger: on the stage the label and the glass trigger reveal on their own, so the trigger frosts all along
+    <div data-reveal-stagger="" className="flex flex-col gap-1.5">
       {label ? <span className={eyebrow ? "eyebrow" : "text-label text-foreground"}>{label}</span> : null}
       <DropdownMenu.Root>
         <DropdownMenu.Trigger

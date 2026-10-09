@@ -13,14 +13,14 @@ export function SpaceTeaser() {
         sizes="100vw"
         className="object-cover"
       />
-      <div className="absolute inset-0 bg-gradient-to-r from-foreground/75 via-foreground/50 to-transparent" />
+      <div className="absolute inset-0 bg-gradient-to-r from-ink/75 via-ink/50 to-transparent" />
       <div className="relative flex min-h-[320px] flex-col justify-center p-8 md:min-h-[420px] md:p-14">
         <div className="max-w-md">
-          <p className="eyebrow text-surface/80">Art for your space</p>
-          <h2 className="mt-4 font-display text-h1 text-surface text-balance">
+          <p className="eyebrow text-on-image/80">Art for your space</p>
+          <h2 className="mt-4 font-display text-h1 text-on-image text-balance">
             Preview it against your own walls.
           </h2>
-          <p className="mt-4 text-body text-surface/85">
+          <p className="mt-4 text-body text-on-image/85">
             Choose a room, place a work, and tune the scale before you commit.
           </p>
           <Button asChild variant="secondary" size="lg" className="mt-6">

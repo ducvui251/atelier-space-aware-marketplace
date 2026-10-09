@@ -7,17 +7,19 @@ interface ArtworkGridProps {
   artworks: Artwork[];
   columns?: 2 | 3 | 4;
   className?: string;
+  explore?: Record<string, { slug: string }>;
 }
 
 export function ArtworkGrid({
   artworks,
   columns = 3,
   className,
+  explore,
 }: ArtworkGridProps) {
   return (
     <Grid columns={columns} className={className}>
       {artworks.map((artwork, idx) => (
-        <ArtworkCard key={artwork.id} artwork={artwork} priority={idx < 3} />
+        <ArtworkCard key={artwork.id} artwork={artwork} priority={idx < 3} explore={explore?.[artwork.id]} />
       ))}
     </Grid>
   );
