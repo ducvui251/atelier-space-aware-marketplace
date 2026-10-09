@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Exhibition } from "@atelier/contracts";
 import { getExhibitionViewerSpawn } from "./exhibition-room-options";
 import { resolveFocusSpawn, shouldAutoEnter } from "./explore-spawn";
@@ -32,6 +33,8 @@ export function ExhibitionLandingClient({ exhibition, creatorName, placedArtwork
   const focusSpawn = resolveFocusSpawn(placedArtworks, focusArtworkId, exhibition.scene, findLevel(normalSpawn?.levelId ?? exhibition.scene?.activeLevelId)?.id);
   const [focused, setFocused] = useState(Boolean(focusSpawn));
   const [entered, setEntered] = useState(shouldAutoEnter(focusSpawn, enter));
+  const [mounted, setMounted] = useState(false); // the viewer is portalled to <body>, which the server cannot render
+  useEffect(() => setMounted(true), []);
   const viewerSpawn = focused ? focusSpawn : normalSpawn;
   const activeLevel = findLevel(viewerSpawn?.levelId ?? exhibition.scene?.activeLevelId);
   const sceneWalls = activeLevel
@@ -52,8 +55,11 @@ export function ExhibitionLandingClient({ exhibition, creatorName, placedArtwork
   const roomDepth = activeLevel?.floor.depth ?? exhibition.roomDepth;
 
   if (entered) {
-    return (
-      <div className="fixed inset-0 z-40">
+    // Portalled out of the page: inside the glass sheet (its own stacking context) the footer would paint over the viewer.
+    // z-45: over the sticky header (40), under dialogs (50) and the door's white-out (70).
+    if (!mounted) return null;
+    return createPortal(
+      <div className="fixed inset-0 z-[45]">
         <ExhibitionViewerLoader
           title={exhibition.title}
           roomTemplateId={exhibition.roomTemplateId}
@@ -76,7 +82,8 @@ export function ExhibitionLandingClient({ exhibition, creatorName, placedArtwork
             setFocused(false);
           }}
         />
-      </div>
+      </div>,
+      document.body,
     );
   }
 
