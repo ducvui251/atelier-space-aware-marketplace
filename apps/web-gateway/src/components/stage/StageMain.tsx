@@ -17,7 +17,7 @@ export function StageMain({ children }: { children: React.ReactNode }) {
   const hero = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLElement>(null);
   const isStage = room !== null;
-  const isDoor = room === STAGE_ROOMS.length - 1;
+  const isDoor = room !== null && STAGE_ROOMS[room].cta.href === null; // the exhibition door room
   const latest = useRef<string | null>(null); // slug behind the door; null = none, still loading, or the lookup failed
   const prevPath = useRef<string | null>(null);
   const popTarget = useRef<string | null>(null);

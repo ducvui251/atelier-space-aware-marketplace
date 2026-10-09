@@ -2,8 +2,8 @@
 export type ArchBox = { cx: number; cy: number; w: number; h: number };
 
 export type StageRoom = {
-  id: "home" | "artworks" | "artists" | "exhibitions";
-  route: "/" | "/artworks" | "/artists" | "/exhibitions";
+  id: "home" | "artworks" | "artists" | "exhibitions" | "rooms" | "collections";
+  route: "/" | "/artworks" | "/artists" | "/exhibitions" | "/rooms" | "/collections";
   label: string;
   /** Path stem under /public, e.g. "/stage/home" -> /stage/home-1280.avif. */
   image: string;
@@ -63,6 +63,29 @@ export const STAGE_ROOMS: readonly StageRoom[] = [
     title: "Open the last door.",
     text: "Published 3D exhibitions. This door opens into the full walkable viewer.",
     cta: { label: "Enter exhibition", href: null },
+  },
+  // Rooms and Collections reuse the Artworks and Artists stills until their own photos are made (arch boxes are those photos').
+  {
+    id: "rooms",
+    route: "/rooms",
+    label: "Rooms",
+    image: "/stage/artworks",
+    arch: { cx: 0.505, cy: 0.47, w: 0.1, h: 0.3 },
+    kicker: "See it at home",
+    title: "See it against your walls.",
+    text: "Choose a room, pick an artwork, and adjust the scale to picture it before you buy.",
+    cta: { label: "Continue", href: "/collections" },
+  },
+  {
+    id: "collections",
+    route: "/collections",
+    label: "Collections",
+    image: "/stage/artists",
+    arch: { cx: 0.5, cy: 0.47, w: 0.106, h: 0.38 },
+    kicker: "The editors' hand",
+    title: "Curated, one wall at a time.",
+    text: "Hand-picked groupings by a small editorial team. Open one to see its works.",
+    cta: { label: "Explore artworks", href: "/artworks" },
   },
 ];
 

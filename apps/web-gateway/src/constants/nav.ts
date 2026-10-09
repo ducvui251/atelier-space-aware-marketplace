@@ -9,7 +9,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Artists", href: "/artists" },
   { label: "Exhibitions", href: "/exhibitions" },
   { label: "Rooms", href: "/rooms" },
-  { label: "Collections", href: "/#collections" },
+  { label: "Collections", href: "/collections" },
 ];
 
 export const WORDMARK = "ATELIER";

@@ -112,8 +112,8 @@ export default async function HomePage() {
             description="Hand-picked groupings by a small editorial team."
             action={
               <Button variant="ghost" asChild>
-                <Link href="/artworks">
-                  Explore
+                <Link href="/collections">
+                  View all
                   <ArrowRight className="size-4" />
                 </Link>
               </Button>

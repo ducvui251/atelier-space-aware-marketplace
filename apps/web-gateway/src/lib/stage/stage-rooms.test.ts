@@ -14,7 +14,7 @@ describe("roomIndexForPath", () => {
   });
 
   it("returns null for anything else", () => {
-    for (const p of ["/artworks/abc", "/artworks?x=1", "/rooms", "/admin"]) expect(roomIndexForPath(p)).toBeNull();
+    for (const p of ["/artworks/abc", "/artworks?x=1", "/rooms/abc", "/collections/abc", "/admin"]) expect(roomIndexForPath(p)).toBeNull();
   });
 });
 

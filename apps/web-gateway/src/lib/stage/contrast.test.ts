@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { contrastRatio, luminance } from "./contrast";
@@ -114,12 +114,13 @@ async function bandBackgrounds(id: string, { w, h, copyW }: (typeof VIEWPORTS)[n
 const SHORT: Record<string, number> = {
   "home|phone 375x812|0": 4.398,
   "artists|phone 375x812|0": 4.493,
+  "collections|phone 375x812|0": 4.493, // reuses the artists still until it has its own
 };
 
 describe("hero copy contrast on the real photos", () => {
   for (const room of STAGE_ROOMS)
     for (const vp of VIEWPORTS) {
-      const backgrounds = bandBackgrounds(room.id, vp);
+      const backgrounds = bandBackgrounds(basename(room.image), vp);
       BANDS.forEach(([from, to], b) => {
         const key = `${room.id}|${vp.name}|${b}`;
         const band = `${room.id}, ${vp.name}, band ${Math.round(from * 100)}-${Math.round(to * 100)}%`;

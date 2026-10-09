@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { contrastRatio, luminance } from "./contrast";
@@ -68,7 +68,7 @@ it("dark ink reads on the cream fills (selected toggle, Monochrome tile, availab
 describe("text on the glass sheet over the real photos (full scroll, brightest decile)", () => {
   for (const room of STAGE_ROOMS)
     for (const vp of VIEWPORTS) {
-      const backdrop = glassBackdrop(room.id, vp);
+      const backdrop = glassBackdrop(basename(room.image), vp);
       for (const [label, layer] of INKS)
         it(`${room.id}, ${vp.name}: ${label} at least ${AA}:1`, async () => {
           const [fg, bg] = layer(await backdrop);

@@ -9,7 +9,7 @@ const footerColumns = [
       { label: "Artists", href: "/artists" },
       { label: "Exhibitions", href: "/exhibitions" },
       { label: "Rooms", href: "/rooms" },
-      { label: "Collections", href: "/#collections" },
+      { label: "Collections", href: "/collections" },
     ],
   },
   {

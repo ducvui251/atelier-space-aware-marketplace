@@ -41,7 +41,7 @@ export default async function CollectionDetailPage({ params }: CollectionDetailP
 
       <PageContainer className="py-10">
         <Link
-          href="/#collections"
+          href="/collections"
           className="focus-ring inline-flex items-center gap-2 text-body-sm text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft className="size-4" />
