@@ -8,7 +8,7 @@ import { serverStageMode, stageStore } from "@/lib/stage/stage-store";
 import { STAGE_SIZES, liveCapability, pct, srcSet, useStageView } from "./use-stage-view";
 
 /** One room still (the key gives each room a fresh <img> and its own load/error state), or the light beyond the door. */
-function Photo({ room, ref }: { room: number | "light"; ref?: React.Ref<HTMLImageElement> }) {
+function Photo({ room, ref, high = false }: { room: number | "light"; ref?: React.Ref<HTMLImageElement>; high?: boolean }) {
   if (room === "light") return <div className="stage-light" />;
   const { id, image } = STAGE_ROOMS[room];
   return (
@@ -20,7 +20,7 @@ function Photo({ room, ref }: { room: number | "light"; ref?: React.Ref<HTMLImag
         srcSet={srcSet(image, "webp")}
         sizes={STAGE_SIZES}
         alt=""
-        fetchPriority="high"
+        fetchPriority={high ? "high" : "auto"}
         draggable={false}
         onError={() => stageStore.set("off")}
       />
@@ -58,7 +58,8 @@ export function Stage() {
             {photos.full !== null && <Photo room={photos.full} />}
           </div>
           <div ref={walls} className="stage-walls">
-            <Photo room={photos.walls} ref={img} />
+            {/* high only at rest: in travel the stills are the low-priority preloads already on their way */}
+            <Photo room={photos.walls} ref={img} high={photos.arch === null && photos.full === photos.walls} />
             <div
               className="stage-arch"
               style={{ left: pct(arch.cx - arch.w / 2), top: pct(arch.cy - arch.h / 2), width: pct(arch.w), height: pct(arch.h) }}

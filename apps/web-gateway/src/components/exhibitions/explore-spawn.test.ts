@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Artwork, ExhibitionPlacement, ExhibitionSceneDocument } from "@atelier/contracts";
 import type { PlacedArtwork } from "@/components/spatial/exhibition/ExhibitionLiveScene";
-import { resolveFocusSpawn, spawnFacingPlacement } from "./explore-spawn";
+import { resolveFocusSpawn, shouldAutoEnter, spawnFacingPlacement } from "./explore-spawn";
 
 const placement = (overrides: Partial<ExhibitionPlacement> = {}): ExhibitionPlacement => ({
   id: "p1",
@@ -58,5 +58,21 @@ describe("resolveFocusSpawn", () => {
 
   it("returns the spawn for a placed artwork", () => {
     expect(resolveFocusSpawn(placed, "a1", scene, "L1")).toEqual(spawnFacingPlacement(placement(), scene, "L1"));
+  });
+});
+
+describe("shouldAutoEnter", () => {
+  const spawn = { levelId: "l1", position: [0, 0] as [number, number], cameraHeight: 1.6, cameraYaw: 0 };
+
+  it("enters at once for a resolved ?artwork= deep link or the stage door's ?enter=1", () => {
+    expect(shouldAutoEnter(spawn, undefined)).toBe(true);
+    expect(shouldAutoEnter(undefined, "1")).toBe(true);
+    expect(shouldAutoEnter(spawn, "1")).toBe(true);
+  });
+
+  it("otherwise shows the landing page (an unknown artwork, no param, or another enter value)", () => {
+    expect(shouldAutoEnter(undefined, undefined)).toBe(false);
+    expect(shouldAutoEnter(undefined, "0")).toBe(false);
+    expect(shouldAutoEnter(undefined, ["1", "1"])).toBe(false);
   });
 });

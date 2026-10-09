@@ -109,8 +109,8 @@ async function bandBackgrounds(id: string, { w, h, copyW }: (typeof VIEWPORTS)[n
 }
 
 // Known shortfalls at the scrim caps (foot .88, mid .55 at 50%): the top band of the phone copy region, where the
-// scrim has already faded. `it.fails` keeps the suite green and turns red the day one of these starts passing.
-// Measured ratios: key = room|viewport|band index.
+// scrim has already faded. Pinned to the measured ratio, so a worse (or better) photo or scrim turns them red;
+// re-measure these when the final photos land. Measured ratios: key = room|viewport|band index.
 const SHORT: Record<string, number> = {
   "home|phone 375x812|0": 4.398,
   "artists|phone 375x812|0": 4.493,
@@ -121,11 +121,15 @@ describe("hero copy contrast on the real photos", () => {
     for (const vp of VIEWPORTS) {
       const backgrounds = bandBackgrounds(room.id, vp);
       BANDS.forEach(([from, to], b) => {
-        const name = `${room.id}, ${vp.name}, band ${Math.round(from * 100)}-${Math.round(to * 100)}%: at least ${AA}:1`;
-        const known = `${room.id}|${vp.name}|${b}` in SHORT;
-        (known ? it.fails : it)(name, async () => {
+        const key = `${room.id}|${vp.name}|${b}`;
+        const band = `${room.id}, ${vp.name}, band ${Math.round(from * 100)}-${Math.round(to * 100)}%`;
+        it(key in SHORT ? `${band}: known shortfall, stays at ${SHORT[key]}:1` : `${band}: at least ${AA}:1`, async () => {
           const bg = (await backgrounds)[b];
-          expect(contrastRatio(blend(COPY, bg, SMALL_TEXT_OPACITY), bg)).toBeGreaterThanOrEqual(AA);
+          const ratio = contrastRatio(blend(COPY, bg, SMALL_TEXT_OPACITY), bg);
+          if (key in SHORT) {
+            expect(ratio).toBeLessThan(AA);
+            expect(ratio).toBeCloseTo(SHORT[key], 2);
+          } else expect(ratio).toBeGreaterThanOrEqual(AA);
         });
       });
     }

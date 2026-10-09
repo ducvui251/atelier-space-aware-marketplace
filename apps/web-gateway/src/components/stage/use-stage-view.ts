@@ -21,9 +21,9 @@ export function liveCapability() {
   return stageCapability({ reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches, saveData: !!c?.saveData, effectiveType: c?.effectiveType });
 }
 
-/** Low-priority preload of the stills from `from` to `to` (either order), except the one on show; none on save-data. */
+/** Low-priority preload of the stills from `from` to `to` (either order), except the one on show; none on save-data or once the stage is off. */
 function preloadRooms(from: number, to: number, shown: number) {
-  if (connection()?.saveData) return;
+  if (connection()?.saveData || stageStore.get() === "off") return;
   for (let i = Math.max(0, Math.min(from, to)); i <= Math.min(STAGE_ROOMS.length - 1, Math.max(from, to)); i++) {
     if (i === shown) continue;
     const { image } = STAGE_ROOMS[i];
@@ -122,8 +122,10 @@ export function useStageView(room: number | null) {
     }
     id = requestAnimationFrame(frame);
     stageActions.enter = (done) => {
+      const how = controller.enter(performance.now());
+      if (how === "now") return done(); // fade mode (reduced motion, save-data, 2g): no door, no white flash
+      if (!how) return;
       onVeil = done;
-      controller.enter(performance.now());
       cancelAnimationFrame(id); // the loop sleeps at idle
       id = requestAnimationFrame(frame);
     };

@@ -26,10 +26,12 @@ it("Home: photo hero with the h1 and Walk in, then the page on the sheet", () =>
   expect(html).toMatch(/<a[^>]*href="\/artworks"[^>]*>Walk in/);
   expect(html).toContain('<main class="stage-sheet"><p>sheet content</p></main>');
   expect(html).toContain('<div class="stage-copy" data-copy="visible">'); // first paint: copy up, not inert
-  const picture = html.match(/<picture>.*?<\/picture>/)?.[0] ?? "";
-  expect(picture).toContain("/stage/home-1280.avif 1280w");
-  expect(picture).toContain("/stage/home-1920.avif 1920w");
-  expect(picture).toMatch(/fetchpriority="high"/i); // React SSR keeps the camelCase name; HTML attributes are case-insensitive
+  const walls = html.match(/class="stage-walls"[^>]*><picture>.*?<\/picture>/)?.[0] ?? "";
+  expect(walls).toContain("/stage/home-1280.avif 1280w");
+  expect(walls).toContain("/stage/home-1920.avif 1920w");
+  expect(walls).toMatch(/fetchpriority="high"/i); // React SSR keeps the camelCase name; HTML attributes are case-insensitive
+  // bFull holds the same file under the walls: only the walls layer asks for high priority
+  expect(html.match(/class="stage-full"[^>]*><picture>.*?<\/picture>/)?.[0]).toMatch(/fetchpriority="auto"/i);
 });
 
 it("Stage layers are hidden from assistive tech", () => {
@@ -66,7 +68,11 @@ it.each([
   const html = render(route);
   expect(hrefOf(html, "stage-cta")).toBe(cta);
   expect(hrefOf(html, "stage-back")).toBe(back);
-  if (back) expect(html).toMatch(/<a[^>]*class="stage-back"[^>]*>Back<\/a>/);
+  if (back) {
+    expect(html).toMatch(/<a[^>]*class="stage-back"[^>]*>Back<\/a>/);
+    const label = STAGE_ROOMS.find((r) => r.route === back)!.label; // names the destination for screen readers
+    expect(html).toMatch(new RegExp(`<a[^>]*class="stage-back"[^>]*aria-label="Back to ${label}"[^>]*>`));
+  }
   if (!cta) expect(html).toMatch(/<button[^>]*class="stage-cta"[^>]*>/);
   expect(html).toMatch(new RegExp(`class="stage-count"[^>]*><span>${count}</span>`));
   // Back and the CTA live in the copy, so they hide and go inert with it during travel

@@ -251,14 +251,20 @@ describe("enter: the exhibition door", () => {
     expect(off.tick(5000)).toEqual(OFF);
   });
 
-  it("fade mode skips the door: the veil goes up at once", () => {
+  it("answers how to go in: 'door' when the shot starts, null when ignored (the caller waits for the veil or does nothing)", () => {
+    const c = createStageController();
+    expect(c.enter(0)).toBeNull(); // stage off
+    c.setRoute(3, 0);
+    expect(c.enter(1000)).toBe("door");
+    expect(c.enter(1500)).toBeNull(); // already entering
+  });
+
+  it("fade mode: no door and no veil, the room stays idle and the caller pushes at once ('now')", () => {
     const c = createStageController({ mode: () => "fade" });
     c.setRoute(3, 0);
-    c.enter(1000);
-    expect(c.tick(1000)).toEqual(inRoom3({ veil: true }));
-    for (let now = 1000; now <= 4000; now += 10) expect(c.tick(now).door).toBeNull();
+    expect(c.enter(1000)).toBe("now");
+    for (let now = 1000; now <= 12000; now += 10) expect(c.tick(now)).toEqual(inRoom3({ copy: "visible" }));
     c.setRoute(null, 1100);
-    expect(c.tick(1399).veil).toBe(true);
-    expect(c.tick(1400)).toEqual(OFF);
+    expect(c.tick(1100)).toEqual(OFF);
   });
 });

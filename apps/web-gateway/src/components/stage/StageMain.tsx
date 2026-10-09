@@ -22,30 +22,29 @@ export function StageMain({ children }: { children: React.ReactNode }) {
   const popTarget = useRef<string | null>(null);
   const { copyRoom, copyVisible } = useSyncExternalStore(stageStore.subscribe, stageStore.getCopy, serverStageCopy);
 
-  // The door room looks up the latest published exhibition once the page is idle.
+  // The door room looks up the latest published exhibition when it shows (a tiny GET); leaving it aborts the lookup.
   useEffect(() => {
     if (!isDoor) return;
-    const load = () =>
-      fetch("/api/exhibitions/latest")
-        .then((r) => r.json())
-        .then(
-          (d: { slug?: string | null }) => {
-            latest.current = d.slug ?? null;
-          },
-          () => {}, // offline: the button keeps pointing at the list
-        );
-    if (typeof requestIdleCallback === "function") requestIdleCallback(load, { timeout: 2000 });
-    else setTimeout(load, 200); // Safari
+    const ac = new AbortController();
+    fetch("/api/exhibitions/latest", { signal: ac.signal })
+      .then((r) => r.json())
+      .then(
+        (d: { slug?: string | null }) => {
+          latest.current = d.slug ?? null;
+        },
+        () => {}, // offline or aborted: the button keeps pointing at the list
+      );
+    return () => ac.abort();
   }, [isDoor]);
 
   // Door shot, then the viewer; with nothing to enter yet the list below is the way in (never a dead button).
   const enterExhibition = () => {
     const slug = latest.current;
     if (!slug) {
-      sheet.current?.scrollIntoView({ behavior: "smooth" });
+      sheet.current?.scrollIntoView(); // html is scroll-behavior: smooth, and reduced motion turns that off
       return;
     }
-    const href = `/exhibitions/${encodeURIComponent(slug)}`;
+    const href = `/exhibitions/${encodeURIComponent(slug)}?enter=1`; // straight into the 3D viewer
     router.prefetch(href);
     (stageActions.enter ?? ((onVeil) => onVeil()))(() => router.push(href));
   };
@@ -59,10 +58,11 @@ export function StageMain({ children }: { children: React.ReactNode }) {
     return () => removeEventListener("popstate", onPop, { capture: true });
   }, []);
 
-  // Runs after Next's segment scroll (it lives in our children): a push into a stage route opens at the hero, not the sheet.
+  // Runs after Next's segment scroll (it lives in our children): a push into a stage route opens at the hero, not the
+  // sheet, unless it targets an anchor (/#collections), which Next scrolls to.
   useLayoutEffect(() => {
     const traversal = popTarget.current === pathname;
-    if (shouldResetScroll({ prev: prevPath.current, next: pathname, traversal })) window.scrollTo({ top: 0, behavior: "instant" }); // html is scroll-behavior: smooth
+    if (shouldResetScroll({ prev: prevPath.current, next: pathname, traversal, hash: location.hash !== "" })) window.scrollTo({ top: 0, behavior: "instant" }); // html is scroll-behavior: smooth
     prevPath.current = pathname;
     popTarget.current = null;
   }, [pathname]);
@@ -83,49 +83,51 @@ export function StageMain({ children }: { children: React.ReactNode }) {
     };
   }, [isStage]);
 
-  if (room === null) return <main className="flex-1">{children}</main>;
   // The copy follows the camera: the old room's copy leaves when travel starts, the new one arrives with it.
-  const shown = copyRoom ?? room;
+  const shown = copyRoom ?? room ?? 0; // off-stage there is no hero; 0 only keeps the lookup valid
   const { kicker, title, text, cta } = STAGE_ROOMS[shown];
   const Title = room === 0 ? "h1" : "p"; // by the page, not the copy: only Home's hero owns the page h1
 
+  // One shape on every route (hero slot, then main), so moving between a stage and a detail route never remounts the page.
   return (
     <>
-      <div ref={hero} className="stage-hero">
-        <div className="container-page stage-hero-row">
-          <div className="stage-copy" data-copy={copyVisible ? "visible" : "hidden"} inert={!copyVisible}>
-            <p className="stage-kicker">{kicker}</p>
-            <Title className="stage-title">{title}</Title>
-            <p className="stage-text">{text}</p>
-            {/* a stable wrapper fades in even when the CTA itself swaps between link and button */}
-            <div className="stage-actions">
-              {cta.href ? (
-                <Link href={cta.href} className="stage-cta">
-                  {cta.label}
-                  <ArrowRight className="size-4" aria-hidden />
-                </Link>
-              ) : (
-                <button type="button" className="stage-cta" onClick={enterExhibition}>
-                  {cta.label}
-                </button>
-              )}
-              {shown > 0 && (
-                <Link href={STAGE_ROOMS[shown - 1].route} className="stage-back">
-                  Back
-                </Link>
-              )}
+      {isStage && (
+        <div ref={hero} className="stage-hero">
+          <div className="container-page stage-hero-row">
+            <div className="stage-copy" data-copy={copyVisible ? "visible" : "hidden"} inert={!copyVisible}>
+              <p className="stage-kicker">{kicker}</p>
+              <Title className="stage-title">{title}</Title>
+              <p className="stage-text">{text}</p>
+              {/* a stable wrapper fades in even when the CTA itself swaps between link and button */}
+              <div className="stage-actions">
+                {cta.href ? (
+                  <Link href={cta.href} className="stage-cta">
+                    {cta.label}
+                    <ArrowRight className="size-4" aria-hidden />
+                  </Link>
+                ) : (
+                  <button type="button" className="stage-cta" onClick={enterExhibition}>
+                    {cta.label}
+                  </button>
+                )}
+                {shown > 0 && (
+                  <Link href={STAGE_ROOMS[shown - 1].route} className="stage-back" aria-label={`Back to ${STAGE_ROOMS[shown - 1].label}`}>
+                    Back
+                  </Link>
+                )}
+              </div>
+            </div>
+            <div className="stage-count" aria-hidden="true">
+              <span>{`0${shown + 1}`}</span>
+              <i>
+                <b style={{ transform: `scaleX(${(shown + 1) / STAGE_ROOMS.length})` }} />
+              </i>
+              <span>{`0${STAGE_ROOMS.length}`}</span>
             </div>
           </div>
-          <div className="stage-count" aria-hidden="true">
-            <span>{`0${shown + 1}`}</span>
-            <i>
-              <b style={{ transform: `scaleX(${(shown + 1) / STAGE_ROOMS.length})` }} />
-            </i>
-            <span>{`0${STAGE_ROOMS.length}`}</span>
-          </div>
         </div>
-      </div>
-      <main ref={sheet} className="stage-sheet">
+      )}
+      <main ref={sheet} className={isStage ? "stage-sheet" : "flex-1"}>
         {children}
       </main>
     </>

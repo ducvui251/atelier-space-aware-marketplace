@@ -18,6 +18,10 @@ export function spawnFacingPlacement(
   };
 }
 
+/** Open straight in the viewer: a resolved Explore-more deep link (?artwork=) or the stage door (?enter=1). */
+export const shouldAutoEnter = (focusSpawn: ExhibitionViewerSpawn | undefined, enter: string | string[] | undefined) =>
+  Boolean(focusSpawn) || enter === "1";
+
 export function resolveFocusSpawn(
   placed: PlacedArtwork[],
   artworkId: string | undefined,

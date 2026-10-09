@@ -15,6 +15,7 @@ describe("GET /api/exhibitions/latest", () => {
     ]);
     const res = await GET();
     expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("public, max-age=60");
     expect(await res.json()).toEqual({ slug: "autumn" });
   });
 
@@ -24,6 +25,7 @@ describe("GET /api/exhibitions/latest", () => {
     listPublishedExhibitions.mockRejectedValue(new Error("boom"));
     const res = await GET();
     expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store"); // a failure is not cached: the next visit asks again
     expect(await res.json()).toEqual({ slug: null });
   });
 });

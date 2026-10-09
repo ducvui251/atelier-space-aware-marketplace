@@ -36,7 +36,7 @@ export function createStageController({
   mode = () => "full",
 }: StageOptions = {}): {
   setRoute(room: number | null, now: number): void;
-  enter(now: number): void;
+  enter(now: number): "door" | "now" | null;
   tick(now: number): StageView;
 } {
   let target: number | null = null; // where the camera ends up
@@ -90,10 +90,14 @@ export function createStageController({
       }
       target = room;
     },
+    // "door": the shot plays and the caller navigates under the veil; "now": fade mode, no door and no veil, navigate
+    // at once; null: ignored.
     enter(now) {
-      if (target === null || (doorEnd !== null && now < veilEnd) || locate(now)) return; // off, already entering, or travelling
-      doorEnd = mode() === "fade" ? now : now + exitMs + doorMs; // fade: no shot, straight to the veil
+      if (target === null || (doorEnd !== null && now < veilEnd) || locate(now)) return null; // off, already entering, or travelling
+      if (mode() === "fade") return "now";
+      doorEnd = now + exitMs + doorMs;
       veilEnd = doorEnd + failsafeMs;
+      return "door";
     },
     tick(now) {
       const veil = doorEnd !== null && now >= doorEnd && now < veilEnd;
