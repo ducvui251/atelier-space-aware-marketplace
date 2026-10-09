@@ -25,6 +25,7 @@ it("Home: photo hero with the h1 and Walk in, then the page on the sheet", () =>
   expect(html).toMatch(/<h1[^>]*>Art that belongs in your space\.<\/h1>/);
   expect(html).toMatch(/<a[^>]*href="\/artworks"[^>]*>Walk in/);
   expect(html).toContain('<main class="stage-sheet"><p>sheet content</p></main>');
+  expect(html).toContain('<div class="stage-copy" data-copy="visible">'); // first paint: copy up, not inert
   const picture = html.match(/<picture>.*?<\/picture>/)?.[0] ?? "";
   expect(picture).toContain("/stage/home-1280.avif 1280w");
   expect(picture).toContain("/stage/home-1920.avif 1920w");
@@ -44,6 +45,27 @@ it("other rooms put the hero title in a <p>, never an <h1>", () => {
 
 it("the door room's CTA is a button, not a link", () => {
   expect(render("/exhibitions")).toMatch(/<button[^>]*>Enter exhibition<\/button>/);
+});
+
+const hrefOf = (html: string, cls: string) =>
+  html.match(new RegExp(`<a[^>]*class="${cls}"[^>]*>`))?.[0].match(/href="([^"]*)"/)?.[1] ?? null;
+
+// route, CTA href (null = the door button), Back href (null = first room), counter
+it.each([
+  ["/", "/artworks", null, "01"],
+  ["/artworks", "/artists", "/", "02"],
+  ["/artists", "/exhibitions", "/artworks", "03"],
+  ["/exhibitions", null, "/artists", "04"],
+])("%s: CTA %s, Back %s, counter %s", (route, cta, back, count) => {
+  const html = render(route);
+  expect(hrefOf(html, "stage-cta")).toBe(cta);
+  expect(hrefOf(html, "stage-back")).toBe(back);
+  if (back) expect(html).toMatch(/<a[^>]*class="stage-back"[^>]*>Back<\/a>/);
+  if (!cta) expect(html).toMatch(/<button[^>]*class="stage-cta"[^>]*>/);
+  expect(html).toMatch(new RegExp(`class="stage-count"[^>]*><span>${count}</span>`));
+  // Back and the CTA live in the copy, so they hide and go inert with it during travel
+  const copy = html.match(/<div class="stage-copy".*?<div class="stage-count"/)?.[0] ?? "";
+  expect(copy).toContain(back ? 'class="stage-back"' : 'class="stage-cta"');
 });
 
 it("non-stage routes: data-stage off, no hero copy, no photo, plain main", () => {

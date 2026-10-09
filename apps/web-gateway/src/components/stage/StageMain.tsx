@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { STAGE_ROOMS, roomIndexForPath } from "@/lib/stage/stage-rooms";
 import { shouldResetScroll } from "@/lib/stage/scroll-policy";
-import { stageStore } from "@/lib/stage/stage-store";
+import { serverStageCopy, stageStore } from "@/lib/stage/stage-store";
 
 /** On stage routes: a 100svh hero (copy over the photo), then the page on an opaque sheet. Elsewhere: the plain main. */
 export function StageMain({ children }: { children: React.ReactNode }) {
@@ -16,6 +16,7 @@ export function StageMain({ children }: { children: React.ReactNode }) {
   const isStage = room !== null;
   const prevPath = useRef<string | null>(null);
   const popTarget = useRef<string | null>(null);
+  const { copyRoom, copyVisible } = useSyncExternalStore(stageStore.subscribe, stageStore.getCopy, serverStageCopy);
 
   // Back/forward: remember where the traversal went (capture, so it is recorded before Next handles the same event).
   useEffect(() => {
@@ -51,30 +52,40 @@ export function StageMain({ children }: { children: React.ReactNode }) {
   }, [isStage]);
 
   if (room === null) return <main className="flex-1">{children}</main>;
-  const { kicker, title, text, cta } = STAGE_ROOMS[room];
-  const Title = room === 0 ? "h1" : "p"; // only Home's hero owns the page h1; the other rooms' h1 lives in the sheet
+  // The copy follows the camera: the old room's copy leaves when travel starts, the new one arrives with it.
+  const shown = copyRoom ?? room;
+  const { kicker, title, text, cta } = STAGE_ROOMS[shown];
+  const Title = room === 0 ? "h1" : "p"; // by the page, not the copy: only Home's hero owns the page h1
 
   return (
     <>
       <div ref={hero} className="stage-hero">
         <div className="container-page stage-hero-row">
-          <div className="stage-copy">
+          <div className="stage-copy" data-copy={copyVisible ? "visible" : "hidden"} inert={!copyVisible}>
             <p className="stage-kicker">{kicker}</p>
             <Title className="stage-title">{title}</Title>
             <p className="stage-text">{text}</p>
-            {cta.href ? (
-              <Link href={cta.href} className="stage-cta">
-                {cta.label}
-                <ArrowRight className="size-4" aria-hidden />
-              </Link>
-            ) : (
-              <button type="button" className="stage-cta">{cta.label}</button>
-            )}
+            {/* a stable wrapper fades in even when the CTA itself swaps between link and button */}
+            <div className="stage-actions">
+              {cta.href ? (
+                <Link href={cta.href} className="stage-cta">
+                  {cta.label}
+                  <ArrowRight className="size-4" aria-hidden />
+                </Link>
+              ) : (
+                <button type="button" className="stage-cta">{cta.label}</button>
+              )}
+              {shown > 0 && (
+                <Link href={STAGE_ROOMS[shown - 1].route} className="stage-back">
+                  Back
+                </Link>
+              )}
+            </div>
           </div>
           <div className="stage-count" aria-hidden="true">
-            <span>{`0${room + 1}`}</span>
+            <span>{`0${shown + 1}`}</span>
             <i>
-              <b style={{ transform: `scaleX(${(room + 1) / STAGE_ROOMS.length})` }} />
+              <b style={{ transform: `scaleX(${(shown + 1) / STAGE_ROOMS.length})` }} />
             </i>
             <span>{`0${STAGE_ROOMS.length}`}</span>
           </div>

@@ -2,56 +2,66 @@
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
-import { STAGE_ROOMS, roomIndexForPath, stageCapability } from "@/lib/stage/stage-rooms";
+import { STAGE_ROOMS, roomIndexForPath } from "@/lib/stage/stage-rooms";
 import { serverStageMode, stageStore } from "@/lib/stage/stage-store";
+import { STAGE_SIZES, liveCapability, pct, srcSet, useStageView } from "./use-stage-view";
 
-const srcSet = (stem: string, ext: string) => `${stem}-1280.${ext} 1280w, ${stem}-1920.${ext} 1920w`;
-const pct = (n: number) => `${n * 100}%`;
+/** One room still; the key gives each room a fresh <img> (and its own load/error state). */
+function Photo({ room, ref }: { room: number; ref?: React.Ref<HTMLImageElement> }) {
+  const { id, image } = STAGE_ROOMS[room];
+  return (
+    <picture key={id}>
+      <source type="image/avif" srcSet={srcSet(image, "avif")} sizes={STAGE_SIZES} />
+      <img
+        ref={ref}
+        src={`${image}-1280.webp`}
+        srcSet={srcSet(image, "webp")}
+        sizes={STAGE_SIZES}
+        alt=""
+        fetchPriority="high"
+        draggable={false}
+        onError={() => stageStore.set("off")}
+      />
+    </picture>
+  );
+}
 
-/** Fixed photographic layers behind the page on stage routes (prototype: bFull, W = A + arch window, bloom). Static for now. */
+/** Fixed photographic layers behind the page on stage routes (prototype: bFull, W = A + arch window, bloom). */
 export function Stage() {
   const room = roomIndexForPath(usePathname());
   const mode = useSyncExternalStore(stageStore.subscribe, stageStore.get, serverStageMode);
+  const { photos, walls, full, bloom } = useStageView(room);
   const img = useRef<HTMLImageElement>(null);
 
   useEffect(() => {
-    const c = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-    const env = { reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches, saveData: !!c?.saveData, effectiveType: c?.effectiveType };
-    if (stageCapability(env) === "off") stageStore.set("off");
+    if (liveCapability() === "off") stageStore.set("off");
   }, []);
 
   // The SSR'd still can fail before hydration attaches onError.
   useEffect(() => {
     if (img.current?.complete && !img.current.naturalWidth) stageStore.set("off");
-  }, [room]);
+  }, [photos?.walls]);
 
-  if (room === null || mode === "off") return null;
-  const { id, image, arch } = STAGE_ROOMS[room];
+  if (room === null || mode === "off" || !photos) return null;
+  const { arch } = STAGE_ROOMS[photos.walls]; // the arch the camera walks through: the outer room's
 
   return (
     <div className="stage" aria-hidden="true">
       <div className="stage-frame">
-        <div className="stage-full" />
-        <div className="stage-walls">
-          <picture key={id}>
-            <source type="image/avif" srcSet={srcSet(image, "avif")} sizes="max(100vw, 177.78vh)" />
-            <img
-              ref={img}
-              src={`${image}-1280.webp`}
-              srcSet={srcSet(image, "webp")}
-              sizes="max(100vw, 177.78vh)"
-              alt=""
-              fetchPriority="high"
-              draggable={false}
-              onError={() => stageStore.set("off")}
-            />
-          </picture>
+        <div ref={full} className="stage-full">
+          {photos.full !== null && <Photo room={photos.full} />}
+        </div>
+        <div ref={walls} className="stage-walls">
+          <Photo room={photos.walls} ref={img} />
           <div
             className="stage-arch"
             style={{ left: pct(arch.cx - arch.w / 2), top: pct(arch.cy - arch.h / 2), width: pct(arch.w), height: pct(arch.h) }}
-          />
+          >
+            {photos.arch !== null && <Photo room={photos.arch} />}
+          </div>
         </div>
         <div
+          ref={bloom}
           className="stage-bloom"
           style={{ background: `radial-gradient(ellipse at ${pct(arch.cx)} ${pct(arch.cy)}, rgb(255 226 170 / 0.95), rgb(255 226 170 / 0) 70%)` }}
         />

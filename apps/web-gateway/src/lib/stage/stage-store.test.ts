@@ -29,6 +29,18 @@ it("a real change notifies subscribers", () => {
   expect(stageStore.get()).toBe("sheet");
 });
 
+it("copy: same snapshot until it changes (useSyncExternalStore compares by identity), one notify per change", () => {
+  const listener = vi.fn();
+  stageStore.subscribe(listener);
+  const initial = stageStore.getCopy();
+  stageStore.setCopy(null, true);
+  expect(stageStore.getCopy()).toBe(initial);
+  stageStore.setCopy(1, false);
+  stageStore.setCopy(1, false);
+  expect(stageStore.getCopy()).toEqual({ copyRoom: 1, copyVisible: false });
+  expect(listener).toHaveBeenCalledTimes(1);
+});
+
 it("unsubscribed callbacks are not called", () => {
   const listener = vi.fn();
   stageStore.subscribe(listener)();
