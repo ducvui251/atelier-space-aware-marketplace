@@ -399,7 +399,7 @@
   animation: stage-grain 1s steps(6) infinite;
 }
 [data-stage="sheet"] .stage-grain {
-  animation-play-state: paused; /* the dim and the glass cover it: nothing runs at idle */
+  display: none; /* the dim covers it, and a full-viewport blend layer is the costliest thing to scroll over */
 }
 /* Dims and softens the photo under the sheet; Stage.tsx writes only its opacity, from the scroll (lib/stage/stage-glass.ts) */
 .stage-dim {
@@ -615,10 +615,10 @@
 :is([data-stage="hero"], [data-stage="sheet"]) .stage-sheet .bg-muted .bg-muted {
   background-color: transparent;
 }
-/* cards, chips and panels on a surface token become the glass material (a bg-surface* class, not a hover:bg-surface variant) */
+/* cards, chips and panels on a surface token become the glass material (a bg-surface* class, not a hover:bg-surface variant).
+   No backdrop-filter here on purpose: the photo behind is already softened by .stage-dim, and a live blur per card over
+   moving content is what drops the scroll below the display's refresh rate. */
 :is([data-stage="hero"], [data-stage="sheet"]) :is(.stage-sheet, .stage-footer) :is([class^="bg-surface"], [class*=" bg-surface"]) {
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   box-shadow: var(--glass-shadow);
 }
 /* the header over the scrolled page: dark glass, cream text (the paper header is for "off" only) */
