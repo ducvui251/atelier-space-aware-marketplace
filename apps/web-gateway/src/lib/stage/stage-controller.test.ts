@@ -41,28 +41,26 @@ describe("createStageController", () => {
     expect(c.tick(100 + 140 + 1700)).toEqual({ room: 1, hop: null, crossfade: null, copy: "visible", copyRoom: 1, door: null, veil: false });
   });
 
-  it("jumping 0 -> 3 rushes through rooms 1 and 2: three 100 ms hops back to back, copy hidden until the last ends", () => {
+  it("jumping 0 -> 3 is one 300 ms dissolve after the exit, never a walk through the rooms in between", () => {
     const c = createStageController();
     c.setRoute(0, 0);
-    c.setRoute(3, 1000); // exit 1000..1140, hops 1140..1240, 1240..1340, 1340..1440
-    expect(hopsSeen(c, 1000, 1700)).toEqual(["0→1", "1→2", "2→3"]);
-    expect(c.tick(1190)).toMatchObject({ room: 0, hop: { outer: 0, inner: 1, t: 0.5, rush: { i: 0, n: 3, p: 0.5 } } });
-    expect(c.tick(1290)).toMatchObject({ room: 1, hop: { outer: 1, inner: 2, t: 0.5, rush: { i: 1, n: 3, p: 0.5 } } });
-    expect(c.tick(1390)).toMatchObject({ room: 2, hop: { outer: 2, inner: 3, t: 0.5, rush: { i: 2, n: 3, p: 0.5 } } });
+    c.setRoute(3, 1000); // exit 1000..1140, dissolve 1140..1440
+    expect(hopsSeen(c, 1000, 2000)).toEqual([]);
+    expect(c.tick(1139)).toMatchObject({ room: 0, hop: null, crossfade: null, copy: "hidden", copyRoom: 0 });
+    expect(c.tick(1140 + 150)).toMatchObject({ hop: null, crossfade: { from: 0, to: 3, t: 0.5 }, copy: "hidden" });
     expect(c.tick(1439)).toMatchObject({ copy: "hidden", copyRoom: 0 });
     expect(c.tick(1440)).toMatchObject({ room: 3, hop: null, crossfade: null, copy: "visible", copyRoom: 3 });
   });
 
-  it("rushes backwards 3 -> 0 (outer 2, 1, 0, t falling from 1), while one room at a time stays a calm walk", () => {
+  it("jumping back 3 -> 0 dissolves the same way, and one room at a time is still a walk", () => {
     const c = createStageController();
     c.setRoute(3, 0);
     c.setRoute(0, 1000);
-    expect(hopsSeen(c, 1000, 1700)).toEqual(["3→2", "2→1", "1→0"]);
-    expect(c.tick(1140).hop).toEqual({ outer: 2, inner: 3, t: 1, rush: { i: 0, n: 3, p: 0 } });
-    expect(c.tick(1190).hop).toEqual({ outer: 2, inner: 3, t: 0.5, rush: { i: 0, n: 3, p: 0.5 } });
+    expect(hopsSeen(c, 1000, 2000)).toEqual([]);
+    expect(c.tick(1140 + 150)).toMatchObject({ crossfade: { from: 3, to: 0, t: 0.5 } });
     expect(c.tick(1440)).toMatchObject({ room: 0, hop: null, copy: "visible", copyRoom: 0 });
-    c.setRoute(1, 3000); // the next door along the axis: the calm 1700 ms walk, no rush flag
-    expect(c.tick(3140 + 850).hop).toEqual({ outer: 0, inner: 1, t: 0.5 });
+    c.setRoute(1, 3000); // next door along the axis: the walk, forward
+    expect(c.tick(3140 + 850)).toMatchObject({ hop: { outer: 0, inner: 1, t: 0.5 }, crossfade: null });
   });
 
   it("retargets during a hop: finishes 0 -> 1, then goes on to 2 without going back", () => {
@@ -101,17 +99,15 @@ describe("createStageController", () => {
     }
   });
 
-  it("survives rapid clicks: 0 -> 3, then 1 and 2 mid-rush, and settles on the last one", () => {
+  it("survives rapid clicks: 0 -> 3, then 2 mid-dissolve, and settles on the last one", () => {
     const c = createStageController();
     c.setRoute(0, 0);
-    c.setRoute(3, 100); // exit 100..240, rush hop 0->1 240..340 (then 1->2, 2->3)
-    c.setRoute(1, 300); // only the hop already playing is kept
-    c.setRoute(2, 320); // after it: the single step 1->2 is a calm walk, 1700 ms, 340..2040
-    expect(hopsSeen(c, 100, 3000)).toEqual(["0→1", "1→2"]);
-    expect(c.tick(339)).toMatchObject({ hop: { outer: 0, inner: 1 }, copy: "hidden", copyRoom: 0 });
-    expect(c.tick(340)).toMatchObject({ room: 1, hop: { outer: 1, inner: 2, t: 0 } });
-    expect(c.tick(2039)).toMatchObject({ copy: "hidden", copyRoom: 0 });
-    for (const now of [2040, 3000, 6000]) {
+    c.setRoute(3, 100); // exit 100..240, dissolve 0->3 240..540
+    c.setRoute(2, 400); // after it: the single step 3->2 is a walk, 1700 ms, 540..2240
+    expect(c.tick(539)).toMatchObject({ room: 0, crossfade: { from: 0, to: 3 }, hop: null, copy: "hidden", copyRoom: 0 });
+    expect(c.tick(540)).toMatchObject({ room: 3, hop: { outer: 2, inner: 3, t: 1 }, crossfade: null });
+    expect(c.tick(2239)).toMatchObject({ copy: "hidden", copyRoom: 0 });
+    for (const now of [2240, 3000, 6000]) {
       expect(c.tick(now)).toEqual({ room: 2, hop: null, crossfade: null, copy: "visible", copyRoom: 2, door: null, veil: false });
     }
   });

@@ -43,15 +43,13 @@ export function layerStyles(view: StageView, rooms = STAGE_ROOMS) {
   const move = view.hop ?? (view.door && { outer: room, inner: "light" as const, t: view.door.t });
   if (move) {
     const { arch } = rooms[move.outer];
-    const rush = view.hop?.rush;
-    const s = shot(arch, move.t, rush ? { rush: { g: (rush.i + rush.p) / rush.n, n: rush.n } } : {});
-    const filter = rush ? `blur(${s.blurPx}px)` : undefined; // only a rush is blurred; the loop resets it to none otherwise
+    const s = shot(arch, move.t);
     const origin = `${pct(arch.cx)} ${pct(arch.cy)}`;
     const photos: Photos = { walls: move.outer, arch: move.inner, full: move.inner };
     return {
       photos,
-      walls: { transform: `translate(${s.translateXPct}%, ${s.translateYPct}%) scale(${s.scale})`, transformOrigin: origin, opacity: s.wallOpacity, willChange: MOVING, filter },
-      full: { transform: `scale(${s.settle})`, opacity: 1, willChange: MOVING, filter },
+      walls: { transform: `translate(${s.translateXPct}%, ${s.translateYPct}%) scale(${s.scale})`, transformOrigin: origin, opacity: s.wallOpacity, willChange: MOVING },
+      full: { transform: `scale(${s.settle})`, opacity: 1, willChange: MOVING },
       bloom: { transform: `scale(${s.bloomSizePct / 70})`, transformOrigin: origin, opacity: s.bloom }, // static 70% gradient (R1)
     };
   }
@@ -109,8 +107,8 @@ export function useStageView(room: number | null) {
         flushSync(() => setPhotos(next)); // commit the new stills before this frame's styles land on them
       }
       if (l) {
-        if (walls.current) Object.assign(walls.current.style, { filter: "none" }, l.walls);
-        if (full.current) Object.assign(full.current.style, { filter: "none" }, l.full);
+        if (walls.current) Object.assign(walls.current.style, l.walls);
+        if (full.current) Object.assign(full.current.style, l.full);
         if (bloom.current) Object.assign(bloom.current.style, l.bloom);
       }
       if (veil.current) Object.assign(veil.current.style, veilStyle(view));
