@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { ROOM_DEPTH, ROOM_WIDTH } from "../RoomEnvironment";
-import { VIEWER_RADIUS, type ExhibitionViewerSpawn, type ExhibitionSceneDoor, type SceneWall } from "@atelier/contracts";
+import { VIEWER_RADIUS, type ExhibitionSceneDocument, type ExhibitionViewerSpawn, type ExhibitionSceneDoor, type SceneWall } from "@atelier/contracts";
+import { createStairNavigation, type StairNavigationPosition } from "./stair-navigation";
 import { collisionWallsForDoors } from "../door-geometry";
 import { prefersReducedMotion } from "./reduced-motion";
 import { moveWithWalls, stepToward, type Bounds, type WalkRequest } from "./viewer-input";
@@ -29,6 +30,8 @@ const KEY_MAP: Record<string, MoveDirection> = {
 const pressedKeys = new Set<MoveDirection>();
 
 interface PlayerProps {
+  scene?: ExhibitionSceneDocument;
+  onLevelChange?: (levelId: string) => void;
   spawn?: ExhibitionViewerSpawn;
   /** Freezes WASD movement (e.g. while an artwork detail panel is open). */
   paused?: boolean;
@@ -53,9 +56,12 @@ interface PlayerProps {
  * clear of every wall segment, sliding along walls, and inside `bounds` (the room's real wall faces
  * when known, else a box derived from the room size).
  */
-export function Player({ spawn, paused = false, elevation = 0, roomWidth = ROOM_WIDTH, roomDepth = ROOM_DEPTH, wallSegments, doors, openDoorIds = new Set<string>(), walk, firstFrameYaw, bounds }: PlayerProps) {
+export function Player({ scene, onLevelChange, spawn, paused = false, elevation = 0, roomWidth = ROOM_WIDTH, roomDepth = ROOM_DEPTH, wallSegments, doors, openDoorIds = new Set<string>(), walk, firstFrameYaw, bounds }: PlayerProps) {
   const { camera } = useThree();
   const position = useRef(new THREE.Vector3(0, elevation + EYE_HEIGHT, 2.5));
+  const navigation = useRef<StairNavigationPosition>({ x: 0, z: 2.5, elevation, levelId: spawn?.levelId ?? scene?.activeLevelId ?? "room" });
+  const moveInScene = useMemo(() => scene ? createStairNavigation(scene, openDoorIds) : null, [scene, openDoorIds]);
+
   const limits: Bounds = bounds ?? { minX: -(roomWidth / 2 - PLAYER_RADIUS), maxX: roomWidth / 2 - PLAYER_RADIUS, minZ: -(roomDepth / 2 - PLAYER_RADIUS), maxZ: roomDepth / 2 - PLAYER_RADIUS };
   const collisionWalls = useMemo(() => collisionWallsForDoors(wallSegments, doors, openDoorIds), [doors, openDoorIds, wallSegments]);
   const walls = useMemo(() => (collisionWalls ?? []).map((wall) => ({ start: wall.start, end: wall.end, thickness: wall.thickness })), [collisionWalls]);
@@ -64,14 +70,24 @@ export function Player({ spawn, paused = false, elevation = 0, roomWidth = ROOM_
 
   useEffect(() => {
     position.current.set(spawnX, elevation + (spawn?.cameraHeight ?? EYE_HEIGHT), spawnZ);
+    const levelId = spawn?.levelId ?? scene?.activeLevelId ?? "room";
+    navigation.current = { x: spawnX, z: spawnZ, levelId, elevation };
+    onLevelChange?.(levelId);
     camera.position.copy(position.current);
     camera.rotation.order = "YXZ";
     camera.rotation.set(spawn?.cameraPitch ?? 0, spawn?.cameraYaw ?? firstFrameYaw ?? 0, spawn?.cameraRoll ?? 0);
-  }, [camera, elevation, spawnX, spawnZ, spawn?.cameraHeight, spawn?.cameraPitch, spawn?.cameraYaw, spawn?.cameraRoll, firstFrameYaw]);
+  }, [camera, elevation, spawnX, spawnZ, spawn?.cameraHeight, spawn?.cameraPitch, spawn?.cameraYaw, spawn?.cameraRoll, firstFrameYaw, spawn?.levelId, scene?.activeLevelId, onLevelChange]);
 
   useEffect(() => {
-    if (!paused) position.current.copy(camera.position);
-  }, [camera, paused]);
+    if (!paused) {
+      position.current.copy(camera.position);
+      navigation.current = { ...navigation.current, x: camera.position.x, z: camera.position.z };
+      if (scene && !navigation.current.stairId) {
+        const nearest = [...scene.levels].sort((a, b) => Math.abs(a.elevation - (camera.position.y - (spawn?.cameraHeight ?? EYE_HEIGHT))) - Math.abs(b.elevation - (camera.position.y - (spawn?.cameraHeight ?? EYE_HEIGHT))))[0];
+        if (nearest) { navigation.current = { x: camera.position.x, z: camera.position.z, levelId: nearest.id, elevation: nearest.elevation }; onLevelChange?.(nearest.id); }
+      }
+    }
+  }, [camera, paused, scene, onLevelChange, spawn?.cameraHeight]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -121,25 +137,40 @@ export function Player({ spawn, paused = false, elevation = 0, roomWidth = ROOM_
       const step = stepToward({ x: position.current.x, z: position.current.z }, request, prefersReducedMotion() ? Infinity : MOVE_SPEED * delta);
       moveDir.set(step.x - position.current.x, 0, step.z - position.current.z);
       walking = !step.arrived;
-      if (step.arrived) {
-        if (walk) walk.current = null;
-        if (request.yaw !== undefined) camera.rotation.y = request.yaw;
-        request.onArrive?.();
-      }
+
     }
 
-    if (moveDir.lengthSq() === 0) return;
+    const finishWalk = () => {
+      if (!request || Math.hypot(position.current.x - request.x, position.current.z - request.z) > 0.001) return;
+      if (walk) walk.current = null;
+      if (request.yaw !== undefined) camera.rotation.y = request.yaw;
+      request.onArrive?.();
+    };
+    if (moveDir.lengthSq() === 0) { finishWalk(); return; }
     const beforeX = position.current.x;
     const beforeZ = position.current.z;
-    const moved = moveWithWalls({ x: beforeX, z: beforeZ }, { dx: moveDir.x, dz: moveDir.z }, walls, PLAYER_RADIUS);
-    position.current.x = THREE.MathUtils.clamp(moved.x, limits.minX, limits.maxX);
-    position.current.z = THREE.MathUtils.clamp(moved.z, limits.minZ, limits.maxZ);
+    if (moveInScene) {
+      const before = navigation.current;
+      const moved = moveInScene(before, {
+        dx: THREE.MathUtils.clamp(before.x + moveDir.x, limits.minX, limits.maxX) - before.x,
+        dz: THREE.MathUtils.clamp(before.z + moveDir.z, limits.minZ, limits.maxZ) - before.z,
+      });
+      navigation.current = moved;
+      position.current.set(moved.x, moved.elevation + (spawn?.cameraHeight ?? EYE_HEIGHT), moved.z);
+      if (moved.levelId !== before.levelId) onLevelChange?.(moved.levelId);
+    } else {
+      const moved = moveWithWalls({ x: beforeX, z: beforeZ }, { dx: moveDir.x, dz: moveDir.z }, walls, PLAYER_RADIUS);
+      position.current.x = THREE.MathUtils.clamp(moved.x, limits.minX, limits.maxX);
+      position.current.z = THREE.MathUtils.clamp(moved.z, limits.minZ, limits.maxZ);
+    }
+    finishWalk();
 
     // A click-to-move that a wall or the room bounds keeps from advancing is abandoned, not pushed against forever.
-    if (walking && walk && Math.hypot(position.current.x - beforeX, position.current.z - beforeZ) < 0.0005) walk.current = null;
+    if ((walking || request) && walk && Math.hypot(position.current.x - beforeX, position.current.z - beforeZ) < 0.0005) walk.current = null;
 
     camera.position.x = position.current.x;
     camera.position.z = position.current.z;
+    if (moveInScene) camera.position.y = position.current.y;
   });
 
   return null;

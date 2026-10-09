@@ -5,6 +5,15 @@ import { clampPointToWorkspace, createDefaultScene, createInitialEditorState, cr
 import { getExhibitionRoomOption, getExhibitionViewerSpawn } from "../exhibitions/exhibition-room-options";
 
 describe("Exhibition Editor state", () => {
+  it("opens and loads scenes in selection mode; drawing requires choosing a tool", () => {
+    const state = createInitialEditorState();
+    expect(state.tool).toBe("select");
+    const drawing = editorReducer(state, { type: "set-tool", tool: "wall" });
+    expect(drawing.tool).toBe("wall");
+    expect(editorReducer(drawing, { type: "load", scene: state.scene }).tool).toBe("select");
+    expect(drawing.scene).toBe(state.scene);
+  });
+
   it("uses our saved viewer start and facing in every newly imported gallery", () => {
     for (const id of ["gallery-3-fitz-favourites", "the-picture-gallery", "vr-gallery-house-baked", "art-gallery", "sbhs-art-gallery"]) {
       const scene = createDefaultScene();
@@ -57,10 +66,100 @@ describe("Exhibition Editor state", () => {
     state = editorReducer(state, { type: "move-opening", kind: "window", id: "window", along: 9 });
     expect(state.scene.windows![0].along).toBe(9);
     expect(editorReducer(state, { type: "move-opening", kind: "door", id: "door", along: NaN })).toBe(state);
-    state = editorReducer(state, { type: "transform-stair", id: "stair", position: [30, -30], rotationY: Math.PI / 2 });
+    state = editorReducer(state, { type: "transform-stair", id: "stair", position: [3, 3], rotationY: Math.PI / 2 });
     const saved = ExhibitionSceneDocumentSchema.parse(state.scene);
-    expect(saved.stairs![0]).toMatchObject({ position: [25, -25], rotationY: Math.PI / 2 });
+    expect(saved.stairs![0]).toMatchObject({ position: [3, 3], rotationY: Math.PI / 2 });
     expect(editorReducer(state, { type: "undo" }).scene.stairs![0]).toMatchObject({ position: [0, 0] });
+  });
+
+  it("edits structure types without changing identity, rejects overlaps, and undoes deletion", () => {
+    let state = createInitialEditorState();
+    const levelId = state.scene.activeLevelId;
+    state = { ...state, scene: { ...state.scene,
+      walls: [{ id: "wall", levelId, start: [0, 0], end: [10, 0], height: 4, thickness: 0.15 }],
+      doors: [{ id: "door", levelId, wallId: "wall", type: "single", along: 2 }],
+      windows: [{ id: "window", levelId, wallId: "wall", type: "center", along: 3.4 }],
+      stairs: [{ id: "stair", levelId, type: "straight", position: [0, 0] }],
+    } };
+    expect(editorReducer(state, { type: "move-opening", kind: "door", id: "door", along: 2, doorType: "double" })).toBe(state);
+    state = editorReducer(state, { type: "move-opening", kind: "door", id: "door", along: 7, doorType: "double" });
+    expect(state.scene.doors![0]).toMatchObject({ id: "door", type: "double", along: 7 });
+    state = editorReducer(state, { type: "move-opening", kind: "window", id: "window", along: 2, windowType: "top" });
+    expect(state.scene.windows![0]).toMatchObject({ id: "window", type: "top" });
+    state = editorReducer(state, { type: "transform-stair", id: "stair", position: [1, 4], rotationY: Math.PI, stairType: "l-left" });
+    expect(ExhibitionSceneDocumentSchema.parse(state.scene).stairs![0]).toMatchObject({ id: "stair", type: "l-left", position: [1, 4], rotationY: Math.PI });
+    state = editorReducer(state, { type: "delete-door", doorId: "door" });
+    expect(state.scene.doors).toEqual([]);
+    state = editorReducer(state, { type: "undo" });
+    expect(state.scene.doors![0]).toMatchObject({ id: "door", type: "double" });
+    expect(editorReducer(state, { type: "redo" }).scene.doors).toEqual([]);
+  });
+
+  it("previews each wall gizmo move and records the drag as one undo step", () => {
+    let state = createInitialEditorState();
+    const levelId = state.scene.activeLevelId;
+    state = { ...state, scene: { ...state.scene, walls: [{ id: "wall", levelId, start: [0, 0], end: [4, 0], height: 4, thickness: 0.15 }] } };
+    const original = state.scene;
+    state = editorReducer(state, { type: "begin-transform" });
+    for (const offset of [1, 2, 3]) {
+      state = editorReducer(state, { type: "update-wall", wallId: "wall", patch: { start: [offset, 1], end: [offset + 4, 1] } });
+      expect(state.scene.walls[0].start).toEqual([offset, 1]);
+      expect(state.past).toHaveLength(0);
+      expect(state.dragStartScene).toBe(original);
+    }
+    state = editorReducer(state, { type: "end-wall-drag" });
+    expect(state.past).toEqual([original]);
+    expect(state.dragStartScene).toBeNull();
+    expect(ExhibitionSceneDocumentSchema.parse(state.scene).walls[0].end).toEqual([7, 1]);
+    const undone = editorReducer(state, { type: "undo" });
+    expect(undone.scene).toBe(original);
+    expect(editorReducer(undone, { type: "redo" }).scene.walls[0].start).toEqual([3, 1]);
+    const unchanged = editorReducer(editorReducer(state, { type: "begin-transform" }), { type: "end-wall-drag" });
+    expect(unchanged.past).toHaveLength(1);
+  });
+
+  it.each(["door", "window", "stair"] as const)("previews %s gizmo motion with validation and a single undo entry", (kind) => {
+    let state = createInitialEditorState();
+    const levelId = state.scene.activeLevelId;
+    state = { ...state, scene: { ...state.scene,
+      walls: [{ id: "wall", levelId, start: [0, 0], end: [10, 0], height: 4, thickness: 0.15 }],
+      doors: [{ id: "door", levelId, wallId: "wall", type: "single", along: 2 }],
+      windows: [{ id: "window", levelId, wallId: "wall", type: "center", along: 7 }],
+      stairs: [{ id: "stair", levelId, type: "straight", position: [0, 0] }],
+    } };
+    const original = state.scene;
+    state = editorReducer(state, { type: "begin-transform" });
+    for (const offset of [1, 2]) {
+      state = kind === "stair"
+        ? editorReducer(state, { type: "transform-stair", id: kind, position: [offset, offset + 3], rotationY: offset * Math.PI / 4 })
+        : editorReducer(state, { type: "move-opening", kind, id: kind, along: (kind === "door" ? 2 : 7) + offset });
+      if (kind === "stair") expect(state.scene.stairs![0].position).toEqual([offset, offset + 3]);
+      else expect((kind === "door" ? state.scene.doors : state.scene.windows)![0].along).toBe((kind === "door" ? 2 : 7) + offset);
+      expect(state.past).toHaveLength(0);
+      expect(state.dragStartScene).toBe(original);
+    }
+    if (kind === "stair") expect(editorReducer(state, { type: "transform-stair", id: kind, position: [NaN, 0], rotationY: 0 })).toBe(state);
+    else expect(editorReducer(state, { type: "move-opening", kind, id: kind, along: kind === "door" ? 7 : 2 })).toBe(state);
+    state = editorReducer(state, { type: "end-wall-drag" });
+    expect(state.past).toEqual([original]);
+    expect(state.dragStartScene).toBeNull();
+    expect(ExhibitionSceneDocumentSchema.safeParse(state.scene).success).toBe(true);
+    const undone = editorReducer(state, { type: "undo" });
+    expect(undone.scene).toBe(original);
+    expect(editorReducer(undone, { type: "redo" }).scene).toBe(state.scene);
+  });
+
+  it("rejects non-finite gizmo coordinates without losing walls or adding undo history", () => {
+    let state = createInitialEditorState();
+    const levelId = state.scene.activeLevelId;
+    state = { ...state, scene: { ...state.scene, walls: [{ id: "wall", levelId, start: [0, 0], end: [4, 0], height: 4, thickness: 0.15 }] } };
+    for (const value of [NaN, Infinity, -Infinity]) {
+      expect(editorReducer(state, { type: "update-wall", wallId: "wall", patch: { start: [value, 0] } })).toBe(state);
+      expect(editorReducer(state, { type: "update-wall", wallId: "wall", patch: { end: [4, value] } })).toBe(state);
+    }
+    const moved = editorReducer(state, { type: "update-wall", wallId: "wall", patch: { start: [2, 1], end: [6, 1] } });
+    expect(ExhibitionSceneDocumentSchema.parse(moved.scene).walls[0]).toMatchObject({ id: "wall", start: [2, 1], end: [6, 1] });
+    expect(editorReducer(moved, { type: "undo" }).scene.walls).toEqual(state.scene.walls);
   });
 
   it("keeps an explicitly empty room free of default walls", () => {
@@ -261,4 +360,35 @@ it("preserves full rotations on all three axes through save/reload and undo/redo
       expect(state.scene.guidedPaths![0].points[0].cameraRoll).toBe(euler.z);
     }
   }
+});
+
+
+it("connects stairs, rejects structural conflicts, and removes stairs when their destination is deleted", () => {
+  const scene = createDefaultScene();
+  scene.levels.push({ id: "upper", name: "Upper", elevation: 4.2, floor: { width: 50, depth: 50 } });
+  scene.stairs = [{ id: "stairs", levelId: scene.activeLevelId, type: "straight", position: [0, 0] }];
+  let state = createInitialEditorState(scene);
+  state = editorReducer(state, { type: "transform-stair", id: "stairs", position: [0, 0], rotationY: 0, toLevelId: "upper" });
+  expect(state.scene.stairs![0].toLevelId).toBe("upper");
+  const valid = state.scene;
+  state = editorReducer(state, { type: "transform-stair", id: "stairs", position: [25, 25], rotationY: 0 });
+  expect(state.scene).toBe(valid);
+  expect(state.structureError).toMatch(/inside the floor/);
+  state = editorReducer(state, { type: "set-active-level", levelId: "upper" });
+  state = editorReducer(state, { type: "remove-active-level" });
+  expect(state.scene.stairs).toEqual([]);
+  expect(editorReducer(state, { type: "undo" }).scene.stairs![0].toLevelId).toBe("upper");
+});
+
+
+it("connects newly placed stairs to the next higher floor automatically", () => {
+  let state = createInitialEditorState();
+  state = editorReducer(state, { type: "add-level" });
+  const upper = state.scene.activeLevelId;
+  state = editorReducer(state, { type: "set-active-level", levelId: state.scene.levels[0].id });
+  state = editorReducer(state, { type: "place-stair", point: [0, 0], stairType: "straight" });
+  expect(state.scene.stairs![0].toLevelId).toBe(upper);
+  expect(ExhibitionSceneDocumentSchema.parse(state.scene).stairs![0].toLevelId).toBe(upper);
+  const decorative = editorReducer(createInitialEditorState(), { type: "place-stair", point: [0, 0], stairType: "straight" });
+  expect(decorative.scene.stairs![0].toLevelId).toBeUndefined();
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { VIEWER_RADIUS, type Artwork, type ExhibitionViewerSpawn, type ExhibitionPlacement, type ExhibitionSceneDoor, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneStair, type ExhibitionSceneStyle, type ExhibitionSceneWindow, type SceneWall } from "@atelier/contracts";
+import { VIEWER_RADIUS, type ExhibitionSceneDocument, type Artwork, type ExhibitionViewerSpawn, type ExhibitionPlacement, type ExhibitionSceneDoor, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneStair, type ExhibitionSceneStyle, type ExhibitionSceneWindow, type SceneWall } from "@atelier/contracts";
 import { ViewerPointerLockControls } from "./ViewerPointerLockControls";
 import { useThree } from "@react-three/fiber";
 import { ROOM_DEPTH, ROOM_WIDTH, RoomEnvironment } from "../RoomEnvironment";
@@ -28,6 +28,7 @@ export interface GuidedTourTarget {
 
 
 interface ExhibitionLiveSceneProps {
+  scene?: ExhibitionSceneDocument;
   viewerSpawn?: ExhibitionViewerSpawn;
   roomTemplateId?: string;
   roomWidth?: number;
@@ -62,6 +63,7 @@ interface ExhibitionLiveSceneProps {
  * (the /exhibitions/demo spike, which uses a fixed 3-slot layout).
  */
 export function ExhibitionLiveScene({
+  scene,
   viewerSpawn,
   roomTemplateId = "white-cube",
   roomWidth,
@@ -89,10 +91,16 @@ export function ExhibitionLiveScene({
   const [locked, setLocked] = useState(false);
   const walk = useRef<WalkRequest | null>(null);
   const [workTarget, setWorkTarget] = useState<WalkRequest | null>(null);
+  const [visitorLevelId, setVisitorLevelId] = useState(viewerSpawn?.levelId ?? levelId ?? scene?.activeLevelId);
+  const visitorLevel = scene?.levels.find((item) => item.id === visitorLevelId);
+  const visitorElevation = visitorLevel?.elevation ?? levelElevation;
+  const visitorWalls = useMemo(() => scene?.walls.filter((wall) => wall.levelId === visitorLevelId) ?? wallSegments, [scene, visitorLevelId, wallSegments]);
+  const visitorDoors = useMemo(() => scene?.doors?.filter((door) => door.levelId === visitorLevelId) ?? doors, [scene, visitorLevelId, doors]);
+  const artworkElevation = (wallId?: string | null) => scene?.levels.find((item) => item.id === scene.walls.find((wall) => wall.id === wallId)?.levelId)?.elevation ?? levelElevation;
   const modelDimensions = getExhibitionRoomOption(roomTemplateId)?.dimensionsMeters;
   // A pre-made model's own footprint wins so a small room (e.g. 6 m wide) isn't walkable out to the default 10 m box.
-  const resolvedRoomWidth = modelDimensions?.[0] ?? roomWidth ?? ROOM_WIDTH;
-  const resolvedRoomDepth = modelDimensions?.[2] ?? roomDepth ?? ROOM_DEPTH;
+  const resolvedRoomWidth = modelDimensions?.[0] ?? visitorLevel?.floor.width ?? roomWidth ?? ROOM_WIDTH;
+  const resolvedRoomDepth = modelDimensions?.[2] ?? visitorLevel?.floor.depth ?? roomDepth ?? ROOM_DEPTH;
   const spawnX = viewerSpawn?.position[0] ?? 0;
   const spawnZ = viewerSpawn?.position[1] ?? 2.5;
   // Enter facing the art instead of whatever the camera happened to point at (an explicit viewer-start yaw still wins in Player).
@@ -100,7 +108,7 @@ export function ExhibitionLiveScene({
     { x: spawnX, z: spawnZ },
     [...placedArtworks.map(({ placement }) => ({ x: placement.positionX, z: placement.positionZ })), ...(imagePlacements ?? []).map((image) => ({ x: image.positionX, z: image.positionZ }))],
   ), [imagePlacements, placedArtworks, spawnX, spawnZ]);
-  const collisionWalls = useMemo(() => collisionWallsForDoors(wallSegments, doors, openDoorIds), [doors, openDoorIds, wallSegments]);
+  const collisionWalls = useMemo(() => collisionWallsForDoors(visitorWalls, visitorDoors, openDoorIds), [visitorDoors, openDoorIds, visitorWalls]);
   // A pre-made model's wall faces bound the visitor; its outer box (roomWidth/Depth) is wider than the walls.
   const walkBounds = useMemo(() => walkBoundsFromSurfaces(getExhibitionRoomOption(roomTemplateId)?.placementSurfaces, VIEWER_RADIUS) ?? {
     minX: -(resolvedRoomWidth / 2 - VIEWER_RADIUS),
@@ -148,16 +156,18 @@ export function ExhibitionLiveScene({
 
       <GuidedTourCamera target={cameraTarget} elevation={levelElevation} onArrive={workTarget ? () => { setWorkTarget(null); workTarget.onArrive?.(); } : undefined} />
 
-      <Player spawn={viewerSpawn} paused={!ready || paused || Boolean(cameraTarget)} elevation={levelElevation} roomWidth={resolvedRoomWidth} roomDepth={resolvedRoomDepth} wallSegments={wallSegments} doors={doors} openDoorIds={openDoorIds} walk={walk} firstFrameYaw={firstFrameYaw} bounds={walkBounds} />
-      <ViewerInputController enabled={ready && !paused && !cameraTarget && !immersive} elevation={levelElevation} walk={walk} limits={limits} />
+      <Player scene={scene} onLevelChange={setVisitorLevelId} spawn={viewerSpawn} paused={!ready || paused || Boolean(cameraTarget)} elevation={levelElevation} roomWidth={resolvedRoomWidth} roomDepth={resolvedRoomDepth} wallSegments={visitorWalls} doors={visitorDoors} openDoorIds={openDoorIds} walk={walk} firstFrameYaw={firstFrameYaw} bounds={walkBounds} />
+      <ViewerInputController enabled={ready && !paused && !cameraTarget && !immersive} elevation={visitorElevation} walk={walk} limits={limits} />
 
       <RoomEnvironment
+        scene={scene}
+        onStairWalk={ready && !paused && !cameraTarget ? (event) => { walk.current = { x: event.point.x, z: event.point.z }; } : undefined}
         waitForAssets
         templateId={roomTemplateId}
         width={resolvedRoomWidth}
         depth={resolvedRoomDepth}
         elevation={levelElevation}
-        levelId={levelId}
+        levelId={visitorLevelId ?? levelId}
         wallColor={wallColor}
         wallSegments={wallSegments}
         doors={doors}
@@ -173,7 +183,7 @@ export function ExhibitionLiveScene({
         <ArtworkMesh
           key={placement.id}
           wallId={placement.wallId}
-          position={[placement.positionX, levelElevation + placement.positionY, placement.positionZ]}
+          position={[placement.positionX, artworkElevation(placement.wallId) + placement.positionY, placement.positionZ]}
           rotation={[
             placement.rotationX * DEGREES_TO_RADIANS,
             placement.rotationY * DEGREES_TO_RADIANS,
@@ -197,7 +207,7 @@ export function ExhibitionLiveScene({
         <ArtworkMesh
           key={`uploaded-${image.id}`}
           wallId={image.wallId}
-          position={[image.positionX, levelElevation + image.positionY, image.positionZ]}
+          position={[image.positionX, artworkElevation(image.wallId) + image.positionY, image.positionZ]}
           rotation={[(image.rotationX ?? 0) * DEGREES_TO_RADIANS, image.rotationY * DEGREES_TO_RADIANS, (image.rotationZ ?? 0) * DEGREES_TO_RADIANS]}
           widthMeters={image.widthMeters}
           heightMeters={image.heightMeters}

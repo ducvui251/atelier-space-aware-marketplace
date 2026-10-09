@@ -1,11 +1,13 @@
 "use client";
 
+import { stairConnection, stairFootprint, pointInPolygon } from "@atelier/contracts";
 import type { ExhibitionSceneDoor, ExhibitionSceneLevel, ExhibitionSceneStair, ExhibitionSceneStyle, ExhibitionSceneWindow, SceneWall } from "@atelier/contracts";
 import { useLoader, type ThreeEvent } from "@react-three/fiber";
 import { Billboard, Text } from "@react-three/drei";
 import { Box3, TextureLoader, Vector3, type Object3D } from "three";
 import { Suspense, useMemo } from "react";
 import { CeilingMesh } from "./CeilingMesh";
+import { isClickDelta } from "./exhibition/viewer-input";
 import { DoorMesh } from "./DoorMesh";
 import { GalleryCeilingStructure, CustomGalleryCeilingStructure } from "./GalleryCeilingStructure";
 import { Lighting } from "./Lighting";
@@ -77,6 +79,7 @@ interface ExhibitionSceneRendererProps {
   waitForAssets?: boolean;
   selectedWallId?: string | null;
   onSelectWall?: (wallId: string) => void;
+  onStairWalk?: (event: ThreeEvent<MouseEvent>) => void;
   onSelectStructure?: (kind: "door" | "window" | "stair", id: string) => void;
   onPaintWallpaper?: (wallId: string) => void;
   wallDrawingEnabled?: boolean;
@@ -105,6 +108,7 @@ export function ExhibitionSceneRenderer({
   selectedWallId,
   onSelectWall,
   onSelectStructure,
+  onStairWalk,
   onPaintWallpaper,
   wallDrawingEnabled = false,
   onWallPointerMove,
@@ -158,30 +162,37 @@ export function ExhibitionSceneRenderer({
     <>
       <color attach="background" args={[sceneStyle.environmentColor]} />
       <Lighting templateId={templateId} style={sceneStyle} />
-      {modelFile ? waitForAssets ? <PremadeRoomModel templateId={templateId} path={`/pre-made-models/${modelFile}`} elevation={level.elevation} /> : <Suspense fallback={null}><PremadeRoomModel templateId={templateId} path={`/pre-made-models/${modelFile}`} elevation={level.elevation} /></Suspense> : null}
-      {roomOption?.decor ? waitForAssets ? <group position={[0, level.elevation, 0]}>{roomOption.decor.map((item, index) => <DecorModel key={`${item.file}-${index}`} {...item} />)}</group> : <Suspense fallback={null}><group position={[0, level.elevation, 0]}>{roomOption.decor.map((item, index) => <DecorModel key={`${item.file}-${index}`} {...item} />)}</group></Suspense> : null}
+      {modelFile ? waitForAssets ? <PremadeRoomModel templateId={templateId} path={`/pre-made-models/${modelFile}`} elevation={levels[0]?.elevation ?? level.elevation} /> : <Suspense fallback={null}><PremadeRoomModel templateId={templateId} path={`/pre-made-models/${modelFile}`} elevation={levels[0]?.elevation ?? level.elevation} /></Suspense> : null}
+      {roomOption?.decor ? waitForAssets ? <group position={[0, levels[0]?.elevation ?? level.elevation, 0]}>{roomOption.decor.map((item, index) => <DecorModel key={`${item.file}-${index}`} {...item} />)}</group> : <Suspense fallback={null}><group position={[0, levels[0]?.elevation ?? level.elevation, 0]}>{roomOption.decor.map((item, index) => <DecorModel key={`${item.file}-${index}`} {...item} />)}</group></Suspense> : null}
       <group>
         {levels.map((sceneLevel, index) => {
           const isEditingLevel = sceneLevel.id === activeLevelId;
-          const isHighlightedLevel = Boolean(previewLevels && previewLevels.length > 1 && isEditingLevel);
-          const floorOpacity = previewLevels && previewLevels.length > 1 && index > 0 ? 0.2 : 1;
+          const editorMode = Boolean(onSelectWall || onSelectStructure || wallDrawingEnabled || onPaintWallpaper);
+          const isHighlightedLevel = Boolean(editorMode && previewLevels && previewLevels.length > 1 && isEditingLevel);
+          const floorOpacity = editorMode && previewLevels && previewLevels.length > 1 && index > 0 ? 0.2 : 1;
           const levelWalls = sceneWalls.filter((wall) => wall.levelId === sceneLevel.id);
           const levelWallIds = new Set(levelWalls.map((wall) => wall.id));
           const levelDoors = doors.filter((door) => door.levelId === sceneLevel.id);
           const levelWindows = windowsToRender.filter((window) => levelWallIds.has(window.wallId));
           const levelRoofLoops = roofLoops.filter((loop) => loop.levelId === sceneLevel.id);
+          const stairScene = { levels, walls: sceneWalls, stairs };
+          const connected = stairs.filter((stair) => stairConnection(stairScene, stair));
+          const holesFor = (loop: DerivedRoofLoop, outgoing: boolean) => connected.filter((stair) => (outgoing ? stair.levelId : stair.toLevelId) === sceneLevel.id).map((stair) => stairFootprint(stair)).filter((points) => points.every((point) => pointInPolygon(point, loop.points)));
+          const floors: DerivedRoofLoop[] = levelRoofLoops.length ? levelRoofLoops : modelFile && sceneLevel.id === levels[0]?.id ? [] : [{ levelId: sceneLevel.id, wallIds: [], points: [[-sceneLevel.floor.width / 2, -sceneLevel.floor.depth / 2], [sceneLevel.floor.width / 2, -sceneLevel.floor.depth / 2], [sceneLevel.floor.width / 2, sceneLevel.floor.depth / 2], [-sceneLevel.floor.width / 2, sceneLevel.floor.depth / 2]], minimumWallHeight: 0, ceilingElevation: sceneLevel.elevation }];
+
 
           return (
             <group key={sceneLevel.id}>
+              {floors.map((loop, floorIndex) => <RoomFloor key={`floor-${floorIndex}`} loop={loop} holes={holesFor(loop, false)} elevation={sceneLevel.elevation} color={sceneStyle.floorColor} map={sceneStyle.floorWallpaper ? wallpaperFloor : concreteTexture} selected={isHighlightedLevel} opacity={floorOpacity} {...floorMaterial} />)}
               {levelRoofLoops.length ? levelRoofLoops.map((loop) => {
                 const rectangle = axisAlignedRectangle(loop.points);
+                const ceilingHoles = holesFor(loop, true);
                 return (
                   <group key={`${loop.levelId}:${loop.wallIds.join("|")}`}>
-                    <RoomFloor loop={loop} elevation={sceneLevel.elevation} color={sceneStyle.floorColor} map={sceneStyle.floorWallpaper ? wallpaperFloor : concreteTexture} selected={isHighlightedLevel} opacity={floorOpacity} {...floorMaterial} />
                     {showCeilings ? (
                       <>
-                        <CeilingMesh loop={loop} color={sceneStyle.ceilingColor} map={sceneStyle.ceilingWallpaper ? wallpaperCeiling : concreteTexture} {...ceilingMaterial} />
-                        {rectangle ? <GalleryCeilingStructure {...rectangle} elevation={loop.ceilingElevation} /> : <CustomGalleryCeilingStructure points={loop.points} elevation={loop.ceilingElevation} />}
+                        <CeilingMesh loop={loop} holes={ceilingHoles} color={sceneStyle.ceilingColor} map={sceneStyle.ceilingWallpaper ? wallpaperCeiling : concreteTexture} {...ceilingMaterial} />
+                        {ceilingHoles.length ? null : rectangle ? <GalleryCeilingStructure {...rectangle} elevation={loop.ceilingElevation} /> : <CustomGalleryCeilingStructure points={loop.points} elevation={loop.ceilingElevation} />}
                       </>
                     ) : null}
                   </group>
@@ -213,7 +224,9 @@ export function ExhibitionSceneRenderer({
               {levelDoors.map((door) => {
                 const wall = levelWalls.find((candidate) => candidate.id === door.wallId);
                 return wall ? (
-                  <group key={door.id} onClick={isEditingLevel && onSelectStructure ? (event) => { event.stopPropagation(); onSelectStructure("door", door.id); } : undefined}><DoorMesh
+                  <group key={door.id}
+                    onPointerDown={isEditingLevel && onSelectStructure ? (event) => { if (event.button === 0 && !event.altKey) event.stopPropagation(); } : undefined}
+                    onClick={isEditingLevel && onSelectStructure ? (event) => { if (event.button !== 0 || event.altKey || !isClickDelta(event.delta)) return; event.stopPropagation(); onSelectStructure("door", door.id); } : undefined}><DoorMesh
                     door={door}
                     wall={wall}
                     levelWalls={levelWalls}
@@ -224,8 +237,10 @@ export function ExhibitionSceneRenderer({
                   /></group>
                 ) : null;
               })}
-              {stairs.filter((stair) => stair.levelId === sceneLevel.id).map((stair) => <group key={stair.id} onClick={isEditingLevel && onSelectStructure ? (event) => { event.stopPropagation(); onSelectStructure("stair", stair.id); } : undefined}><StaircaseMesh stair={stair} elevation={sceneLevel.elevation} /></group>)}
-              {levels.length > 1 ? (
+              {stairs.filter((stair) => stair.levelId === sceneLevel.id).map((stair) => <group key={stair.id}
+                    onPointerDown={isEditingLevel && onSelectStructure ? (event) => { if (event.button === 0 && !event.altKey) event.stopPropagation(); } : undefined}
+                    onClick={(isEditingLevel && onSelectStructure) || onStairWalk ? (event) => { if (event.button !== 0 || event.altKey || !isClickDelta(event.delta)) return; event.stopPropagation(); if (isEditingLevel && onSelectStructure) onSelectStructure("stair", stair.id); else onStairWalk?.(event); } : undefined}><StaircaseMesh stair={stair} elevation={sceneLevel.elevation} rise={stairConnection(stairScene, stair)?.rise} /></group>)}
+              {editorMode && levels.length > 1 ? (
                 <Billboard position={[0, sceneLevel.elevation + 0.1, 0]}>
                   <Text
                     anchorX="center"

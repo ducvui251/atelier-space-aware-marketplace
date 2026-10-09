@@ -594,6 +594,7 @@ const exhibitionSceneStairSchema = z.object({
   type: z.enum(["straight", "l-left", "l-right", "u-left", "u-right"]),
   position: z.tuple([z.number().finite().min(-25).max(25), z.number().finite().min(-25).max(25)]),
   rotationY: z.number().finite().optional(),
+  toLevelId: z.string().trim().min(1).max(64).optional(),
 }).strict();
 const exhibitionSceneGuidedPointSchema = z.object({
   id: z.string().trim().min(1).max(64),
@@ -669,6 +670,9 @@ export const ExhibitionSceneDocumentSchema = z.object({
   scene.stairs?.forEach((stair, index) => {
     if (!levelIds.has(stair.levelId)) {
       context.addIssue({ code: "custom", path: ["stairs", index, "levelId"], message: "stair levelId must reference a level" });
+    }
+    if (stair.toLevelId && (!levelIds.has(stair.toLevelId) || stair.toLevelId === stair.levelId)) {
+      context.addIssue({ code: "custom", path: ["stairs", index, "toLevelId"], message: "stair destination must reference another level" });
     }
   });
   scene.guidedPaths?.forEach((path, pathIndex) => {

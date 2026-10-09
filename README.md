@@ -58,6 +58,10 @@ bash scripts/seed-sample-data.sh 50
 Open [http://localhost:3000](http://localhost:3000). Services listen on `4101`–`4108`
 (see the table below); Postgres on `5432`; RabbitMQ management UI on `15672`.
 
+For live source code and automatic reload in every application container, run
+`pnpm docker:dev` instead of `docker compose up -d`. The shared development setup
+is described in [the local development runbook](runbooks/local-dev.md#live-source-code-in-all-application-containers).
+
 Prefer running the Gateway or a service directly on the host instead of in a container
 (faster iteration)? See "Hybrid development" in `runbooks/local-dev.md`.
 

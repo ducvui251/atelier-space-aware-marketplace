@@ -9,6 +9,7 @@ import {
   UpdateExhibitionPlacementRequestSchema,
   UpdateExhibitionRequestSchema,
   getViewerSpawnError,
+  getSceneStairPlacementError,
   parseBody,
 } from "@atelier/contracts";
 import { ping } from "@atelier/persistence";
@@ -85,6 +86,8 @@ const routes: Record<string, ServiceRouteHandler> = {
   "POST /v1/room-preview/exhibitions": async ({ request, response, correlationId }) => {
     const parsed = parseBody(CreateExhibitionRequestSchema, await readJson(request));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    const stairError = parsed.data.scene ? getSceneStairPlacementError(parsed.data.scene) : null;
+    if (stairError) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: stairError, correlationId, field: "scene.stairs", retryable: false });
     const images = parsed.data.scene?.imagePlacements ?? [];
     const slotError = images.map((item) => gallerySlotPlacementError(parsed.data.roomTemplateId, item, images)).find(Boolean);
     if (slotError) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: slotError, correlationId, field: "scene.imagePlacements", retryable: false });
@@ -115,6 +118,9 @@ const routes: Record<string, ServiceRouteHandler> = {
       const spawnError = scene ? getViewerSpawnError(scene) : null;
       if (spawnError) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: spawnError, correlationId, field: "scene.viewerSpawn", retryable: false });
     }
+    const stairScene = patch.scene ?? existing.scene;
+    const stairError = stairScene && (patch.scene || patch.status === "published") ? getSceneStairPlacementError(stairScene, existing.scene) : null;
+    if (stairError) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: stairError, correlationId, field: "scene.stairs", retryable: false });
     const templateId = patch.roomTemplateId ?? existing.roomTemplateId;
     if (GALLERY_ARTWORK_SLOTS[templateId]) {
       const published = templateId === existing.roomTemplateId ? await listExhibitionPlacements(id) : [];

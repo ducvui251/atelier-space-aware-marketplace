@@ -53,6 +53,8 @@ interface ExhibitionEditorViewportProps {
   onStairTransform?: (id: string, position: [number, number], rotationY: number) => void;
   wallTransformMode?: "translate" | "rotate";
   onWallTransformCommit?: (wallId: string, patch: Partial<ExhibitionSceneWall>) => void;
+  onBeginTransform?: () => void;
+  onEndTransform?: () => void;
   onSelectWall: (wallId: string) => void;
   onPaintWallpaper?: (wallId: string) => void;
   onGroundPointerDown: (point: [number, number]) => boolean;
@@ -176,19 +178,23 @@ function GuidedPointMarkers({ points, elevation, onSelectPoint }: { points: NonN
   ));
 }
 
-function StructureTransformGizmo({ selected, walls, doors, windows, stairs, elevation, mode, onWallCommit, onOpeningMove, onStairTransform }: {
+function StructureTransformGizmo({ selected, walls, doors, windows, stairs, elevation, mode, onWallCommit, onOpeningMove, onStairTransform, onBeginTransform, onEndTransform }: {
   selected: NonNullable<ExhibitionEditorViewportProps["selectedStructure"]>;
   walls: ExhibitionSceneWall[]; doors: ExhibitionSceneDoor[]; windows: ExhibitionSceneWindow[]; stairs: ExhibitionSceneStair[];
   elevation: number; mode: "translate" | "rotate";
   onWallCommit?: ExhibitionEditorViewportProps["onWallTransformCommit"];
   onOpeningMove?: ExhibitionEditorViewportProps["onOpeningMove"];
   onStairTransform?: ExhibitionEditorViewportProps["onStairTransform"];
+  onBeginTransform?: ExhibitionEditorViewportProps["onBeginTransform"];
+  onEndTransform?: ExhibitionEditorViewportProps["onEndTransform"];
 }) {
   const stair = selected.kind === "stair" ? stairs.find((item) => item.id === selected.id) : undefined;
   const opening = (selected.kind === "door" ? doors : windows).find((item) => item.id === selected.id);
   const wall = walls.find((item) => item.id === opening?.wallId);
-  const object = useMemo(() => {
-    const object = new THREE.Object3D();
+  const object = useMemo(() => new THREE.Object3D(), [selected.kind, selected.id]);
+  const changed = useRef(false);
+  const dragging = useRef(false);
+  function syncStructure() {
     if (stair) {
       object.position.set(stair.position[0], elevation + 1, stair.position[1]);
       object.rotation.y = stair.rotationY ?? 0;
@@ -197,50 +203,86 @@ function StructureTransformGizmo({ selected, walls, doors, windows, stairs, elev
       object.position.set(wall.start[0] + (wall.end[0] - wall.start[0]) * opening.along / length, elevation + 1.5, wall.start[1] + (wall.end[1] - wall.start[1]) * opening.along / length);
       object.rotation.y = -Math.atan2(wall.end[1] - wall.start[1], wall.end[0] - wall.start[0]);
     }
-    return object;
-  }, [stair, opening, wall, elevation]);
-  const changed = useRef(false);
-  if (wall && mode === "rotate" && onWallCommit) return <WallTransformGizmo wall={wall} elevation={elevation} mode={mode} onCommit={onWallCommit} />;
+  }
+  useEffect(() => { if (!dragging.current) syncStructure(); }, [object, stair, opening, wall, elevation]);
+
+  function updateStructure() {
+    if (stair) onStairTransform?.(stair.id, [object.position.x, object.position.z], object.rotation.y);
+    else if (wall && opening && selected.kind !== "stair") {
+      const dx = wall.end[0] - wall.start[0]; const dz = wall.end[1] - wall.start[1];
+      onOpeningMove?.(selected.kind, opening.id, ((object.position.x - wall.start[0]) * dx + (object.position.z - wall.start[1]) * dz) / Math.hypot(dx, dz));
+    }
+  }
+
+  if (wall && mode === "rotate" && onWallCommit) return <WallTransformGizmo wall={wall} elevation={elevation} mode={mode} onCommit={onWallCommit} onBegin={onBeginTransform} onEnd={onEndTransform} />;
   if (!stair && !wall) return null;
-  return <TransformControls object={object} mode={mode} space={stair ? "world" : "local"} showX={mode === "translate"} showY={mode === "rotate"} showZ={Boolean(stair) && mode === "translate"} size={0.8}
-    onMouseDown={() => { changed.current = false; }} onObjectChange={() => { changed.current = true; }}
-    onMouseUp={() => {
-      if (!changed.current) return;
-      changed.current = false;
-      if (stair) onStairTransform?.(stair.id, [object.position.x, object.position.z], object.rotation.y);
-      else if (wall && opening && selected.kind !== "stair") {
-        const dx = wall.end[0] - wall.start[0]; const dz = wall.end[1] - wall.start[1];
-        onOpeningMove?.(selected.kind, opening.id, ((object.position.x - wall.start[0]) * dx + (object.position.z - wall.start[1]) * dz) / Math.hypot(dx, dz));
-      }
-    }} />;
+  return <>
+    <primitive object={object} />
+    <TransformControls object={object} mode={mode} space={stair ? "world" : "local"} showX={mode === "translate"} showY={mode === "rotate"} showZ={Boolean(stair) && mode === "translate"} size={0.8}
+      onMouseDown={() => { changed.current = false; dragging.current = true; onBeginTransform?.(); }}
+      onObjectChange={() => {
+        if (!dragging.current) return;
+        changed.current = true;
+        if (onBeginTransform && onEndTransform) updateStructure();
+      }}
+      onMouseUp={() => {
+        if (!dragging.current) return;
+        if (changed.current) updateStructure();
+        dragging.current = false;
+        changed.current = false;
+        syncStructure();
+        onEndTransform?.();
+      }} />
+  </>;
 }
 
-function WallTransformGizmo({ wall, elevation, mode, onCommit }: {
+function WallTransformGizmo({ wall, elevation, mode, onCommit, onBegin, onEnd }: {
   wall: ExhibitionSceneWall;
   elevation: number;
   mode: "translate" | "rotate";
   onCommit: NonNullable<ExhibitionEditorViewportProps["onWallTransformCommit"]>;
+  onBegin?: () => void;
+  onEnd?: () => void;
 }) {
-  const object = useMemo(() => {
-    const object = new THREE.Object3D();
-    object.position.set((wall.start[0] + wall.end[0]) / 2, elevation + wall.height / 2, (wall.start[1] + wall.end[1]) / 2);
-    return object;
-  }, [wall, elevation]);
+  const object = useMemo(() => new THREE.Object3D(), [wall.id]);
   const changed = useRef(false);
-  return <TransformControls object={object} mode={mode} space="world" showX={mode === "translate"} showY={mode === "rotate"} showZ={mode === "translate"} size={0.8}
-    onMouseDown={() => { changed.current = false; }}
-    onObjectChange={() => { changed.current = true; }}
-    onMouseUp={() => {
-      if (!changed.current) return;
-      changed.current = false;
-      const dx = (wall.end[0] - wall.start[0]) / 2;
-      const dz = (wall.end[1] - wall.start[1]) / 2;
-      const cos = Math.cos(object.rotation.y);
-      const sin = Math.sin(object.rotation.y);
-      const x = dx * cos + dz * sin;
-      const z = dz * cos - dx * sin;
-      onCommit(wall.id, { start: [object.position.x - x, object.position.z - z], end: [object.position.x + x, object.position.z + z] });
-    }} />;
+  const dragging = useRef(false);
+  const originalWall = useRef(wall);
+  function syncWall() {
+    object.position.set((wall.start[0] + wall.end[0]) / 2, elevation + wall.height / 2, (wall.start[1] + wall.end[1]) / 2);
+    object.rotation.set(0, 0, 0);
+  }
+  useEffect(() => { if (!dragging.current) syncWall(); }, [object, wall, elevation]);
+
+  function updateWall() {
+    const initial = originalWall.current;
+    const dx = (initial.end[0] - initial.start[0]) / 2;
+    const dz = (initial.end[1] - initial.start[1]) / 2;
+    const cos = Math.cos(object.rotation.y);
+    const sin = Math.sin(object.rotation.y);
+    const x = dx * cos + dz * sin;
+    const z = dz * cos - dx * sin;
+    onCommit(wall.id, { start: [object.position.x - x, object.position.z - z], end: [object.position.x + x, object.position.z + z] });
+  }
+
+  return <>
+    <primitive object={object} />
+    <TransformControls object={object} mode={mode} space="world" showX={mode === "translate"} showY={mode === "rotate"} showZ={mode === "translate"} size={0.8}
+      onMouseDown={() => { originalWall.current = wall; changed.current = false; dragging.current = true; onBegin?.(); }}
+      onObjectChange={() => {
+        if (!dragging.current) return;
+        changed.current = true;
+        if (onBegin && onEnd) updateWall();
+      }}
+      onMouseUp={() => {
+        if (!dragging.current) return;
+        if (changed.current) updateWall();
+        dragging.current = false;
+        changed.current = false;
+        syncWall();
+        onEnd?.();
+      }} />
+  </>;
 }
 
 function GuidedCameraGizmo({
@@ -604,6 +646,8 @@ function ExhibitionEditorScene({
   onOpeningMove,
   onStairTransform,
   onWallTransformCommit,
+  onBeginTransform,
+  onEndTransform,
   onSelectWall,
   onDeselect,
   onPaintWallpaper,
@@ -836,8 +880,8 @@ function ExhibitionEditorScene({
         showCeilings={showCeilings}
         selectedWallId={readOnly ? null : selectedWallId}
         wallDrawingEnabled={!readOnly && tool === "wall"}
-        onSelectStructure={!readOnly && tool === "select" ? onSelectStructure : undefined}
-        onSelectWall={readOnly || tool === "door" || rotationPivotPicking ? undefined : onSelectWall}
+        onSelectStructure={!readOnly && !rotationPivotPicking ? onSelectStructure : undefined}
+        onSelectWall={readOnly || tool === "door" || tool === "window" || rotationPivotPicking ? undefined : onSelectWall}
         onPaintWallpaper={onPaintWallpaper}
         onWallPointerMove={onWallPointerMove}
         onWallPointerDown={onWallPointerDown ?? (readOnly ? undefined : tool === "door" ? onPlaceDoor : tool === "window" ? onPlaceWindow : undefined)}
@@ -865,10 +909,10 @@ function ExhibitionEditorScene({
         onPointerUp={readOnly && !groundPlacementEnabled ? () => undefined : finishGroundDrag}
         onPointerCancel={readOnly && !groundPlacementEnabled ? () => undefined : cancelGroundDrag}
       />
-      {!readOnly && selectedStructure && wallTransformMode ? <StructureTransformGizmo selected={selectedStructure} walls={walls} doors={doors} windows={windows ?? []} stairs={stairs ?? []} elevation={level.elevation} mode={wallTransformMode} onWallCommit={onWallTransformCommit} onOpeningMove={onOpeningMove} onStairTransform={onStairTransform} /> : null}
+      {!readOnly && selectedStructure && wallTransformMode ? <StructureTransformGizmo selected={selectedStructure} walls={walls} doors={doors} windows={windows ?? []} stairs={stairs ?? []} elevation={level.elevation} mode={wallTransformMode} onWallCommit={onWallTransformCommit} onOpeningMove={onOpeningMove} onStairTransform={onStairTransform} onBeginTransform={onBeginTransform} onEndTransform={onEndTransform} /> : null}
       {!readOnly && selectedWallId && wallTransformMode && onWallTransformCommit ? (() => {
         const wall = walls.find((wall) => wall.id === selectedWallId);
-        return wall ? <WallTransformGizmo wall={wall} elevation={level.elevation} mode={wallTransformMode} onCommit={onWallTransformCommit} /> : null;
+        return wall ? <WallTransformGizmo wall={wall} elevation={level.elevation} mode={wallTransformMode} onCommit={onWallTransformCommit} onBegin={onBeginTransform} onEnd={onEndTransform} /> : null;
       })() : null}
       <GuidedPointMarkers points={guidedPoints} elevation={level.elevation} onSelectPoint={onSelectGuidedPoint} />
       {guidedCameraPoint && guidedCameraRotationRef ? <GuidedCameraGizmo point={guidedCameraPoint} elevation={level.elevation} rotationRef={guidedCameraRotationRef} onCommit={onGuidedCameraRotationCommit} mode={guidedCameraMode} onHeightPreview={onGuidedCameraHeightPreview} onMoveCommit={onGuidedCameraMoveCommit} /> : null}

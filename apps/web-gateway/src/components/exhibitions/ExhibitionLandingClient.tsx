@@ -61,6 +61,7 @@ export function ExhibitionLandingClient({ exhibition, creatorName, placedArtwork
     return createPortal(
       <div className="fixed inset-0 z-[45]">
         <ExhibitionViewerLoader
+          scene={exhibition.scene}
           title={exhibition.title}
           roomTemplateId={exhibition.roomTemplateId}
           roomWidth={roomWidth}

@@ -186,6 +186,8 @@ export interface ExhibitionSceneStair {
   type: ExhibitionSceneStairType;
   position: [number, number];
   rotationY?: number;
+  /** Optional destination level. Absent means a legacy decorative stair; yaw remains radians. */
+  toLevelId?: string;
 }
 
 export interface ExhibitionSceneGuidedPoint {
@@ -439,3 +441,5 @@ export * from "./exhibition-spawn.ts";
 export * from "./explore.ts";
 
 export * from "./gallery-artwork-slots.ts";
+
+export * from "./exhibition-stairs.ts";

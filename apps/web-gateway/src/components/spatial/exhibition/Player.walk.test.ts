@@ -83,3 +83,28 @@ it("stays put with no request", () => {
   state.frame?.(null, 0.1);
   expect(camera.position.toArray()).toEqual([0, 1.6, 2.5]);
 });
+
+
+it("moves the camera up and down connected stairs and changes the visitor floor after the landing", () => {
+  state.camera = new PerspectiveCamera();
+  const onLevelChange = vi.fn();
+  const onArrive = vi.fn();
+  const walk = { current: { x: 0, z: 3, onArrive } as WalkRequest | null };
+  const scene = { version: 1 as const, activeLevelId: "lower", walls: [], levels: [
+    { id: "lower", name: "Lower", elevation: 2, floor: { width: 20, depth: 20 } },
+    { id: "upper", name: "Upper", elevation: 6.2, floor: { width: 20, depth: 20 } },
+  ], stairs: [{ id: "stairs", levelId: "lower", toLevelId: "upper", type: "straight" as const, position: [0, 0] as [number, number] }] };
+  Player({ scene, roomWidth: 20, roomDepth: 20, elevation: 2, spawn: { levelId: "lower", position: [0, -3] }, onLevelChange, walk });
+  for (let frame = 0; frame < 10; frame++) state.frame?.(null, 0.1);
+  expect(state.camera.position.y).toBeGreaterThan(3.6);
+  expect(state.camera.position.y).toBeLessThan(7.8);
+  for (let frame = 0; frame < 12; frame++) state.frame?.(null, 0.1);
+  expect(state.camera.position.y).toBeCloseTo(7.8);
+  expect(state.camera.position.z).toBeCloseTo(3);
+  expect(onLevelChange).toHaveBeenLastCalledWith("upper");
+  expect(onArrive).toHaveBeenCalledOnce();
+  walk.current = { x: 0, z: -3 };
+  for (let frame = 0; frame < 22; frame++) state.frame?.(null, 0.1);
+  expect(state.camera.position.y).toBeCloseTo(3.6);
+  expect(onLevelChange).toHaveBeenLastCalledWith("lower");
+});

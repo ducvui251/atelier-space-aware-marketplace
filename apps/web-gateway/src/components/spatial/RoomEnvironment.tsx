@@ -1,7 +1,7 @@
 "use client";
 
 import { EXHIBITION_BUILDER_ROOM_TEMPLATE_ID } from "@atelier/contracts";
-import type { ExhibitionSceneDoor, ExhibitionSceneLevel, ExhibitionSceneStair, ExhibitionSceneStyle, ExhibitionSceneWindow, SceneWall } from "@atelier/contracts";
+import type { ExhibitionSceneDocument, ExhibitionSceneDoor, ExhibitionSceneLevel, ExhibitionSceneStair, ExhibitionSceneStyle, ExhibitionSceneWindow, SceneWall } from "@atelier/contracts";
 import { useMemo } from "react";
 import type { ThreeEvent } from "@react-three/fiber";
 import { ExhibitionSceneRenderer } from "./ExhibitionSceneRenderer";
@@ -14,6 +14,8 @@ export const ROOM_DEPTH = EXHIBITION_BOX_DEPTH;
 export const ROOM_HEIGHT = EXHIBITION_BOX_HEIGHT;
 
 interface RoomEnvironmentProps {
+  scene?: ExhibitionSceneDocument;
+  onStairWalk?: (event: ThreeEvent<MouseEvent>) => void;
   templateId?: string;
   waitForAssets?: boolean;
   width?: number;
@@ -35,6 +37,7 @@ interface RoomEnvironmentProps {
 
 /** Adapts the legacy rectangular room props to the shared scene renderer. */
 export function RoomEnvironment({
+  scene, onStairWalk,
   waitForAssets = false,
   templateId = EXHIBITION_BUILDER_ROOM_TEMPLATE_ID,
   width,
@@ -74,11 +77,13 @@ export function RoomEnvironment({
   return (
     <ExhibitionSceneRenderer
       waitForAssets={waitForAssets}
-      level={level}
-      walls={walls}
-      doors={doors}
-      windows={windows}
-      stairs={stairs}
+      level={scene?.levels.find((item) => item.id === levelId) ?? level}
+      levels={scene?.levels}
+      walls={scene?.walls ?? walls}
+      doors={scene?.doors ?? doors}
+      windows={scene?.windows ?? windows}
+      stairs={scene?.stairs ?? stairs}
+      onStairWalk={onStairWalk}
       templateId={templateId}
       style={resolvedStyle}
       showCeilings={!roomOption?.modelFile}

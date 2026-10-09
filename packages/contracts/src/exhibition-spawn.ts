@@ -1,3 +1,4 @@
+import { distanceToStair } from "./exhibition-stairs.ts";
 import type { ExhibitionSceneDocument, ExhibitionViewerSpawn } from "./index.ts";
 
 export const VIEWER_RADIUS = 0.35;
@@ -15,6 +16,7 @@ export function getViewerSpawnError(scene: ExhibitionSceneDocument, spawn = scen
     const along = lengthSquared ? Math.max(0, Math.min(1, ((x - wall.start[0]) * dx + (z - wall.start[1]) * dz) / lengthSquared)) : 0;
     if (Math.hypot(x - wall.start[0] - along * dx, z - wall.start[1] - along * dz) < VIEWER_RADIUS + wall.thickness / 2) return "Move Viewer Start away from the wall.";
   }
+  if (scene.stairs?.some((stair) => (stair.levelId === level.id || stair.toLevelId === level.id) && distanceToStair(stair, [x, z]) < VIEWER_RADIUS)) return "Move Viewer Start away from stairs and floor openings.";
   return null;
 }
 
