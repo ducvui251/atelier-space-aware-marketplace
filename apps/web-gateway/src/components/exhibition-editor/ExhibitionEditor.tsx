@@ -269,6 +269,14 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
     };
   }, [id, reloadToken]);
 
+  const deleteSelection = useCallback(() => {
+    if (selectedStructure?.kind === "door") dispatch({ type: "delete-door", doorId: selectedStructure.id });
+    else if (selectedStructure?.kind === "window") dispatch({ type: "delete-window", windowId: selectedStructure.id });
+    else if (selectedStructure?.kind === "stair") dispatch({ type: "delete-stair", stairId: selectedStructure.id });
+    else dispatch({ type: "delete-selected" });
+    setSelectedStructure(null);
+  }, [selectedStructure]);
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (previewMode) return;
@@ -301,7 +309,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeStep, state.selectedWallId, selectedStructure, previewMode]);
+  }, [activeStep, state.selectedWallId, selectedStructure, previewMode, deleteSelection]);
 
   const activeLevel = state.scene.levels.find((level) => level.id === state.scene.activeLevelId) ?? state.scene.levels[0];
   const activeWalls = useMemo(
@@ -385,13 +393,6 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
     if (selectedStructure && !selectedDoor && !selectedWindow && !selectedStair) setSelectedStructure(null);
   }, [selectedStructure, selectedDoor, selectedWindow, selectedStair]);
 
-  function deleteSelection() {
-    if (selectedStructure?.kind === "door") dispatch({ type: "delete-door", doorId: selectedStructure.id });
-    else if (selectedStructure?.kind === "window") dispatch({ type: "delete-window", windowId: selectedStructure.id });
-    else if (selectedStructure?.kind === "stair") dispatch({ type: "delete-stair", stairId: selectedStructure.id });
-    else dispatch({ type: "delete-selected" });
-    setSelectedStructure(null);
-  }
 
   function selectStructure(kind: "door" | "window" | "stair", id: string) {
     setSelectedStructure({ kind, id });

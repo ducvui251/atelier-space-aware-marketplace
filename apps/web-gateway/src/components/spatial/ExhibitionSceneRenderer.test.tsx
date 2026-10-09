@@ -15,6 +15,20 @@ vi.mock("@react-three/fiber", async (importOriginal) => {
 vi.mock("./concrete-texture", () => ({ useConcreteTexture: () => undefined }));
 afterEach(() => vi.unstubAllGlobals());
 
+type TestClick = { button: number; altKey: boolean; delta: number; stopPropagation: () => void; point?: { x: number; z: number } };
+interface SceneElementProps {
+  children?: React.ReactNode;
+  onClick?: (event: TestClick) => void;
+  onPointerDown?: (event: Pick<TestClick, "button" | "altKey" | "stopPropagation">) => void;
+  holes?: [number, number][][];
+  opacity?: number;
+  selected?: boolean;
+  rise?: number;
+  path?: string;
+  elevation?: number;
+}
+
+
 it("selects doors and stairs only on LMB clicks and blocks placement behind them", () => {
   vi.stubGlobal("React", React);
   const scene = createDefaultScene();
@@ -25,10 +39,10 @@ it("selects doors and stairs only on LMB clicks and blocks placement behind them
     doors: [{ id: "door", levelId: level.id, wallId: "wall", type: "single", along: 2 }],
     stairs: [{ id: "stair", levelId: level.id, type: "straight", position: [0, 0] }], onSelectStructure,
   });
-  const selectable: React.ReactElement<any>[] = [];
+  const selectable: React.ReactElement<SceneElementProps>[] = [];
   function visit(node: React.ReactNode) {
     if (Array.isArray(node)) { node.forEach(visit); return; }
-    if (!React.isValidElement<{ children?: React.ReactNode; onClick?: unknown }>(node)) return;
+    if (!React.isValidElement<SceneElementProps>(node)) return;
     if (node.type === "group" && node.props.onClick) selectable.push(node);
     visit(node.props.children);
   }
@@ -36,15 +50,15 @@ it("selects doors and stairs only on LMB clicks and blocks placement behind them
   expect(selectable).toHaveLength(2);
   for (const group of selectable) {
     const stopPropagation = vi.fn();
-    group.props.onPointerDown({ button: 0, altKey: false, stopPropagation });
+    group.props.onPointerDown!({ button: 0, altKey: false, stopPropagation });
     expect(stopPropagation).toHaveBeenCalledOnce();
-    for (const [button, altKey, delta] of [[2, false, 0], [0, true, 0], [0, false, 20]]) {
-      group.props.onClick({ button, altKey, delta, stopPropagation });
+    for (const [button, altKey, delta] of [[2, false, 0], [0, true, 0], [0, false, 20]] as const) {
+      group.props.onClick!({ button, altKey, delta, stopPropagation });
     }
     expect(onSelectStructure).not.toHaveBeenCalled();
   }
-  selectable[0].props.onClick({ button: 0, altKey: false, delta: 0, stopPropagation: vi.fn() });
-  selectable[1].props.onClick({ button: 0, altKey: false, delta: 0, stopPropagation: vi.fn() });
+  selectable[0].props.onClick!({ button: 0, altKey: false, delta: 0, stopPropagation: vi.fn() });
+  selectable[1].props.onClick!({ button: 0, altKey: false, delta: 0, stopPropagation: vi.fn() });
   expect(onSelectStructure.mock.calls).toEqual([["door", "door"], ["stair", "stair"]]);
 });
 
@@ -63,23 +77,23 @@ it("cuts stair openings from upper floors and lower ceilings, keeps viewer floor
   const onStairWalk = vi.fn();
   const tree = ExhibitionSceneRenderer({ level, levels: scene.levels, walls: scene.walls,
     stairs: [{ id: "stairs", levelId: level.id, toLevelId: "upper", type: "straight", position: [0, 0] }], onStairWalk });
-  const elements: React.ReactElement<any>[] = [];
+  const elements: React.ReactElement<SceneElementProps>[] = [];
   function visit(node: React.ReactNode) {
     if (Array.isArray(node)) { node.forEach(visit); return; }
-    if (!React.isValidElement<{ children?: React.ReactNode }>(node)) return;
+    if (!React.isValidElement<SceneElementProps>(node)) return;
     elements.push(node); visit(node.props.children);
   }
   visit(tree);
   const floors = elements.filter((item) => item.type === RoomFloor);
   const ceilings = elements.filter((item) => item.type === CeilingMesh);
-  expect(floors.map((item) => item.props.holes.length)).toEqual([0, 1]);
-  expect(ceilings.map((item) => item.props.holes.length)).toEqual([1, 0]);
+  expect(floors.map((item) => item.props.holes!.length)).toEqual([0, 1]);
+  expect(ceilings.map((item) => item.props.holes!.length)).toEqual([1, 0]);
   expect(floors.every((item) => item.props.opacity === 1 && !item.props.selected)).toBe(true);
   const stairs = elements.find((item) => item.type === StaircaseMesh)!;
   expect(stairs.props.rise).toBe(4.2);
   const selectable = elements.find((item) => item.type === "group" && item.props.onClick)!;
   const event = { button: 0, altKey: false, delta: 0, point: { x: 0, z: 1 }, stopPropagation: vi.fn() };
-  selectable.props.onClick(event);
+  selectable.props.onClick!(event);
   expect(onStairWalk).toHaveBeenCalledWith(event);
 });
 
@@ -103,7 +117,7 @@ it("leaves actual raycastable holes and makes the last tread meet the destinatio
   }
   for (const type of ["straight", "l-left", "l-right", "u-left", "u-right"] as const) {
     const mesh = StaircaseMesh({ stair: { id: "stairs", levelId: "lower", type, position: [0, 0] }, elevation: 2, rise: 4.2 });
-    const treads = React.Children.toArray(mesh.props.children) as React.ReactElement<any>[];
+    const treads = React.Children.toArray(mesh.props.children) as React.ReactElement<{ position: [number, number, number]; size: [number, number, number] }>[];
     const last = treads.at(-1)!;
     expect(last.props.position[1] + last.props.size[1] / 2).toBeCloseTo(4.2);
     expect(mesh.props.position[1]).toBe(2);
@@ -116,10 +130,10 @@ it("keeps the imported gallery on its original floor when the visitor changes le
   const lower = { id: "lower", name: "Lower", elevation: 2, floor: { width: 50, depth: 50 } };
   const upper = { ...lower, id: "upper", elevation: 6.2 };
   const tree = ExhibitionSceneRenderer({ level: upper, levels: [lower, upper], walls: [], templateId: "art-gallery", waitForAssets: true });
-  const elements: React.ReactElement<any>[] = [];
+  const elements: React.ReactElement<SceneElementProps>[] = [];
   function visit(node: React.ReactNode) {
     if (Array.isArray(node)) { node.forEach(visit); return; }
-    if (!React.isValidElement<{ children?: React.ReactNode }>(node)) return;
+    if (!React.isValidElement<SceneElementProps>(node)) return;
     elements.push(node); visit(node.props.children);
   }
   visit(tree);

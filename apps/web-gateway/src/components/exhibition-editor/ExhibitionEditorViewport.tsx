@@ -191,10 +191,10 @@ function StructureTransformGizmo({ selected, walls, doors, windows, stairs, elev
   const stair = selected.kind === "stair" ? stairs.find((item) => item.id === selected.id) : undefined;
   const opening = (selected.kind === "door" ? doors : windows).find((item) => item.id === selected.id);
   const wall = walls.find((item) => item.id === opening?.wallId);
-  const object = useMemo(() => new THREE.Object3D(), [selected.kind, selected.id]);
+  const object = useMemo(() => new THREE.Object3D(), []);
   const changed = useRef(false);
   const dragging = useRef(false);
-  function syncStructure() {
+  const syncStructure = useCallback(() => {
     if (stair) {
       object.position.set(stair.position[0], elevation + 1, stair.position[1]);
       object.rotation.y = stair.rotationY ?? 0;
@@ -203,8 +203,8 @@ function StructureTransformGizmo({ selected, walls, doors, windows, stairs, elev
       object.position.set(wall.start[0] + (wall.end[0] - wall.start[0]) * opening.along / length, elevation + 1.5, wall.start[1] + (wall.end[1] - wall.start[1]) * opening.along / length);
       object.rotation.y = -Math.atan2(wall.end[1] - wall.start[1], wall.end[0] - wall.start[0]);
     }
-  }
-  useEffect(() => { if (!dragging.current) syncStructure(); }, [object, stair, opening, wall, elevation]);
+  }, [object, stair, opening, wall, elevation]);
+  useEffect(() => { if (!dragging.current) syncStructure(); }, [syncStructure]);
 
   function updateStructure() {
     if (stair) onStairTransform?.(stair.id, [object.position.x, object.position.z], object.rotation.y);
@@ -214,7 +214,7 @@ function StructureTransformGizmo({ selected, walls, doors, windows, stairs, elev
     }
   }
 
-  if (wall && mode === "rotate" && onWallCommit) return <WallTransformGizmo wall={wall} elevation={elevation} mode={mode} onCommit={onWallCommit} onBegin={onBeginTransform} onEnd={onEndTransform} />;
+  if (wall && mode === "rotate" && onWallCommit) return <WallTransformGizmo key={wall.id} wall={wall} elevation={elevation} mode={mode} onCommit={onWallCommit} onBegin={onBeginTransform} onEnd={onEndTransform} />;
   if (!stair && !wall) return null;
   return <>
     <primitive object={object} />
@@ -244,15 +244,15 @@ function WallTransformGizmo({ wall, elevation, mode, onCommit, onBegin, onEnd }:
   onBegin?: () => void;
   onEnd?: () => void;
 }) {
-  const object = useMemo(() => new THREE.Object3D(), [wall.id]);
+  const object = useMemo(() => new THREE.Object3D(), []);
   const changed = useRef(false);
   const dragging = useRef(false);
   const originalWall = useRef(wall);
-  function syncWall() {
+  const syncWall = useCallback(() => {
     object.position.set((wall.start[0] + wall.end[0]) / 2, elevation + wall.height / 2, (wall.start[1] + wall.end[1]) / 2);
     object.rotation.set(0, 0, 0);
-  }
-  useEffect(() => { if (!dragging.current) syncWall(); }, [object, wall, elevation]);
+  }, [object, wall, elevation]);
+  useEffect(() => { if (!dragging.current) syncWall(); }, [syncWall]);
 
   function updateWall() {
     const initial = originalWall.current;
@@ -909,10 +909,10 @@ function ExhibitionEditorScene({
         onPointerUp={readOnly && !groundPlacementEnabled ? () => undefined : finishGroundDrag}
         onPointerCancel={readOnly && !groundPlacementEnabled ? () => undefined : cancelGroundDrag}
       />
-      {!readOnly && selectedStructure && wallTransformMode ? <StructureTransformGizmo selected={selectedStructure} walls={walls} doors={doors} windows={windows ?? []} stairs={stairs ?? []} elevation={level.elevation} mode={wallTransformMode} onWallCommit={onWallTransformCommit} onOpeningMove={onOpeningMove} onStairTransform={onStairTransform} onBeginTransform={onBeginTransform} onEndTransform={onEndTransform} /> : null}
+      {!readOnly && selectedStructure && wallTransformMode ? <StructureTransformGizmo key={`${selectedStructure.kind}:${selectedStructure.id}`} selected={selectedStructure} walls={walls} doors={doors} windows={windows ?? []} stairs={stairs ?? []} elevation={level.elevation} mode={wallTransformMode} onWallCommit={onWallTransformCommit} onOpeningMove={onOpeningMove} onStairTransform={onStairTransform} onBeginTransform={onBeginTransform} onEndTransform={onEndTransform} /> : null}
       {!readOnly && selectedWallId && wallTransformMode && onWallTransformCommit ? (() => {
         const wall = walls.find((wall) => wall.id === selectedWallId);
-        return wall ? <WallTransformGizmo wall={wall} elevation={level.elevation} mode={wallTransformMode} onCommit={onWallTransformCommit} onBegin={onBeginTransform} onEnd={onEndTransform} /> : null;
+        return wall ? <WallTransformGizmo key={wall.id} wall={wall} elevation={level.elevation} mode={wallTransformMode} onCommit={onWallTransformCommit} onBegin={onBeginTransform} onEnd={onEndTransform} /> : null;
       })() : null}
       <GuidedPointMarkers points={guidedPoints} elevation={level.elevation} onSelectPoint={onSelectGuidedPoint} />
       {guidedCameraPoint && guidedCameraRotationRef ? <GuidedCameraGizmo point={guidedCameraPoint} elevation={level.elevation} rotationRef={guidedCameraRotationRef} onCommit={onGuidedCameraRotationCommit} mode={guidedCameraMode} onHeightPreview={onGuidedCameraHeightPreview} onMoveCommit={onGuidedCameraMoveCommit} /> : null}

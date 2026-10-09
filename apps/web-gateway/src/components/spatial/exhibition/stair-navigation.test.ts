@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stairRoute, stairWorldPoint, type ExhibitionSceneDocument, type ExhibitionSceneStair } from "@atelier/contracts";
+import { stairRoute, type ExhibitionSceneDocument, type ExhibitionSceneStair } from "@atelier/contracts";
 import { createStairNavigation, type StairNavigationPosition } from "./stair-navigation";
 
 const scene: ExhibitionSceneDocument = {
