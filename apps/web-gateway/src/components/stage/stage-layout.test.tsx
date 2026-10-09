@@ -60,13 +60,15 @@ it("the white-out veil renders on stage and non-stage routes alike (it must outl
 const hrefOf = (html: string, cls: string) =>
   html.match(new RegExp(`<a[^>]*class="${cls}"[^>]*>`))?.[0].match(/href="([^"]*)"/)?.[1] ?? null;
 
-// route, CTA href (null = the door button), Back href (null = first room), counter
+// route, CTA href (null = the door button), Back href (null = first room)
 it.each([
-  ["/", "/artworks", null, "01"],
-  ["/artworks", "/artists", "/", "02"],
-  ["/artists", "/exhibitions", "/artworks", "03"],
-  ["/exhibitions", null, "/artists", "04"],
-])("%s: CTA %s, Back %s, counter %s", (route, cta, back, count) => {
+  ["/", "/artworks", null],
+  ["/artworks", "/artists", "/"],
+  ["/artists", "/exhibitions", "/artworks"],
+  ["/exhibitions", null, "/artists"],
+  ["/rooms", "/collections", "/exhibitions"],
+  ["/collections", "/artworks", "/rooms"],
+])("%s: CTA %s, Back %s", (route, cta, back) => {
   const html = render(route);
   expect(hrefOf(html, "stage-cta")).toBe(cta);
   expect(hrefOf(html, "stage-back")).toBe(back);
@@ -76,9 +78,8 @@ it.each([
     expect(html).toMatch(new RegExp(`<a[^>]*class="stage-back"[^>]*aria-label="Back to ${label}"[^>]*>`));
   }
   if (!cta) expect(html).toMatch(/<button[^>]*class="stage-cta"[^>]*>/);
-  expect(html).toMatch(new RegExp(`class="stage-count"[^>]*><span>${count}</span>`));
   // Back and the CTA live in the copy, so they hide and go inert with it during travel
-  const copy = html.match(/<div class="stage-copy".*?<div class="stage-count"/)?.[0] ?? "";
+  const copy = html.match(/<div class="stage-copy".*/)?.[0] ?? "";
   expect(copy).toContain(back ? 'class="stage-back"' : 'class="stage-cta"');
 });
 

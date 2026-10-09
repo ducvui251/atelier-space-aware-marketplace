@@ -66,3 +66,20 @@ describe("shot", () => {
     expect(shot(home, 1.5)).toEqual(shot(home, 1));
   });
 });
+
+describe("shot as a rush (one hop of a fast fly-through)", () => {
+  const arch = { cx: 0.5, cy: 0.47, w: 0.1, h: 0.3 };
+  it("moves at a constant rate, never settles and is blurred in motion only", () => {
+    const calm = shot(arch, 0.5), rush = shot(arch, 0.5, { rush: true });
+    expect(rush.settle).toBe(1);
+    expect(shot(arch, 0, { rush: true }).blurPx).toBeCloseTo(3, 9);
+    expect(shot(arch, 0.5, { rush: true }).blurPx).toBeCloseTo(9, 9);
+    expect(calm.blurPx).toBe(0);
+    // linear in t up to .9: equal steps of t give equal steps of the exponent
+    const z = (t: number) => Math.log(shot(arch, t, { rush: true }).scale) / Math.log(1 / arch.h);
+    expect(z(0.3) - z(0.15)).toBeCloseTo(z(0.6) - z(0.45), 9);
+    expect(z(0.9)).toBeCloseTo(1, 9);
+    expect(z(1)).toBeCloseTo(1, 9);
+  });
+});
+

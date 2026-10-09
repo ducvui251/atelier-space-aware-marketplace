@@ -132,13 +132,6 @@ export function StageMain({ children }: { children: React.ReactNode }) {
                 )}
               </div>
             </div>
-            <div className="stage-count" aria-hidden="true">
-              <span>{`0${shown + 1}`}</span>
-              <i>
-                <b style={{ transform: `scaleX(${(shown + 1) / STAGE_ROOMS.length})` }} />
-              </i>
-              <span>{`0${STAGE_ROOMS.length}`}</span>
-            </div>
           </div>
         </div>
       )}

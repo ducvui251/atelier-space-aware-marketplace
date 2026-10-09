@@ -105,3 +105,15 @@ it("veil up: opaque white that blocks clicks, also once the stage is off (the la
   expect(veilStyle(view({ room: 3, veil: true }))).toEqual({ ...ON_VEIL, opacity: 1 });
   expect(veilStyle(view({ room: null, copyRoom: null, veil: true }))).toEqual({ ...ON_VEIL, opacity: 1 });
 });
+
+it("a rush hop is blurred and moves at constant speed, a calm hop is not blurred", () => {
+  const rush = layerStyles(view({ room: 0, hop: { outer: 1, inner: 2, t: 0.5, rush: true } }))!;
+  const s = shot(STAGE_ROOMS[1].arch, 0.5, { rush: true });
+  expect(rush.walls.filter).toBe(`blur(${s.blurPx}px)`);
+  expect(rush.full.filter).toBe(`blur(${s.blurPx}px)`);
+  expect(rush.walls.transform).toBe(`translate(${s.translateXPct}%, ${s.translateYPct}%) scale(${s.scale})`);
+  expect(rush.full.transform).toBe("scale(1)"); // no settle during a rush
+  const calm = layerStyles(view({ room: 0, hop: { outer: 1, inner: 2, t: 0.5 } }))!;
+  expect(calm.walls.filter).toBeUndefined();
+  expect(calm.full.filter).toBeUndefined();
+});

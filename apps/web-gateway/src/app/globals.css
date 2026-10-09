@@ -519,7 +519,7 @@
   color: var(--primary-foreground);
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
 }
-/* secondary: the glass ghost buttons (same material as the counter) */
+/* secondary: the glass ghost buttons (glass material) */
 .stage-back,
 .stage-ghost {
   border: 1px solid rgb(255 255 255 / 0.26);
@@ -545,42 +545,6 @@
 .stage-ghost:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
-}
-/* room counter "01 —— 04" on glass; the bar fills with scaleX */
-.stage-count {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 14px;
-  padding: 12px 18px;
-  border: 1px solid rgb(255 255 255 / 0.26);
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.1);
-  -webkit-backdrop-filter: blur(18px) saturate(1.5);
-  backdrop-filter: blur(18px) saturate(1.5);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 12px 40px rgb(0 0 0 / 0.28);
-  font-size: 13px;
-  letter-spacing: 0.2em;
-}
-.stage-count i {
-  position: relative;
-  display: block;
-  width: 56px;
-  height: 1px;
-  background: rgb(255 255 255 / 0.35);
-}
-.stage-count b {
-  position: absolute;
-  inset: -1px 0 auto;
-  height: 3px;
-  background: #fff;
-  transform-origin: left;
-  transition: transform 600ms var(--ease-arrive);
-}
-@media (max-width: 47.99rem) {
-  .stage-count {
-    display: none;
-  }
 }
 /* the page itself, scrolling up over the fixed photo with no paper of its own */
 .stage-sheet {

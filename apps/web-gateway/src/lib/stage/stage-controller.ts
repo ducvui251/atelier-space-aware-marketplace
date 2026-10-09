@@ -1,6 +1,6 @@
 export type StageView = {
   room: number | null; // base still; null = stage off
-  hop: { outer: number; inner: number; t: number } | null; // outer = lower index; t 0..1 along outer→inner (reverse travel plays t 1→0)
+  hop: { outer: number; inner: number; t: number; rush?: true } | null; // outer = lower index; t 0..1 along outer→inner (reverse travel plays t 1→0)
   crossfade: { from: number; to: number; t: number } | null;
   copy: "visible" | "hidden";
   copyRoom: number | null;
@@ -14,14 +14,14 @@ export type StageOptions = {
   doorMs?: number;
   arriveMs?: number; // the component runs the arrival; listed so all timings share one options type
   fadeMs?: number;
-  skipFadeMs?: number; // a jump over one or more rooms dissolves instead of walking through each one
+  rushHopMs?: number; // a jump over several rooms flies through each one this fast, without stopping
   veilMs?: number; // the veil stays this long after the landing route commits
   failsafeMs?: number; // also caps the veil, counted from the end of the door shot
   mode?: () => "full" | "fade";
 };
 
 // One leg of a trip: "exit" waits in `from` while the copy leaves; "hop" walks through one arch; "fade" cross-fades.
-type Segment = { kind: "exit" | "hop" | "fade"; from: number; to: number; ms: number };
+type Segment = { kind: "exit" | "hop" | "fade"; from: number; to: number; ms: number; rush?: true };
 
 const OFF: StageView = { room: null, hop: null, crossfade: null, copy: "hidden", copyRoom: null, door: null, veil: false };
 
@@ -30,7 +30,7 @@ export function createStageController({
   hopMs = 1700,
   doorMs = 1900,
   fadeMs = 200,
-  skipFadeMs = 520,
+  rushHopMs = 340,
   veilMs = 300,
   failsafeMs = 8000,
   mode = () => "full",
@@ -62,9 +62,11 @@ export function createStageController({
   function moves(from: number, to: number): Segment[] {
     if (from === to) return [];
     if (mode() === "fade") return [{ kind: "fade", from, to, ms: fadeMs }];
-    // Only the next room along the axis is a walk; skipping rooms is one soft dissolve straight to the tab.
-    if (Math.abs(to - from) > 1) return [{ kind: "fade", from, to, ms: skipFadeMs }];
-    return [{ kind: "hop", from, to, ms: hopMs }];
+    // The next room along the axis is a calm walk through the arch; skipping rooms is a fast fly-through of each one.
+    const step = to > from ? 1 : -1;
+    const count = Math.abs(to - from);
+    if (count === 1) return [{ kind: "hop", from, to, ms: hopMs }];
+    return Array.from({ length: count }, (_, i) => ({ kind: "hop", from: from + i * step, to: from + (i + 1) * step, ms: rushHopMs, rush: true }));
   }
 
   return {
@@ -113,7 +115,7 @@ export function createStageController({
       const forward = seg.to > seg.from;
       return {
         room: seg.from,
-        hop: seg.kind === "hop" ? { outer: forward ? seg.from : seg.to, inner: forward ? seg.to : seg.from, t: forward ? p : 1 - p } : null,
+        hop: seg.kind === "hop" ? { outer: forward ? seg.from : seg.to, inner: forward ? seg.to : seg.from, t: forward ? p : 1 - p, ...(seg.rush ? { rush: true as const } : {}) } : null,
         crossfade: seg.kind === "fade" ? { from: seg.from, to: seg.to, t: p } : null,
         copy: "hidden",
         copyRoom,
