@@ -1,6 +1,6 @@
 export type StageView = {
   room: number | null; // base still; null = stage off
-  hop: { outer: number; inner: number; t: number; rush?: true } | null; // outer = lower index; t 0..1 along outer→inner (reverse travel plays t 1→0)
+  hop: { outer: number; inner: number; t: number; rush?: { i: number; n: number; p: number } } | null; // outer = lower index; t 0..1 along outer→inner (reverse travel plays t 1→0)
   crossfade: { from: number; to: number; t: number } | null;
   copy: "visible" | "hidden";
   copyRoom: number | null;
@@ -21,7 +21,7 @@ export type StageOptions = {
 };
 
 // One leg of a trip: "exit" waits in `from` while the copy leaves; "hop" walks through one arch; "fade" cross-fades.
-type Segment = { kind: "exit" | "hop" | "fade"; from: number; to: number; ms: number; rush?: true };
+type Segment = { kind: "exit" | "hop" | "fade"; from: number; to: number; ms: number; rush?: { i: number; n: number } };
 
 const OFF: StageView = { room: null, hop: null, crossfade: null, copy: "hidden", copyRoom: null, door: null, veil: false };
 
@@ -30,7 +30,7 @@ export function createStageController({
   hopMs = 1700,
   doorMs = 1900,
   fadeMs = 200,
-  rushHopMs = 340,
+  rushHopMs = 100,
   veilMs = 300,
   failsafeMs = 8000,
   mode = () => "full",
@@ -66,7 +66,7 @@ export function createStageController({
     const step = to > from ? 1 : -1;
     const count = Math.abs(to - from);
     if (count === 1) return [{ kind: "hop", from, to, ms: hopMs }];
-    return Array.from({ length: count }, (_, i) => ({ kind: "hop", from: from + i * step, to: from + (i + 1) * step, ms: rushHopMs, rush: true }));
+    return Array.from({ length: count }, (_, i) => ({ kind: "hop", from: from + i * step, to: from + (i + 1) * step, ms: rushHopMs, rush: { i, n: count } }));
   }
 
   return {
@@ -115,7 +115,7 @@ export function createStageController({
       const forward = seg.to > seg.from;
       return {
         room: seg.from,
-        hop: seg.kind === "hop" ? { outer: forward ? seg.from : seg.to, inner: forward ? seg.to : seg.from, t: forward ? p : 1 - p, ...(seg.rush ? { rush: true as const } : {}) } : null,
+        hop: seg.kind === "hop" ? { outer: forward ? seg.from : seg.to, inner: forward ? seg.to : seg.from, t: forward ? p : 1 - p, ...(seg.rush ? { rush: { ...seg.rush, p } } : {}) } : null,
         crossfade: seg.kind === "fade" ? { from: seg.from, to: seg.to, t: p } : null,
         copy: "hidden",
         copyRoom,

@@ -67,19 +67,26 @@ describe("shot", () => {
   });
 });
 
-describe("shot as a rush (one hop of a fast fly-through)", () => {
+describe("shot as a rush (one hop of a fast jump over several rooms)", () => {
   const arch = { cx: 0.5, cy: 0.47, w: 0.1, h: 0.3 };
-  it("moves at a constant rate, never settles and is blurred in motion only", () => {
-    const calm = shot(arch, 0.5), rush = shot(arch, 0.5, { rush: true });
-    expect(rush.settle).toBe(1);
-    expect(shot(arch, 0, { rush: true }).blurPx).toBeCloseTo(3, 9);
-    expect(shot(arch, 0.5, { rush: true }).blurPx).toBeCloseTo(9, 9);
-    expect(calm.blurPx).toBe(0);
-    // linear in t up to .9: equal steps of t give equal steps of the exponent
-    const z = (t: number) => Math.log(shot(arch, t, { rush: true }).scale) / Math.log(1 / arch.h);
+  const at = (t: number, g: number, n: number) => shot(arch, t, { rush: { g, n } });
+
+  it("is sharp in the first and the last room and heavily blurred in between", () => {
+    expect(at(0, 0, 3).blurPx).toBe(0); // leaving the first room
+    expect(at(1, 1, 3).blurPx).toBe(0); // arriving in the last
+    expect(at(0.5, 0.5, 3).blurPx).toBe(22); // the middle of the jump: nothing readable
+    expect(at(0.5, 1 / 3, 3).blurPx).toBe(22);
+    expect(at(0.5, 0.25, 3).blurPx).toBeGreaterThan(0);
+    expect(at(0.5, 0.25, 3).blurPx).toBeLessThan(22);
+    expect(at(0.5, 0.5, 2).blurPx).toBe(22); // two hops: the one room in between is at the seam of the jump, fully blurred
+  });
+
+  it("moves at a constant rate and never settles", () => {
+    expect(at(0.5, 0.5, 3).settle).toBe(1);
+    expect(shot(arch, 0.5).blurPx).toBe(0); // a calm hop is never blurred
+    const z = (t: number) => Math.log(at(t, t, 3).scale) / Math.log(1 / arch.h);
     expect(z(0.3) - z(0.15)).toBeCloseTo(z(0.6) - z(0.45), 9);
     expect(z(0.9)).toBeCloseTo(1, 9);
     expect(z(1)).toBeCloseTo(1, 9);
   });
 });
-

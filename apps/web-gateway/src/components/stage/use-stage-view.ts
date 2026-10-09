@@ -43,8 +43,8 @@ export function layerStyles(view: StageView, rooms = STAGE_ROOMS) {
   const move = view.hop ?? (view.door && { outer: room, inner: "light" as const, t: view.door.t });
   if (move) {
     const { arch } = rooms[move.outer];
-    const rush = view.hop?.rush === true;
-    const s = shot(arch, move.t, { rush });
+    const rush = view.hop?.rush;
+    const s = shot(arch, move.t, rush ? { rush: { g: (rush.i + rush.p) / rush.n, n: rush.n } } : {});
     const filter = rush ? `blur(${s.blurPx}px)` : undefined; // only a rush is blurred; the loop resets it to none otherwise
     const origin = `${pct(arch.cx)} ${pct(arch.cy)}`;
     const photos: Photos = { walls: move.outer, arch: move.inner, full: move.inner };
