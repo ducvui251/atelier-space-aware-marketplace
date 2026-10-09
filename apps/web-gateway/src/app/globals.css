@@ -680,3 +680,29 @@ html[data-scrolling] :is([data-stage="hero"], [data-stage="sheet"]) :is(.stage-s
   inset: 0;
   background: rgb(var(--glass-dim-rgb) / var(--glass-dim-alpha));
 }
+
+/* Arriving on an exhibition's page: the room photo comes up first, then the glass card and the picture follow one after
+   the other (0.15 s apart): a blurred shadow sliding into focus, the picture uncovered top-down like the sheet reveal.
+   Played once on mount; the global reduced-motion rule makes it instant. */
+.landing-fade {
+  animation: landing-fade 450ms var(--ease-arrive) both;
+}
+.landing-rise {
+  animation: landing-rise 700ms var(--ease-arrive) var(--landing-delay, 0ms) both;
+}
+.landing-wipe img {
+  animation: landing-wipe 900ms var(--ease-arrive) calc(var(--landing-delay, 0ms) + 100ms) both;
+}
+@keyframes landing-fade {
+  from { opacity: 0; transform: scale(1.06); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes landing-rise {
+  from { opacity: 0; transform: translateY(32px); filter: blur(10px); }
+  to { opacity: 1; transform: none; filter: blur(0); }
+}
+@keyframes landing-wipe {
+  from { clip-path: inset(0 0 100% 0); transform: scale(1.06); }
+  to { clip-path: inset(0); transform: none; }
+}
+
