@@ -3,6 +3,7 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { STAGE_ROOMS, roomIndexForPath } from "@/lib/stage/stage-rooms";
+import { SCRIM_VARS } from "@/lib/stage/stage-scrim";
 import { serverStageMode, stageStore } from "@/lib/stage/stage-store";
 import { STAGE_SIZES, liveCapability, pct, srcSet, useStageView } from "./use-stage-view";
 
@@ -71,7 +72,7 @@ export function Stage() {
             style={{ background: `radial-gradient(ellipse at ${pct(arch.cx)} ${pct(arch.cy)}, rgb(255 226 170 / 0.95), rgb(255 226 170 / 0) 70%)` }}
           />
         </div>
-        <div className="stage-fx stage-scrim" />
+        <div className="stage-fx stage-scrim" style={SCRIM_VARS as React.CSSProperties} />
         <div className="stage-fx stage-vignette" />
         <div className="stage-fx stage-grain" />
       </div>

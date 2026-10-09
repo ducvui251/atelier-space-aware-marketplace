@@ -371,13 +371,8 @@
   opacity: 0;
   pointer-events: none;
 }
-/* Scrim stops kept together: a contrast check on the real photos mirrors these values. */
+/* The stops come from lib/stage/stage-scrim.ts (Stage.tsx sets the --scrim-* variables), the contrast test measures them. */
 .stage-scrim {
-  --scrim-foot: rgb(14 9 6 / 0.78) 0%;
-  --scrim-mid: rgb(14 9 6 / 0.35) 32%;
-  --scrim-clear: transparent 58%;
-  --scrim-head: rgb(14 9 6 / 0.45) 0%;
-  --scrim-head-clear: transparent 22%;
   background:
     linear-gradient(to top, var(--scrim-foot), var(--scrim-mid), var(--scrim-clear)),
     linear-gradient(to bottom, var(--scrim-head), var(--scrim-head-clear));
