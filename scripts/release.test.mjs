@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { affectedServices, mergeManifest, validateManifest, requiredDependencies, httpPort, validateGatewayImage, configurationHash } from './release.mjs';
+import { affectedServices, mergeManifest, validateManifest, requiredDependencies, httpPort, validateGatewayImage, configurationHash, imageInspectPlatform, imageMatchesContainer } from './release.mjs';
 import { readFileSync } from 'node:fs';
 
 const graph = [
@@ -17,6 +17,20 @@ test('configuration hashes agree across Linux and Windows checkout line endings'
 });
 const images = Object.fromEntries(['commerce-service','account-service','web-gateway'].map(s=>[s,`ghcr.io/test/atelier/${s}@sha256:${'a'.repeat(64)}`]));
 const old = { version:1, commit:'a'.repeat(40), configVersion:'b'.repeat(64), gatewayBuildConfigVersion:'e'.repeat(64), images };
+test('image identity handles classic and containerd stores without accepting moved tags or indexes',()=>{
+  const digest='sha256:'+ 'a'.repeat(64), wrong='sha256:'+ 'b'.repeat(64);
+  assert.deepEqual(imageInspectPlatform({Image:digest}),[]);
+  assert.equal(imageMatchesContainer({Image:digest},{Id:digest}),true);
+  assert.equal(imageMatchesContainer({Image:digest},{Id:wrong}),false);
+  const actual={Image:digest,ImageManifestDescriptor:{digest,platform:{os:'linux',architecture:'arm64',variant:'v8'}}};
+  assert.deepEqual(imageInspectPlatform(actual),['--platform','linux/arm64/v8']);
+  const descriptor={digest,mediaType:'application/vnd.oci.image.manifest.v1+json'};
+  assert.equal(imageMatchesContainer(actual,{Id:wrong,Descriptor:descriptor}),true);
+  assert.equal(imageMatchesContainer(actual,{Id:digest,Descriptor:{...descriptor,digest:wrong}}),false);
+  assert.equal(imageMatchesContainer(actual,{Id:digest}),false);
+  assert.equal(imageMatchesContainer(actual,{Id:digest,Descriptor:{...descriptor,mediaType:'application/vnd.oci.image.index.v1+json'}}),false);
+  assert.throws(()=>imageInspectPlatform({...actual,ImageManifestDescriptor:{digest}}));
+});
 test('workspace changes include transitive consumers, deleted paths and shared build/config changes',()=>{
   assert.deepEqual(affectedServices(['services/commerce-service/src/deleted.ts'],graph),['commerce-service','web-gateway']);
   assert.deepEqual(affectedServices(['packages/contracts/src/index.ts'],graph),['commerce-service','web-gateway']);

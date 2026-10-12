@@ -69,13 +69,27 @@ export function httpPort(service,environment) {
   if(!Number.isInteger(port)||port<1||port>65535)throw new Error(`Missing HTTP port: ${service}`);
   return port;
 }
+export function imageInspectPlatform(container) {
+  if(!container.ImageManifestDescriptor)return [];
+  const platform=container.ImageManifestDescriptor.platform;
+  if(!platform || ![platform.os,platform.architecture].every(part=>typeof part==='string' && /^[a-z0-9_]+$/.test(part)) || (platform.variant && !/^[a-z0-9_]+$/.test(platform.variant)))throw new Error('Container image platform missing or invalid');
+  return ['--platform',[platform.os,platform.architecture,platform.variant].filter(Boolean).join('/')];
+}
+export function imageMatchesContainer(container,image) {
+  const descriptor=container.ImageManifestDescriptor;
+  if(!descriptor)return container.Image===image.Id;
+  // Containerd reports a config ID on containers and a manifest ID on images.
+  return /^sha256:[a-f0-9]{64}$/.test(descriptor.digest??'') &&
+    ['application/vnd.oci.image.manifest.v1+json','application/vnd.docker.distribution.manifest.v2+json'].includes(image.Descriptor?.mediaType) &&
+    descriptor.digest===image.Descriptor.digest;
+}
 export async function gate(file,project,manifest,httpsUrl,test) {
   const config=JSON.parse(compose(file,project,'config','--format','json'));
   for(const [service,image]of Object.entries(manifest.images)) {
     const id=compose(file,project,'ps','-q',service);
     if(!id)throw new Error(`Missing service: ${service}`);
-    const actual=inspect(id), expected=JSON.parse(docker('image','inspect',image))[0];
-    if(actual.Image!==expected.Id || actual.Config.Image!==image || actual.State.Health?.Status!=='healthy')throw new Error(`Digest/health mismatch: ${service}`);
+    const actual=inspect(id), expected=JSON.parse(docker('image','inspect',...imageInspectPlatform(actual),image))[0];
+    if(!imageMatchesContainer(actual,expected) || actual.Config.Image!==image || actual.State.Health?.Status!=='healthy')throw new Error(`Digest/health mismatch: ${service}`);
     if(service==='web-gateway' && manifest.gatewayBuildConfigVersion && gatewayBuildHash(expected)!==manifest.gatewayBuildConfigVersion)throw new Error('Gateway build configuration mismatch');
     if(service==='web-gateway' && !test)validateGatewayImage(expected);
     const port=httpPort(service,config.services[service].environment);
