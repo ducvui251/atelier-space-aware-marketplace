@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRef, useState } from "react";
+import { createDefaultScene } from "../exhibition-editor/editor-state";
 
 function statusClass(status: Exhibition["status"]) {
   if (status === "published") return "border-success/30 bg-success-soft text-success-foreground";
@@ -31,7 +32,7 @@ export function ExhibitionManager() {
     try {
       const exhibition = await apiFetch<Exhibition>("/api/exhibitions", {
         method: "POST",
-        body: JSON.stringify({ title: "Untitled exhibition", slug: `draft-${crypto.randomUUID()}`, roomTemplateId: EXHIBITION_BUILDER_ROOM_TEMPLATE_ID }),
+        body: JSON.stringify({ title: "Untitled exhibition", slug: `draft-${crypto.randomUUID()}`, roomTemplateId: EXHIBITION_BUILDER_ROOM_TEMPLATE_ID, scene: createDefaultScene() }),
       });
       router.push(`/exhibitions/manage/${encodeURIComponent(exhibition.id)}`);
     } catch (error) {

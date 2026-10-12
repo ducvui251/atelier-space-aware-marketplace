@@ -37,6 +37,12 @@ it("creates one valid draft for repeated clicks and opens its editor", async () 
   const draft = CreateExhibitionBuilderRequestSchema.parse(JSON.parse(options.body));
   expect(draft.title).toBe("Untitled exhibition");
   expect(draft.slug).toMatch(/^draft-/);
+  expect(draft.scene).toMatchObject({
+    version: 1,
+    activeLevelId: "ground-level",
+    levels: [{ id: "ground-level", elevation: 0, floor: { width: 50, depth: 50 } }],
+    walls: [],
+  });
   resolve({ id: "new-draft" });
   await vi.waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/exhibitions/manage/new-draft"));
 });
