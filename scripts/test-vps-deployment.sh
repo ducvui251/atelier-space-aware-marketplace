@@ -76,4 +76,83 @@ for scenario in stale missing; do
     exit 1
   fi
 done
+
+# Run the actual CI cleanup blocks before and after configuration generation.
+workflow="$PWD/.github/workflows/ci.yml"
+extract_step() {
+  awk -v step="$1" '
+    $0 == "      - name: " step { selected=1; next }
+    selected && /run: \|/ { capture=1; next }
+    capture && (/^      - / || /^  [a-z].*:/) { exit }
+    capture { sub(/^          /, ""); print }
+  ' "$workflow"
+}
+logs_script=$(extract_step 'Dump logs on failure')
+cleanup_script=$(extract_step 'Tear down isolated stacks')
+for scenario in absent present failure; do
+  fixture="$bundle_test_dir/cleanup-$scenario"
+  mkdir -p "$fixture/.runtime-logs"
+  if [ "$scenario" != absent ]; then
+    touch "$fixture/.runtime-logs/release-test.compose.json" "$fixture/.runtime-logs/release-integration.json"
+  fi
+  (
+    cd "$fixture"
+    export scenario
+    docker() {
+      printf '%s\n' "$*" >> calls.txt
+      if [ "$scenario" = failure ] && [[ "$*" == *'-p atelier-release-test '* ]]; then return 1; fi
+    }
+    export -f docker
+    if [ "$scenario" != failure ]; then
+      command bash -e -c "$logs_script"
+      command bash -e -c "$cleanup_script"
+    else
+      if command bash -e -c "$cleanup_script"; then
+        echo 'Cleanup failure was incorrectly ignored' >&2; exit 1
+      fi
+    fi
+    grep -q 'atelier-release-registry-test' calls.txt
+    if [ "$scenario" = absent ]; then
+      [ "$(wc -l < calls.txt)" -eq 1 ]
+    else
+      grep -q 'atelier-release-integration-test' calls.txt
+      grep -q -- '-p atelier-release-test ' calls.txt
+    fi
+  )
+done
+revision_script=$(extract_step 'Read current VPS revision')
+auth_script=$(extract_step 'Authenticate VPS registry pulls')
+(
+  export GHCR_TOKEN=isolated-token GITHUB_ACTOR=test VPS_USER=test VPS_HOST=test
+  ssh() {
+    [[ "$*" == *'docker login ghcr.io'*'--password-stdin'* ]]
+    [ "$(cat)" = "$GHCR_TOKEN" ]
+  }
+  export -f ssh
+  command bash -e -o pipefail -c "$auth_script"
+)
+(
+  export VPS_DEPLOY_PATH="$bundle_test_dir/baseline" VPS_USER=test VPS_HOST=test
+  export GITHUB_SHA="$(printf 'a%.0s' {1..40})" GITHUB_OUTPUT="$bundle_test_dir/revision.out"
+  mkdir -p "$VPS_DEPLOY_PATH"
+  ssh() { command bash -s -- "$VPS_DEPLOY_PATH"; }
+  git() {
+    case "$*" in
+      *'branch --show-current') echo main ;;
+      *'status --porcelain') : ;;
+      *'rev-parse HEAD') echo "$GITHUB_SHA" ;;
+      'merge-base --is-ancestor '*) : ;;
+      *) return 1 ;;
+    esac
+  }
+  export -f ssh git
+  if command bash -e -c "$revision_script" 2> "$bundle_test_dir/baseline.err"; then
+    echo 'Missing rollback baseline was incorrectly accepted' >&2; exit 1
+  fi
+  grep -q 'verified initial digest bootstrap' "$bundle_test_dir/baseline.err"
+  mkdir -p "$VPS_DEPLOY_PATH/.runtime-logs/releases"
+  touch "$VPS_DEPLOY_PATH/.runtime-logs/releases/current.json" "$VPS_DEPLOY_PATH/.runtime-logs/releases/current.compose.json"
+  command bash -e -c "$revision_script"
+  grep -q "sha=$GITHUB_SHA" "$GITHUB_OUTPUT"
+)
 echo "Deployment regression checks passed."

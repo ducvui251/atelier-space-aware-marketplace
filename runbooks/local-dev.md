@@ -236,6 +236,8 @@ This uses a fresh test database and broker, Stripe/Shippo client mocks, the real
 
 ## Phase 4 — immutable images and recovery
 
+The VPS workflow uses Node 24, including a user installation under `$HOME/.local/bin`, and authenticates GHCR pulls using the job's short-lived `GITHUB_TOKEN` with `packages: read`. It checks for both rollback baseline files before changing the checkout. A legacy deployment using local image tags and public service ports still requires the approved initial digest rollout below; an image-ID inventory is preparation, not a valid digest baseline. Failed release builds skip log collection and cleanup commands whose generated Compose configuration is absent; cleanup still attempts every configured isolated stack and reports any teardown failure.
+
 Run `pnpm.cmd test:release:unit`, then `pnpm.cmd test:release` with Docker Desktop running. The acceptance test builds actual images, checks readiness/business reads, runs the seven integration tests on those images, pushes only to an isolated localhost registry, updates one Gateway image while checking the other eight container IDs, injects an exiting image and verifies rollback, then checks database restore. Expect `Phase 4 local acceptance passed: tested images, independent digest deploy, rollback, verified database restore`. Local worktree tests use HEAD as a fixture revision; they do not publish to GHCR or claim uncommitted code is a release.
 
 The registry binds `127.0.0.1:15000`; application/DB/broker test ports are not published. For a repeat, preserve/move `.runtime-logs/release-recovery` and clean only the isolated projects:
