@@ -2,7 +2,7 @@ import { createServiceServer, getPort, readJson, writeServiceError, writeService
 import { SiteBannerUpdateSchema, AdminArtistsQuerySchema, AdminArtworksQuerySchema, AdminOrdersQuerySchema, CreateComplaintRequestSchema, ResolveComplaintRequestSchema, parseBody } from "@atelier/contracts";
 import { ArtworkPublishedPayloadSchema, ArtworkResubmittedPayloadSchema, OrderCreatedPayloadSchema, OrderShippedPayloadSchema, PaymentFailedPayloadSchema, PaymentSucceededPayloadSchema } from "@atelier/contracts/events";
 import { consumeEvents, type ConsumedEvent } from "@atelier/events";
-import { ping } from "@atelier/persistence";
+import { ping, type PoolClient } from "@atelier/persistence";
 import { health } from "./health.ts";
 import { getSiteBanner, saveSiteBanner } from "./infrastructure/site-settings.ts";
 import { createComplaint, getAdminArtists, getAdminArtwork, getAdminArtworks, getAdminOrders, getStats, insertNotification, listComplaints, listNotifications, markAllNotificationsRead, markNotificationRead, markOrderFeedFailed, markOrderFeedPaid, markOrderFeedShipped, resolveComplaint, upsertOrderFeedCreated } from "./infrastructure/admin-repository.ts";
@@ -97,25 +97,25 @@ createServiceServer({ name: "admin", version: "v1", port: getPort("ADMIN_PORT", 
  * before this was caught (order_feed stuck at "pending" despite a
  * genuinely paid order).
  */
-async function handleAdminEvent(event: ConsumedEvent): Promise<void> {
+async function handleAdminEvent(event: ConsumedEvent, client: PoolClient): Promise<void> {
   if (event.type === "OrderCreated") {
     const created = OrderCreatedPayloadSchema.safeParse(event.payload);
-    if (created.success) await upsertOrderFeedCreated(created.data);
+    if (created.success) await upsertOrderFeedCreated(created.data, client);
     return;
   }
   if (event.type === "PaymentSucceeded") {
     const paid = PaymentSucceededPayloadSchema.safeParse(event.payload);
-    if (paid.success) await markOrderFeedPaid(paid.data);
+    if (paid.success) await markOrderFeedPaid(paid.data, client);
     return;
   }
   if (event.type === "OrderShipped") {
     const shipped = OrderShippedPayloadSchema.safeParse(event.payload);
-    if (shipped.success) await markOrderFeedShipped(shipped.data);
+    if (shipped.success) await markOrderFeedShipped(shipped.data, client);
     return;
   }
   if (event.type === "PaymentFailed") {
     const failed = PaymentFailedPayloadSchema.safeParse(event.payload);
-    if (failed.success) await markOrderFeedFailed(failed.data);
+    if (failed.success) await markOrderFeedFailed(failed.data, client);
     return;
   }
   // Notification feed (header bell) — Artist & Artwork is the producer for
@@ -130,7 +130,7 @@ async function handleAdminEvent(event: ConsumedEvent): Promise<void> {
         title: "New artwork submitted",
         body: `"${published.data.title}" by ${published.data.artistName}`,
         link: `/admin/artworks/pending?artwork=${published.data.artworkId}`,
-      });
+      }, client);
     }
     return;
   }
@@ -144,7 +144,7 @@ async function handleAdminEvent(event: ConsumedEvent): Promise<void> {
         title: "Artwork resubmitted for review",
         body: `"${resubmitted.data.title}" by ${resubmitted.data.artistName}${changeNote}`,
         link: `/admin/artworks/pending?artwork=${resubmitted.data.artworkId}`,
-      });
+      }, client);
     }
   }
 }

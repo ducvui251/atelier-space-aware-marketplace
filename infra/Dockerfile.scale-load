@@ -1,0 +1,5 @@
+FROM node:24-bookworm-slim
+WORKDIR /load
+COPY scripts/scale-test/ /load/
+USER node
+CMD ["node", "/load/load.mjs"]

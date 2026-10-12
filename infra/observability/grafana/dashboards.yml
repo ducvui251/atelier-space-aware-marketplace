@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: Atelier
+    type: file
+    options:
+      path: /etc/grafana/dashboards

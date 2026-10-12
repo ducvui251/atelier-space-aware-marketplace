@@ -10,13 +10,18 @@
   "dependencies": {
     "@atelier/contracts": "workspace:*",
     "@atelier/persistence": "workspace:*",
-    "amqplib": "^0.10.4"
+    "amqplib": "^0.10.4",
+    "@atelier/config": "workspace:*"
   },
   "scripts": {
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test test/*.test.mjs",
+    "test:coverage": "node --experimental-strip-types --experimental-test-coverage --test test/*.test.mjs",
+    "test:integration": "node --experimental-strip-types --test --test-concurrency=1 integration/*.test.mjs"
   },
   "devDependencies": {
     "@types/amqplib": "^0.10.5",
-    "typescript": "^5.7.0"
+    "typescript": "^5.7.0",
+    "pg": "^8.23.0"
   }
 }

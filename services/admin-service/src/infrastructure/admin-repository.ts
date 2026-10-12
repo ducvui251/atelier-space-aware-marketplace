@@ -1,5 +1,5 @@
 import type { AdminNotification, Complaint } from "@atelier/contracts";
-import { query } from "@atelier/persistence";
+import { query, type PoolClient } from "@atelier/persistence";
 import { requestInternalService } from "@atelier/config/service-client";
 
 type ComplaintRow = { id: string; order_id: string | null; artwork_id: string | null; reporter_id: string; reason: string; status: Complaint["status"]; resolution_note: string | null };
@@ -29,10 +29,11 @@ function mapNotification(row: NotificationRow): AdminNotification {
 }
 
 /** Write side for admin.notifications — called from the event consumer (server.ts) and from createComplaint below. */
-export async function insertNotification(input: { type: string; title: string; body?: string; link?: string }): Promise<void> {
+export async function insertNotification(input: { type: string; title: string; body?: string; link?: string }, client?: PoolClient): Promise<void> {
   await query(
     `insert into admin.notifications (type, title, body, link) values ($1, $2, $3, $4)`,
     [input.type, input.title, input.body ?? null, input.link ?? null],
+    client,
   );
 }
 
@@ -102,21 +103,23 @@ export async function resolveComplaint(id: string, status: "resolved" | "rejecte
  * is, but never regressed by the *other* event arriving out of order
  * (OrderCreated's upsert never overwrites an existing row's status).
  */
-export async function upsertOrderFeedCreated(input: { orderId: string; buyerId: string; artworkId: string; amount: number; currency: string }): Promise<void> {
+export async function upsertOrderFeedCreated(input: { orderId: string; buyerId: string; artworkId: string; amount: number; currency: string }, client?: PoolClient): Promise<void> {
   await query(
     `insert into admin.order_feed (order_id, buyer_id, artwork_id, amount, currency, status)
      values ($1::uuid, $2::uuid, $3::uuid, $4, $5, 'pending')
      on conflict (order_id) do update set buyer_id = excluded.buyer_id, artwork_id = excluded.artwork_id, amount = excluded.amount, currency = excluded.currency, updated_at = now()`,
     [input.orderId, input.buyerId, input.artworkId, input.amount, input.currency],
+    client,
   );
 }
 
-export async function markOrderFeedPaid(input: { orderId: string; buyerId: string; artworkId: string; amount: number; currency: string }): Promise<void> {
+export async function markOrderFeedPaid(input: { orderId: string; buyerId: string; artworkId: string; amount: number; currency: string }, client?: PoolClient): Promise<void> {
   await query(
     `insert into admin.order_feed (order_id, buyer_id, artwork_id, amount, currency, status)
      values ($1::uuid, $2::uuid, $3::uuid, $4, $5, 'paid')
      on conflict (order_id) do update set status = 'paid', amount = excluded.amount, currency = excluded.currency, updated_at = now()`,
     [input.orderId, input.buyerId, input.artworkId, input.amount, input.currency],
+    client,
   );
 }
 
@@ -126,8 +129,8 @@ export async function markOrderFeedPaid(input: { orderId: string; buyerId: strin
  * above this is a plain UPDATE, not a self-sufficient upsert — there's no
  * real out-of-order-delivery case to defend against here.
  */
-export async function markOrderFeedShipped(input: { orderId: string }): Promise<void> {
-  await query(`update admin.order_feed set status = 'shipped', updated_at = now() where order_id = $1::uuid`, [input.orderId]);
+export async function markOrderFeedShipped(input: { orderId: string }, client?: PoolClient): Promise<void> {
+  await query(`update admin.order_feed set status = 'shipped', updated_at = now() where order_id = $1::uuid`, [input.orderId], client);
 }
 
 /**
@@ -137,12 +140,13 @@ export async function markOrderFeedShipped(input: { orderId: string }): Promise<
  * a failure can arrive before this service has ever seen the corresponding
  * OrderCreated event, so this must be able to create the row on its own.
  */
-export async function markOrderFeedFailed(input: { orderId: string; buyerId: string; artworkId: string; amount: number; currency: string }): Promise<void> {
+export async function markOrderFeedFailed(input: { orderId: string; buyerId: string; artworkId: string; amount: number; currency: string }, client?: PoolClient): Promise<void> {
   await query(
     `insert into admin.order_feed (order_id, buyer_id, artwork_id, amount, currency, status)
      values ($1::uuid, $2::uuid, $3::uuid, $4, $5, 'failed')
      on conflict (order_id) do update set status = 'failed', amount = excluded.amount, currency = excluded.currency, updated_at = now()`,
     [input.orderId, input.buyerId, input.artworkId, input.amount, input.currency],
+    client,
   );
 }
 

@@ -1,0 +1,13 @@
+FROM node:24-bookworm-slim
+WORKDIR /app
+RUN npm install --global pnpm@10.34.5
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages ./packages
+COPY services ./services
+COPY apps/web-gateway/package.json ./apps/web-gateway/package.json
+COPY apps/web-gateway/src/lib/gateway/http-client.ts ./apps/web-gateway/src/lib/gateway/http-client.ts
+COPY scripts/test-observability.mjs ./scripts/test-observability.mjs
+# The test harness loads Gateway TypeScript directly rather than through Next's compiler.
+RUN node -e "const fs=require('fs'); const p='apps/web-gateway/package.json'; const d=JSON.parse(fs.readFileSync(p)); d.type='module'; fs.writeFileSync(p,JSON.stringify(d))"
+RUN pnpm install --frozen-lockfile
+CMD ["sh", "-c", "pnpm --filter @atelier/commerce-service exec node --experimental-strip-types --experimental-test-module-mocks --import @atelier/config/instrumentation --test integration/checkout.test.mjs && node scripts/test-observability.mjs"]

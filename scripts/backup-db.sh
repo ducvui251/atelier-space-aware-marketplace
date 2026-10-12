@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
-# Dumps the atelier database from the running postgres container.
-# Commands verified working end-to-end (dump -> restore into a scratch
-# database -> row counts matched) — see runbooks/backup-and-restore.md.
 set -euo pipefail
-
-CONTAINER="${POSTGRES_CONTAINER:-datn-postgres-1}"
+source "$(dirname "$0")/db-container.sh"
 OUT_DIR="${1:-./backups}"
-TIMESTAMP=$(date +%Y%m%dT%H%M%S)
-OUT_FILE="${OUT_DIR}/atelier_${TIMESTAMP}.dump"
-
 mkdir -p "$OUT_DIR"
-docker exec "$CONTAINER" pg_dump -U atelier -d atelier --format=custom --file="/tmp/atelier_${TIMESTAMP}.dump"
-docker cp "${CONTAINER}:/tmp/atelier_${TIMESTAMP}.dump" "$OUT_FILE"
-docker exec "$CONTAINER" rm -f "/tmp/atelier_${TIMESTAMP}.dump"
-
-echo "Backup written to ${OUT_FILE}"
+umask 077
+OUT_FILE="$OUT_DIR/${DB_NAME}_$(date +%Y%m%dT%H%M%S)_${RANDOM}.dump"
+temp="/tmp/atelier-backup-${RANDOM}-$$"
+trap 'docker exec "$CONTAINER" rm -f "$temp.snapshot" "$temp.dump" "$temp.counts" "$temp.failed"' EXIT
+# pg_dump and counts use one exported snapshot, even while checkout writes continue.
+{
+  printf 'BEGIN ISOLATION LEVEL REPEATABLE READ;\n\\o %s.snapshot\nSELECT pg_export_snapshot();\n\\o\n' "$temp"
+  printf '\\! pg_dump -U "%s" -d "%s" --format=custom --snapshot="$(cat %s.snapshot)" --file="%s.dump" || touch "%s.failed"\n' "$DB_USER" "$DB_NAME" "$temp" "$temp" "$temp"
+  printf '\\o %s.counts\n' "$temp"
+  fingerprint_sql
+  printf '\\o\nCOMMIT;\n'
+} | psql_db "$DB_NAME"
+docker exec "$CONTAINER" test ! -e "$temp.failed"
+docker cp "$CONTAINER:$temp.dump" "$OUT_FILE"
+docker cp "$CONTAINER:$temp.counts" "$OUT_FILE.counts"
+chmod 600 "$OUT_FILE" "$OUT_FILE.counts"
+echo "Backup written to $OUT_FILE"

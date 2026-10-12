@@ -1,8 +1,10 @@
+import type { Actor } from "@atelier/config/principal";
 import type { CheckoutClientRequest, Order, ShippingQuote, StripeWebhookRelay } from "@atelier/contracts";
 import { requestService } from "../http-client";
 
-export async function checkout(authUserId: string, input: CheckoutClientRequest, idempotencyKey: string) {
+export async function checkout(authUserId: string, input: CheckoutClientRequest, idempotencyKey: string, actor: Actor) {
   return requestService<{ orders: Order[]; checkoutUrl?: string }>("commerce", "/v1/commerce/checkout", {
+    actor,
     method: "POST",
     body: { buyerId: authUserId, ...input },
     headers: { "idempotency-key": idempotencyKey },
@@ -10,16 +12,18 @@ export async function checkout(authUserId: string, input: CheckoutClientRequest,
   });
 }
 
-export async function confirmCheckoutSession(sessionId: string) {
+export async function confirmCheckoutSession(sessionId: string, actor: Actor) {
   return requestService<{ orders: Order[] }>("commerce", "/v1/commerce/checkout/confirm", {
+    actor,
     method: "POST",
     body: { sessionId },
     timeoutMs: 10_000,
   });
 }
 
-export async function cancelCheckoutSession(sessionId: string, buyerId: string) {
+export async function cancelCheckoutSession(sessionId: string, buyerId: string, actor: Actor) {
   return requestService<{ cancelled: boolean }>("commerce", "/v1/commerce/checkout/cancel", {
+    actor,
     method: "POST",
     body: { sessionId, buyerId },
     timeoutMs: 10_000,

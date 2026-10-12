@@ -9,7 +9,8 @@
     "start": "next start",
     "lint": "next lint",
     "test": "vitest run",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "test:coverage": "vitest run --coverage --coverage.reportsDirectory=../../../coverage/web-gateway"
   },
   "dependencies": {
     "@atelier/account-service": "workspace:*",
@@ -39,8 +40,8 @@
     "qrcode": "^1.5.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "sharp": "^0.35.0",
     "react-hook-form": "^7.86.0",
+    "sharp": "^0.35.0",
     "stripe": "^17.5.0",
     "tailwind-merge": "^3.0.2",
     "three": "^0.186.0",
@@ -56,6 +57,7 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@types/three": "^0.186.0",
+    "@vitest/coverage-v8": "3.2.7",
     "eslint": "^9.0.0",
     "eslint-config-next": "^15.4.0",
     "postcss": "^8.4.49",

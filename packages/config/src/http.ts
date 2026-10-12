@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { randomUUID } from "node:crypto";
+import { traceRequest } from "./telemetry.ts";
 import { createLogger } from "./logger.ts";
 
 export interface ServiceHealth {
@@ -144,6 +145,15 @@ export function createServiceServer(options: ServiceServerOptions): Server {
     const url = new URL(request.url ?? "/", "http://service.local");
     const path = url.pathname;
 
+    const routeKey = `${request.method ?? "GET"} ${path}`;
+    const matched = Object.entries(options.routes ?? {}).find(([key]) => key === routeKey) ?? Object.entries(options.routes ?? {}).find(([key]) => {
+      const [method, pattern] = key.split(" ", 2);
+      const pathParts = path.split("/").filter(Boolean);
+      const patternParts = pattern.split("/").filter(Boolean);
+      return method === request.method && pathParts.length === patternParts.length && patternParts.every((part, index) => part.startsWith(":") || part === pathParts[index]);
+    });
+    const template = matched?.[0].split(" ", 2)[1] ?? (["/health", "/ready"].includes(path) ? path : "unmatched");
+    await traceRequest(request.method ?? "GET", template, request.headers, async () => {
     if (request.method === "GET" && path === "/health") {
       writeServiceJson(response, 200, { ...options.health(), correlationId }, correlationId);
       return;
@@ -167,13 +177,7 @@ export function createServiceServer(options: ServiceServerOptions): Server {
       return;
     }
 
-    const routeKey = `${request.method ?? "GET"} ${path}`;
-    const handler = options.routes?.[routeKey] ?? Object.entries(options.routes ?? {}).find(([key]) => {
-      const [method, pattern] = key.split(" ", 2);
-      const pathParts = path.split("/").filter(Boolean);
-      const patternParts = pattern.split("/").filter(Boolean);
-      return method === request.method && pathParts.length === patternParts.length && patternParts.every((part, index) => part.startsWith(":") || part === pathParts[index]);
-    })?.[1];
+    const handler = matched?.[1];
     if (handler) {
       try {
         await handler({ request, response, correlationId, url });
@@ -198,6 +202,7 @@ export function createServiceServer(options: ServiceServerOptions): Server {
     }
 
     writeServiceError(response, 404, { code: "NOT_FOUND", message: "Not Found", correlationId, retryable: false });
+    }, () => response.statusCode);
   });
 
   server.on("listening", () => {

@@ -1,20 +1,28 @@
+import { signActor, type Actor } from "@atelier/config/principal";
 import { getServiceConfig } from "@atelier/config";
 import type { ServiceName } from "@atelier/contracts";
 
 export class ServiceClientError extends Error {
+  readonly service: ServiceName;
+  readonly status: number;
+  readonly correlationId: string;
   constructor(
     message: string,
-    readonly service: ServiceName,
-    readonly status: number,
-    readonly correlationId: string,
+    service: ServiceName,
+    status: number,
+    correlationId: string,
   ) {
     super(message);
     this.name = "ServiceClientError";
+    this.service = service;
+    this.status = status;
+    this.correlationId = correlationId;
   }
 }
 
 interface RequestOptions extends Omit<RequestInit, "body" | "headers" | "signal"> {
   body?: unknown;
+  actor?: Actor;
   correlationId?: string;
   headers?: Record<string, string>;
   timeoutMs?: number;
@@ -34,6 +42,7 @@ export async function requestService<T>(service: ServiceName, path: string, opti
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       headers: {
         accept: "application/json",
+        ...(options.actor ? { "x-actor": signActor(options.actor) } : {}),
         ...(options.body === undefined ? {} : { "content-type": "application/json" }),
         ...(options.headers ?? {}),
         ...(process.env.ATELIER_INTERNAL_SERVICE_TOKEN ? { "x-service-token": process.env.ATELIER_INTERNAL_SERVICE_TOKEN } : {}),

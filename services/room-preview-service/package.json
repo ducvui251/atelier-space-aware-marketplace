@@ -4,8 +4,22 @@
   "private": true,
   "type": "module",
   "description": "Atelier room templates, artwork placement, and optional 3D/AR preview service.",
-  "exports": { ".": "./src/index.ts" },
-  "dependencies": { "@atelier/config": "workspace:*", "@atelier/contracts": "workspace:*", "@atelier/persistence": "workspace:*" },
-  "scripts": { "dev": "node --experimental-strip-types src/server.ts", "start": "node --experimental-strip-types src/server.ts", "test": "node --experimental-strip-types --test", "type-check": "tsc --noEmit" },
-  "devDependencies": { "typescript": "^5.7.0" }
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@atelier/config": "workspace:*",
+    "@atelier/contracts": "workspace:*",
+    "@atelier/persistence": "workspace:*"
+  },
+  "scripts": {
+    "dev": "node --experimental-strip-types --import @atelier/config/instrumentation src/server.ts",
+    "start": "node --experimental-strip-types --import @atelier/config/instrumentation src/server.ts",
+    "test": "node --experimental-strip-types --test test/*.test.mjs",
+    "type-check": "tsc --noEmit",
+    "test:coverage": "node --experimental-strip-types --experimental-test-coverage --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  }
 }

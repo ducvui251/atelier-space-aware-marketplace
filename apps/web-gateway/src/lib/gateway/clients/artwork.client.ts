@@ -1,3 +1,4 @@
+import type { Actor } from "@atelier/config/principal";
 import { type Artist, type Artwork, type ArtworkSearchQuery } from "@atelier/contracts";
 import { requestService, ServiceClientError } from "../http-client";
 
@@ -64,14 +65,14 @@ export async function listArtistArtworks(artistId: string, options: { page?: num
   return requestService<{ items: Artwork[]; total: number }>("artist-artwork", `/v1/artist-artwork/artist/artworks?${params.toString()}`, requestOptions);
 }
 
-export async function createArtwork(input: Record<string, unknown>) {
-  return requestService<Artwork>("artist-artwork", "/v1/artist-artwork/artworks", { method: "POST", body: input });
+export async function createArtwork(input: Record<string, unknown>, actor: Actor) {
+  return requestService<Artwork>("artist-artwork", "/v1/artist-artwork/artworks", { actor, method: "POST", body: input });
 }
 
-export async function updateArtwork(id: string, input: Record<string, unknown>) {
-  return requestService<Artwork>("artist-artwork", `/v1/artist-artwork/artworks/${encodeURIComponent(id)}`, { method: "PATCH", body: input });
+export async function updateArtwork(id: string, input: Record<string, unknown>, actor: Actor) {
+  return requestService<Artwork>("artist-artwork", `/v1/artist-artwork/artworks/${encodeURIComponent(id)}`, { actor, method: "PATCH", body: input });
 }
 
-export async function updateArtistProfile(id: string, input: Record<string, unknown>) {
-  return requestService<Artist>("artist-artwork", `/v1/artist-artwork/artists/${encodeURIComponent(id)}`, { method: "PATCH", body: input });
+export async function updateArtistProfile(id: string, input: Record<string, unknown>, actor: Actor) {
+  return requestService<Artist>("artist-artwork", `/v1/artist-artwork/artists/${encodeURIComponent(id)}`, { actor, method: "PATCH", body: input });
 }

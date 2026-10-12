@@ -1,5 +1,5 @@
 import type { Artwork } from "@atelier/contracts";
-import { query, transaction } from "@atelier/persistence";
+import { query, transaction, type PoolClient } from "@atelier/persistence";
 
 export async function listReadModel(): Promise<Artwork[]> {
   const rows = await query<{ payload: Artwork }>(`select payload from catalog_discovery.artwork_read_models order by (payload->>'title'), (payload->>'id')`);
@@ -13,7 +13,7 @@ export async function listReadModel(): Promise<Artwork[]> {
  * MICROSERVICE_100_PLAN.md Phase 2 calls for, ahead of Phase 4 wiring it to
  * events instead of a poll.
  */
-export async function syncReadModel(artworks: Artwork[]): Promise<void> {
+export async function syncReadModel(artworks: Artwork[], existingClient?: PoolClient): Promise<void> {
   await transaction(async (client) => {
     const ids = artworks.map((artwork) => artwork.id);
     for (const artwork of artworks) {
@@ -29,7 +29,7 @@ export async function syncReadModel(artworks: Artwork[]): Promise<void> {
     } else {
       await client.query(`delete from catalog_discovery.artwork_read_models`);
     }
-  });
+  }, existingClient);
 }
 
 /**
@@ -38,12 +38,13 @@ export async function syncReadModel(artworks: Artwork[]): Promise<void> {
  * waiting for the next poll tick. Callers must only pass artworks that
  * belong in the public read model (see removeReadModelArtwork otherwise).
  */
-export async function upsertReadModelArtwork(artwork: Artwork): Promise<void> {
+export async function upsertReadModelArtwork(artwork: Artwork, client?: PoolClient): Promise<void> {
   await query(
     `insert into catalog_discovery.artwork_read_models (id, payload, synced_at)
      values ($1::uuid, $2::jsonb, now())
      on conflict (id) do update set payload = excluded.payload, synced_at = now()`,
     [artwork.id, JSON.stringify(artwork)],
+    client,
   );
 }
 
@@ -54,6 +55,6 @@ export async function upsertReadModelArtwork(artwork: Artwork): Promise<void> {
  * model must drop the row rather than upsert a pending/rejected snapshot
  * into what is supposed to be a verified-only public projection.
  */
-export async function removeReadModelArtwork(artworkId: string): Promise<void> {
-  await query(`delete from catalog_discovery.artwork_read_models where id::text = $1`, [artworkId]);
+export async function removeReadModelArtwork(artworkId: string, client?: PoolClient): Promise<void> {
+  await query(`delete from catalog_discovery.artwork_read_models where id::text = $1`, [artworkId], client);
 }

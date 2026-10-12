@@ -1,0 +1,24 @@
+services:
+  grafana:
+    ports: !reset []
+  tests:
+    build:
+      dockerfile: infra/Dockerfile.observability-test
+    command: [sh, -c, "pnpm --filter @atelier/commerce-service exec node --experimental-strip-types --experimental-test-module-mocks --import @atelier/config/instrumentation --test integration/checkout.test.mjs && node scripts/test-observability.mjs"]
+    environment:
+      ATELIER_TEST_TELEMETRY: "true"
+      ATELIER_TELEMETRY_ENABLED: "true"
+      OTEL_SERVICE_NAME: commerce
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
+      ARTIST_ARTWORK_SERVICE_URL: http://127.0.0.1:4203
+      GRAFANA_ADMIN_PASSWORD: isolated-grafana-password
+    depends_on:
+      tempo: {condition: service_started}
+      prometheus: {condition: service_started}
+      grafana: {condition: service_started}
+      otel-collector: {condition: service_started}
+  prometheus:
+    volumes:
+      - ./infra/observability/prometheus-test.yml:/etc/prometheus/prometheus.yml:ro
+  message-broker:
+    volumes: ["./infra/observability/rabbitmq-enabled-plugins:/etc/rabbitmq/enabled_plugins:ro"]

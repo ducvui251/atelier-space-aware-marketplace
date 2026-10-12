@@ -34,7 +34,7 @@ begin
     if not exists (select from pg_roles where rolname = service.role_name) then
       execute format('create role %I login password %L', service.role_name, service.role_name || '_dev_pw');
     end if;
-    execute format('grant connect on database atelier to %I', service.role_name);
+    execute format('grant connect on database %I to %I', current_database(), service.role_name);
     execute format('grant usage on schema %I to %I', service.schema_name, service.role_name);
     execute format('grant select, insert, update, delete on all tables in schema %I to %I', service.schema_name, service.role_name);
     execute format('alter default privileges in schema %I grant select, insert, update, delete on tables to %I', service.schema_name, service.role_name);

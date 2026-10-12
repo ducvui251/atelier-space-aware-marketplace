@@ -4,8 +4,25 @@
   "private": true,
   "type": "module",
   "description": "Atelier catalog, search, filters, tags, and discovery service.",
-  "exports": { ".": "./src/index.ts" },
-  "dependencies": { "@atelier/config": "workspace:*", "@atelier/contracts": "workspace:*", "@atelier/events": "workspace:*", "@atelier/persistence": "workspace:*", "zod": "^4.5.2" },
-  "scripts": { "dev": "node --experimental-strip-types src/server.ts", "test": "node --experimental-strip-types --test", "start": "node --experimental-strip-types src/server.ts", "type-check": "tsc --noEmit" },
-  "devDependencies": { "typescript": "^5.7.0" }
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@atelier/config": "workspace:*",
+    "@atelier/contracts": "workspace:*",
+    "@atelier/events": "workspace:*",
+    "@atelier/persistence": "workspace:*",
+    "zod": "^4.5.2"
+  },
+  "scripts": {
+    "dev": "node --experimental-strip-types --import @atelier/config/instrumentation src/server.ts",
+    "test": "node --experimental-strip-types --test test/*.test.mjs",
+    "test:integration": "node --experimental-strip-types --test integration/*.test.mjs",
+    "start": "node --experimental-strip-types --import @atelier/config/instrumentation src/server.ts",
+    "type-check": "tsc --noEmit",
+    "test:coverage": "node --experimental-strip-types --experimental-test-coverage --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  }
 }

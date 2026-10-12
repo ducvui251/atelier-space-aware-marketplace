@@ -1,0 +1,23 @@
+services:
+  postgres:
+    ports: !reset []
+  message-broker:
+    ports: !reset []
+  account-service:
+    ports: !reset []
+  catalog-discovery-service:
+    ports: !reset []
+  artist-artwork-service:
+    ports: !reset []
+  commerce-service:
+    ports: !reset []
+  recommendation-service:
+    ports: !reset []
+  verification-service:
+    ports: !reset []
+  room-preview-service:
+    ports: !reset []
+  admin-service:
+    ports: !reset []
+  web-gateway:
+    ports: !override ["127.0.0.1:3000:3000"]

@@ -1,3 +1,4 @@
+import { dbPool, traced } from "@atelier/config/telemetry";
 import { Pool, type PoolClient, type QueryResultRow } from "pg";
 
 export type { PoolClient };
@@ -9,16 +10,23 @@ export function getPool(): Pool {
     const connectionString = process.env.DATABASE_URL;
     if (!connectionString) throw new Error("DATABASE_URL is required for durable persistence");
     pool = new Pool({ connectionString, max: Number(process.env.DB_POOL_MAX ?? 10), idleTimeoutMillis: 30_000 });
+    dbPool.addCallback((result) => {
+      if (!pool) return;
+      result.observe(pool.totalCount, { state: "total" });
+      result.observe(pool.idleCount, { state: "idle" });
+      result.observe(pool.waitingCount, { state: "waiting" });
+    });
   }
   return pool;
 }
 
-export async function query<T extends QueryResultRow>(text: string, values: readonly unknown[] = []): Promise<T[]> {
-  const result = await getPool().query<T>(text, values as unknown[]);
+export async function query<T extends QueryResultRow>(text: string, values: readonly unknown[] = [], client?: PoolClient): Promise<T[]> {
+  const result = await traced("postgres.query", () => (client ?? getPool()).query<T>(text, values as unknown[]));
   return result.rows;
 }
 
-export async function transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
+export async function transaction<T>(work: (client: PoolClient) => Promise<T>, existingClient?: PoolClient): Promise<T> {
+  if (existingClient) return work(existingClient);
   const client = await getPool().connect();
   try {
     await client.query("BEGIN");

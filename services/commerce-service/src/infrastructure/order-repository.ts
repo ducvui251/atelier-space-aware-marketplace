@@ -1,5 +1,5 @@
 import type { ArtistEarnings, Order, Shipment } from "@atelier/contracts";
-import { query } from "@atelier/persistence";
+import { query, type PoolClient } from "@atelier/persistence";
 import { requestInternalService } from "@atelier/config/service-client";
 
 type OrderRow = { id: string; buyer_id: string; artwork_id: string; edition_type: Order["editionType"]; total_amount: string; currency: string; status: Order["status"]; created_at: string; shipping_address: Order["shippingAddress"] };
@@ -80,12 +80,12 @@ export async function listAllOrdersForAdmin(options: { status?: Order["status"];
   };
 }
 
-export async function listOrdersByIds(ids: string[]): Promise<Order[]> {
+export async function listOrdersByIds(ids: string[], client?: PoolClient): Promise<Order[]> {
   if (ids.length === 0) return [];
   const rows = await query<OrderRow>(
     `select id::text, buyer_id::text, artwork_id::text, edition_type,
             total_amount::text, currency, status, created_at::text, shipping_address
-     from commerce.orders where id = any($1::uuid[])`, [ids],
+     from commerce.orders where id = any($1::uuid[])`, [ids], client,
   );
   return rows.map(mapOrder);
 }

@@ -1,4 +1,5 @@
-import { transaction, type PoolClient } from "@atelier/persistence";
+import { outboxPending, outboxExhausted } from "@atelier/config/telemetry";
+import { query, transaction, type PoolClient } from "@atelier/persistence";
 import { getConfirmChannel, publishConfirmed, routingKeyFor } from "./broker.ts";
 
 export interface OutboxEventInput {
@@ -89,6 +90,17 @@ async function publishPendingBatch(options: OutboxPublisherOptions): Promise<num
  * publishing resumes automatically once the broker is reachable again.
  */
 export function runOutboxPublisher(options: OutboxPublisherOptions): { stop: () => void } {
+  if (!["artist_artwork", "commerce", "verification"].includes(options.schema)) throw new Error("Invalid outbox schema");
+  const collect = async (pending: { observe: (n: number) => void }, exhausted: { observe: (n: number) => void }) => {
+    try {
+      const [counts] = await query<{ pending: string; exhausted: string }>(
+        `select count(*) filter (where attempts < $1) as pending, count(*) filter (where attempts >= $1) as exhausted from ${options.schema}.event_outbox where published_at is null`, [options.maxAttempts ?? 10],
+      );
+      pending.observe(Number(counts.pending)); exhausted.observe(Number(counts.exhausted));
+    } catch { /* Missing telemetry sample must never block the publisher. */ }
+  };
+  outboxPending.addCallback(async (result) => collect(result, { observe: () => {} }));
+  outboxExhausted.addCallback(async (result) => collect({ observe: () => {} }, result));
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 

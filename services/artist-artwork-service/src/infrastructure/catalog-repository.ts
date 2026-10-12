@@ -1,5 +1,5 @@
 import type { Artist, Artwork } from "@atelier/contracts";
-import { query, transaction } from "@atelier/persistence";
+import { query, transaction, type PoolClient } from "@atelier/persistence";
 import { writeOutboxEvent } from "@atelier/events";
 
 const SCHEMA = "artist_artwork";
@@ -291,8 +291,8 @@ export async function updatePersistedArtwork(id: string, input: ArtworkUpdateInp
   return findPersistedArtwork(id);
 }
 
-export async function findPersistedArtwork(id: string): Promise<Artwork | null> {
-  const rows = await query<ArtworkRow>(`${artworkSql} where a.id::text = $1`, [id]);
+export async function findPersistedArtwork(id: string, client?: PoolClient): Promise<Artwork | null> {
+  const rows = await query<ArtworkRow>(`${artworkSql} where a.id::text = $1`, [id], client);
   return rows[0] ? mapArtwork(rows[0]) : null;
 }
 
@@ -319,8 +319,8 @@ export async function listPersistedArtists(options: { includeAllStatuses?: boole
   return (await query<ArtistRow>(`select ${artistColumns} from artist_artwork.artist_profiles ${where}`)).map(mapArtist);
 }
 
-export async function findPersistedArtist(id: string): Promise<Artist | null> {
-  const rows = await query<ArtistRow>(`select ${artistColumns} from artist_artwork.artist_profiles where id::text = $1`, [id]);
+export async function findPersistedArtist(id: string, client?: PoolClient): Promise<Artist | null> {
+  const rows = await query<ArtistRow>(`select ${artistColumns} from artist_artwork.artist_profiles where id::text = $1`, [id], client);
   return rows[0] ? mapArtist(rows[0]) : null;
 }
 
@@ -379,7 +379,7 @@ export async function updatePersistedArtworkVerification(
   id: string,
   input: { status: Artwork["verificationStatus"]; note?: string; reviewerId?: string },
   correlationId: string,
-  options: { emitEvent?: boolean } = {},
+  options: { emitEvent?: boolean; client?: PoolClient } = {},
 ): Promise<Artwork | null> {
   const emitEvent = options.emitEvent ?? true;
   const updated = await transaction(async (client) => {
@@ -399,16 +399,16 @@ export async function updatePersistedArtworkVerification(
       });
     }
     return true;
-  });
+  }, options.client);
   if (!updated) return null;
-  return findPersistedArtwork(id);
+  return findPersistedArtwork(id, options.client);
 }
 
 export async function updatePersistedArtistVerification(
   id: string,
   input: { status: Artist["verificationStatus"]; note?: string; reviewerId?: string },
   correlationId: string,
-  options: { emitEvent?: boolean } = {},
+  options: { emitEvent?: boolean; client?: PoolClient } = {},
 ): Promise<Artist | null> {
   const emitEvent = options.emitEvent ?? true;
   const updated = await transaction(async (client) => {
@@ -428,9 +428,9 @@ export async function updatePersistedArtistVerification(
       });
     }
     return true;
-  });
+  }, options.client);
   if (!updated) return null;
-  return findPersistedArtist(id);
+  return findPersistedArtist(id, options.client);
 }
 
 export interface Reservation {
@@ -480,14 +480,17 @@ export async function commitReservation(reservationId: string, correlationId: st
        where id::text = $1 and status = 'pending' and expires_at > now() returning artwork_id::text`,
       [reservationId],
     );
-    if (!reservation.rows[0]) return false;
+    if (!reservation.rows[0]) {
+      const completed = await client.query(`select id from artist_artwork.inventory_reservations where id::text = $1 and status = 'committed'`, [reservationId]);
+      return completed.rows.length > 0;
+    }
     const artworkId = reservation.rows[0].artwork_id;
     const artwork = await client.query<{ id: string }>(
       `update artist_artwork.artworks set availability = 'sold', updated_at = now()
        where id::text = $1 and availability = 'reserved' returning id::text`,
       [artworkId],
     );
-    if (!artwork.rows[0]) return false;
+    if (!artwork.rows[0]) throw new Error("Reservation inventory is inconsistent");
     await writeOutboxEvent(client, SCHEMA, { type: "ArtworkSold", aggregateId: artworkId, correlationId, payload: { artworkId } });
     return true;
   });
@@ -516,19 +519,21 @@ export async function releaseReservation(reservationId: string): Promise<void> {
  * interval from server.ts, the same pattern as the outbox publisher.
  */
 export async function releaseExpiredReservations(): Promise<number> {
-  const expired = await query<{ id: string; artwork_id: string }>(
-    `update artist_artwork.inventory_reservations set status = 'expired', updated_at = now()
-     where status = 'pending' and expires_at <= now()
-     returning id::text, artwork_id::text`,
-  );
-  for (const row of expired) {
-    await query(
-      `update artist_artwork.artworks set availability = 'available', updated_at = now()
-       where id::text = $1 and availability = 'reserved'`,
-      [row.artwork_id],
+  return transaction(async (client) => {
+    const expired = await client.query<{ id: string; artwork_id: string }>(
+      `update artist_artwork.inventory_reservations set status = 'expired', updated_at = now()
+       where status = 'pending' and expires_at <= now()
+       returning id::text, artwork_id::text`,
     );
-  }
-  return expired.length;
+    for (const row of expired.rows) {
+      await client.query(
+        `update artist_artwork.artworks set availability = 'available', updated_at = now()
+         where id::text = $1 and availability = 'reserved'`,
+        [row.artwork_id],
+      );
+    }
+    return expired.rows.length;
+  });
 }
 
 export async function updatePersistedAvailability(id: string, availability: Artwork["availability"], correlationId: string): Promise<boolean> {

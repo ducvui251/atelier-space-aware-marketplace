@@ -15,12 +15,15 @@
     "stripe": "^17.5.0"
   },
   "scripts": {
-    "dev": "node --experimental-strip-types src/server.ts",
-    "start": "node --experimental-strip-types src/server.ts",
-    "test": "node --experimental-strip-types --test",
-    "type-check": "tsc --noEmit"
+    "dev": "node --experimental-strip-types --import @atelier/config/instrumentation src/start.ts",
+    "start": "node --experimental-strip-types --import @atelier/config/instrumentation src/start.ts",
+    "test": "node --experimental-strip-types --test test/*.test.mjs",
+    "test:integration": "node --experimental-strip-types --experimental-test-module-mocks --test integration/*.test.mjs",
+    "type-check": "tsc --noEmit",
+    "test:coverage": "node --experimental-strip-types --experimental-test-coverage --test test/*.test.mjs"
   },
   "devDependencies": {
-    "typescript": "^5.7.0"
+    "typescript": "^5.7.0",
+    "pg": "^8.23.0"
   }
 }

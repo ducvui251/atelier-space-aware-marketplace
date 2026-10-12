@@ -1,6 +1,8 @@
 "use client";
 
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { ArtworkImage } from "@/components/artwork/ArtworkImage";
+import { displayableImageUrl } from "@/lib/image-hosts";
 import type { PlacedArtwork } from "./ExhibitionLiveScene";
 import { availabilityLabel } from "./viewer-input";
 
@@ -25,9 +27,14 @@ export function WorksPanel({ open, works, onClose, onGo }: WorksPanelProps) {
               const status = availabilityLabel(work.artwork.availability);
               return (
                 <li key={work.placement.id}>
-                  <button type="button" onClick={() => onGo(work)} className="focus-ring flex w-full flex-col rounded-md border border-border bg-surface p-3 text-left hover:bg-muted">
-                    <span className="text-body-sm font-medium text-foreground">{work.artwork.title}</span>
-                    <span className="text-caption text-muted-foreground">{work.artwork.artist}{status ? ` · ${status}` : ""}</span>
+                  <button type="button" onClick={() => onGo(work)} className="focus-ring flex w-full items-center gap-3 rounded-md border border-border bg-surface p-3 text-left hover:bg-muted">
+                    <span aria-hidden className="relative size-14 shrink-0 overflow-hidden rounded bg-muted">
+                      <ArtworkImage src={displayableImageUrl(work.artwork.imageUrl)} alt="" fill sizes="56px" className="object-contain" />
+                    </span>
+                    <span className="flex min-w-0 flex-col">
+                      <span className="break-words text-body-sm font-medium text-foreground">{work.artwork.title}</span>
+                      <span className="text-caption text-muted-foreground">{work.artwork.artist}{status ? ` · ${status}` : ""}</span>
+                    </span>
                   </button>
                 </li>
               );

@@ -50,7 +50,7 @@ export async function PATCH(request: NextRequest) {
   await supabase.auth.updateUser({ data: { full_name: fullName } });
 
   const artistProfile = profile.user.artistId
-    ? await updateArtistProfile(profile.user.artistId, { displayName: fullName, bio: body.bio, portfolioUrl: body.portfolioUrl, imageUrl: body.imageUrl, originPostalCode: body.originPostalCode, originCountry: body.originCountry, originPhone: body.originPhone, originEmail: body.originEmail, originState: body.originState })
+    ? await updateArtistProfile(profile.user.artistId, { displayName: fullName, bio: body.bio, portfolioUrl: body.portfolioUrl, imageUrl: body.imageUrl, originPostalCode: body.originPostalCode, originCountry: body.originCountry, originPhone: body.originPhone, originEmail: body.originEmail, originState: body.originState }, profile.user)
     : null;
   return json({ user: publicUser(profile.user), artistProfile });
 }

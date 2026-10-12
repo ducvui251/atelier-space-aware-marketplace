@@ -1,0 +1,27 @@
+groups:
+  - name: atelier
+    rules:
+      - alert: ServiceUnavailable
+        expr: up == 0
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: "Service {{ $labels.service }} cannot be scraped"}
+      - alert: DeadLetters
+        expr: rabbitmq_queue_messages{queue=~".*\\.dlq"} > 0
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: "DLQ {{ $labels.queue }} requires event-by-event review"}
+      - alert: ExhaustedOutbox
+        expr: atelier_outbox_exhausted > 0
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: "Exhausted outbox in {{ $labels.service }}"}
+      - alert: HttpErrors
+        expr: (sum by(service) (increase(atelier_http_requests_total{status=~"5.."}[5m])) / sum by(service) (increase(atelier_http_requests_total[5m])) > 0.05) and (sum by(service) (increase(atelier_http_requests_total[5m])) >= 20)
+        labels: {severity: warning}
+        annotations: {summary: "HTTP error ratio exceeds 5% over 5 minutes"}
+      - alert: SlowRequests
+        expr: histogram_quantile(0.95, sum by(service, le) (rate(atelier_http_duration_seconds_bucket[5m]))) > 2
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: "Request p95 exceeds 2 seconds"}

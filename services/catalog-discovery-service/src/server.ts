@@ -1,30 +1,33 @@
+import { readModelAge } from "@atelier/config/telemetry";
 import { createServiceServer, getPort, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import { createLogger } from "@atelier/config/logger";
 import { applySale, ArtworkSearchQuerySchema, CollectionsListResponseSchema, parseBody, type Artwork } from "@atelier/contracts";
 import { ArtworkPublishedPayloadSchema, ArtworkReservedPayloadSchema, ArtworkSoldPayloadSchema, ArtworkVerifiedPayloadSchema } from "@atelier/contracts/events";
 import { consumeEvents } from "@atelier/events";
-import { ping } from "@atelier/persistence";
+import { ping, type PoolClient } from "@atelier/persistence";
 import { health } from "./health.ts";
 import { pinFirst } from "./domain/pin-first.ts";
 import { searchArtworks } from "./domain/search-rules.ts";
 import { findCollectionBySlug, listCollectionArtworkIds, listCollections } from "./infrastructure/collections-repository.ts";
 import { getActiveSale } from "./infrastructure/active-sale.ts";
 import { getFeaturedArtworkIds } from "./infrastructure/explore-featured.ts";
-import { listReadModel, removeReadModelArtwork, syncReadModel, upsertReadModelArtwork } from "./infrastructure/read-model-repository.ts";
+import { listReadModel, removeReadModelArtwork, upsertReadModelArtwork } from "./infrastructure/read-model-repository.ts";
+import { createReconciler, lastSuccessfulSync, lockArtworkRefresh, parseSourceSnapshot } from "./infrastructure/reconciliation.ts";
 
 async function sourceArtworks(): Promise<Artwork[]> {
   const baseUrl = process.env.ARTIST_ARTWORK_SERVICE_URL ?? "http://localhost:4103";
   const response = await fetch(`${baseUrl.replace(/\/$/, "")}/v1/artist-artwork/artworks`, {
+    signal: AbortSignal.timeout(15_000),
     headers: process.env.ATELIER_INTERNAL_SERVICE_TOKEN ? { "x-service-token": process.env.ATELIER_INTERNAL_SERVICE_TOKEN } : {},
   });
   if (!response.ok) throw new Error(`Artist artwork service returned ${response.status}`);
-  const body = await response.json() as { items?: Artwork[] };
-  return body.items ?? [];
+  return parseSourceSnapshot(await response.json());
 }
 
 async function sourceArtwork(id: string): Promise<Artwork | null> {
   const baseUrl = process.env.ARTIST_ARTWORK_SERVICE_URL ?? "http://localhost:4103";
   const response = await fetch(`${baseUrl.replace(/\/$/, "")}/v1/artist-artwork/artworks/${encodeURIComponent(id)}`, {
+    signal: AbortSignal.timeout(15_000),
     headers: process.env.ATELIER_INTERNAL_SERVICE_TOKEN ? { "x-service-token": process.env.ATELIER_INTERNAL_SERVICE_TOKEN } : {},
   });
   if (response.status === 404) return null;
@@ -32,14 +35,17 @@ async function sourceArtwork(id: string): Promise<Artwork | null> {
   return (await response.json()) as Artwork;
 }
 
-let lastSyncOk = false;
+let lastSyncAt = 0;
+const syncIntervalMs = Number(process.env.CATALOG_SYNC_INTERVAL_MS ?? 60_000);
+readModelAge.addCallback((result) => result.observe(lastSyncAt ? (Date.now() - lastSyncAt) / 1000 : 1e9));
 
+const reconcile = createReconciler(sourceArtworks, undefined, syncIntervalMs);
 async function runSync(): Promise<void> {
   try {
-    await syncReadModel(await sourceArtworks());
-    lastSyncOk = true;
-  } catch {
-    lastSyncOk = false;
+    await reconcile();
+    lastSyncAt = await lastSuccessfulSync();
+  } catch (error) {
+    logger.error("catalog reconciliation failed", { error: error instanceof Error ? error.message : "unknown error" });
   }
 }
 
@@ -51,19 +57,20 @@ const artworkIdPayloadSchemas = [ArtworkPublishedPayloadSchema, ArtworkVerifiedP
  * running on a longer interval as a reconciliation safety net for any
  * event that was missed or never published).
  */
-async function handleArtworkEvent(event: { type: string; payload: unknown }): Promise<void> {
+async function handleArtworkEvent(event: { type: string; payload: unknown }, client: PoolClient): Promise<void> {
   let artworkId: string | undefined;
   for (const schema of artworkIdPayloadSchemas) {
     const parsed = schema.safeParse(event.payload);
     if (parsed.success) { artworkId = parsed.data.artworkId; break; }
   }
   if (!artworkId) return;
+  await lockArtworkRefresh(client);
   const artwork = await sourceArtwork(artworkId);
   // The read model is verified-only: an artwork that no longer exists, or
   // whose current status isn't "verified" (rejected, or reset to pending by
   // an artist edit), must be removed rather than upserted.
-  if (artwork && artwork.verificationStatus === "verified") await upsertReadModelArtwork(artwork);
-  else await removeReadModelArtwork(artworkId);
+  if (artwork && artwork.verificationStatus === "verified") await upsertReadModelArtwork(artwork, client);
+  else await removeReadModelArtwork(artworkId, client);
 }
 
 const logger = createLogger("catalog-discovery");
@@ -135,7 +142,11 @@ const routes: Record<string, ServiceRouteHandler> = {
 
 async function ready() {
   const database = (await ping()) ? ("ok" as const) : ("unavailable" as const);
-  const readModelSync = lastSyncOk ? ("ok" as const) : ("unavailable" as const);
+  let sharedSyncAt = 0;
+  if (database === "ok") {
+    try { sharedSyncAt = await lastSuccessfulSync(); lastSyncAt = sharedSyncAt; } catch { /* Readiness reports the missing sync dependency below. */ }
+  }
+  const readModelSync = sharedSyncAt && Date.now() - sharedSyncAt <= syncIntervalMs * 2 + 15_000 ? ("ok" as const) : ("unavailable" as const);
   const status = database === "ok" && readModelSync === "ok" ? ("ok" as const) : ("unavailable" as const);
   return { status, dependencies: { database, "read-model-sync": readModelSync } };
 }
@@ -146,8 +157,10 @@ const server = createServiceServer({ name: "catalog-discovery", version: "v1", p
 // trip. This poll stays on as a reconciliation safety net — e.g. for an
 // event published before this consumer ever ran, or the rare double
 // failure of both the outbox retry loop and a redelivery.
-const syncIntervalMs = Number(process.env.CATALOG_SYNC_INTERVAL_MS ?? 60_000);
-runSync().finally(() => setInterval(runSync, syncIntervalMs));
+function scheduleSync(): void {
+  runSync().finally(() => setTimeout(scheduleSync, syncIntervalMs));
+}
+scheduleSync();
 
 if (process.env.EVENT_BROKER_URL) {
   consumeEvents({

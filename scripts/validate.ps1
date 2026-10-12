@@ -8,6 +8,7 @@ $steps = @(
   @{ Name = "type-check"; Cmd = { pnpm.cmd type-check } },
   @{ Name = "lint"; Cmd = { pnpm.cmd lint } },
   @{ Name = "contract-tests"; Cmd = { pnpm.cmd --filter @atelier/contracts test } },
+  @{ Name = "all-tests"; Cmd = { pnpm.cmd test } },
   @{ Name = "build"; Cmd = { pnpm.cmd build } }
 )
 

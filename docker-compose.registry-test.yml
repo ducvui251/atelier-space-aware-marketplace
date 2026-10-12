@@ -1,0 +1,7 @@
+services:
+  registry:
+    image: registry:2.8.3
+    ports: ["127.0.0.1:15000:5000"]
+    volumes: ["release-registry:/var/lib/registry"]
+volumes:
+  release-registry:

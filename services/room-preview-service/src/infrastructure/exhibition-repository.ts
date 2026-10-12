@@ -1,4 +1,4 @@
-import { ExhibitionSceneDocumentSchema } from "@atelier/contracts";
+import { ExhibitionSceneDocumentSchema, gallerySlotTransform, getGalleryArtworkSlot } from "@atelier/contracts";
 import type { Exhibition, ExhibitionCreatorType, ExhibitionPlacement, ExhibitionSceneDocument, SceneWall } from "@atelier/contracts";
 import { query } from "@atelier/persistence";
 import { requestInternalService } from "@atelier/config/service-client";
@@ -104,13 +104,23 @@ function parseSceneDocument(raw: string | null): ExhibitionSceneDocument | undef
   if (!raw) return undefined;
   try {
     const parsed = ExhibitionSceneDocumentSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : undefined;
+    if (!parsed.success) return undefined;
+    return {
+      ...parsed.data,
+      imagePlacements: parsed.data.imagePlacements?.map((image) => {
+        const slot = getGalleryArtworkSlot(image.wallId);
+        if (!slot) return image;
+        const { scale, ...transform } = gallerySlotTransform(slot);
+        return { ...image, ...transform, widthMeters: slot.width, heightMeters: slot.height };
+      }),
+    };
   } catch {
     return undefined;
   }
 }
 
 function mapPlacement(row: PlacementRow): ExhibitionPlacement {
+  const slot = getGalleryArtworkSlot(row.wall_id);
   return {
     id: row.id,
     exhibitionId: row.exhibition_id,
@@ -122,6 +132,8 @@ function mapPlacement(row: PlacementRow): ExhibitionPlacement {
     rotationY: Number(row.rotation_y),
     rotationZ: Number(row.rotation_z),
     scale: Number(row.scale),
+    // Fixed slots follow corrected model measurements without rewriting saved artwork identities.
+    ...(slot ? gallerySlotTransform(slot) : {}),
     ...(row.wall_id ? { wallId: row.wall_id } : {}),
     ...(row.frame_style ? { frameStyle: row.frame_style } : {}),
     ...(row.placement_order !== null ? { order: row.placement_order } : {}),

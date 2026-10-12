@@ -69,7 +69,11 @@ export async function listArtistOrders(artistId: string, paymentFilter?: "receiv
  */
 export async function shipOrder(orderId: string, artistId: string, correlationId: string): Promise<Shipment | null> {
   const orders = await query<{ id: string; artwork_id: string; shipping_address: Order["shippingAddress"] }>(
-    `select id::text, artwork_id::text, shipping_address from commerce.orders where id::text = $1`, [orderId],
+    `select o.id::text, o.artwork_id::text, o.shipping_address from commerce.orders o
+     where o.id::text = $1 and o.status in ('paid', 'shipped')
+       and exists (select 1 from commerce.payments p where p.order_id=o.id and p.status='success')
+       and not exists (select 1 from commerce.checkout_sessions cs where cs.order_ids ? o.id::text
+         and (cs.status <> 'completed' or cs.inventory_synced_at is null))`, [orderId],
   );
   if (!orders[0]) return null;
 

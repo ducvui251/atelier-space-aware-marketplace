@@ -1,0 +1,50 @@
+services:
+  message-broker:
+    volumes: ["./infra/observability/rabbitmq-enabled-plugins:/etc/rabbitmq/enabled_plugins:ro"]
+    healthcheck:
+      test: [CMD, su-exec, rabbitmq, rabbitmq-diagnostics, -q, ping]
+  account-service:
+    environment:
+      ATELIER_TELEMETRY_ENABLED: "true"
+      OTEL_SERVICE_NAME: account
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
+  catalog-discovery-service:
+    environment:
+      ATELIER_TELEMETRY_ENABLED: "true"
+      OTEL_SERVICE_NAME: catalog-discovery
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
+  artist-artwork-service:
+    environment:
+      ATELIER_TELEMETRY_ENABLED: "true"
+      OTEL_SERVICE_NAME: artist-artwork
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
+  commerce-service:
+    environment:
+      ATELIER_TELEMETRY_ENABLED: "true"
+      OTEL_SERVICE_NAME: commerce
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
+  recommendation-service:
+    environment:
+      ATELIER_TELEMETRY_ENABLED: "true"
+      OTEL_SERVICE_NAME: recommendation
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
+  verification-service:
+    environment:
+      ATELIER_TELEMETRY_ENABLED: "true"
+      OTEL_SERVICE_NAME: verification
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
+  room-preview-service:
+    environment:
+      ATELIER_TELEMETRY_ENABLED: "true"
+      OTEL_SERVICE_NAME: room-preview
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
+  admin-service:
+    environment:
+      ATELIER_TELEMETRY_ENABLED: "true"
+      OTEL_SERVICE_NAME: admin
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
+  web-gateway:
+    environment:
+      ATELIER_TELEMETRY_ENABLED: "true"
+      OTEL_SERVICE_NAME: web-gateway
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces

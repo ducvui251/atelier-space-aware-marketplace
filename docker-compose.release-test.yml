@@ -1,0 +1,25 @@
+services:
+  postgres:
+    ports: !reset []
+  message-broker:
+    ports: !reset []
+    healthcheck:
+      test: [CMD-SHELL, "su-exec rabbitmq rabbitmq-diagnostics -q check_running"]
+  account-service:
+    ports: !reset []
+  catalog-discovery-service:
+    ports: !reset []
+  artist-artwork-service:
+    ports: !reset []
+  commerce-service:
+    ports: !reset []
+  recommendation-service:
+    ports: !reset []
+  verification-service:
+    ports: !reset []
+  room-preview-service:
+    ports: !reset []
+  admin-service:
+    ports: !reset []
+  web-gateway:
+    ports: !reset []
