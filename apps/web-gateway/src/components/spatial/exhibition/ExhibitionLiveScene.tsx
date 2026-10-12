@@ -12,6 +12,8 @@ import { availabilityLabel, canSelectWork, initialYaw, resolveWalkTarget, walkBo
 import { GuidedTourCamera } from "./GuidedTourCamera";
 import { collisionWallsForDoors } from "../door-geometry";
 import { getExhibitionRoomOption } from "../../exhibitions/exhibition-room-options";
+import { getGalleryArtworkSlot } from "@atelier/contracts";
+import { isClickDelta } from "./viewer-input";
 
 const METERS_PER_CM = 0.01;
 const DEGREES_TO_RADIANS = Math.PI / 180;
@@ -19,6 +21,7 @@ const DEGREES_TO_RADIANS = Math.PI / 180;
 export interface PlacedArtwork {
   placement: ExhibitionPlacement;
   artwork: Artwork;
+  embedded?: boolean;
 }
 
 export interface GuidedTourTarget {
@@ -179,7 +182,21 @@ export function ExhibitionLiveScene({
         style={style}
       />
 
-      {placedArtworks.map(({ placement, artwork }) => (
+      {placedArtworks.map(({ placement, artwork, embedded }) => embedded ? (
+        <mesh
+          key={placement.id}
+          position={[placement.positionX, artworkElevation(placement.wallId) + placement.positionY, placement.positionZ]}
+          rotation={[0, placement.rotationY * DEGREES_TO_RADIANS, 0]}
+          onClick={(event) => {
+            if (!isClickDelta(event.delta) || !canSelectWork({ paused: paused || Boolean(cameraTarget), immersive, locked })) return;
+            event.stopPropagation();
+            onArtworkSelect?.(artwork);
+          }}
+        >
+          <planeGeometry args={[getGalleryArtworkSlot(placement.wallId)?.width, getGalleryArtworkSlot(placement.wallId)?.height]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+      ) : (
         <ArtworkMesh
           key={placement.id}
           wallId={placement.wallId}

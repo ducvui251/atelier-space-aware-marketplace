@@ -7,6 +7,22 @@ import type {
   UpdateExhibitionPlacementRequest,
 } from "@atelier/contracts";
 import { requestService, ServiceClientError } from "../http-client";
+import { listFitzArtworks } from "./artwork.client";
+import { fitzExhibitionPreview } from "@/components/exhibitions/fitz-model-artworks";
+
+async function withModelArtworkPreviews(exhibitions: Exhibition[]): Promise<Exhibition[]> {
+  if (!exhibitions.some(exhibition => exhibition.roomTemplateId === "gallery-3-fitz-favourites")) return exhibitions;
+  const catalog = await listFitzArtworks().catch(() => []);
+  if (!catalog.length) return exhibitions;
+  return Promise.all(exhibitions.map(async exhibition => {
+    if (exhibition.roomTemplateId !== "gallery-3-fitz-favourites") return exhibition;
+    try {
+      return fitzExhibitionPreview(exhibition, catalog, await listExhibitionPlacements(exhibition.id));
+    } catch {
+      return exhibition;
+    }
+  }));
+}
 
 interface ListResponse<T> {
   items: T[];
@@ -32,7 +48,7 @@ export async function listPublishedExhibitionsByCreator(creatorId: string): Prom
     "room-preview",
     `/v1/room-preview/exhibitions?creatorId=${encodeURIComponent(creatorId)}&status=published`,
   );
-  return result.items;
+  return withModelArtworkPreviews(result.items);
 }
 
 export async function listPublishedExhibitions(): Promise<Exhibition[]> {
@@ -40,7 +56,7 @@ export async function listPublishedExhibitions(): Promise<Exhibition[]> {
     "room-preview",
     "/v1/room-preview/exhibitions?status=published",
   );
-  return result.items;
+  return withModelArtworkPreviews(result.items);
 }
 
 export async function listExhibitionPlacements(exhibitionId: string): Promise<ExhibitionPlacement[]> {

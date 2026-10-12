@@ -1,0 +1,980 @@
+{
+  "templateId": "gallery-3-fitz-favourites",
+  "modelFile": "gallery-3-fitz-favourites.glb",
+  "modelCredit": "Fitzwilliam Museum, CC BY 4.0",
+  "reviewedAt": "2026-10-12",
+  "artworks": [
+    {
+      "sourceKey": "fitzwilliam:2387",
+      "title": "Au Café",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-2387.jpg",
+      "widthCm": 54.6,
+      "heightCm": 65.7,
+      "year": 1876,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "portrait",
+      "style": [
+        "Portrait"
+      ],
+      "dominantColors": [],
+      "description": "Two women share a quiet, ambiguous moment in a scene of Parisian life. Their identities and activities remain uncertain. Muted colour, cropped figures and a seemingly unfinished surface give the scene a sense of weariness and private thought.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-34993",
+        "displayName": "Edgar Degas",
+        "bio": "Edgar Degas (1834–1917) was a French artist. He is associated with the Impressionists and focused on modern urban subjects, often preparing his paintings through sketches. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-34993.",
+        "nationality": "French",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp78/2387_1_201110_adn21_dc2.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/2600",
+      "materialIndices": [
+        76
+      ],
+      "sourceNotes": "Date: Circa 1875–1877. Medium: Oil on canvas. Size: 54.6 × 65.7 cm (width × height). Acquisition: bequeathed in 1939. Frame: 69.2 × 80.2 × 8 cm (width × height × depth).\n\nFitzwilliam Museum collection record; accession 2387. Source: https://data.fitzmuseum.cam.ac.uk/id/object/2600. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:PD.6-2002",
+      "title": "After the wedding",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-PD-6-2002.jpg",
+      "widthCm": 43.4,
+      "heightCm": 53.3,
+      "year": 1939,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "portrait",
+      "style": [],
+      "dominantColors": [],
+      "description": "A populated street scene records the gathering and everyday activity following a wedding.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-82001",
+        "displayName": "Laurence Stephen Lowry",
+        "bio": "Laurence Stephen Lowry (1887–1976) was a British artist. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-82001.",
+        "nationality": "British",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": null,
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/42918",
+      "materialIndices": [
+        49
+      ],
+      "modelImage": {
+        "materialIndex": 49,
+        "rotation": 180
+      },
+      "sourceNotes": "Date: 1939. Medium: Oil on canvas. Size: 43.4 × 53.3 cm (width × height). Acquisition: given in 2002.\n\nFitzwilliam Museum collection record; accession PD.6-2002. Source: https://data.fitzmuseum.cam.ac.uk/id/object/42918. Image credit: The Fitzwilliam Museum, University of Cambridge; image extracted from the gallery model (Fitzwilliam Museum, CC BY 4.0). Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:2457",
+      "title": "Arenig Fawr, North Wales",
+      "medium": "Oil on panel",
+      "imageUrl": "/img/met-import/fitz-2457.jpg",
+      "widthCm": 40.9,
+      "heightCm": 30.5,
+      "year": 1911,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "landscape",
+      "style": [
+        "Landscape"
+      ],
+      "dominantColors": [],
+      "description": "The Welsh mountain Arenig Fawr is interpreted through bold areas of colour and a simplified landscape.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-66818",
+        "displayName": "James Dickson Innes",
+        "bio": "James Dickson Innes (1887–1914) was a British artist. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-66818.",
+        "nationality": "British",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp82/2457_201011_adn21_dc2.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/3445",
+      "materialIndices": [
+        65
+      ],
+      "sourceNotes": "Date: Circa 1911. Medium: Oil on panel. Size: 40.9 × 30.5 cm (width × height). Acquisition: bequeathed in 1941.\n\nFitzwilliam Museum collection record; accession 2457. Source: https://data.fitzmuseum.cam.ac.uk/id/object/3445. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:PD.6-1984",
+      "title": "Elizabeth Vernon, Countess of Southampton",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-PD-6-1984.jpg",
+      "widthCm": 109,
+      "heightCm": 188,
+      "year": 1603,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "portrait",
+      "style": [
+        "Portrait"
+      ],
+      "dominantColors": [],
+      "description": "A formal portrait of Elizabeth Vernon preserves the elaborate dress and presentation of an early seventeenth-century countess.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-172613",
+        "displayName": "British School",
+        "bio": "British School is a catalog attribution to a national tradition, rather than an identified individual. The creator of this portrait is not named in the museum record. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-172613.",
+        "nationality": "British",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp82/PD_6_1984_dc2.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/3148",
+      "materialIndices": [
+        26
+      ],
+      "sourceNotes": "Date: Circa 1603. Medium: Oil on canvas. Size: 109.0 × 188.0 cm (width × height). Acquisition: bought in 1984. Frame: 131.5 × 222 × 5.3 cm (width × height × depth).\n\nFitzwilliam Museum collection record; accession PD.6-1984. Source: https://data.fitzmuseum.cam.ac.uk/id/object/3148. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:PD.7-1982",
+      "title": "Gimcrack, with John Pratt up, on Newmarket Heath",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-PD-7-1982.jpg",
+      "widthCm": 124,
+      "heightCm": 100,
+      "year": 1765,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "landscape",
+      "style": [],
+      "dominantColors": [],
+      "description": "The racehorse Gimcrack appears with jockey John Pratt on Newmarket Heath.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-131482",
+        "displayName": "George Stubbs",
+        "bio": "George Stubbs (1724–1806) was a British artist. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-131482.",
+        "nationality": "British",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp82/PD_7_1982_1_201211_adn21_dc2.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/3975",
+      "materialIndices": [
+        39
+      ],
+      "sourceNotes": "Date: Circa 1765. Medium: Oil on canvas. Size: 124.0 × 100.0 cm (width × height). Acquisition: bought in 1982. Frame: 147 × 122 × 9 cm (width × height × depth).\n\nFitzwilliam Museum collection record; accession PD.7-1982. Source: https://data.fitzmuseum.cam.ac.uk/id/object/3975. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:728",
+      "title": "Girl at a lattice",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-728.jpg",
+      "widthCm": 27,
+      "heightCm": 30.5,
+      "year": 1862,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "portrait",
+      "style": [
+        "Portrait"
+      ],
+      "dominantColors": [],
+      "description": "A red-haired young woman stands beside a lattice, bringing the viewer close to her profile, hands and rich colouring.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-117796",
+        "displayName": "Dante Gabriel Rossetti",
+        "bio": "Dante Gabriel Rossetti (1828–1882) was a British artist. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-117796.",
+        "nationality": "British",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp2/728.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/3836",
+      "materialIndices": [
+        35
+      ],
+      "sourceNotes": "Date: 1862. Medium: Oil on canvas. Size: 27.0 × 30.5 cm (width × height). Acquisition: given in 1911.\n\nFitzwilliam Museum collection record; accession 728. Source: https://data.fitzmuseum.cam.ac.uk/id/object/3836. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:PD.207-1948",
+      "title": "Hampstead Heath",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-PD-207-1948.jpg",
+      "widthCm": 76.9,
+      "heightCm": 54,
+      "year": 1820,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "landscape",
+      "style": [
+        "Landscape"
+      ],
+      "dominantColors": [],
+      "description": "An open landscape on Hampstead Heath places the changing sky above a broad stretch of ground.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-29619",
+        "displayName": "John Constable",
+        "bio": "John Constable (1776–1837) was a British artist. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-29619.",
+        "nationality": "British",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp82/large_PD_207_1948_201710_adn21_dc2.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/824",
+      "materialIndices": [
+        69
+      ],
+      "sourceNotes": "Date: Circa 1820. Medium: Oil on canvas. Size: 76.9 × 54.0 cm (width × height). Acquisition: bought in 1948.\n\nFitzwilliam Museum collection record; accession PD.207-1948. Source: https://data.fitzmuseum.cam.ac.uk/id/object/824. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:PD.10-1966",
+      "title": "La Maison de la Piette, Montfoucault, effet de neige",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-PD-10-1966.jpg",
+      "widthCm": 73.5,
+      "heightCm": 60,
+      "year": 1874,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "landscape",
+      "style": [
+        "Landscape"
+      ],
+      "dominantColors": [],
+      "description": "Snow transforms the house and surrounding trees at Montfoucault into a quiet winter landscape.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-108232",
+        "displayName": "Camille Pissarro",
+        "bio": "Camille Pissarro (1830–1903) was a French artist. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-108232.",
+        "nationality": "French",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp82/large_PD_10_1966_201110_adn21_dc2.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/2869",
+      "materialIndices": [
+        45
+      ],
+      "sourceNotes": "Date: 1874. Medium: Oil on canvas. Size: 73.5 × 60.0 cm (width × height). Acquisition: bequeathed in 1966.\n\nFitzwilliam Museum collection record; accession PD.10-1966. Source: https://data.fitzmuseum.cam.ac.uk/id/object/2869. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:PD.44-1986",
+      "title": "La Place Clichy",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-PD-44-1986.jpg",
+      "widthCm": 54,
+      "heightCm": 65,
+      "year": 1880,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "portrait",
+      "style": [],
+      "dominantColors": [],
+      "description": "A closely cropped view of a woman and a busy Parisian street makes everyday city life the subject.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-113980",
+        "displayName": "Pierre Auguste Renoir",
+        "bio": "Pierre Auguste Renoir (1841–1919) was a French artist. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-113980.",
+        "nationality": "French",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp82/PD_44_1986_201110_adn21_dc2.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/2930",
+      "materialIndices": [
+        37
+      ],
+      "sourceNotes": "Date: Circa 1880. Medium: Oil on canvas. Size: 54.0 × 65.0 cm (width × height). Acquisition: bought in 1986.\n\nFitzwilliam Museum collection record; accession PD.44-1986. Source: https://data.fitzmuseum.cam.ac.uk/id/object/2930. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:2381",
+      "title": "Landscape",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-2381.jpg",
+      "widthCm": 51.5,
+      "heightCm": 62.2,
+      "year": 1900,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "portrait",
+      "style": [
+        "Landscape"
+      ],
+      "dominantColors": [],
+      "description": "Trees and buildings are brought together through blocks of colour that give the landscape a strong sense of structure.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-25401",
+        "displayName": "Paul Cézanne",
+        "bio": "Paul Cézanne (1839–1906) was a French artist. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-25401.",
+        "nationality": "French",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp82/2381_1_201110_adn21_dc2.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/2515",
+      "materialIndices": [
+        47
+      ],
+      "sourceNotes": "Date: Circa 1900. Medium: Oil on canvas. Size: 51.5 × 62.2 cm (width × height). Acquisition: bequeathed in 1939.\n\nFitzwilliam Museum collection record; accession 2381. Source: https://data.fitzmuseum.cam.ac.uk/id/object/2515. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:PD.2-1953",
+      "title": "Le Printemps",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-PD-2-1953.jpg",
+      "widthCm": 80.6,
+      "heightCm": 64.8,
+      "year": 1886,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "landscape",
+      "style": [
+        "Landscape"
+      ],
+      "dominantColors": [],
+      "description": "A spring garden is filled with blossom and bright colour, with figures integrated into the landscape.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-93575",
+        "displayName": "Claude Monet",
+        "bio": "Claude Monet (1840–1926) was a French painter associated with Impressionism, known for sustained studies of landscape and changing light. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-93575.",
+        "nationality": "French",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp2/PD_2_1953.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/2810",
+      "materialIndices": [
+        40
+      ],
+      "sourceNotes": "Date: 1886. Medium: Oil on canvas. Size: 80.6 × 64.8 cm (width × height). Acquisition: bought in 1953.\n\nFitzwilliam Museum collection record; accession PD.2-1953. Source: https://data.fitzmuseum.cam.ac.uk/id/object/2810. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:PD.9-1966",
+      "title": "Les Peupliers",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-PD-9-1966.jpg",
+      "widthCm": 92,
+      "heightCm": 89,
+      "year": 1891,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "landscape",
+      "style": [
+        "Landscape"
+      ],
+      "dominantColors": [],
+      "description": "A line of poplars becomes a study of reflected light, repeated vertical forms and changing outdoor colour.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-93575",
+        "displayName": "Claude Monet",
+        "bio": "Claude Monet (1840–1926) was a French painter associated with Impressionism, known for sustained studies of landscape and changing light. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-93575.",
+        "nationality": "French",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp82/large_PD_9_1966_1_201104_adn21_dc2.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/2811",
+      "materialIndices": [
+        48
+      ],
+      "sourceNotes": "Date: 1891. Medium: Oil on canvas. Size: 92.0 × 89.0 cm (width × height). Acquisition: bequeathed in 1966.\n\nFitzwilliam Museum collection record; accession PD.9-1966. Source: https://data.fitzmuseum.cam.ac.uk/id/object/2811. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:PD.968-1963",
+      "title": "Love on the moor",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-PD-968-1963.jpg",
+      "widthCm": 310.2,
+      "heightCm": 79.1,
+      "year": 1952,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "landscape",
+      "style": [],
+      "dominantColors": [],
+      "description": "An elongated composition explores the relationship between figures and a moorland setting.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-128891",
+        "displayName": "Stanley Spencer",
+        "bio": "Stanley Spencer (1891–1959) was a British artist. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-128891.",
+        "nationality": "British",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": null,
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/3924",
+      "materialIndices": [
+        51
+      ],
+      "modelImage": {
+        "materialIndex": 51,
+        "rotation": 180
+      },
+      "sourceNotes": "Date: 1949–1954. Medium: Oil on canvas. Size: 310.2 × 79.1 cm (width × height). Acquisition: bequeathed in 1963. Frame: 323.7 × 93.8 × 4.6 cm (width × height × depth).\n\nFitzwilliam Museum collection record; accession PD.968-1963. Source: https://data.fitzmuseum.cam.ac.uk/id/object/3924. Image credit: The Fitzwilliam Museum, University of Cambridge; image extracted from the gallery model (Fitzwilliam Museum, CC BY 4.0). Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:PD.108-1975",
+      "title": "On the Brink",
+      "medium": "Oil on canvas on panel",
+      "imageUrl": "/img/met-import/fitz-PD-108-1975.jpg",
+      "widthCm": 83.7,
+      "heightCm": 113.7,
+      "year": 1865,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "portrait",
+      "style": [],
+      "dominantColors": [],
+      "description": "A dramatically lit figure and interior give this scene a sense of uncertainty and tension.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-41643",
+        "displayName": "Alfred Elmore",
+        "bio": "Alfred Elmore (1815–1881) was a British artist. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-41643.",
+        "nationality": "British",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp76/PD_108_1975_201503_adn21_dc2.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/864",
+      "materialIndices": [
+        66
+      ],
+      "sourceNotes": "Date: 1865. Medium: Oil on canvas on panel. Size: 83.7 × 113.7 cm (width × height). Acquisition: given in 1975.\n\nFitzwilliam Museum collection record; accession PD.108-1975. Source: https://data.fitzmuseum.cam.ac.uk/id/object/864. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:PD.73-1978",
+      "title": "Rachel de Ruvigny, Countess of Southampton, as Fortune",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-PD-73-1978.jpg",
+      "widthCm": 132.5,
+      "heightCm": 219.5,
+      "year": 1638,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "portrait",
+      "style": [
+        "Portrait"
+      ],
+      "dominantColors": [],
+      "description": "An allegorical portrait presents Rachel de Ruvigny as Fortune, combining an identifiable sitter with symbolic imagery.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-40359",
+        "displayName": "Anthony van Dyck",
+        "bio": "Anthony van Dyck (1599–1641) was a Flemish artist. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-40359.",
+        "nationality": "Flemish",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp82/pd_73_1978_1_201805_adn21_dc2.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/3196",
+      "materialIndices": [
+        24
+      ],
+      "sourceNotes": "Date: Circa 1638. Medium: Oil on canvas. Size: 132.5 × 219.5 cm (width × height). Acquisition: allocated in 1978. Frame: 164 × 275 × 15 cm (width × height × depth).\n\nFitzwilliam Museum collection record; accession PD.73-1978. Source: https://data.fitzmuseum.cam.ac.uk/id/object/3196. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:PD.27-1998",
+      "title": "Rocks at Port-Coton, the Lion Rock, Belle Ile",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-PD-27-1998.jpg",
+      "widthCm": 81.2,
+      "heightCm": 65.4,
+      "year": 1886,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "landscape",
+      "style": [
+        "Landscape"
+      ],
+      "dominantColors": [],
+      "description": "Breaking waves and jagged coastal rocks make the rugged shoreline of Belle Ile the central subject.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-93575",
+        "displayName": "Claude Monet",
+        "bio": "Claude Monet (1840–1926) was a French painter associated with Impressionism, known for sustained studies of landscape and changing light. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-93575.",
+        "nationality": "French",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp82/large_pd_27_1998_200901_adn21_dc2.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/1237",
+      "materialIndices": [
+        27
+      ],
+      "sourceNotes": "Date: 1886. Medium: Oil on canvas. Size: 81.2 × 65.4 cm (width × height). Acquisition: allocated in 1998. Frame: 109.4 × 93 × 9.5 cm (width × height × depth).\n\nFitzwilliam Museum collection record; accession PD.27-1998. Source: https://data.fitzmuseum.cam.ac.uk/id/object/1237. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:PD.12-1972",
+      "title": "Sir John Finch F.R.S., F.R.C.P. 1626-1682",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-PD-12-1972.jpg",
+      "widthCm": 70.8,
+      "heightCm": 87.2,
+      "year": 1668,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "portrait",
+      "style": [
+        "Portrait"
+      ],
+      "dominantColors": [],
+      "description": "Sir John Finch is portrayed in formal seventeenth-century dress. The work forms a pair with the portrait of his companion Thomas Baines.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-37515",
+        "displayName": "Carlo Dolci",
+        "bio": "Carlo Dolci (1616–1686) was a Italian artist. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-37515.",
+        "nationality": "Italian",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp82/PD_12_1972_201406_adn21_dc2.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/922",
+      "materialIndices": [
+        32,
+        33
+      ],
+      "sourceNotes": "Date: 1665–1670. Medium: Oil on canvas. Size: 70.8 × 87.2 cm (width × height). Acquisition: given in 1972.\n\nFitzwilliam Museum collection record; accession PD.12-1972. Source: https://data.fitzmuseum.cam.ac.uk/id/object/922. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:PD.13-1972",
+      "title": "Sir Thomas Baines, F.R.S., F.R.C.P. 1622-1681",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-PD-13-1972.jpg",
+      "widthCm": 72.4,
+      "heightCm": 86.2,
+      "year": 1668,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "portrait",
+      "style": [
+        "Portrait"
+      ],
+      "dominantColors": [],
+      "description": "A portrait of Sir Thomas Baines, a physician and Fellow of the Royal Society, pairs formal dress with books and documents.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-37515",
+        "displayName": "Carlo Dolci",
+        "bio": "Carlo Dolci (1616–1686) was a Italian artist. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-37515.",
+        "nationality": "Italian",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp82/PD_13_1972_201406_adn21_dc2.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/923",
+      "materialIndices": [
+        28
+      ],
+      "sourceNotes": "Date: 1665–1670. Medium: Oil on canvas. Size: 72.4 × 86.2 cm (width × height). Acquisition: given in 1972.\n\nFitzwilliam Museum collection record; accession PD.13-1972. Source: https://data.fitzmuseum.cam.ac.uk/id/object/923. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:1641",
+      "title": "Sir William Nicholson",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-1641.jpg",
+      "widthCm": 143.8,
+      "heightCm": 190.2,
+      "year": 1909,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "portrait",
+      "style": [],
+      "dominantColors": [],
+      "description": "Sir William Nicholson is portrayed seated beside a painting and studio furnishings, linking the sitter to his own artistic work.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-68760",
+        "displayName": "Augustus Edwin John",
+        "bio": "Augustus Edwin John (1878–1961) was a British artist. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-68760.",
+        "nationality": "British",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/portfolio/F25982D9_7CB9_CFFF_028E_8BBFC531887C/673/239/large_1641_mas_legacy.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/3463",
+      "materialIndices": [
+        83
+      ],
+      "sourceNotes": "Date: 1909. Medium: Oil on canvas. Size: 143.8 × 190.2 cm (width × height). Acquisition: given in 1933. Frame: 171.5 × 219 × 13 cm (width × height × depth).\n\nFitzwilliam Museum collection record; accession 1641. Source: https://data.fitzmuseum.cam.ac.uk/id/object/3463. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:PD.974-1963",
+      "title": "Snowy landscape at Eragny with an apple tree",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-PD-974-1963.jpg",
+      "widthCm": 46.2,
+      "heightCm": 38.2,
+      "year": 1895,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "landscape",
+      "style": [
+        "Landscape"
+      ],
+      "dominantColors": [],
+      "description": "An apple tree stands in a snowy landscape at Eragny, with fine branches and subdued winter colour.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-108232",
+        "displayName": "Camille Pissarro",
+        "bio": "Camille Pissarro (1830–1903) was a French artist. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-108232.",
+        "nationality": "French",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp2/PD_974_1963.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/2864",
+      "materialIndices": [
+        46
+      ],
+      "sourceNotes": "Date: 1895. Medium: Oil on canvas. Size: 46.2 × 38.2 cm (width × height). Acquisition: bequeathed in 1963.\n\nFitzwilliam Museum collection record; accession PD.974-1963. Source: https://data.fitzmuseum.cam.ac.uk/id/object/2864. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:PD.4-1950",
+      "title": "The 7th Earl of Northampton",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-PD-4-1950.jpg",
+      "widthCm": 149.2,
+      "heightCm": 237.7,
+      "year": 1758,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "portrait",
+      "style": [],
+      "dominantColors": [],
+      "description": "The Earl of Northampton is shown in a grand interior, surrounded by objects that signal education and social standing.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-8418",
+        "displayName": "Pompeo Girolamo Batoni",
+        "bio": "Pompeo Girolamo Batoni (1708–1787) was a Italian artist. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-8418.",
+        "nationality": "Italian",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp82/PD_4_1950_1_201602_adn21_dc2.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/124",
+      "materialIndices": [
+        29
+      ],
+      "sourceNotes": "Date: 1758. Medium: Oil on canvas. Size: 149.2 × 237.7 cm (width × height). Acquisition: bought in 1950. Frame: 192 × 280 × 18 cm (width × height × depth).\n\nFitzwilliam Museum collection record; accession PD.4-1950. Source: https://data.fitzmuseum.cam.ac.uk/id/object/124. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:PD.10-1955",
+      "title": "The Braddyll Family",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-PD-10-1955.jpg",
+      "widthCm": 147.3,
+      "heightCm": 238.1,
+      "year": 1789,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "portrait",
+      "style": [
+        "Portrait"
+      ],
+      "dominantColors": [],
+      "description": "A family portrait brings several sitters together in an elegant, carefully composed setting.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-114271",
+        "displayName": "Joshua Reynolds",
+        "bio": "Joshua Reynolds (1723–1792) was a British artist. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-114271.",
+        "nationality": "British",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp2/PD_10_1955.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/3805",
+      "materialIndices": [
+        84
+      ],
+      "sourceNotes": "Date: 1789. Medium: Oil on canvas. Size: 147.3 × 238.1 cm (width × height). Acquisition: given in 1955. Frame: 173.5 × 265.3 × 11 cm (width × height × depth).\n\nFitzwilliam Museum collection record; accession PD.10-1955. Source: https://data.fitzmuseum.cam.ac.uk/id/object/3805. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:499*",
+      "title": "The Bridesmaid",
+      "medium": "Oil on panel",
+      "imageUrl": "/img/met-import/fitz-499.jpg",
+      "widthCm": 20.3,
+      "heightCm": 27.9,
+      "year": 1851,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "portrait",
+      "style": [
+        "Portrait"
+      ],
+      "dominantColors": [],
+      "description": "A young bridesmaid is shown in close-up. Her face, hair and surrounding details invite attention to the mood of the wedding ritual.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-92221",
+        "displayName": "John Everett Millais",
+        "bio": "John Everett Millais (1829–1896) was a British artist. He was a Victorian portrait painter and a founding member of the Pre-Raphaelite Brotherhood. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-92221.",
+        "nationality": "British",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp3/499asterisk.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/3637",
+      "materialIndices": [
+        34
+      ],
+      "sourceNotes": "Date: 1851. Medium: Oil on panel. Size: 20.3 × 27.9 cm (width × height). Acquisition: given in 1889.\n\nFitzwilliam Museum collection record; accession 499*. Source: https://data.fitzmuseum.cam.ac.uk/id/object/3637. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:M.Add.3",
+      "title": "The Last of England",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-M-Add-3.jpg",
+      "widthCm": 42.3,
+      "heightCm": 46.4,
+      "year": 1860,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "portrait",
+      "style": [],
+      "dominantColors": [],
+      "description": "A couple leaves England by sea. The close composition concentrates on their expressions and the experience of departure.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-18757",
+        "displayName": "Ford Madox Brown",
+        "bio": "Ford Madox Brown (1821–1893) was a British artist. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-18757.",
+        "nationality": "British",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp82/m_add_3_1_201309_amt49_dc2.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/809",
+      "materialIndices": [
+        36
+      ],
+      "sourceNotes": "Date: 1860. Medium: Oil on canvas. Size: 42.3 × 46.4 cm (width × height). Acquisition: bought in 1917.\n\nFitzwilliam Museum collection record; accession M.Add.3. Source: https://data.fitzmuseum.cam.ac.uk/id/object/809. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:PD.26-1998",
+      "title": "The Rock Needle and Porte d' Aval, Etretat",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-PD-26-1998.jpg",
+      "widthCm": 81,
+      "heightCm": 64.8,
+      "year": 1885,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "landscape",
+      "style": [],
+      "dominantColors": [],
+      "description": "The distinctive rock needle and sea arch at Etretat appear through atmospheric colour and loose brushwork.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-93575",
+        "displayName": "Claude Monet",
+        "bio": "Claude Monet (1840–1926) was a French painter associated with Impressionism, known for sustained studies of landscape and changing light. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-93575.",
+        "nationality": "French",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp82/large_PD_26_1998_201104_adn21_dc2.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/2812",
+      "materialIndices": [
+        38
+      ],
+      "sourceNotes": "Date: Circa 1885. Medium: Oil on canvas. Size: 81.0 × 64.8 cm (width × height). Acquisition: allocated in 1998.\n\nFitzwilliam Museum collection record; accession PD.26-1998. Source: https://data.fitzmuseum.cam.ac.uk/id/object/2812. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:PD.36-2005",
+      "title": "The Twins, Kate and Grace Hoare",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-PD-36-2005.jpg",
+      "widthCm": 113.7,
+      "heightCm": 153.5,
+      "year": 1876,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "portrait",
+      "style": [
+        "Portrait"
+      ],
+      "dominantColors": [],
+      "description": "Kate and Grace Hoare sit together in a double portrait commissioned to mark their twentieth birthday. Similar clothing and contrasting poses invite a close look at their individual personalities.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-92221",
+        "displayName": "John Everett Millais",
+        "bio": "John Everett Millais (1829–1896) was a British artist. He was a Victorian portrait painter and a founding member of the Pre-Raphaelite Brotherhood. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-92221.",
+        "nationality": "British",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": null,
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/125024",
+      "materialIndices": [
+        87
+      ],
+      "modelImage": {
+        "materialIndex": 87,
+        "rotation": 180
+      },
+      "sourceNotes": "Date: 1876. Medium: Oil on canvas. Size: 113.7 × 153.5 cm (width × height). Acquisition: allocated.\n\nFitzwilliam Museum collection record; accession PD.36-2005. Source: https://data.fitzmuseum.cam.ac.uk/id/object/125024. Image credit: The Fitzwilliam Museum, University of Cambridge; image extracted from the gallery model (Fitzwilliam Museum, CC BY 4.0). Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:892",
+      "title": "The girl with a tattered glove",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-892.jpg",
+      "widthCm": 71.1,
+      "heightCm": 89.8,
+      "year": 1909,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "portrait",
+      "style": [
+        "Portrait"
+      ],
+      "dominantColors": [],
+      "description": "A seated young woman in dark clothing is distinguished by the damaged glove named in the title.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-98943",
+        "displayName": "William Nicholson",
+        "bio": "William Nicholson (1872–1949) was a British artist. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-98943.",
+        "nationality": "British",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp2/892.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/3726",
+      "materialIndices": [
+        64
+      ],
+      "sourceNotes": "Date: 1909. Medium: Oil on canvas. Size: 71.1 × 89.8 cm (width × height). Acquisition: given in 1917.\n\nFitzwilliam Museum collection record; accession 892. Source: https://data.fitzmuseum.cam.ac.uk/id/object/3726. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:1017",
+      "title": "White candlestick",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-1017.jpg",
+      "widthCm": 25.1,
+      "heightCm": 17.1,
+      "year": 1870,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "landscape",
+      "style": [
+        "Still Life"
+      ],
+      "dominantColors": [],
+      "description": "A white candlestick and nearby match are isolated against a dark ground, emphasizing the shape and surface of ordinary objects.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-43530",
+        "displayName": "Henri Fantin-Latour",
+        "bio": "Henri Fantin-Latour (1836–1904) was a French artist. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-43530.",
+        "nationality": "French",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp82/large_1017_201011_adn21_dc2.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/2659",
+      "materialIndices": [
+        77
+      ],
+      "sourceNotes": "Date: 1870. Medium: Oil on canvas. Size: 25.1 × 17.1 cm (width × height). Acquisition: given in 1920.\n\nFitzwilliam Museum collection record; accession 1017. Source: https://data.fitzmuseum.cam.ac.uk/id/object/2659. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    },
+    {
+      "sourceKey": "fitzwilliam:1016",
+      "title": "White cup and saucer",
+      "medium": "Oil on canvas",
+      "imageUrl": "/img/met-import/fitz-1016.jpg",
+      "widthCm": 28.9,
+      "heightCm": 19.4,
+      "year": 1864,
+      "price": 1500,
+      "currency": "USD",
+      "editionType": "original",
+      "orientation": "landscape",
+      "style": [
+        "Still Life"
+      ],
+      "dominantColors": [],
+      "description": "A white cup, saucer and spoon stand against a dark background, turning a familiar everyday object into the focus of a still life.",
+      "artist": {
+        "sourceKey": "fitzwilliam:agent-43530",
+        "displayName": "Henri Fantin-Latour",
+        "bio": "Henri Fantin-Latour (1836–1904) was a French artist. Biography source: https://data.fitzmuseum.cam.ac.uk/id/agent/agent-43530.",
+        "nationality": "French",
+        "imageUrl": ""
+      },
+      "sourceImageUrl": "https://data.fitzmuseum.cam.ac.uk/imagestore/pdp/pdp2/1016.jpg",
+      "sourceRecordUrl": "https://data.fitzmuseum.cam.ac.uk/id/object/2658",
+      "materialIndices": [
+        75
+      ],
+      "sourceNotes": "Date: 1864. Medium: Oil on canvas. Size: 28.9 × 19.4 cm (width × height). Acquisition: given in 1920.\n\nFitzwilliam Museum collection record; accession 1016. Source: https://data.fitzmuseum.cam.ac.uk/id/object/2658. Image credit: The Fitzwilliam Museum, University of Cambridge; website images: CC BY-NC-ND. Demo price assigned by Atelier."
+    }
+  ],
+  "unresolved": [
+    {
+      "materialIndex": 30,
+      "materialName": "IMG_0095",
+      "reason": "Museum record and physical dimensions not yet verified; not imported with invented metadata."
+    },
+    {
+      "materialIndex": 31,
+      "materialName": "stubbs-21",
+      "reason": "Museum record and physical dimensions not yet verified; not imported with invented metadata."
+    },
+    {
+      "materialIndex": 41,
+      "materialName": "IMG_0089",
+      "reason": "Museum record and physical dimensions not yet verified; not imported with invented metadata."
+    },
+    {
+      "materialIndex": 43,
+      "materialName": "52x82.5",
+      "reason": "Museum record and physical dimensions not yet verified; not imported with invented metadata."
+    },
+    {
+      "materialIndex": 44,
+      "materialName": "55x46",
+      "reason": "Museum record and physical dimensions not yet verified; not imported with invented metadata."
+    },
+    {
+      "materialIndex": 62,
+      "materialName": "CAM_CCF_KCL_GORE1-001",
+      "reason": "Museum record and physical dimensions not yet verified; not imported with invented metadata."
+    },
+    {
+      "materialIndex": 63,
+      "materialName": "CAM_CCF_KCL_GORE2-001",
+      "reason": "Museum record and physical dimensions not yet verified; not imported with invented metadata."
+    },
+    {
+      "materialIndex": 70,
+      "materialName": "material_70",
+      "reason": "Museum record and physical dimensions not yet verified; not imported with invented metadata."
+    },
+    {
+      "materialIndex": 71,
+      "materialName": "image62",
+      "reason": "Museum record and physical dimensions not yet verified; not imported with invented metadata."
+    },
+    {
+      "materialIndex": 72,
+      "materialName": "image3",
+      "reason": "Museum record and physical dimensions not yet verified; not imported with invented metadata."
+    },
+    {
+      "materialIndex": 74,
+      "materialName": "19x27",
+      "reason": "Museum record and physical dimensions not yet verified; not imported with invented metadata."
+    },
+    {
+      "materialIndex": 78,
+      "materialName": "3bde115010ed9c0860f7a28675574a04",
+      "reason": "Museum record and physical dimensions not yet verified; not imported with invented metadata."
+    },
+    {
+      "materialIndex": 80,
+      "materialName": "CAM_CCF_KCL_BRAQ2-001",
+      "reason": "Museum record and physical dimensions not yet verified; not imported with invented metadata."
+    },
+    {
+      "materialIndex": 85,
+      "materialName": "Argenteuill__the_Bridge_Under_Repair",
+      "reason": "Museum record and physical dimensions not yet verified; not imported with invented metadata."
+    },
+    {
+      "materialIndex": 94,
+      "materialName": "IMG_5198",
+      "reason": "Museum record and physical dimensions not yet verified; not imported with invented metadata."
+    }
+  ],
+  "note": "Candidate painting textures are not a slot count. Frame-only and structural materials are excluded; material 33 is the frame paired with material 32."
+}

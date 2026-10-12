@@ -3,6 +3,10 @@ import { type Artist, type Artwork, type ArtworkSearchQuery } from "@atelier/con
 import { requestService, ServiceClientError } from "../http-client";
 
 interface ListResponse<T> { items: T[]; total: number; }
+export async function listFitzArtworks(): Promise<{ sourceKey: string; artwork: Artwork | null }[]> {
+  const result = await requestService<{ items: { sourceKey: string; artwork: Artwork | null }[] }>("artist-artwork", "/v1/artist-artwork/imports/fitz");
+  return result.items;
+}
 interface PagedListResponse<T> extends ListResponse<T> {
   page?: number;
   limit?: number;
