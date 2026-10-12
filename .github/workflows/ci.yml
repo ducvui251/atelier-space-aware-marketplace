@@ -9,7 +9,7 @@ on:
 
 jobs:
   validate:
-    name: Type-check, lint, all tests
+    name: Type-check, lint, contract tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -102,7 +102,6 @@ jobs:
   integration:
     name: Isolated PostgreSQL and RabbitMQ integration tests
     runs-on: ubuntu-latest
-    needs: validate
     steps:
       - uses: actions/checkout@v4
       - name: Run integration tests
@@ -117,7 +116,6 @@ jobs:
   observability:
     name: Isolated checkout telemetry and alert tests
     runs-on: ubuntu-latest
-    needs: validate
     env:
       GRAFANA_ADMIN_PASSWORD: isolated-grafana-password
     steps:
@@ -134,7 +132,7 @@ jobs:
         run: docker compose -p atelier-observability-test -f docker-compose.test.yml -f docker-compose.telemetry.yml -f docker-compose.observability-test.yml --profile observability down -v
 
   compose-smoke:
-    name: Build, test and publish immutable release images
+    name: Compose config + service startup smoke test
     permissions:
       contents: read
       actions: read
