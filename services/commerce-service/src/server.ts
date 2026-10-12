@@ -1,9 +1,12 @@
+import { traced } from "@atelier/config/telemetry";
 import { createHash } from "node:crypto";
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import { createLogger } from "@atelier/config/logger";
 import { AdminOrdersQuerySchema, MAX_ANALYTICS_RANGE_DAYS, isRangeWithinDays, RevenueTrendQuerySchema, ArtistEarningsQuerySchema, ArtistTopArtworksQuerySchema, CartAddRequestSchema, CheckoutCancelRequestSchema, CheckoutConfirmRequestSchema, CheckoutRequestSchema, ConfirmReceivedRequestSchema, OrderReviewRequestSchema, ShipOrderRequestSchema, ShippingQuoteRequestSchema, StripeWebhookRelaySchema, parseBody, type Artwork } from "@atelier/contracts";
 import { runOutboxPublisher } from "@atelier/events";
-import { ping } from "@atelier/persistence";
+import { verifyActor, type Actor } from "@atelier/config/principal";
+import { ping, transaction } from "@atelier/persistence";
+import { findInventoryReconciliationSessions, reconcileCheckoutInventory } from "./application/inventory-reconciliation.ts";
 import { resolveCartArtworks } from "./application/checkout-cart.ts";
 import { interpretReservationResponse, type ReservationResponseResult } from "./application/reservation-response.ts";
 import { sweepAbandonedCheckouts } from "./application/abandoned-checkouts.ts";
@@ -105,7 +108,7 @@ async function reserveArtworkRemote(artworkId: string, buyerId: string, correlat
 async function commitReservationRemote(reservationId: string): Promise<boolean> {
   const baseUrl = process.env.ARTIST_ARTWORK_SERVICE_URL ?? "http://localhost:4103";
   const response = await fetch(`${baseUrl.replace(/\/$/, "")}/v1/artist-artwork/reservations/${encodeURIComponent(reservationId)}/commit`, {
-    method: "POST", headers: artistArtworkHeaders(),
+    method: "POST", headers: artistArtworkHeaders(), signal: AbortSignal.timeout(3000),
   });
   return response.ok;
 }
@@ -132,6 +135,11 @@ function hashCheckoutRequest(buyerId: string, shippingAddress: unknown, method: 
 
 const logger = createLogger("commerce");
 
+async function synchronizeInventory(sessionId: string, correlationId: string): Promise<void> {
+  const complete = await reconcileCheckoutInventory(sessionId, { commit: commitReservationRemote, release: id => releaseReservationRemote(id, correlationId) });
+  if (!complete) logger.error("checkout inventory requires reconciliation", { correlationId, sessionId });
+}
+
 async function releaseReservationsBestEffort(reservationIds: string[], correlationId: string): Promise<void> {
   const results = await Promise.allSettled(reservationIds.map((id) => releaseReservationRemote(id, correlationId)));
   const failedReservationIds = results.flatMap((result, index) => result.status === "rejected" ? [reservationIds[index]] : []);
@@ -140,7 +148,17 @@ async function releaseReservationsBestEffort(reservationIds: string[], correlati
   }
 }
 
-const routes: Record<string, ServiceRouteHandler> = {
+function authorizeWrite(context: Pick<Parameters<ServiceRouteHandler>[0], "request" | "response" | "correlationId">, role: Actor["role"], ownerId?: string): Actor | null {
+  const actor = verifyActor(context.request.headers["x-actor"]?.toString());
+  const status = !actor ? 401 : actor.role !== role || (ownerId !== undefined && ownerId !== (role === "artist" ? actor.artistId : actor.id)) ? 403 : 0;
+  if (status) {
+    writeServiceError(context.response, status, { code: status === 401 ? "UNAUTHORIZED" : "FORBIDDEN", message: "A matching signed caller is required", correlationId: context.correlationId, retryable: false });
+    return null;
+  }
+  return actor;
+}
+
+export const routes: Record<string, ServiceRouteHandler> = {
   "GET /v1/commerce/cart": async ({ url, response, correlationId }) => {
     const buyerId = url.searchParams.get("buyerId");
     if (!buyerId) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "buyerId is required", correlationId, field: "buyerId", retryable: false });
@@ -150,77 +168,45 @@ const routes: Record<string, ServiceRouteHandler> = {
   "POST /v1/commerce/cart": async ({ request, response, correlationId }) => {
     const parsed = parseBody(CartAddRequestSchema, await readJson(request));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    if (!authorizeWrite({ request, response, correlationId }, "buyer", parsed.data.buyerId)) return;
     return writeServiceJson(response, 201, { artworkIds: await addCartItem(parsed.data.buyerId, parsed.data.artworkId) }, correlationId);
   },
   "DELETE /v1/commerce/cart/:artworkId": async ({ request, url, response, correlationId }) => {
     const buyerId = url.searchParams.get("buyerId");
     const artworkId = url.pathname.split("/").pop();
     if (!buyerId || !artworkId) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "buyerId and artworkId are required", correlationId, retryable: false });
+    if (!authorizeWrite({ request, response, correlationId }, "buyer", buyerId)) return;
     return writeServiceJson(response, 200, { artworkIds: await removeCartItem(buyerId, artworkId) }, correlationId);
   },
   "POST /v1/commerce/checkout": async ({ request, response, correlationId }) => {
     const parsed = parseBody(CheckoutRequestSchema, await readJson(request));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    if (!authorizeWrite({ request, response, correlationId }, "buyer", parsed.data.buyerId)) return;
     const { buyerId } = parsed.data;
 
     const idempotencyKey = request.headers["idempotency-key"]?.toString() ?? correlationId;
-    const requestHash = hashCheckoutRequest(buyerId, parsed.data.shippingAddress, parsed.data.method);
-    const existing = await getIdempotencyRecord(buyerId, idempotencyKey);
-    if (existing) {
-      if (existing.requestHash !== requestHash) {
-        return writeServiceError(response, 409, { code: "IDEMPOTENCY_KEY_REUSED", message: "This idempotency key was already used for a different request", correlationId, retryable: false });
-      }
-      // Same key, same request: return the original result instead of re-running checkout.
-      return writeServiceJson(response, 200, { orders: await listOrdersByIds(existing.orderIds) }, correlationId);
-    }
-
-    const artworkIds = await listCart(buyerId);
-    let source: Artwork[];
-    try {
-      source = await sourceArtworks(correlationId);
-    } catch (error) {
-      logger.error("artwork availability lookup failed during checkout", { correlationId, error });
-      return writeServiceError(response, 503, {
-        code: "DEPENDENCY_UNAVAILABLE",
-        message: "Artwork availability could not be confirmed. Please try again.",
-        correlationId,
-        retryable: true,
-      });
-    }
-    const resolvedCart = resolveCartArtworks(artworkIds, source);
-    if (resolvedCart.missingArtworkIds.length > 0) {
-      // Gateway cart reads hide 404 artworks; remove their stale Commerce cart references.
-      await Promise.all(resolvedCart.missingArtworkIds.map((id) => removeCartItem(buyerId, id)));
-    }
-    const items = resolvedCart.items;
-    if (items.length === 0) {
-      return writeServiceError(response, 409, { code: "CONFLICT", message: "Your cart changed. Please review it and try again.", correlationId, retryable: false });
-    }
-    if (items.some((item) => item.verificationStatus !== "verified")) {
-      return writeServiceError(response, 409, { code: "CONFLICT", message: "One or more artworks are not verified for purchase", correlationId, retryable: false });
-    }
-    if (items.some((item) => item.availability !== "available")) return writeServiceError(response, 409, { code: "CONFLICT", message: "Artwork is no longer available", correlationId, retryable: false });
-
-    const alreadyPendingArtworkIds = await findPendingOrderArtworkIds(buyerId, items.map((item) => item.id));
-    if (alreadyPendingArtworkIds.length > 0) {
-      const titles = items.filter((item) => alreadyPendingArtworkIds.includes(item.id)).map((item) => item.title).join(", ");
-      return writeServiceError(response, 409, { code: "CONFLICT", message: `You already have a pending order for: ${titles}. Continue that checkout from your Orders page instead of starting a new one.`, correlationId, retryable: false });
-    }
-
     const reservations: { artworkId: string; reservationId: string }[] = [];
-    for (const item of items) {
-      const reservation = await reserveArtworkRemote(item.id, buyerId, correlationId);
-      if (reservation.kind !== "reserved") {
-        await releaseReservationsBestEffort(reservations.map((r) => r.reservationId), correlationId);
-        if (reservation.kind === "unavailable") {
-          return writeServiceError(response, 409, { code: "CONFLICT", message: "Artwork is no longer available", correlationId, retryable: false });
+    let createdStripeSessionId: string | undefined;
+    const checkoutResult = await transaction(async (checkoutClient) => {
+      await checkoutClient.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [`${buyerId}:${idempotencyKey}`]);
+      const requestHash = hashCheckoutRequest(buyerId, parsed.data.shippingAddress, parsed.data.method);
+      const existing = await getIdempotencyRecord(buyerId, idempotencyKey, checkoutClient);
+      if (existing) {
+        if (existing.requestHash !== requestHash) {
+          return writeServiceError(response, 409, { code: "IDEMPOTENCY_KEY_REUSED", message: "This idempotency key was already used for a different request", correlationId, retryable: false });
         }
-        logger.error("artwork reservation dependency failed", {
-          correlationId,
-          artworkId: item.id,
-          reason: reservation.reason,
-          upstreamStatus: reservation.status,
-        });
+        // Same key, same request: return the original result instead of re-running checkout.
+        const session = existing.orderIds[0] ? await findOpenCheckoutSessionByOrder(existing.orderIds[0], buyerId, checkoutClient) : null;
+        const checkoutUrl = session ? (await retrieveCheckoutSession(session.stripeSessionId)).url : undefined;
+        return writeServiceJson(response, 200, { orders: await listOrdersByIds(existing.orderIds, checkoutClient), checkoutUrl }, correlationId);
+      }
+
+      const artworkIds = await listCart(buyerId, checkoutClient);
+      let source: Artwork[];
+      try {
+        source = await sourceArtworks(correlationId);
+      } catch (error) {
+        logger.error("artwork availability lookup failed during checkout", { correlationId, error });
         return writeServiceError(response, 503, {
           code: "DEPENDENCY_UNAVAILABLE",
           message: "Artwork availability could not be confirmed. Please try again.",
@@ -228,10 +214,49 @@ const routes: Record<string, ServiceRouteHandler> = {
           retryable: true,
         });
       }
-      reservations.push({ artworkId: item.id, reservationId: reservation.reservationId });
-    }
+      const resolvedCart = resolveCartArtworks(artworkIds, source);
+      if (resolvedCart.missingArtworkIds.length > 0) {
+        // Gateway cart reads hide 404 artworks; remove their stale Commerce cart references.
+        await Promise.all(resolvedCart.missingArtworkIds.map((id) => removeCartItem(buyerId, id, checkoutClient)));
+      }
+      const items = resolvedCart.items;
+      if (items.length === 0) {
+        return writeServiceError(response, 409, { code: "CONFLICT", message: "Your cart changed. Please review it and try again.", correlationId, retryable: false });
+      }
+      if (items.some((item) => item.verificationStatus !== "verified")) {
+        return writeServiceError(response, 409, { code: "CONFLICT", message: "One or more artworks are not verified for purchase", correlationId, retryable: false });
+      }
+      if (items.some((item) => item.availability !== "available")) return writeServiceError(response, 409, { code: "CONFLICT", message: "Artwork is no longer available", correlationId, retryable: false });
 
-    try {
+      const alreadyPendingArtworkIds = await findPendingOrderArtworkIds(buyerId, items.map((item) => item.id), checkoutClient);
+      if (alreadyPendingArtworkIds.length > 0) {
+        const titles = items.filter((item) => alreadyPendingArtworkIds.includes(item.id)).map((item) => item.title).join(", ");
+        return writeServiceError(response, 409, { code: "CONFLICT", message: `You already have a pending order for: ${titles}. Continue that checkout from your Orders page instead of starting a new one.`, correlationId, retryable: false });
+      }
+
+      for (const item of items) {
+        const reservation = await reserveArtworkRemote(item.id, buyerId, correlationId);
+        if (reservation.kind !== "reserved") {
+          await releaseReservationsBestEffort(reservations.map((r) => r.reservationId), correlationId);
+          if (reservation.kind === "unavailable") {
+            return writeServiceError(response, 409, { code: "CONFLICT", message: "Artwork is no longer available", correlationId, retryable: false });
+          }
+          logger.error("artwork reservation dependency failed", {
+            correlationId,
+            artworkId: item.id,
+            reason: reservation.reason,
+            upstreamStatus: reservation.status,
+          });
+          return writeServiceError(response, 503, {
+            code: "DEPENDENCY_UNAVAILABLE",
+            message: "Artwork availability could not be confirmed. Please try again.",
+            correlationId,
+            retryable: true,
+          });
+        }
+        reservations.push({ artworkId: item.id, reservationId: reservation.reservationId });
+      }
+
       const shippingFees = await quoteShippingFees(items, {
         name: parsed.data.shippingAddress.fullName,
         street1: parsed.data.shippingAddress.address,
@@ -242,31 +267,41 @@ const routes: Record<string, ServiceRouteHandler> = {
         state: parsed.data.shippingAddress.state,
       });
       const totalAmountFor = (item: Artwork) => item.price + (shippingFees.get(item.id) ?? 0);
-      const orders = await persistPendingCheckout({ buyerId, items: items.map((item) => ({ artworkId: item.id, editionType: item.editionType, totalAmount: totalAmountFor(item), currency: item.currency, title: item.title, listPrice: item.originalPrice, discountPercent: item.discountPercent })), shippingAddress: parsed.data.shippingAddress, method: parsed.data.method, idempotencyKey }, correlationId);
+      const client = checkoutClient;
+      const orders = await persistPendingCheckout({ buyerId, items: items.map((item) => ({ artworkId: item.id, editionType: item.editionType, totalAmount: totalAmountFor(item), currency: item.currency, title: item.title, listPrice: item.originalPrice, discountPercent: item.discountPercent })), shippingAddress: parsed.data.shippingAddress, method: parsed.data.method, idempotencyKey }, correlationId, client);
       const gatewayUrl = (process.env.WEB_GATEWAY_URL ?? "http://localhost:3000").replace(/\/$/, "");
-      const session = await createCheckoutSession({
+      const session = await traced("stripe.checkout", () => createCheckoutSession({
         buyerId,
         orderIds: orders.map((order) => order.id),
         items: items.map((item) => ({ artworkId: item.id, title: item.title, amount: totalAmountFor(item), currency: item.currency })),
         successUrl: `${gatewayUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
         cancelUrl: `${gatewayUrl}/checkout?cancelled=1&session_id={CHECKOUT_SESSION_ID}`,
-      });
-      await saveCheckoutSession({ stripeSessionId: session.id, buyerId, orderIds: orders.map((order) => order.id), reservationIds: reservations.map((r) => r.reservationId) });
-      await saveIdempotencyRecord(buyerId, idempotencyKey, requestHash, orders.map((order) => order.id));
-      return writeServiceJson(response, 201, { orders, checkoutUrl: session.url }, correlationId);
-    } catch (error) {
+      }));
+      createdStripeSessionId = session.id;
+      await saveCheckoutSession({ stripeSessionId: session.id, buyerId, orderIds: orders.map((order) => order.id), reservationIds: reservations.map((r) => r.reservationId) }, client);
+      await saveIdempotencyRecord(buyerId, idempotencyKey, requestHash, orders.map((order) => order.id), client);
+      return { orders, checkoutUrl: session.url };
+    }).catch(async (error) => {
       await releaseReservationsBestEffort(reservations.map((r) => r.reservationId), correlationId);
+      if (createdStripeSessionId) logger.error("checkout provider session requires reconciliation", { correlationId, buyerId, sessionId: createdStripeSessionId });
       throw error;
-    }
+    });
+    if (checkoutResult) return writeServiceJson(response, 201, checkoutResult, correlationId);
   },
   "POST /v1/commerce/checkout/confirm": async ({ request, response, correlationId }) => {
     const parsed = parseBody(CheckoutConfirmRequestSchema, await readJson(request));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    const actor = authorizeWrite({ request, response, correlationId }, "buyer");
+    if (!actor) return;
     const { sessionId } = parsed.data;
 
     const session = await getCheckoutSession(sessionId);
     if (!session) return writeServiceError(response, 404, { code: "NOT_FOUND", message: "Unknown checkout session", correlationId, retryable: false });
-    if (session.status === "completed") return writeServiceJson(response, 200, { orders: await listOrdersByIds(session.orderIds) }, correlationId);
+    if (session.buyerId !== actor.id) return writeServiceError(response, 403, { code: "FORBIDDEN", message: "Checkout belongs to another buyer", correlationId, retryable: false });
+    if (session.status === "completed") {
+      await synchronizeInventory(sessionId, correlationId);
+      return writeServiceJson(response, 200, { orders: await listOrdersByIds(session.orderIds) }, correlationId);
+    }
 
     const stripeSession = await retrieveCheckoutSession(sessionId);
     if (stripeSession.payment_status !== "paid") {
@@ -276,14 +311,7 @@ const routes: Record<string, ServiceRouteHandler> = {
     const confirmed = await confirmCheckoutSession(sessionId, correlationId);
     if (!confirmed) return writeServiceJson(response, 200, { orders: await listOrdersByIds(session.orderIds) }, correlationId);
 
-    const commits = await Promise.all(confirmed.reservationIds.map((id) => commitReservationRemote(id)));
-    if (commits.some((ok) => !ok)) {
-      // Mirrors the same operational-alert case the old synchronous flow
-      // logged: a reservation lease expired between reserving and Stripe
-      // confirming payment. The order is already paid, so this is now a
-      // mismatched-inventory alert, not something to roll back from.
-      logger.error("one or more reservation commits failed after payment", { correlationId, sessionId, orderIds: confirmed.orderIds });
-    }
+    await synchronizeInventory(sessionId, correlationId);
     return writeServiceJson(response, 200, { orders: await listOrdersByIds(confirmed.orderIds) }, correlationId);
   },
   /**
@@ -297,6 +325,7 @@ const routes: Record<string, ServiceRouteHandler> = {
   "POST /v1/commerce/checkout/cancel": async ({ request, response, correlationId }) => {
     const parsed = parseBody(CheckoutCancelRequestSchema, await readJson(request));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    if (!authorizeWrite({ request, response, correlationId }, "buyer", parsed.data.buyerId)) return;
     const { sessionId, buyerId } = parsed.data;
 
     const session = await findOpenCheckoutSessionForBuyer(sessionId, buyerId);
@@ -347,58 +376,60 @@ const routes: Record<string, ServiceRouteHandler> = {
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
     const { id: eventId, type: eventType, data } = parsed.data;
 
-    const isNew = await recordPaymentEvent(eventId, eventType, parsed.data);
-    if (!isNew) return writeServiceJson(response, 200, { received: true, duplicate: true }, correlationId);
+    const effects: (() => Promise<void>)[] = [];
+    const isNew = await transaction(async (client) => {
+      if (!await recordPaymentEvent(eventId, eventType, parsed.data, client)) return false;
 
-    switch (eventType) {
-      case "checkout.session.completed": {
-        const sessionId = typeof data.object.id === "string" ? data.object.id : "";
-        if (sessionId) {
-          const confirmed = await confirmCheckoutSession(sessionId, correlationId);
-          if (confirmed) {
-            const commits = await Promise.all(confirmed.reservationIds.map((id) => commitReservationRemote(id)));
-            if (commits.some((ok) => !ok)) logger.error("one or more reservation commits failed after webhook payment", { correlationId, sessionId });
+      switch (eventType) {
+        case "checkout.session.completed": {
+          const sessionId = typeof data.object.id === "string" ? data.object.id : "";
+          if (sessionId) {
+            if (!await getCheckoutSession(sessionId, client)) throw new Error("Checkout session is not yet persisted");
+            await confirmCheckoutSession(sessionId, correlationId, client);
           }
+          break;
         }
-        break;
-      }
-      case "payment_intent.payment_failed": {
-        const metadata = data.object.metadata as { orderIds?: string } | undefined;
-        const orderIds: string[] = metadata?.orderIds ? JSON.parse(metadata.orderIds) : [];
-        const result = await handlePaymentFailed(orderIds, correlationId);
-        if (result) await releaseReservationsBestEffort(result.reservationIds, correlationId);
-        break;
-      }
-      case "checkout.session.expired": {
-        // A buyer who never attempts a card charge gets no
-        // payment_intent.payment_failed — Stripe just expires the Checkout
-        // Session (24h by default) and sends this instead. Without handling
-        // it, the order/payment/reservation stay "pending"/"open" forever,
-        // which is exactly the stuck-order gap noted in stripe-integration.md.
-        // orderIds live on the PaymentIntent's metadata, not the Session's
-        // (see createCheckoutSession), so look the session up by id instead.
-        const sessionId = typeof data.object.id === "string" ? data.object.id : "";
-        const session = sessionId ? await getCheckoutSession(sessionId) : null;
-        if (session && session.status === "open") {
-          const result = await handlePaymentFailed(session.orderIds, correlationId);
-          if (result) await releaseReservationsBestEffort(result.reservationIds, correlationId);
+        case "payment_intent.payment_failed": {
+          const metadata = data.object.metadata as { orderIds?: string } | undefined;
+          const orderIds: string[] = metadata?.orderIds ? JSON.parse(metadata.orderIds) : [];
+          const result = await handlePaymentFailed(orderIds, correlationId, client);
+          if (result) effects.push(() => releaseReservationsBestEffort(result.reservationIds, correlationId));
+          break;
         }
-        break;
-      }
-      case "charge.refunded": {
-        const paymentIntentId = typeof data.object.payment_intent === "string" ? data.object.payment_intent : "";
-        if (paymentIntentId) {
-          const paymentIntent = await retrievePaymentIntent(paymentIntentId).catch(() => null);
-          const orderIds: string[] = paymentIntent?.metadata?.orderIds ? JSON.parse(paymentIntent.metadata.orderIds) : [];
-          await handleChargeRefunded(orderIds);
+        case "checkout.session.expired": {
+          // A buyer who never attempts a card charge gets no
+          // payment_intent.payment_failed — Stripe just expires the Checkout
+          // Session (24h by default) and sends this instead. Without handling
+          // it, the order/payment/reservation stay "pending"/"open" forever,
+          // which is exactly the stuck-order gap noted in stripe-integration.md.
+          // orderIds live on the PaymentIntent's metadata, not the Session's
+          // (see createCheckoutSession), so look the session up by id instead.
+          const sessionId = typeof data.object.id === "string" ? data.object.id : "";
+          const session = sessionId ? await getCheckoutSession(sessionId, client) : null;
+          if (session && session.status === "open") {
+            const result = await handlePaymentFailed(session.orderIds, correlationId, client);
+            if (result) effects.push(() => releaseReservationsBestEffort(result.reservationIds, correlationId));
+          }
+          break;
         }
-        break;
+        case "charge.refunded": {
+          const paymentIntentId = typeof data.object.payment_intent === "string" ? data.object.payment_intent : "";
+          if (paymentIntentId) {
+            const paymentIntent = await retrievePaymentIntent(paymentIntentId);
+            const orderIds: string[] = paymentIntent?.metadata?.orderIds ? JSON.parse(paymentIntent.metadata.orderIds) : [];
+            await handleChargeRefunded(orderIds, client);
+          }
+          break;
+        }
+        default:
+          // Recorded in payment_events above; no state transition defined for this type.
+          break;
       }
-      default:
-        // Recorded in payment_events above; no state transition defined for this type.
-        break;
-    }
-    return writeServiceJson(response, 200, { received: true }, correlationId);
+      return true;
+    });
+    if (eventType === "checkout.session.completed" && typeof data.object.id === "string") effects.push(() => synchronizeInventory(data.object.id as string, correlationId));
+    await Promise.all(effects.map(effect => effect()));
+    return writeServiceJson(response, 200, { received: true, ...(!isNew ? { duplicate: true } : {}) }, correlationId);
   },
   "GET /v1/commerce/stats": async ({ response, correlationId }) => writeServiceJson(response, 200, await getCommerceStats(), correlationId),
   "GET /v1/commerce/orders": async ({ url, response, correlationId }) => {
@@ -480,6 +511,7 @@ const routes: Record<string, ServiceRouteHandler> = {
   "POST /v1/commerce/orders/:id/ship": async ({ request, url, response, correlationId }) => {
     const parsed = parseBody(ShipOrderRequestSchema, await readJson(request));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    if (!authorizeWrite({ request, response, correlationId }, "artist", parsed.data.artistId)) return;
     const orderId = url.pathname.split("/")[4] ?? "";
     const shipment = await shipOrder(orderId, parsed.data.artistId, correlationId);
     return shipment ? writeServiceJson(response, 200, shipment, correlationId) : writeServiceError(response, 403, { code: "FORBIDDEN", message: "This order does not belong to the artist", correlationId, retryable: false });
@@ -496,12 +528,14 @@ const routes: Record<string, ServiceRouteHandler> = {
   "POST /v1/commerce/orders/:id/confirm-received": async ({ request, url, response, correlationId }) => {
     const parsed = parseBody(ConfirmReceivedRequestSchema, await readJson(request));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    if (!authorizeWrite({ request, response, correlationId }, "buyer", parsed.data.buyerId)) return;
     const order = await confirmReceived(url.pathname.split("/")[4] ?? "", parsed.data.buyerId);
     return order ? writeServiceJson(response, 200, order, correlationId) : writeServiceError(response, 409, { code: "CONFLICT", message: "Order must be shipped and belong to the buyer", correlationId, retryable: false });
   },
   "POST /v1/commerce/orders/:id/reviews": async ({ request, url, response, correlationId }) => {
     const parsed = parseBody(OrderReviewRequestSchema, await readJson(request));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    if (!authorizeWrite({ request, response, correlationId }, "buyer", parsed.data.buyerId)) return;
     const review = await saveReview({ orderId: url.pathname.split("/")[4] ?? "", buyerId: parsed.data.buyerId, rating: parsed.data.rating, comment: parsed.data.comment });
     return review ? writeServiceJson(response, 200, review, correlationId) : writeServiceError(response, 409, { code: "CONFLICT", message: "Order cannot be reviewed", correlationId, retryable: false });
   },
@@ -512,44 +546,53 @@ async function ready() {
   return { status: database, dependencies: { database } };
 }
 
-createServiceServer({ name: "commerce", version: "v1", port: getPort("COMMERCE_PORT", 4104), health, ready, routes, internalToken: process.env.ATELIER_INTERNAL_SERVICE_TOKEN }).listen(getPort("COMMERCE_PORT", 4104));
+export function startCommerceService() {
+  createServiceServer({ name: "commerce", version: "v1", port: getPort("COMMERCE_PORT", 4104), health, ready, routes, internalToken: process.env.ATELIER_INTERNAL_SERVICE_TOKEN }).listen(getPort("COMMERCE_PORT", 4104));
 
-if (process.env.EVENT_BROKER_URL) {
-  runOutboxPublisher({
-    schema: "commerce",
-    brokerUrl: process.env.EVENT_BROKER_URL,
-    exchange: process.env.EVENT_EXCHANGE ?? "atelier.events.v1",
-    producer: "commerce",
-  });
-}
-
-/**
- * Stripe's checkout.session.expired webhook is the normal way an abandoned
- * checkout closes, but it can be late or never arrive (local dev, outages), which
- * left orders pending forever and inflated the dashboards. This sweep closes
- * them on our own clock, after asking Stripe so a paid session is never touched.
- */
-async function runAbandonedCheckoutSweep(): Promise<void> {
-  const correlationId = crypto.randomUUID();
-  try {
-    const result = await sweepAbandonedCheckouts({
-      findStale: findStaleOpenCheckoutSessions,
-      stripeStatus: async (id) => {
-        try {
-          return (await retrieveCheckoutSession(id)).payment_status === "paid" ? "paid" : "unpaid";
-        } catch {
-          return "unknown";
-        }
-      },
-      expire: handlePaymentFailed,
-      release: releaseReservationsBestEffort,
-      log: (level, message, meta) => logger[level](message, { correlationId, ...meta }),
-    }, CHECKOUT_WINDOW_MINUTES, correlationId);
-    if (result.expired > 0 || result.skipped > 0) logger.info("swept abandoned checkouts", { correlationId, ...result });
-  } catch (error) {
-    logger.error("abandoned checkout sweep failed", { correlationId, error: String(error) });
+  if (process.env.EVENT_BROKER_URL) {
+    runOutboxPublisher({
+      schema: "commerce",
+      brokerUrl: process.env.EVENT_BROKER_URL,
+      exchange: process.env.EVENT_EXCHANGE ?? "atelier.events.v1",
+      producer: "commerce",
+    });
   }
-}
 
-setTimeout(runAbandonedCheckoutSweep, 15_000);
-setInterval(runAbandonedCheckoutSweep, 5 * 60_000);
+  /**
+   * Stripe's checkout.session.expired webhook is the normal way an abandoned
+   * checkout closes, but it can be late or never arrive (local dev, outages), which
+   * left orders pending forever and inflated the dashboards. This sweep closes
+   * them on our own clock, after asking Stripe so a paid session is never touched.
+   */
+  async function runAbandonedCheckoutSweep(): Promise<void> {
+    const correlationId = crypto.randomUUID();
+    try {
+      const result = await sweepAbandonedCheckouts({
+        findStale: findStaleOpenCheckoutSessions,
+        stripeStatus: async (id) => {
+          try {
+            return (await retrieveCheckoutSession(id)).payment_status === "paid" ? "paid" : "unpaid";
+          } catch {
+            return "unknown";
+          }
+        },
+        expire: handlePaymentFailed,
+        release: releaseReservationsBestEffort,
+        log: (level, message, meta) => logger[level](message, { correlationId, ...meta }),
+      }, CHECKOUT_WINDOW_MINUTES, correlationId);
+      if (result.expired > 0 || result.skipped > 0) logger.info("swept abandoned checkouts", { correlationId, ...result });
+    } catch (error) {
+      logger.error("abandoned checkout sweep failed", { correlationId, error: String(error) });
+    }
+  }
+
+  async function runInventoryReconciliation() {
+    try {
+      for (const id of await findInventoryReconciliationSessions()) await synchronizeInventory(id, crypto.randomUUID());
+    } catch (error) { logger.error("inventory reconciliation failed", { error }); }
+  }
+  setTimeout(runInventoryReconciliation, 1000);
+  setInterval(runInventoryReconciliation, 30_000);
+  setTimeout(runAbandonedCheckoutSweep, 15_000);
+  setInterval(runAbandonedCheckoutSweep, 5 * 60_000);
+}

@@ -5,7 +5,7 @@ let client: Stripe | undefined;
 function getClient(): Stripe {
   const secretKey = process.env.STRIPE_SECRET_KEY;
   if (!secretKey) throw new Error("STRIPE_SECRET_KEY is required to create a checkout session");
-  client ??= new Stripe(secretKey);
+  client ??= new Stripe(secretKey, { timeout: 8000, maxNetworkRetries: 1 });
   return client;
 }
 

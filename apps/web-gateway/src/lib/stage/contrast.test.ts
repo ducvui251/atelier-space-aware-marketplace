@@ -118,9 +118,12 @@ const SHORT: Record<string, number> = {
 };
 
 describe("hero copy contrast on the real photos", () => {
+  const backdrops = new Map<string, Promise<Rgb[]>>();
   for (const room of STAGE_ROOMS)
     for (const vp of VIEWPORTS) {
-      const backgrounds = bandBackgrounds(basename(room.image), vp);
+      const imageKey = `${room.image}|${vp.name}`;
+      if (!backdrops.has(imageKey)) backdrops.set(imageKey, bandBackgrounds(basename(room.image), vp));
+      const backgrounds = backdrops.get(imageKey)!;
       BANDS.forEach(([from, to], b) => {
         const key = `${room.id}|${vp.name}|${b}`;
         const band = `${room.id}, ${vp.name}, band ${Math.round(from * 100)}-${Math.round(to * 100)}%`;

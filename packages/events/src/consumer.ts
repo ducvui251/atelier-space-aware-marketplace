@@ -1,4 +1,5 @@
-import { query } from "@atelier/persistence";
+import { consumerFailures } from "@atelier/config/telemetry";
+import { transaction, type PoolClient } from "@atelier/persistence";
 import { declareConsumerQueue } from "./broker.ts";
 
 export interface ConsumedEvent {
@@ -19,7 +20,9 @@ export interface ConsumeEventsOptions {
   routingKeys: string[];
   /** Schema owning this consumer's processed_events dedup table. */
   dedupSchema: string;
-  handler: (event: ConsumedEvent) => Promise<void>;
+  handler: (event: ConsumedEvent, client: PoolClient) => Promise<void>;
+  /** Best-effort external effects; database changes belong in handler. */
+  afterCommit?: (event: ConsumedEvent) => Promise<void>;
   /** Called once the queue/consumer is set up; useful for readiness checks. */
   onReady?: () => void;
   reconnectDelayMs?: number;
@@ -39,6 +42,7 @@ export interface ConsumeEventsOptions {
  * until it is reachable again; nothing here gives up permanently.
  */
 export async function consumeEvents(options: ConsumeEventsOptions): Promise<void> {
+  if (!/^[a-z_]+$/.test(options.dedupSchema)) throw new Error("Invalid dedup schema");
   const delay = options.reconnectDelayMs ?? 2000;
 
   async function connectAndConsume(): Promise<void> {
@@ -69,20 +73,32 @@ export async function consumeEvents(options: ConsumeEventsOptions): Promise<void
       if (!message) return;
       try {
         const event = JSON.parse(message.content.toString("utf8")) as ConsumedEvent;
-        const existing = await query<{ event_id: string }>(
-          `select event_id from ${options.dedupSchema}.processed_events where event_id = $1::uuid`,
-          [event.id],
-        );
-        if (existing.length === 0) {
-          await options.handler(event);
-          await query(
-            `insert into ${options.dedupSchema}.processed_events (event_id, event_type) values ($1::uuid, $2) on conflict (event_id) do nothing`,
+        const processed = await transaction(async (client) => {
+          const claimed = await client.query(
+            `insert into ${options.dedupSchema}.processed_events (event_id, event_type) values ($1::uuid, $2) on conflict (event_id) do nothing returning event_id`,
             [event.id, event.type],
           );
-        }
+          if (!claimed.rows.length) return false;
+          await options.handler(event, client);
+          return true;
+        });
         channel.ack(message);
+        if (processed && options.afterCommit) {
+          // shortcut: external effects are best-effort, use an outbox if delivery becomes mandatory.
+          try {
+            await options.afterCommit(event);
+          } catch (error) {
+            console.error("[events] after-commit effect failed", error instanceof Error ? error.message : "unknown error");
+          }
+        }
       } catch {
-        channel.nack(message, false, false);
+        consumerFailures.add(1, { queue: options.queue });
+        try {
+          channel.nack(message, false, false);
+        } catch {
+          // A closed channel requeues unacknowledged deliveries; reconnect dedup handles a committed mutation.
+          console.error(`[events] channel closed before acknowledgement: queue=${options.queue}`);
+        }
       }
     });
 

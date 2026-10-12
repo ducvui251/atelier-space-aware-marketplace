@@ -9,13 +9,24 @@
     "./http": "./src/http.ts",
     "./service-client": "./src/service-client.ts",
     "./logger": "./src/logger.ts",
-    "./principal": "./src/principal.ts"
+    "./principal": "./src/principal.ts",
+    "./telemetry": "./src/telemetry.ts",
+    "./instrumentation": "./src/instrumentation.ts"
   },
   "dependencies": {
-    "@atelier/contracts": "workspace:*"
+    "@atelier/contracts": "workspace:*",
+    "@opentelemetry/api": "1.9.1",
+    "@opentelemetry/exporter-prometheus": "0.223.0",
+    "@opentelemetry/exporter-trace-otlp-http": "0.223.0",
+    "@opentelemetry/resources": "2.12.0",
+    "@opentelemetry/sdk-node": "0.223.0",
+    "@opentelemetry/sdk-trace-base": "2.12.0",
+    "zod": "^4.5.2"
   },
   "scripts": {
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test test/*.test.mjs",
+    "test:coverage": "node --experimental-strip-types --experimental-test-coverage --test test/*.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

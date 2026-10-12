@@ -26,6 +26,6 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (existing.artistId !== user!.artistId) return errorResponse("Forbidden", 403);
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") return errorResponse("A JSON body is required", 400);
-  try { return json(await updateArtwork(id, body as Record<string, unknown>)); }
+  try { return json(await updateArtwork(id, body as Record<string, unknown>, user!)); }
   catch { return errorResponse("Artwork could not be updated", 409); }
 }

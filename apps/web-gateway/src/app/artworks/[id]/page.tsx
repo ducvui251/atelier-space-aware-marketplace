@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ArtworkDetailClient } from "@/components/artwork/ArtworkDetailClient";
+import { ServiceClientError } from "@/lib/gateway/http-client";
 import {
   findArtist,
   findArtwork,
@@ -41,7 +42,10 @@ export default async function ArtworkDetailPage({
   if (!artwork || artwork.verificationStatus !== "verified") notFound();
 
   const artist = await findArtist(artwork.artistId);
-  const related = (await listArtworks()).filter(
+  const related = (await listArtworks().catch((error: unknown) => {
+    if (error instanceof ServiceClientError && error.status >= 500) return [];
+    throw error;
+  })).filter(
     (item) =>
       item.id !== artwork.id &&
       item.availability === "available" &&

@@ -1,5 +1,5 @@
 import type { EditionType, Order, PaymentMethod } from "@atelier/contracts";
-import { query, transaction } from "@atelier/persistence";
+import { query, transaction, type PoolClient } from "@atelier/persistence";
 import { writeOutboxEvent } from "@atelier/events";
 
 const SCHEMA = "commerce";
@@ -19,11 +19,11 @@ export interface IdempotencyRecord { requestHash: string; orderIds: string[]; }
  * each eventually expires on its own. Scoped to the same buyer only - a
  * different buyer racing for the same artwork is a real, allowed contest.
  */
-export async function findPendingOrderArtworkIds(buyerId: string, artworkIds: string[]): Promise<string[]> {
+export async function findPendingOrderArtworkIds(buyerId: string, artworkIds: string[], client?: PoolClient): Promise<string[]> {
   if (artworkIds.length === 0) return [];
   const rows = await query<{ artwork_id: string }>(
     `select distinct artwork_id::text from commerce.orders where buyer_id = $1::uuid and artwork_id = any($2::uuid[]) and status = 'pending'`,
-    [buyerId, artworkIds],
+    [buyerId, artworkIds], client,
   );
   return rows.map((row) => row.artwork_id);
 }
@@ -34,20 +34,20 @@ export async function findPendingOrderArtworkIds(buyerId: string, artworkIds: st
  * per-item ON CONFLICT below, which only guards against duplicate order
  * *rows*, not a key reused for a materially different request.
  */
-export async function getIdempotencyRecord(buyerId: string, idempotencyKey: string): Promise<IdempotencyRecord | null> {
+export async function getIdempotencyRecord(buyerId: string, idempotencyKey: string, client?: PoolClient): Promise<IdempotencyRecord | null> {
   const rows = await query<{ request_hash: string; order_ids: string[] }>(
     `select request_hash, order_ids from commerce.checkout_idempotency where buyer_id = $1::uuid and idempotency_key = $2`,
-    [buyerId, idempotencyKey],
+    [buyerId, idempotencyKey], client,
   );
   return rows[0] ? { requestHash: rows[0].request_hash, orderIds: rows[0].order_ids } : null;
 }
 
-export async function saveIdempotencyRecord(buyerId: string, idempotencyKey: string, requestHash: string, orderIds: string[]): Promise<void> {
+export async function saveIdempotencyRecord(buyerId: string, idempotencyKey: string, requestHash: string, orderIds: string[], client?: PoolClient): Promise<void> {
   await query(
     `insert into commerce.checkout_idempotency (buyer_id, idempotency_key, request_hash, order_ids)
      values ($1::uuid, $2, $3, $4::jsonb)
      on conflict (buyer_id, idempotency_key) do nothing`,
-    [buyerId, idempotencyKey, requestHash, JSON.stringify(orderIds)],
+    [buyerId, idempotencyKey, requestHash, JSON.stringify(orderIds)], client,
   );
 }
 
@@ -62,7 +62,7 @@ export async function persistPendingCheckout(input: {
   shippingAddress: Order["shippingAddress"];
   method: PaymentMethod;
   idempotencyKey: string;
-}, correlationId: string): Promise<Order[]> {
+}, correlationId: string, existingClient?: PoolClient): Promise<Order[]> {
   return transaction(async (client) => {
     const orders: Order[] = [];
     for (const item of input.items) {
@@ -92,25 +92,25 @@ export async function persistPendingCheckout(input: {
       orders.push({ id: order.rows[0].id, buyerId: input.buyerId, artworkId: item.artworkId, editionType: item.editionType, totalAmount: item.totalAmount, currency: item.currency, status: "pending", createdAt: order.rows[0].created_at, shippingAddress: input.shippingAddress });
     }
     return orders;
-  });
+  }, existingClient);
 }
 
-export async function saveCheckoutSession(input: { stripeSessionId: string; buyerId: string; orderIds: string[]; reservationIds: string[] }): Promise<void> {
+export async function saveCheckoutSession(input: { stripeSessionId: string; buyerId: string; orderIds: string[]; reservationIds: string[] }, client?: PoolClient): Promise<void> {
   await query(
     `insert into commerce.checkout_sessions (stripe_session_id, buyer_id, order_ids, reservation_ids)
      values ($1, $2::uuid, $3::jsonb, $4::jsonb)`,
-    [input.stripeSessionId, input.buyerId, JSON.stringify(input.orderIds), JSON.stringify(input.reservationIds)],
+    [input.stripeSessionId, input.buyerId, JSON.stringify(input.orderIds), JSON.stringify(input.reservationIds)], client,
   );
 }
 
-export interface CheckoutSessionRecord { orderIds: string[]; reservationIds: string[]; status: "open" | "completed" | "expired"; }
+export interface CheckoutSessionRecord { buyerId: string; orderIds: string[]; reservationIds: string[]; status: "open" | "completed" | "expired"; }
 
-export async function getCheckoutSession(stripeSessionId: string): Promise<CheckoutSessionRecord | null> {
-  const rows = await query<{ order_ids: string[]; reservation_ids: string[]; status: CheckoutSessionRecord["status"] }>(
-    `select order_ids, reservation_ids, status from commerce.checkout_sessions where stripe_session_id = $1`,
-    [stripeSessionId],
+export async function getCheckoutSession(stripeSessionId: string, client?: PoolClient): Promise<CheckoutSessionRecord | null> {
+  const rows = await query<{ buyer_id: string; order_ids: string[]; reservation_ids: string[]; status: CheckoutSessionRecord["status"] }>(
+    `select buyer_id, order_ids, reservation_ids, status from commerce.checkout_sessions where stripe_session_id = $1`,
+    [stripeSessionId], client,
   );
-  return rows[0] ? { orderIds: rows[0].order_ids, reservationIds: rows[0].reservation_ids, status: rows[0].status } : null;
+  return rows[0] ? { buyerId: rows[0].buyer_id, orderIds: rows[0].order_ids, reservationIds: rows[0].reservation_ids, status: rows[0].status } : null;
 }
 
 /**
@@ -136,10 +136,10 @@ export async function findOpenCheckoutSessionForBuyer(stripeSessionId: string, b
  * confirmReceived/saveReview in order-actions-repository.ts - so this can't
  * be used to fetch another buyer's checkout link.
  */
-export async function findOpenCheckoutSessionByOrder(orderId: string, buyerId: string): Promise<{ stripeSessionId: string } | null> {
+export async function findOpenCheckoutSessionByOrder(orderId: string, buyerId: string, client?: PoolClient): Promise<{ stripeSessionId: string } | null> {
   const rows = await query<{ stripe_session_id: string }>(
     `select stripe_session_id from commerce.checkout_sessions where order_ids ? $1 and buyer_id = $2::uuid and status = 'open'`,
-    [orderId, buyerId],
+    [orderId, buyerId], client,
   );
   return rows[0] ? { stripeSessionId: rows[0].stripe_session_id } : null;
 }
@@ -148,12 +148,13 @@ export async function findOpenCheckoutSessionByOrder(orderId: string, buyerId: s
  * Marks every order/payment in the session paid, in one transaction, only
  * if the session isn't already completed — safe to call more than once
  * (e.g. the buyer reloading the success page) without double-applying.
+ * A provider-confirmed late payment reopens inventory reconciliation after local expiry.
  */
-export async function confirmCheckoutSession(stripeSessionId: string, correlationId: string): Promise<{ orderIds: string[]; reservationIds: string[] } | null> {
+export async function confirmCheckoutSession(stripeSessionId: string, correlationId: string, existingClient?: PoolClient): Promise<{ orderIds: string[]; reservationIds: string[] } | null> {
   return transaction(async (client) => {
     const session = await client.query<{ order_ids: string[]; reservation_ids: string[] }>(
-      `update commerce.checkout_sessions set status = 'completed'
-       where stripe_session_id = $1 and status = 'open'
+      `update commerce.checkout_sessions set status = 'completed', inventory_synced_at = null, inventory_attempts = 0, inventory_error = null
+       where stripe_session_id = $1 and status in ('open', 'expired')
        returning order_ids, reservation_ids`,
       [stripeSessionId],
     );
@@ -182,7 +183,7 @@ export async function confirmCheckoutSession(stripeSessionId: string, correlatio
       });
     }
     return { orderIds, reservationIds };
-  });
+  }, existingClient);
 }
 
 /**
@@ -203,11 +204,11 @@ export async function findStaleOpenCheckoutSessions(olderThanMinutes: number): P
   return rows.map((row) => ({ stripeSessionId: row.stripe_session_id, orderIds: row.order_ids }));
 }
 
-export async function recordPaymentEvent(providerEventId: string, eventType: string, payload: unknown): Promise<boolean> {
+export async function recordPaymentEvent(providerEventId: string, eventType: string, payload: unknown, client?: PoolClient): Promise<boolean> {
   const rows = await query<{ id: string }>(
     `insert into commerce.payment_events (provider_event_id, event_type, payload) values ($1, $2, $3::jsonb)
      on conflict (provider_event_id) do nothing returning id`,
-    [providerEventId, eventType, JSON.stringify(payload)],
+    [providerEventId, eventType, JSON.stringify(payload)], client,
   );
   return rows.length > 0;
 }
@@ -222,11 +223,11 @@ export async function recordPaymentEvent(providerEventId: string, eventType: str
  * Commerce, so that HTTP call happens at the call site, same pattern as
  * the checkout handler's own reservation calls).
  */
-export async function handlePaymentFailed(orderIds: string[], correlationId: string): Promise<{ reservationIds: string[] } | null> {
+export async function handlePaymentFailed(orderIds: string[], correlationId: string, existingClient?: PoolClient): Promise<{ reservationIds: string[] } | null> {
   if (orderIds.length === 0) return null;
   return transaction(async (client) => {
     const session = await client.query<{ stripe_session_id: string; reservation_ids: string[]; order_ids: string[] }>(
-      `select stripe_session_id, reservation_ids, order_ids from commerce.checkout_sessions where order_ids ?| $1::text[] and status = 'open'`,
+      `select stripe_session_id, reservation_ids, order_ids from commerce.checkout_sessions where order_ids ?| $1::text[] and status = 'open' for update`,
       [orderIds],
     );
     if (!session.rows[0]) return null;
@@ -249,7 +250,7 @@ export async function handlePaymentFailed(orderIds: string[], correlationId: str
       });
     }
     return { reservationIds };
-  });
+  }, existingClient);
 }
 
 /**
@@ -259,7 +260,7 @@ export async function handlePaymentFailed(orderIds: string[], correlationId: str
  * durably recording the state transition, not publishing something nothing
  * consumes yet.
  */
-export async function handleChargeRefunded(orderIds: string[]): Promise<void> {
+export async function handleChargeRefunded(orderIds: string[], client?: PoolClient): Promise<void> {
   if (orderIds.length === 0) return;
-  await query(`update commerce.payments set status = 'refunded', updated_at = now() where order_id = any($1::uuid[])`, [orderIds]);
+  await query(`update commerce.payments set status = 'refunded', updated_at = now() where order_id = any($1::uuid[])`, [orderIds], client);
 }

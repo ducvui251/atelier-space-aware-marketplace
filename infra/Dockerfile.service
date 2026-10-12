@@ -12,3 +12,8 @@ RUN pnpm install --frozen-lockfile
 ARG SERVICE_NAME
 ENV SERVICE_NAME=${SERVICE_NAME}
 CMD ["sh", "-c", "pnpm --filter @atelier/${SERVICE_NAME} start"]
+
+ARG RELEASE_COMMIT
+ARG RELEASE_SOURCE
+LABEL org.opencontainers.image.revision=${RELEASE_COMMIT} \
+      org.opencontainers.image.source=${RELEASE_SOURCE}

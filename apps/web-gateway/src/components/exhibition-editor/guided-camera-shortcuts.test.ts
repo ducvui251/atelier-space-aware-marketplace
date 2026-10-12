@@ -130,8 +130,14 @@ it("preserves a camera drag through height-preview rerenders and synchronizes co
   const source = ts.createSourceFile("viewport.tsx", readFileSync("src/components/exhibition-editor/ExhibitionEditorViewport.tsx", "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let objectDeclaration = "";
   let syncEffect = "";
+  const context: string[] = [];
   function visit(node: ts.Node) {
     if (ts.isVariableDeclaration(node) && node.name.getText(source) === "cameraObject") objectDeclaration = node.getText(source);
+    if (ts.isVariableDeclaration(node) && (
+      node.name.getText(source) === "[pointX, pointZ]" ||
+      node.name.getText(source) === "pointX" || node.name.getText(source) === "pointZ" ||
+      node.name.getText(source) === "{ id: pointId, yaw, pitch, roll, height }"
+    )) context.push(`const ${node.getText(source)};`);
     if (ts.isCallExpression(node) && node.expression.getText(source) === "useEffect" && node.arguments[0]?.getText(source).includes("cameraRotationRef.current =")) syncEffect = node.getText(source);
     ts.forEachChild(node, visit);
   }
@@ -149,7 +155,10 @@ it("preserves a camera drag through height-preview rerenders and synchronizes co
   };
   const THREE = { Object3D: class { position = { set: vi.fn() }; rotation = { order: "", set: vi.fn() }; } };
   const cameraRotationRef = { current: {} as Record<string, unknown> };
-  const code = ts.transpileModule(`const ${objectDeclaration}; ${syncEffect}; return cameraObject;`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  // The memo and synchronization effect belong to different component scopes.
+  const memoContext = context.filter((c) => c.includes("= point.position")).join(" ");
+  const effectContext = context.filter((c) => !c.includes("= point.position")).join(" ");
+  const code = ts.transpileModule(`const object = (() => { ${memoContext} const ${objectDeclaration}; return cameraObject; })(); ${effectContext} ${syncEffect}; return object;`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   const render = new Function("point", "guidedCameraPoint", "elevation", "THREE", "useMemo", "useEffect", "cameraRotationRef", code);
   const point = { id: "point", position: [0, 2.5], height: 1.6, yaw: 0, pitch: 0, roll: 0 };
   const object = render(point, point, 0, THREE, useMemo, useEffect, cameraRotationRef);

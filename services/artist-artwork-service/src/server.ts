@@ -1,10 +1,11 @@
+import { verifyActor } from "@atelier/config/principal";
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import { requestInternalService } from "@atelier/config/service-client";
 import { createLogger } from "@atelier/config/logger";
 import { applyLiveSale, isSaleActive, PricingSettingsUpdateSchema, AdminArtworksQuerySchema, ArtistProfileUpdateRequestSchema, ArtworkArtistVerificationRequestSchema, ArtworkAvailabilityRequestSchema, ArtworkCreateRequestSchema, ArtworkUpdateRequestSchema, CreateReservationRequestSchema, EnsureArtistProfileRequestSchema, parseBody } from "@atelier/contracts";
 import { ArtistVerifiedPayloadSchema, ArtworkVerifiedPayloadSchema } from "@atelier/contracts/events";
 import { consumeEvents, runOutboxPublisher, type ConsumedEvent } from "@atelier/events";
-import { ping } from "@atelier/persistence";
+import { ping, type PoolClient } from "@atelier/persistence";
 import { health } from "./health.ts";
 import { getPricingOverview, getSaleSettings, saveSaleSettings } from "./infrastructure/pricing-repository.ts";
 import { commitReservation, countVerificationStatuses, createPersistedArtwork, ensureArtistProfile, findPersistedArtist, findPersistedArtistByUserId, findPersistedArtwork, listPersistedArtistArtworks, listPersistedArtists, listPersistedArtworks, listPersistedArtworksForAdmin, releaseExpiredReservations, releaseReservation, reserveArtwork, updatePersistedArtistProfile, updatePersistedArtistVerification, updatePersistedArtwork, updatePersistedArtworkVerification, updatePersistedAvailability } from "./infrastructure/catalog-repository.ts";
@@ -19,6 +20,14 @@ const logger = createLogger("artist-artwork");
 async function withSale<T extends { price: number }>(items: T[], url: URL): Promise<T[]> {
   if (url.searchParams.get("pricing") !== "effective") return items;
   return applyLiveSale(items, getSaleSettings, new Date(), (error) => logger.error("pricing lookup failed, serving base prices", { error }));
+}
+
+function authorizeArtist(context: Pick<Parameters<ServiceRouteHandler>[0], "request" | "response" | "correlationId">, artistId?: string): boolean {
+  const actor = verifyActor(context.request.headers["x-actor"]?.toString());
+  const status = !actor ? 401 : actor.role !== "artist" || !actor.artistId || (artistId !== undefined && actor.artistId !== artistId) ? 403 : 0;
+  if (!status) return true;
+  writeServiceError(context.response, status, { code: status === 401 ? "UNAUTHORIZED" : "FORBIDDEN", message: "A matching signed artist is required", correlationId: context.correlationId, retryable: false });
+  return false;
 }
 
 const routes: Record<string, ServiceRouteHandler> = {
@@ -87,8 +96,10 @@ const routes: Record<string, ServiceRouteHandler> = {
     return artist ? writeServiceJson(response, 200, artist, correlationId) : writeServiceError(response, 404, { code: "NOT_FOUND", message: "Artist not found", correlationId, retryable: false });
   },
   "PATCH /v1/artist-artwork/artists/:id": async ({ request, url, response, correlationId }) => {
+    if (!authorizeArtist({ request, response, correlationId })) return;
     const parsed = parseBody(ArtistProfileUpdateRequestSchema, await readJson(request));
     if (!parsed.success) return validationError(response, correlationId, parsed);
+    if (!authorizeArtist({ request, response, correlationId }, url.pathname.split("/").pop())) return;
     const artist = await updatePersistedArtistProfile(url.pathname.split("/").pop() ?? "", parsed.data);
     return artist ? writeServiceJson(response, 200, artist, correlationId) : writeServiceError(response, 404, { code: "NOT_FOUND", message: "Artist not found", correlationId, retryable: false });
   },
@@ -113,16 +124,22 @@ const routes: Record<string, ServiceRouteHandler> = {
     return updated ? writeServiceJson(response, 200, { availability: parsed.data.availability }, correlationId) : writeServiceError(response, 409, { code: "CONFLICT", message: "Artwork is no longer available", correlationId, retryable: false });
   },
   "POST /v1/artist-artwork/artworks": async ({ request, response, correlationId }) => {
+    if (!authorizeArtist({ request, response, correlationId })) return;
     const parsed = parseBody(ArtworkCreateRequestSchema, await readJson(request));
     if (!parsed.success) return validationError(response, correlationId, parsed);
+    if (!authorizeArtist({ request, response, correlationId }, parsed.data.artistId)) return;
     const artwork = await createPersistedArtwork(parsed.data, correlationId);
     return artwork
       ? writeServiceJson(response, 201, artwork, correlationId)
       : writeServiceError(response, 403, { code: "FORBIDDEN", message: "Your artist profile must be verified before you can list artwork", correlationId, retryable: false });
   },
   "PATCH /v1/artist-artwork/artworks/:id": async ({ request, url, response, correlationId }) => {
+    if (!authorizeArtist({ request, response, correlationId })) return;
     const parsed = parseBody(ArtworkUpdateRequestSchema, await readJson(request));
     if (!parsed.success) return validationError(response, correlationId, parsed);
+    const existing = await findPersistedArtwork(url.pathname.split("/").pop() ?? "");
+    if (!existing) return writeServiceError(response, 404, { code: "NOT_FOUND", message: "Artwork not found", correlationId, retryable: false });
+    if (!authorizeArtist({ request, response, correlationId }, existing.artistId)) return;
     const artwork = await updatePersistedArtwork(url.pathname.split("/").pop() ?? "", parsed.data, correlationId);
     return artwork ? writeServiceJson(response, 200, artwork, correlationId) : writeServiceError(response, 404, { code: "NOT_FOUND", message: "Artwork not found", correlationId, retryable: false });
   },
@@ -191,18 +208,17 @@ async function notifyFollowers(artworkId: string, correlationId?: string): Promi
   }
 }
 
-async function handleVerificationEvent(event: ConsumedEvent): Promise<void> {
+async function handleVerificationEvent(event: ConsumedEvent, client: PoolClient): Promise<void> {
   if (event.type === "ArtworkVerified") {
     const artwork = ArtworkVerifiedPayloadSchema.safeParse(event.payload);
     if (artwork.success) {
-      await updatePersistedArtworkVerification(artwork.data.artworkId, artwork.data, event.correlationId, { emitEvent: false });
-      if (artwork.data.status === "verified") await notifyFollowers(artwork.data.artworkId, event.correlationId);
+      await updatePersistedArtworkVerification(artwork.data.artworkId, artwork.data, event.correlationId, { emitEvent: false, client });
     }
     return;
   }
   if (event.type === "ArtistVerified") {
     const artist = ArtistVerifiedPayloadSchema.safeParse(event.payload);
-    if (artist.success) await updatePersistedArtistVerification(artist.data.artistId, artist.data, event.correlationId, { emitEvent: false });
+    if (artist.success) await updatePersistedArtistVerification(artist.data.artistId, artist.data, event.correlationId, { emitEvent: false, client });
   }
 }
 
@@ -214,6 +230,11 @@ if (process.env.EVENT_BROKER_URL) {
     routingKeys: ["artwork.verified", "artist.verified"],
     dedupSchema: "artist_artwork",
     handler: handleVerificationEvent,
+    afterCommit: async (event) => {
+      if (event.type !== "ArtworkVerified") return;
+      const artwork = ArtworkVerifiedPayloadSchema.safeParse(event.payload);
+      if (artwork.success && artwork.data.status === "verified") await notifyFollowers(artwork.data.artworkId, event.correlationId);
+    },
   }).catch(() => undefined);
 }
 

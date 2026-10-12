@@ -14,11 +14,15 @@
     "@atelier/persistence": "workspace:*"
   },
   "scripts": {
-    "dev": "node --experimental-strip-types src/server.ts",
-    "start": "node --experimental-strip-types src/server.ts",
-    "type-check": "tsc --noEmit"
+    "dev": "node --experimental-strip-types --import @atelier/config/instrumentation src/server.ts",
+    "start": "node --experimental-strip-types --import @atelier/config/instrumentation src/server.ts",
+    "type-check": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test test/*.test.mjs",
+    "test:coverage": "node --experimental-strip-types --experimental-test-coverage --test test/*.test.mjs",
+    "test:integration": "node --experimental-strip-types --test integration/*.test.mjs"
   },
   "devDependencies": {
+    "pg": "^8.23.0",
     "typescript": "^5.7.0"
   }
 }

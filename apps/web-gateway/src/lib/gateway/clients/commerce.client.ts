@@ -1,3 +1,4 @@
+import type { Actor } from "@atelier/config/principal";
 import type { ArtistEarnings, ArtworkSaleCount } from "@atelier/contracts";
 import { requestService } from "../http-client";
 
@@ -15,10 +16,10 @@ export async function getCart(authUserId: string) {
   return requestService<{ artworkIds: string[] }>("commerce", `/v1/commerce/cart?buyerId=${encodeURIComponent(authUserId)}`);
 }
 
-export async function addCartItem(authUserId: string, artworkId: string) {
-  return requestService<{ artworkIds: string[] }>("commerce", "/v1/commerce/cart", { method: "POST", body: { buyerId: authUserId, artworkId } });
+export async function addCartItem(authUserId: string, artworkId: string, actor: Actor) {
+  return requestService<{ artworkIds: string[] }>("commerce", "/v1/commerce/cart", { actor, method: "POST", body: { buyerId: authUserId, artworkId } });
 }
 
-export async function removeCartItem(authUserId: string, artworkId: string) {
-  return requestService<{ artworkIds: string[] }>("commerce", `/v1/commerce/cart/${encodeURIComponent(artworkId)}?buyerId=${encodeURIComponent(authUserId)}`, { method: "DELETE" });
+export async function removeCartItem(authUserId: string, artworkId: string, actor: Actor) {
+  return requestService<{ artworkIds: string[] }>("commerce", `/v1/commerce/cart/${encodeURIComponent(artworkId)}?buyerId=${encodeURIComponent(authUserId)}`, { actor, method: "DELETE" });
 }

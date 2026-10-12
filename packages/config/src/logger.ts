@@ -1,3 +1,4 @@
+import { isSpanContextValid, trace } from "@opentelemetry/api";
 /**
  * Structured JSON logger (MICROSERVICE_100_PLAN.md Phase 2, "use the shared
  * logger in every service"). Plain `console.log` scatters unstructured
@@ -27,12 +28,14 @@ function serializeFields(fields?: Record<string, unknown>): Record<string, unkno
 
 export function createLogger(service: string): Logger {
   function log(level: LogLevel, message: string, fields?: Record<string, unknown>) {
+    const span = trace.getActiveSpan()?.spanContext();
     const line = JSON.stringify({
       timestamp: new Date().toISOString(),
       level,
       service,
       message,
       ...serializeFields(fields),
+      ...(span && isSpanContextValid(span) ? { traceId: span.traceId, spanId: span.spanId } : {}),
     });
     if (level === "error") console.error(line);
     else console.log(line);

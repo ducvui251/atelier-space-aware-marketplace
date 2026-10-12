@@ -1,0 +1,55 @@
+services:
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.123.0
+    profiles: [observability]
+    command: [--config=/etc/otel/config.yml]
+    volumes: ["./infra/observability/collector.yml:/etc/otel/config.yml:ro"]
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: {memory: 192m, cpus: "0.25"}
+  tempo:
+    image: grafana/tempo:2.7.2
+    profiles: [observability]
+    command: [-config.file=/etc/tempo.yml]
+    volumes:
+      - ./infra/observability/tempo.yml:/etc/tempo.yml:ro
+      - telemetry-traces:/var/tempo
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: {memory: 384m, cpus: "0.5"}
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    profiles: [observability]
+    command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.retention.time=3d, --storage.tsdb.retention.size=512MB]
+    volumes:
+      - ./infra/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./infra/observability/alerts.test.yml:/etc/prometheus/alerts.test.yml:ro
+      - telemetry-metrics:/prometheus
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: {memory: 256m, cpus: "0.25"}
+  grafana:
+    image: grafana/grafana:11.6.0
+    profiles: [observability]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?required when using observability compose}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    ports: ["127.0.0.1:13300:3000"]
+    volumes:
+      - ./infra/observability/grafana/datasources.yml:/etc/grafana/provisioning/datasources/atelier.yml:ro
+      - ./infra/observability/grafana/dashboards.yml:/etc/grafana/provisioning/dashboards/atelier.yml:ro
+      - ./infra/observability/grafana/atelier.json:/etc/grafana/dashboards/atelier.json:ro
+      - telemetry-grafana:/var/lib/grafana
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: {memory: 256m, cpus: "0.25"}
+volumes:
+  telemetry-traces:
+  telemetry-metrics:
+  telemetry-grafana:

@@ -8,6 +8,7 @@ import { ServiceClientError } from "@/lib/gateway/http-client";
 export async function GET(request: NextRequest) {
   const user = await getAuthUser(request);
   if (!user) return errorResponse("Unauthorized", 401);
+  if (user.role !== "buyer") return errorResponse("Forbidden: requires buyer role", 403);
 
   const { artworkIds } = await getCart(user.id);
   const items = (await Promise.all(artworkIds.map((id) => findArtwork(id, { pricing: "effective" })))).filter((a): a is NonNullable<typeof a> => Boolean(a));
@@ -17,12 +18,13 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const user = await getAuthUser(request);
   if (!user) return errorResponse("Unauthorized", 401);
+  if (user.role !== "buyer") return errorResponse("Forbidden: requires buyer role", 403);
 
   const body = await request.json().catch(() => null);
   const artworkId = typeof body?.artworkId === "string" ? body.artworkId : "";
   if (!artworkId) return errorResponse("artworkId is required", 400);
 
-  try { return json(await addCartItem(user.id, artworkId), 201); }
+  try { return json(await addCartItem(user.id, artworkId, user), 201); }
   catch (error) {
     if (error instanceof ServiceClientError && error.status < 500) {
       return errorResponse(error.message, error.status);

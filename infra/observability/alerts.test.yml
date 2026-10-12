@@ -1,0 +1,57 @@
+rule_files: [/etc/prometheus/alerts.yml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'up{service="commerce"}'
+        values: '0+0x10'
+      - series: 'rabbitmq_queue_messages{queue="atelier.admin.v1.dlq"}'
+        values: '1+0x10'
+      - series: 'atelier_outbox_exhausted{service="commerce"}'
+        values: '1+0x10'
+      - series: 'atelier_http_requests_total{service="commerce",status="200"}'
+        values: '0+9x10'
+      - series: 'atelier_http_requests_total{service="commerce",status="500"}'
+        values: '0+1x10'
+      - series: 'atelier_http_duration_seconds_bucket{service="commerce",le="2"}'
+        values: '0+0x10'
+      - series: 'atelier_http_duration_seconds_bucket{service="commerce",le="5"}'
+        values: '0+10x10'
+      - series: 'atelier_http_duration_seconds_bucket{service="commerce",le="+Inf"}'
+        values: '0+10x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: ServiceUnavailable
+        exp_alerts:
+          - exp_labels: {service: commerce, severity: warning}
+            exp_annotations: {summary: "Service commerce cannot be scraped"}
+      - eval_time: 8m
+        alertname: DeadLetters
+        exp_alerts:
+          - exp_labels: {queue: atelier.admin.v1.dlq, severity: warning}
+            exp_annotations: {summary: "DLQ atelier.admin.v1.dlq requires event-by-event review"}
+      - eval_time: 8m
+        alertname: ExhaustedOutbox
+        exp_alerts:
+          - exp_labels: {service: commerce, severity: warning}
+            exp_annotations: {summary: "Exhausted outbox in commerce"}
+      - eval_time: 8m
+        alertname: HttpErrors
+        exp_alerts:
+          - exp_labels: {service: commerce, severity: warning}
+            exp_annotations: {summary: "HTTP error ratio exceeds 5% over 5 minutes"}
+      - eval_time: 8m
+        alertname: SlowRequests
+        exp_alerts:
+          - exp_labels: {service: commerce, severity: warning}
+            exp_annotations: {summary: "Request p95 exceeds 2 seconds"}
+  - interval: 1m
+    input_series:
+      - series: 'atelier_http_requests_total{service="commerce",status="200"}'
+        values: '0+0x10'
+      - series: 'atelier_http_requests_total{service="commerce",status="500"}'
+        values: '0+1x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: HttpErrors
+        exp_alerts: []

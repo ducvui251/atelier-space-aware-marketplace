@@ -8,17 +8,20 @@
     ".": "./src/index.ts",
     "./transport": "./src/transport.ts",
     "./events": "./src/events.ts",
-    "./exhibition-roof": "./src/exhibition-roof.ts"
+    "./exhibition-roof": "./src/exhibition-roof.ts",
+    "./routes": "./src/routes.ts"
   },
   "scripts": {
     "type-check": "tsc --noEmit",
     "test": "vitest run",
-    "openapi:generate": "node --experimental-strip-types scripts/generate-openapi.ts"
+    "openapi:generate": "node --experimental-strip-types scripts/generate-openapi.ts",
+    "test:coverage": "vitest run --coverage --coverage.reportsDirectory=../../coverage/contracts"
   },
   "dependencies": {
     "zod": "^4.5.2"
   },
   "devDependencies": {
+    "@vitest/coverage-v8": "3.2.7",
     "typescript": "^5.7.0",
     "vitest": "^3.2.4"
   }

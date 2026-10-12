@@ -1,23 +1,20 @@
 #!/usr/bin/env bash
-# Restores a dump produced by backup-db.sh into a named database.
-# Usage: restore-db.sh <path-to-dump> [target-database-name]
-# Defaults the target to a *_restore_test suffix so this never overwrites
-# the live "atelier" database by accident — pass the real name explicitly
-# for an actual disaster-recovery restore.
 set -euo pipefail
-
-DUMP_FILE="${1:?Usage: restore-db.sh <dump-file> [target-db]}"
-TARGET_DB="${2:-atelier_restore_test}"
-CONTAINER="${POSTGRES_CONTAINER:-datn-postgres-1}"
-DUMP_BASENAME=$(basename "$DUMP_FILE")
-
-docker exec "$CONTAINER" psql -U atelier -d atelier -c "CREATE DATABASE ${TARGET_DB};" 2>&1 || {
-  echo "Database ${TARGET_DB} may already exist — continuing." >&2
-}
-docker cp "$DUMP_FILE" "${CONTAINER}:/tmp/${DUMP_BASENAME}"
-docker exec "$CONTAINER" pg_restore -U atelier -d "$TARGET_DB" "/tmp/${DUMP_BASENAME}"
-docker exec "$CONTAINER" rm -f "/tmp/${DUMP_BASENAME}"
-
-echo "Restored ${DUMP_FILE} into database '${TARGET_DB}'."
-echo "Verify row counts, then either promote it (rename databases) or drop it:"
-echo "  docker exec ${CONTAINER} psql -U atelier -d atelier -c \"DROP DATABASE ${TARGET_DB};\""
+DUMP_FILE="${1:?Usage: restore-db.sh DUMP [new_restore_test_database]}"
+TARGET_DB="${2:-atelier_restore_test_$(date +%Y%m%d%H%M%S)_${RANDOM}}"
+[[ "$TARGET_DB" =~ ^[a-z][a-z0-9_]{0,62}$ && "$TARGET_DB" == *_restore_test* ]] || { echo 'Restore requires a new *_restore_test database' >&2; exit 1; }
+source "$(dirname "$0")/db-container.sh"
+[ "$TARGET_DB" != "$DB_NAME" ] || { echo 'Refusing to overwrite source database' >&2; exit 1; }
+[ -s "$DUMP_FILE" ] && [ -f "$DUMP_FILE.counts" ] || { echo 'Dump and verification sidecar required' >&2; exit 1; }
+# createdb fails if the target exists; never continue into an existing database.
+docker exec "$CONTAINER" createdb -U "$DB_USER" --template=template0 "$TARGET_DB"
+docker exec -i "$CONTAINER" pg_restore -U "$DB_USER" -d "$TARGET_DB" --exit-on-error --single-transaction < "$DUMP_FILE"
+actual=$(fingerprint_db "$TARGET_DB")
+expected=$(cat "$DUMP_FILE.counts")
+[ "$actual" = "$expected" ] || { echo 'Restore verification failed: row counts/schema ACL mismatch' >&2; exit 1; }
+psql_db "$TARGET_DB" -c 'SET ROLE artist_artwork_service; SELECT count(*) FROM artist_artwork.artworks;' >/dev/null
+psql_db "$TARGET_DB" -c 'SET ROLE commerce_service; SELECT count(*) FROM commerce.orders;' >/dev/null
+if psql_db "$TARGET_DB" -c 'SET ROLE commerce_service; SELECT count(*) FROM artist_artwork.artworks;' >/dev/null 2>&1; then
+  echo 'Restore verification failed: schema isolation broken' >&2; exit 1
+fi
+echo "Restore verified: $TARGET_DB; row counts, schema ACLs, business reads and cross-schema denial matched"

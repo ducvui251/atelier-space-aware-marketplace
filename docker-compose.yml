@@ -30,7 +30,7 @@ services:
       resources:
         limits: { memory: 512m, cpus: "1.0" }
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      test: ["CMD", "su-exec", "rabbitmq", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -98,6 +98,7 @@ services:
       EVENT_BROKER_URL: amqp://atelier_events:atelier_events_dev_pw@message-broker:5672
       EVENT_EXCHANGE: atelier.events.v1
       ATELIER_INTERNAL_SERVICE_TOKEN: ${ATELIER_INTERNAL_SERVICE_TOKEN:?required}
+      ATELIER_PRINCIPAL_SIGNING_SECRET: ${ATELIER_PRINCIPAL_SIGNING_SECRET:?required}
     ports: ["4103:4103"]
     restart: unless-stopped
     deploy:
@@ -122,6 +123,7 @@ services:
       EVENT_BROKER_URL: amqp://atelier_events:atelier_events_dev_pw@message-broker:5672
       EVENT_EXCHANGE: atelier.events.v1
       ATELIER_INTERNAL_SERVICE_TOKEN: ${ATELIER_INTERNAL_SERVICE_TOKEN:?required}
+      ATELIER_PRINCIPAL_SIGNING_SECRET: ${ATELIER_PRINCIPAL_SIGNING_SECRET:?required}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       SHIPPO_API_TOKEN: ${SHIPPO_API_TOKEN:-}
       WEB_GATEWAY_URL: ${WEB_GATEWAY_URL:-http://localhost:3000}

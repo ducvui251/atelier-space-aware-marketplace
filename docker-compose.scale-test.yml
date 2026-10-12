@@ -1,0 +1,108 @@
+name: atelier-scale-test
+services:
+  postgres:
+    image: postgres:16-alpine
+    cpus: 1.0
+    mem_limit: 512m
+    environment:
+      POSTGRES_DB: atelier_scale_test
+      POSTGRES_USER: scale_test
+      POSTGRES_PASSWORD: isolated_scale_password
+    volumes:
+      - scale-db:/var/lib/postgresql/data
+      - ./supabase/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U scale_test -d atelier_scale_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+  message-broker:
+    image: rabbitmq:3-alpine
+    cpus: 1.0
+    mem_limit: 384m
+    environment:
+      RABBITMQ_DEFAULT_USER: scale_test
+      RABBITMQ_DEFAULT_PASS: isolated_scale_broker_password
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "+S 2:2"
+      RABBITMQ_CTL_ERL_ARGS: "+S 1:1"
+    volumes:
+      - scale-broker:/var/lib/rabbitmq
+    healthcheck:
+      test: [CMD-SHELL, "su-exec rabbitmq rabbitmq-diagnostics -q check_running && su-exec rabbitmq rabbitmq-diagnostics -q check_port_connectivity"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+  source-fixture:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.service
+      args: { SERVICE_NAME: catalog-discovery-service }
+    command: [node, --experimental-strip-types, /app/infra/scale-test/source-fixture.mts]
+    cpus: 0.25
+    mem_limit: 128m
+    environment:
+      ATELIER_INTERNAL_SERVICE_TOKEN: atelier-scale-test-only-token
+    volumes:
+      - ./infra/scale-test:/app/infra/scale-test:ro
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:4103/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  catalog-discovery-service:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.service
+      args: { SERVICE_NAME: catalog-discovery-service }
+    cpus: 0.5
+    mem_limit: 256m
+    environment:
+      DATABASE_URL: postgresql://catalog_discovery_service:catalog_discovery_service_dev_pw@postgres:5432/atelier_scale_test
+      DB_POOL_MAX: 5
+      EVENT_BROKER_URL: amqp://scale_test:isolated_scale_broker_password@message-broker:5672
+      EVENT_EXCHANGE: atelier.scale-test.events.v1
+      ARTIST_ARTWORK_SERVICE_URL: http://source-fixture:4103
+      ATELIER_INTERNAL_SERVICE_TOKEN: atelier-scale-test-only-token
+      CATALOG_SYNC_INTERVAL_MS: 10000
+      ATELIER_TELEMETRY_ENABLED: "true"
+      OTEL_SERVICE_NAME: catalog-discovery-scale-test
+      OTEL_TRACES_SAMPLER: always_off
+      OTEL_METRICS_PORT: 9464
+    depends_on:
+      postgres: { condition: service_healthy }
+      message-broker: { condition: service_healthy }
+      source-fixture: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:4102/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+  catalog-proxy:
+    image: nginx:1.28-alpine
+    cpus: 0.25
+    mem_limit: 64m
+    volumes:
+      - ./infra/scale-test/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      catalog-discovery-service: { condition: service_healthy }
+  load-test:
+    profiles: [load]
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.scale-load
+    cpus: 1.0
+    mem_limit: 256m
+    environment:
+      TARGET_URL: http://catalog-proxy:8080/v1/catalog/artworks
+      FIXTURE_URL: http://source-fixture:4103/v1/artist-artwork/artworks
+      ATELIER_INTERNAL_SERVICE_TOKEN: atelier-scale-test-only-token
+    volumes:
+      - ${SCALE_REPORT_DIR:-./.runtime-logs/scale-test}:/results
+    depends_on:
+      catalog-proxy: { condition: service_started }
+networks:
+  default:
+    internal: true
+volumes:
+  scale-db:
+  scale-broker:

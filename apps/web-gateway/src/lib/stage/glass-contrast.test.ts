@@ -30,17 +30,25 @@ async function glassBackdrop(id: string, { w, h }: (typeof VIEWPORTS)[number]): 
     .raw()
     .toBuffer({ resolveWithObject: true });
   const n = w * h;
-  const px = new Float64Array(n * 3);
+  const channels = [0, 1, 2].map((c) => Array.from({ length: 256 }, (_, value) => {
+    const lifted = 255 * GRAIN + value * (1 - GRAIN);
+    const dimmed = DIM[c] * GLASS.dimAlphaMax + lifted * (1 - GLASS.dimAlphaMax);
+    return TINT[c] * GLASS.surfaceAlpha + dimmed * (1 - GLASS.surfaceAlpha);
+  }));
+  const light = channels.map((values, c) => values.map((value) => {
+    const color: Rgb = [0, 0, 0];
+    color[c] = value;
+    return luminance(color);
+  }));
   const lum = new Float64Array(n);
   for (let i = 0; i < n; i++) {
-    const lifted = blend([255, 255, 255], [data[3 * i], data[3 * i + 1], data[3 * i + 2]], GRAIN);
-    const glass = blend(TINT, blend(DIM, lifted, GLASS.dimAlphaMax), GLASS.surfaceAlpha);
-    px.set(glass, 3 * i);
-    lum[i] = luminance(glass);
+    lum[i] = light[0][data[3 * i]] + light[1][data[3 * i + 1]] + light[2][data[3 * i + 2]];
   }
   const p90 = lum.slice().sort()[Math.floor(0.9 * (n - 1))];
   const i = lum.indexOf(p90);
-  return [px[3 * i], px[3 * i + 1], px[3 * i + 2]];
+  const result: Rgb = [channels[0][data[3 * i]], channels[1][data[3 * i + 1]], channels[2][data[3 * i + 2]]];
+  expect(luminance(result)).toBeCloseTo(p90, 12);
+  return result;
 }
 
 // What sits on the glass, as [label, (backdrop) => [text colour, the colour right under it]].
@@ -66,9 +74,12 @@ it("dark ink reads on the cream fills (selected toggle, Monochrome tile, availab
 });
 
 describe("text on the glass sheet over the real photos (full scroll, brightest decile)", () => {
+  const backdrops = new Map<string, Promise<Rgb>>();
   for (const room of STAGE_ROOMS)
     for (const vp of VIEWPORTS) {
-      const backdrop = glassBackdrop(basename(room.image), vp);
+      const key = `${room.image}|${vp.name}`;
+      if (!backdrops.has(key)) backdrops.set(key, glassBackdrop(basename(room.image), vp));
+      const backdrop = backdrops.get(key)!;
       for (const [label, layer] of INKS)
         it(`${room.id}, ${vp.name}: ${label} at least ${AA}:1`, async () => {
           const [fg, bg] = layer(await backdrop);
