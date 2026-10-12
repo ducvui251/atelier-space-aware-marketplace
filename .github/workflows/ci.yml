@@ -284,6 +284,11 @@ jobs:
             echo "VPS_DEPLOY_PATH=$VPS_DEPLOY_PATH"
           } >> "$GITHUB_ENV"
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-manifest
+          path: release
+
       - name: Authenticate VPS registry pulls
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -291,6 +296,13 @@ jobs:
           printf '%s' "$GHCR_TOKEN" | ssh -i "$HOME/.ssh/vps_deploy" \
             -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
             "$VPS_USER@$VPS_HOST" "umask 077; docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin"
+
+      - name: Cache initial VPS release images
+        run: |
+          script=$(cat scripts/release-bootstrap-cache.mjs)
+          printf -v remote_command 'export PATH="$HOME/.local/bin:$PATH"; node --input-type=module -e %q %q %q' "$script" "$VPS_DEPLOY_PATH" "$GITHUB_SHA"
+          node --input-type=module -e "import {readFileSync} from 'node:fs'; import {validateManifest} from './scripts/release.mjs'; process.stdout.write(JSON.stringify(validateManifest(JSON.parse(readFileSync('release/release-manifest.json','utf8')))));" | \
+            ssh -i "$HOME/.ssh/vps_deploy" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes "$VPS_USER@$VPS_HOST" "$remote_command"
 
       - name: Read current VPS revision
         id: deployed
@@ -351,11 +363,6 @@ jobs:
             -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
             "$RUNNER_TEMP/vps-deploy.bundle" "$VPS_USER@$VPS_HOST:$bundle_path"
           echo "BUNDLE_PATH=$bundle_path" >> "$GITHUB_ENV"
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-manifest
-          path: release
 
       - name: Copy manifest to VPS
         run: |
