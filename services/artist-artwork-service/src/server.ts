@@ -7,6 +7,8 @@ import { ArtistVerifiedPayloadSchema, ArtworkVerifiedPayloadSchema } from "@atel
 import { consumeEvents, runOutboxPublisher, type ConsumedEvent } from "@atelier/events";
 import { ping, type PoolClient } from "@atelier/persistence";
 import { health } from "./health.ts";
+import { FitzArtworkImportRequestSchema } from "@atelier/contracts";
+import { importFitzArtwork, listFitzArtworks } from "./infrastructure/fitz-import-repository.ts";
 import { getPricingOverview, getSaleSettings, saveSaleSettings } from "./infrastructure/pricing-repository.ts";
 import { commitReservation, countVerificationStatuses, createPersistedArtwork, ensureArtistProfile, findPersistedArtist, findPersistedArtistByUserId, findPersistedArtwork, listPersistedArtistArtworks, listPersistedArtists, listPersistedArtworks, listPersistedArtworksForAdmin, releaseExpiredReservations, releaseReservation, reserveArtwork, updatePersistedArtistProfile, updatePersistedArtistVerification, updatePersistedArtwork, updatePersistedArtworkVerification, updatePersistedAvailability } from "./infrastructure/catalog-repository.ts";
 
@@ -31,6 +33,14 @@ function authorizeArtist(context: Pick<Parameters<ServiceRouteHandler>[0], "requ
 }
 
 const routes: Record<string, ServiceRouteHandler> = {
+  "GET /v1/artist-artwork/imports/fitz": async ({ response, correlationId }) => {
+    return writeServiceJson(response, 200, { items: await listFitzArtworks() }, correlationId);
+  },
+  "POST /v1/artist-artwork/imports/fitz": async ({ request, response, correlationId }) => {
+    const parsed = parseBody(FitzArtworkImportRequestSchema, await readJson(request));
+    if (!parsed.success) return validationError(response, correlationId, parsed);
+    return writeServiceJson(response, 200, await importFitzArtwork(parsed.data, correlationId), correlationId);
+  },
   "GET /v1/artist-artwork/artworks": async ({ url, response, correlationId }) => {
     const includeAllStatuses = url.searchParams.get("status") === "all";
     const items = await listPersistedArtworks({ includeAllStatuses });

@@ -198,6 +198,27 @@ export const ArtworkCreateRequestSchema = z.object({
   flatRateAmount: z.coerce.number().nonnegative().optional(),
 });
 
+/** Curated demo imports are internal-only; historical creators have no login ownership. */
+export const FitzArtworkImportRequestSchema = ArtworkCreateRequestSchema.omit({ artistId: true }).extend({
+  sourceKey: z.string().regex(/^fitzwilliam:[A-Za-z0-9.*-]{1,80}$/),
+  title: z.string().trim().min(1).max(255),
+  medium: z.string().trim().min(1).max(100),
+  imageUrl: z.string().regex(/^\/img\/met-import\/fitz-[A-Za-z0-9-]+\.jpg$/),
+  description: z.string().trim().min(1).max(20000),
+  year: z.number().int().min(0).max(2100),
+  currency: z.literal("USD"),
+  shippingMethod: z.literal("flat_rate").default("flat_rate"),
+  flatRateAmount: z.number().nonnegative().default(0),
+  artist: z.object({
+    sourceKey: z.string().regex(/^fitzwilliam:agent-[0-9]+$/),
+    displayName: z.string().trim().min(1).max(255),
+    bio: z.string().trim().min(1).max(10000),
+    nationality: z.string().trim().max(100).default(""),
+    imageUrl: z.string().regex(/^\/img\/met-import\/fitz-artist-[0-9]+\.jpg$/).or(z.literal("")).default(""),
+  }).strict(),
+}).strict();
+export type FitzArtworkImportRequest = z.infer<typeof FitzArtworkImportRequestSchema>;
+
 export const ArtworkUpdateRequestSchema = z.object({
   title: z.string().trim().min(1).optional(),
   description: z.string().trim().optional(),
