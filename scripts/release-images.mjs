@@ -12,6 +12,7 @@ writeFileSync(overlay,JSON.stringify({services:Object.fromEntries(names.map(s=>[
 const compose=['compose','-p','atelier-release-test','-f','docker-compose.yml','-f','docker-compose.release-test.yml','-f',overlay];
 if(command==='build')run('docker',[...compose,'build','--build-arg',`RELEASE_COMMIT=${commit}`,'--build-arg',`RELEASE_SOURCE=${repository.startsWith('ghcr.io/')?'https://github.com/'+repository.slice(8):'local-worktree'}`]);
 else if(command==='test'){
+  run('docker',[...compose,'pull','postgres','message-broker']);
   run('docker',[...compose,'up','-d','--no-build','--pull','never','--wait','--wait-timeout','240']);
   run(process.execPath,['scripts/release.mjs','smoke','.runtime-logs/release-test.compose.json','atelier-release-test']);
   run('docker',[...compose,'exec','-T','web-gateway','node','-e',"const fs=require('node:fs');function check(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true})){if(e.name==='node_modules'||e.name==='.next')continue;const p=dir+'/'+e.name;if(e.isDirectory())check(p);else if(/^\\.env($|\\.)/.test(e.name)&&e.name!=='.env.example')throw new Error('Local environment file included in image');}}for(const dir of ['/app/apps','/app/services','/app/packages'])check(dir);console.log('Image privacy passed: local environment files excluded');"]);

@@ -24,7 +24,7 @@
     "test:integration": "docker compose -p atelier-integration-test -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from tests",
     "test:observability": "docker compose -p atelier-observability-test -f docker-compose.test.yml -f docker-compose.telemetry.yml -f docker-compose.observability-test.yml --profile observability up --build --abort-on-container-exit --exit-code-from tests",
     "test:release": "node scripts/test-release.mjs",
-    "test:release:unit": "node --test scripts/release.test.mjs"
+    "test:release:unit": "node --test scripts/release*.test.mjs"
   },
   "packageManager": "pnpm@10.34.5",
   "pnpm": {

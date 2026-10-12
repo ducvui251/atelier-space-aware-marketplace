@@ -39,6 +39,7 @@ jobs:
         run: |
           pnpm test
           node --test scripts/scale-test/*.test.mjs
+          pnpm test:release:unit
 
       - name: Production build and Gateway telemetry smoke test
         run: |
