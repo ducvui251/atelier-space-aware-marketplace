@@ -38,6 +38,8 @@ jobs:
       - name: All workspace tests
         run: |
           pnpm test
+          node --experimental-strip-types --test scripts/import-fitz-artworks.test.mjs
+          node --experimental-strip-types --test scripts/import-premade-artworks.test.mjs
           node --test scripts/scale-test/*.test.mjs
           pnpm test:release:unit
 

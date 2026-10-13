@@ -130,5 +130,38 @@ test("real checkout boundaries: caller authorization, idempotency, webhook retry
     assert.match(metrics,/atelier_outbox_exhausted[^\n]* [1-9]\d*/);
     assert.ok(!metrics.includes(buyer.id));
   }
+  await t.test("a curated Fitz artwork uses normal cart, checkout and inventory without a historical login or shipping origin", async () => {
+    const demoBuyer = { id: randomUUID(), role: "buyer" };
+    const importBody = {
+      sourceKey: `fitzwilliam:checkout-${randomUUID()}`, title: "Au Café", medium: "Oil on canvas",
+      imageUrl: "/img/met-import/fitz-2387.jpg", widthCm: 54.6, heightCm: 65.7, year: 1876,
+      price: 1500, currency: "USD", description: "Circa 1875–1877. Fitzwilliam Museum, accession 2387.",
+      artist: { sourceKey: `fitzwilliam:agent-${Date.now()}`, displayName: "Edgar Degas", bio: "French painter and sculptor, 1834–1917." },
+    };
+    const importWork = () => fetch("http://127.0.0.1:4203/v1/artist-artwork/imports/fitz", {
+      method: "POST", headers: { "content-type": "application/json", "x-service-token": process.env.ATELIER_INTERNAL_SERVICE_TOKEN }, body: JSON.stringify(importBody),
+    });
+    const importedResponse = await importWork();
+    assert.equal(importedResponse.status, 200);
+    const { artwork: imported } = await importedResponse.json();
+    const profile = await fetch(`http://127.0.0.1:4203/v1/artist-artwork/artists/${imported.artistId}`, { headers: { "x-service-token": process.env.ATELIER_INTERNAL_SERVICE_TOKEN } }).then(r => r.json());
+    assert.equal(profile.userId, undefined);
+    assert.equal((await call("/cart", { buyerId: demoBuyer.id, artworkId: imported.id }, demoBuyer)).status, 201);
+    const checkoutKey = randomUUID(), shippoCallsBefore = shippoCalls;
+    const demoBody = { ...body, buyerId: demoBuyer.id };
+    const checkout = await call("/checkout", demoBody, demoBuyer, checkoutKey);
+    assert.equal(checkout.status, 201);
+    const checkoutBody = await checkout.json();
+    assert.equal(checkoutBody.orders[0].totalAmount, 1500);
+    assert.equal(shippoCalls, shippoCallsBefore);
+    const demoSessionId = [...sessions.keys()].at(-1);
+    const retry = await call("/checkout", demoBody, demoBuyer, checkoutKey);
+    assert.equal(retry.status, 200);
+    assert.deepEqual((await retry.json()).orders.map(o => o.id), checkoutBody.orders.map(o => o.id));
+    assert.equal((await call("/checkout/confirm", { sessionId: demoSessionId }, demoBuyer)).status, 200);
+    const reimported = await importWork();
+    assert.equal(reimported.status, 200);
+    assert.equal((await reimported.json()).artwork.availability, "sold");
+  });
   // External inventory failure remains an explicit reconciliation alert; no exactly-once claim.
 });

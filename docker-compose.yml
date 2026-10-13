@@ -76,7 +76,8 @@ services:
     restart: unless-stopped
     deploy:
       resources:
-        limits: { memory: 256m, cpus: "0.5" }
+        # Full catalog reads and reconciliation need headroom alongside readiness probes.
+        limits: { memory: 512m, cpus: "0.5" }
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:4102/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
     depends_on:

@@ -218,14 +218,14 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
             <dl className="mt-6 grid grid-cols-2 gap-y-3 border-y border-border py-5 text-body-sm">
               <MetaLabel label="Medium" value={artwork.medium} />
               <MetaLabel label="Dimensions" value={`${artwork.widthCm} × ${artwork.heightCm} cm`} />
-              <MetaLabel label="Year" value={String(artwork.year)} />
+              <MetaLabel label="Year" value={artwork.year > 0 ? String(artwork.year) : "Unknown"} />
               <MetaLabel
                 label="Edition"
                 value={artwork.editionType === "original" ? "Original" : "Limited edition"}
               />
             </dl>
 
-            <p className="mt-6 text-body text-muted-foreground">
+            <p className="mt-6 whitespace-pre-line text-body text-muted-foreground">
               {artwork.description ??
                 `${artwork.title} is a ${artwork.medium.toLowerCase()} work in a ${artwork.style
                   .join(", ")

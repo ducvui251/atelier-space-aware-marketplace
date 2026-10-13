@@ -1,4 +1,5 @@
 import { z, type ZodType } from "zod";
+import { GALLERY_ARTWORK_SLOTS } from "./gallery-artwork-slots.ts";
 
 // --- Request validation helper -------------------------------------------
 // Boundary schemas replace ad hoc `typeof body?.x === "string"` checks in
@@ -197,6 +198,48 @@ export const ArtworkCreateRequestSchema = z.object({
   shippingMethod: shippingMethodEnum.default("calculated"),
   flatRateAmount: z.coerce.number().nonnegative().optional(),
 });
+
+/** Curated demo imports are internal-only; historical creators have no login ownership. */
+export const FitzArtworkImportRequestSchema = ArtworkCreateRequestSchema.omit({ artistId: true }).extend({
+  sourceKey: z.string().regex(/^fitzwilliam:[A-Za-z0-9.*-]{1,80}$/),
+  title: z.string().trim().min(1).max(255),
+  medium: z.string().trim().min(1).max(100),
+  imageUrl: z.string().regex(/^\/img\/met-import\/fitz-[A-Za-z0-9-]+\.jpg$/),
+  description: z.string().trim().min(1).max(20000),
+  year: z.number().int().min(0).max(2100),
+  currency: z.literal("USD"),
+  shippingMethod: z.literal("flat_rate").default("flat_rate"),
+  flatRateAmount: z.number().nonnegative().default(0),
+  artist: z.object({
+    sourceKey: z.string().regex(/^fitzwilliam:agent-[0-9]+$/),
+    displayName: z.string().trim().min(1).max(255),
+    bio: z.string().trim().min(1).max(10000),
+    nationality: z.string().trim().max(100).default(""),
+    imageUrl: z.string().regex(/^\/img\/met-import\/fitz-artist-[0-9]+\.jpg$/).or(z.literal("")).default(""),
+  }).strict(),
+}).strict();
+export type FitzArtworkImportRequest = z.infer<typeof FitzArtworkImportRequestSchema>;
+
+/** Additional premade galleries reuse curated imports without allowing login ownership. */
+export const PremadeArtworkImportRequestSchema = FitzArtworkImportRequestSchema.extend({
+  sourceKey: z.string().regex(/^(hallwyl|sbhs):slot-[0-9]{1,3}$/),
+  imageUrl: z.string().regex(/^\/img\/met-import\/(hallwyl|sbhs)-slot-[0-9]{1,3}\.jpg$/),
+  artist: FitzArtworkImportRequestSchema.shape.artist.extend({
+    sourceKey: z.string().regex(/^(hallwyl|sbhs):artist-[a-z0-9-]{1,80}$/),
+    imageUrl: z.literal("").default(""),
+  }),
+}).superRefine((input, context) => {
+  const source = input.sourceKey.split(":")[0];
+  const slot = input.sourceKey.split("slot-")[1];
+  const template = source === "hallwyl" ? "the-picture-gallery" : "sbhs-art-gallery";
+  if (slot !== String(Number(slot)) || !GALLERY_ARTWORK_SLOTS[template][Number(slot)]) {
+    context.addIssue({ code: "custom", message: "Unknown gallery slot", path: ["sourceKey"] });
+  }
+  if (input.imageUrl !== `/img/met-import/${source}-slot-${slot}.jpg` || !input.artist.sourceKey.startsWith(`${source}:`)) {
+    context.addIssue({ code: "custom", message: "Image and creator must belong to the artwork source", path: ["sourceKey"] });
+  }
+});
+export type PremadeArtworkImportRequest = z.infer<typeof PremadeArtworkImportRequestSchema>;
 
 export const ArtworkUpdateRequestSchema = z.object({
   title: z.string().trim().min(1).optional(),
