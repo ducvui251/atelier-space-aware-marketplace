@@ -3,15 +3,16 @@ import { query, transaction } from "@atelier/persistence";
 import { writeOutboxEvent } from "@atelier/events";
 import { findPersistedArtwork } from "./catalog-repository.ts";
 
-export async function listFitzArtworks() {
+export async function listImportedArtworks(sources: readonly string[] = ["fitzwilliam"]) {
   const rows = await query<{ id: string; source_key: string }>(
-    "select id::text, source_key from artist_artwork.artworks where source_key like 'fitzwilliam:%' and verification_status='verified' order by source_key",
+    "select id::text, source_key from artist_artwork.artworks where source_key like any($1::text[]) and verification_status='verified' order by source_key",
+    [sources.map(source => `${source}:%`)],
   );
   return Promise.all(rows.map(async (row) => ({ sourceKey: row.source_key, artwork: await findPersistedArtwork(row.id) })));
 }
 
 /** Source keys deduplicate retries; import updates never reset inventory or review state. */
-export async function importFitzArtwork(input: FitzArtworkImportRequest, correlationId: string) {
+export async function importCuratedArtwork(input: FitzArtworkImportRequest, correlationId: string) {
   const { id, action } = await transaction(async (client) => {
     await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [input.sourceKey]);
     const artist = await client.query<{ id: string }>(

@@ -7,17 +7,17 @@ import type {
   UpdateExhibitionPlacementRequest,
 } from "@atelier/contracts";
 import { requestService, ServiceClientError } from "../http-client";
-import { listFitzArtworks } from "./artwork.client";
-import { fitzExhibitionPreview } from "@/components/exhibitions/fitz-model-artworks";
+import { listPremadeArtworks } from "./artwork.client";
+import { premadeExhibitionPreview, PREMADE_MODEL_ARTWORKS } from "@/components/exhibitions/premade-model-artworks";
 
 async function withModelArtworkPreviews(exhibitions: Exhibition[]): Promise<Exhibition[]> {
-  if (!exhibitions.some(exhibition => exhibition.roomTemplateId === "gallery-3-fitz-favourites")) return exhibitions;
-  const catalog = await listFitzArtworks().catch(() => []);
+  if (!exhibitions.some(exhibition => PREMADE_MODEL_ARTWORKS[exhibition.roomTemplateId])) return exhibitions;
+  const catalog = await listPremadeArtworks().catch(() => []);
   if (!catalog.length) return exhibitions;
   return Promise.all(exhibitions.map(async exhibition => {
-    if (exhibition.roomTemplateId !== "gallery-3-fitz-favourites") return exhibition;
+    if (!PREMADE_MODEL_ARTWORKS[exhibition.roomTemplateId]) return exhibition;
     try {
-      return fitzExhibitionPreview(exhibition, catalog, await listExhibitionPlacements(exhibition.id));
+      return premadeExhibitionPreview(exhibition, catalog, await listExhibitionPlacements(exhibition.id));
     } catch {
       return exhibition;
     }
