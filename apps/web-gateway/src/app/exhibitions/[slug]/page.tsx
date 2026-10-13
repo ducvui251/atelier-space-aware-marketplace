@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 import type { Artwork } from "@atelier/contracts";
 import { ExhibitionLandingClient } from "@/components/exhibitions/ExhibitionLandingClient";
 import { findExhibitionBySlug, listExhibitionPlacements } from "@/lib/gateway/clients/exhibition.client";
-import { findArtist, findArtwork, listFitzArtworks } from "@/lib/gateway/clients/artwork.client";
-import { linkFitzModelArtworks } from "@/components/exhibitions/fitz-model-artworks";
+import { findArtist, findArtwork, listPremadeArtworks } from "@/lib/gateway/clients/artwork.client";
+import { linkPremadeModelArtworks, PREMADE_MODEL_ARTWORKS } from "@/components/exhibitions/premade-model-artworks";
 import type { PlacedArtwork } from "@/components/spatial/exhibition/ExhibitionLiveScene";
 
 interface ExhibitionPageProps {
@@ -54,7 +54,7 @@ export default async function ExhibitionPage({ params, searchParams }: Exhibitio
   const creator = exhibition.creatorType === "admin" ? null : await findArtist(exhibition.creatorId).catch(() => null);
   const creatorName = exhibition.creatorType === "admin" ? "Atelier" : (creator?.displayName ?? "An Atelier artist");
 
-  const linkedArtworks = linkFitzModelArtworks(exhibition, placedArtworks,
-    exhibition.roomTemplateId === "gallery-3-fitz-favourites" ? await listFitzArtworks().catch(() => []) : [], placements);
+  const linkedArtworks = linkPremadeModelArtworks(exhibition, placedArtworks,
+    PREMADE_MODEL_ARTWORKS[exhibition.roomTemplateId] ? await listPremadeArtworks().catch(() => []) : [], placements);
   return <ExhibitionLandingClient exhibition={exhibition} creatorName={creatorName} placedArtworks={linkedArtworks} focusArtworkId={typeof artwork === "string" ? artwork : undefined} enter={enter} />;
 }

@@ -121,12 +121,19 @@ export const FITZ_MODEL_ARTWORKS: readonly (readonly [string, number])[] = [
   ]
 ];
 
-export function linkFitzModelArtworks(exhibition: Exhibition, placed: PlacedArtwork[], catalog: { sourceKey: string; artwork: Artwork | null }[], savedPlacements: readonly { wallId?: string }[] = placed.map(work => work.placement)): PlacedArtwork[] {
-  if (exhibition.roomTemplateId !== "gallery-3-fitz-favourites") return placed;
+export const PREMADE_MODEL_ARTWORKS: Record<string, readonly (readonly [string, number])[]> = {
+  "gallery-3-fitz-favourites": FITZ_MODEL_ARTWORKS,
+  "the-picture-gallery": GALLERY_ARTWORK_SLOTS["the-picture-gallery"].map((_, index) => [`hallwyl:slot-${index}`, index]),
+  "sbhs-art-gallery": GALLERY_ARTWORK_SLOTS["sbhs-art-gallery"].map((_, index) => [`sbhs:slot-${index}`, index]),
+};
+
+export function linkPremadeModelArtworks(exhibition: Exhibition, placed: PlacedArtwork[], catalog: { sourceKey: string; artwork: Artwork | null }[], savedPlacements: readonly { wallId?: string }[] = placed.map(work => work.placement)): PlacedArtwork[] {
+  const mapping = PREMADE_MODEL_ARTWORKS[exhibition.roomTemplateId];
+  if (!mapping) return placed;
   const occupied = new Set([...savedPlacements.map(placement => placement.wallId), ...(exhibition.scene?.imagePlacements ?? []).map(image => image.wallId)]);
   const records = new Map(catalog.map(entry => [entry.sourceKey, entry.artwork]));
   const linked: PlacedArtwork[] = [];
-  for (const [sourceKey, index] of FITZ_MODEL_ARTWORKS) {
+  for (const [sourceKey, index] of mapping) {
     const artwork = records.get(sourceKey);
     const wallId = `premade-${exhibition.roomTemplateId}-${index}`;
     if (!artwork || artwork.verificationStatus !== "verified" || occupied.has(wallId)) continue;
@@ -139,8 +146,8 @@ export function linkFitzModelArtworks(exhibition: Exhibition, placed: PlacedArtw
   return [...placed, ...linked];
 }
 
-export function fitzExhibitionPreview(exhibition: Exhibition, catalog: { sourceKey: string; artwork: Artwork | null }[], savedPlacements: readonly { wallId?: string }[]): Exhibition {
-  const linked = linkFitzModelArtworks(exhibition, [], catalog, savedPlacements);
+export function premadeExhibitionPreview(exhibition: Exhibition, catalog: { sourceKey: string; artwork: Artwork | null }[], savedPlacements: readonly { wallId?: string }[]): Exhibition {
+  const linked = linkPremadeModelArtworks(exhibition, [], catalog, savedPlacements);
   if (!linked.length) return exhibition;
   return { ...exhibition, artworkCount: exhibition.artworkCount + linked.length, previewArtworkId: exhibition.previewArtworkId ?? linked[0].artwork.id };
 }
