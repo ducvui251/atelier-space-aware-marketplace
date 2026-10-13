@@ -39,34 +39,45 @@ export async function listOrders(buyerId: string): Promise<(Order & { shipment: 
  * proxies here (see admin-service's getAdminOrders) the same way it already
  * proxies to /v1/commerce/stats for the overview numbers.
  */
-export async function listAllOrdersForAdmin(options: { status?: Order["status"]; page: number; limit: number }): Promise<{ items: (Order & { shipment: Shipment | null })[]; total: number }> {
+export async function listAllOrdersForAdmin(options: { status?: Order["status"]; buyerId?: string; from?: string; to?: string; page: number; limit: number }): Promise<{ items: (Order & { shipment: Shipment | null })[]; total: number }> {
   const offset = (options.page - 1) * options.limit;
 
-  // Two separate queries, each with its own placeholder numbering — a
-  // shared "where o.status = $3" string used to work for the rows query
-  // (limit/offset/status → $1/$2/$3) but broke the count query, which only
-  // ever binds one param and needs that same filter at $1. Caught live: the
-  // status filter 500'd every time (Postgres: "$3" with a 1-element params
-  // array).
-  const countWhere = options.status ? "where status = $1" : "";
-  const countRows = await query<{ count: string }>(
-    `select count(*)::text as count from commerce.orders ${countWhere}`,
-    options.status ? [options.status] : [],
-  );
+  // One WHERE shared by the count and the rows, with placeholders numbered as the params are added.
+  const params: unknown[] = [];
+  const where = [
+    // Repeated checkout attempts leave several unpaid orders for one buyer and artwork: only the newest is listed.
+    // Paid and refunded orders always stay.
+    `(p.status in ('success', 'refunded') or not exists (
+        select 1 from commerce.orders n left join commerce.payments np on np.order_id = n.id
+        where n.buyer_id = o.buyer_id and n.artwork_id = o.artwork_id and (n.created_at, n.id) > (o.created_at, o.id)
+          and coalesce(np.status, '') not in ('success', 'refunded')))`,
+    // ...and a buyer keeps at most one cancelled unpaid order in total, the newest (id breaks a tie: one checkout can create several orders at once).
+    `(o.status <> 'cancelled' or p.status in ('success', 'refunded') or not exists (
+        select 1 from commerce.orders n left join commerce.payments np on np.order_id = n.id
+        where n.buyer_id = o.buyer_id and n.status = 'cancelled' and (n.created_at, n.id) > (o.created_at, o.id)
+          and coalesce(np.status, '') not in ('success', 'refunded')))`,
+  ];
+  const add = (sql: string, value: unknown) => {
+    params.push(value);
+    where.push(sql.replace("?", `$${params.length}`));
+  };
+  if (options.status) add("o.status = ?", options.status);
+  if (options.buyerId) add("o.buyer_id = ?::uuid", options.buyerId);
+  if (options.from) add("o.created_at >= ?", options.from);
+  if (options.to) add("o.created_at < ?", options.to);
+  const from = `from commerce.orders o left join commerce.payments p on p.order_id = o.id where ${where.join(" and ")}`;
 
-  const rowsWhere = options.status ? "where o.status = $3" : "";
-  const rowsParams: unknown[] = options.status ? [options.limit, offset, options.status] : [options.limit, offset];
+  const countRows = await query<{ count: string }>(`select count(*)::text as count ${from}`, params);
+
   const rows = await query<
     OrderRow & { shipment_id: string | null; carrier: string | null; tracking_number: string | null; tracking_url: string | null; label_url: string | null; shipment_status: Shipment["status"] | null }
   >(
     `select o.id::text, o.buyer_id::text, o.artwork_id::text, o.edition_type, o.total_amount::text, o.currency, o.status, o.created_at::text, o.shipping_address,
             s.id::text as shipment_id, s.carrier, s.tracking_number, s.tracking_url, s.label_url, s.status as shipment_status
-     from commerce.orders o
+     from (select o.* ${from} order by o.created_at desc limit $${params.length + 1} offset $${params.length + 2}) o
      left join commerce.shipments s on s.order_id = o.id
-     ${rowsWhere}
-     order by o.created_at desc
-     limit $1 offset $2`,
-    rowsParams,
+     order by o.created_at desc`,
+    [...params, options.limit, offset],
   );
 
   return {
@@ -274,4 +285,15 @@ export async function getArtistTopSellingArtworks(
     revenue: Number(row.revenue),
     lastSoldAt: row.last_sold_at,
   }));
+}
+
+/** Paid order count and total spent per buyer (auth user id). Only paid, shipped and completed orders count; buyers without any are absent. */
+export async function getBuyerStats(buyerIds: string[]): Promise<{ buyerId: string; orderCount: number; totalSpent: number }[]> {
+  if (buyerIds.length === 0) return [];
+  const rows = await query<{ buyer_id: string; order_count: string; total_spent: string }>(
+    `select buyer_id::text, count(*)::text as order_count, coalesce(sum(total_amount), 0)::text as total_spent
+     from commerce.orders where buyer_id = any($1::uuid[]) and status in ('paid', 'shipped', 'completed') group by buyer_id`,
+    [buyerIds],
+  );
+  return rows.map((r) => ({ buyerId: r.buyer_id, orderCount: Number(r.order_count), totalSpent: Number(r.total_spent) }));
 }

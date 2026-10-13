@@ -13,5 +13,5 @@ export async function GET(request: NextRequest) {
   const page = Number(params.get("page") ?? "1") || 1;
   const limit = Number(params.get("limit") ?? "25") || 25;
 
-  return json(await getAdminOrders({ status, page, limit }));
+  return json(await getAdminOrders({ status, from: params.get("from") ?? undefined, to: params.get("to") ?? undefined, page, limit }));
 }

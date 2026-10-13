@@ -1,17 +1,27 @@
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
-import { SiteBannerUpdateSchema, AdminArtistsQuerySchema, AdminArtworksQuerySchema, AdminOrdersQuerySchema, CreateComplaintRequestSchema, ResolveComplaintRequestSchema, parseBody } from "@atelier/contracts";
+import { SiteBannerUpdateSchema, AdminArtistsQuerySchema, AdminArtworksQuerySchema, AdminOrdersQuerySchema, AdminUserListQuerySchema, ReactivateUserRequestSchema, SuspendUserRequestSchema, CreateComplaintRequestSchema, ResolveComplaintRequestSchema, parseBody } from "@atelier/contracts";
 import { ArtworkPublishedPayloadSchema, ArtworkResubmittedPayloadSchema, OrderCreatedPayloadSchema, OrderShippedPayloadSchema, PaymentFailedPayloadSchema, PaymentSucceededPayloadSchema } from "@atelier/contracts/events";
 import { consumeEvents, type ConsumedEvent } from "@atelier/events";
 import { ping, type PoolClient } from "@atelier/persistence";
+import { InternalServiceError } from "@atelier/config/service-client";
 import { health } from "./health.ts";
+import { buildUserDetail, buildUserList, changeSuspension } from "./infrastructure/user-directory.ts";
 import { getSiteBanner, saveSiteBanner } from "./infrastructure/site-settings.ts";
-import { createComplaint, getAdminArtists, getAdminArtwork, getAdminArtworks, getAdminOrders, getStats, insertNotification, listComplaints, listNotifications, markAllNotificationsRead, markNotificationRead, markOrderFeedFailed, markOrderFeedPaid, markOrderFeedShipped, resolveComplaint, upsertOrderFeedCreated } from "./infrastructure/admin-repository.ts";
+import { createComplaint, getAdminArtists, getAdminArtwork, getAdminArtworks, getAdminOrders, getStats, insertNotification, listComplaints, listComplaintsByReporter, listNotifications, markAllNotificationsRead, markNotificationRead, markOrderFeedFailed, markOrderFeedPaid, markOrderFeedShipped, resolveComplaint, upsertOrderFeedCreated } from "./infrastructure/admin-repository.ts";
 
 async function source<T>(path: string): Promise<T> {
   const baseUrl = process.env.ARTIST_ARTWORK_SERVICE_URL ?? "http://localhost:4103";
   const response = await fetch(`${baseUrl.replace(/\/$/, "")}${path}`, { headers: process.env.ATELIER_INTERNAL_SERVICE_TOKEN ? { "x-service-token": process.env.ATELIER_INTERNAL_SERVICE_TOKEN } : {} });
   if (!response.ok) throw new Error(`Artist artwork service returned ${response.status}`);
   return response.json() as Promise<T>;
+}
+
+/** An account-service refusal (404 unknown account, 403 not allowed) passes through with its status; anything else bubbles up as a server error. */
+function accountError(error: unknown, response: Parameters<ServiceRouteHandler>[0]["response"], correlationId: string) {
+  if (error instanceof InternalServiceError && (error.status === 404 || error.status === 403)) {
+    return writeServiceError(response, error.status, { code: error.status === 404 ? "NOT_FOUND" : "FORBIDDEN", message: error.status === 404 ? "Account not found" : "That account cannot be suspended", correlationId, retryable: false });
+  }
+  throw error;
 }
 
 const routes: Record<string, ServiceRouteHandler> = {
@@ -43,6 +53,36 @@ const routes: Record<string, ServiceRouteHandler> = {
     const parsed = parseBody(AdminOrdersQuerySchema, Object.fromEntries(url.searchParams.entries()));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
     return writeServiceJson(response, 200, await getAdminOrders(parsed.data), correlationId);
+  },
+  "GET /v1/admin/users": async ({ url, response, correlationId }) => {
+    const parsed = parseBody(AdminUserListQuerySchema, Object.fromEntries(url.searchParams.entries()));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    return writeServiceJson(response, 200, await buildUserList(parsed.data), correlationId);
+  },
+  "GET /v1/admin/users/:id": async ({ url, response, correlationId }) => {
+    try {
+      return writeServiceJson(response, 200, await buildUserDetail(url.pathname.split("/")[4] ?? "", listComplaintsByReporter), correlationId);
+    } catch (error) {
+      return accountError(error, response, correlationId);
+    }
+  },
+  "POST /v1/admin/users/:id/suspend": async ({ request, url, response, correlationId }) => {
+    const parsed = parseBody(SuspendUserRequestSchema, await readJson(request));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    try {
+      return writeServiceJson(response, 200, await changeSuspension(url.pathname.split("/")[4] ?? "", parsed.data.actorAuthUserId, parsed.data.reason), correlationId);
+    } catch (error) {
+      return accountError(error, response, correlationId);
+    }
+  },
+  "POST /v1/admin/users/:id/reactivate": async ({ request, url, response, correlationId }) => {
+    const parsed = parseBody(ReactivateUserRequestSchema, await readJson(request));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    try {
+      return writeServiceJson(response, 200, await changeSuspension(url.pathname.split("/")[4] ?? "", parsed.data.actorAuthUserId, null), correlationId);
+    } catch (error) {
+      return accountError(error, response, correlationId);
+    }
   },
   "GET /v1/admin/artworks": async ({ url, response, correlationId }) => {
     const parsed = parseBody(AdminArtworksQuerySchema, Object.fromEntries(url.searchParams.entries()));

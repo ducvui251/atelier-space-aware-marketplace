@@ -10,6 +10,7 @@ import { RequireVerifiedArtist } from "@/components/auth/RequireVerifiedArtist";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { DateRangeFilter, DateRangeNote, localDay, useDateRange } from "@/components/ui/date-range-filter";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatPrice, latestUnpaidOnly } from "@/lib/utils";
 import { useApiResource } from "@/lib/client/hooks";
@@ -107,7 +108,13 @@ function ArtistOrdersView() {
     `/api/artist/orders${paymentFilter ? `?paymentFilter=${paymentFilter}` : ""}`,
   );
   const [tab, setTab] = React.useState<Stage | "all">("all");
-  const all = latestUnpaidOnly(data?.items ?? []);
+  const range = useDateRange();
+  const { from, to } = range;
+  // Local calendar day of the order as YYYY-MM-DD (en-CA), so it compares as a string with the date range.
+  const all = latestUnpaidOnly(data?.items ?? []).filter((o) => {
+    const day = localDay(new Date(o.createdAt));
+    return (!from || day >= from) && (!to || day <= to);
+  });
   const count = (t: Stage | "all") => (t === "all" ? all.length : all.filter((o) => stageOf(o) === t).length);
   const orders = tab === "all" ? all : all.filter((o) => stageOf(o) === tab);
 
@@ -130,20 +137,24 @@ function ArtistOrdersView() {
         ) : null}
       </div>
 
-      <div role="tablist" className="mt-6 flex flex-wrap gap-2">
-        {(["all", "toShip", "shipped", "completed", "unpaid", "cancelled"] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            role="tab"
-            aria-selected={tab === t}
-            onClick={() => setTab(t)}
-            className={`focus-ring rounded-full border px-5 py-2.5 text-body transition-colors ${tab === t ? "border-foreground bg-foreground text-background" : "border-border bg-surface text-foreground hover:bg-muted"}`}
-          >
-            {t === "all" ? "All" : STAGES[t].label} <span className="opacity-60">{count(t)}</span>
-          </button>
-        ))}
+      <div className="mt-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+        <div role="tablist" className="flex flex-wrap gap-2">
+          {(["all", "toShip", "shipped", "completed", "unpaid", "cancelled"] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              aria-selected={tab === t}
+              onClick={() => setTab(t)}
+              className={`focus-ring rounded-full border px-5 py-2.5 text-body transition-colors ${tab === t ? "border-foreground bg-foreground text-background" : "border-border bg-surface text-foreground hover:bg-muted"}`}
+            >
+              {t === "all" ? "All" : STAGES[t].label} <span className="opacity-60">{count(t)}</span>
+            </button>
+          ))}
+        </div>
+        <DateRangeFilter {...range} />
       </div>
+      <DateRangeNote from={from} to={to} count={all.length} />
 
       {loading ? (
         <div className="mt-10 flex flex-col gap-4">
@@ -168,8 +179,8 @@ function ArtistOrdersView() {
         <div className="mt-10">
           <EmptyState
             icon={PackageOpen}
-            title={tab !== "all" ? "No orders in this tab" : paymentFilter ? `No ${PAYMENT_FILTER_LABEL[paymentFilter].toLowerCase()} orders` : "No orders yet"}
-            description={paymentFilter ? "Try clearing the filter to see every order." : "Orders for your artwork will show up here."}
+            title={from || to ? "No orders in this date range" : tab !== "all" ? "No orders in this tab" : paymentFilter ? `No ${PAYMENT_FILTER_LABEL[paymentFilter].toLowerCase()} orders` : "No orders yet"}
+            description={from || to ? "Try a wider date range, or clear the dates." : paymentFilter ? "Try clearing the filter to see every order." : "Orders for your artwork will show up here."}
           />
         </div>
       ) : (

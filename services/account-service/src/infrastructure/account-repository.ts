@@ -9,6 +9,8 @@ export interface AccountUser {
   role: "buyer" | "artist" | "admin";
   createdAt: string;
   artistId?: string;
+  suspendedAt?: string;
+  suspensionReason?: string;
 }
 
 type AccountRow = {
@@ -19,6 +21,8 @@ type AccountRow = {
   phone: string | null;
   role: AccountUser["role"];
   created_at: string;
+  suspended_at: string | null;
+  suspension_reason: string | null;
 };
 
 /**
@@ -55,12 +59,14 @@ async function mapUser(row: AccountRow, correlationId: string): Promise<AccountU
     role: row.role,
     createdAt: row.created_at,
     ...(artistId ? { artistId } : {}),
+    ...(row.suspended_at ? { suspendedAt: row.suspended_at } : {}),
+    ...(row.suspension_reason ? { suspensionReason: row.suspension_reason } : {}),
   };
 }
 
 const userSelect = `
   select u.id::text as internal_id, u.auth_user_id::text as id, u.full_name, u.email, u.phone, u.role,
-         u.created_at::text as created_at
+         u.created_at::text as created_at, u.suspended_at::text as suspended_at, u.suspension_reason
   from account.users u
 `;
 
@@ -88,7 +94,7 @@ export async function syncAuthUser(input: {
       returning *
     )
     select u.id::text as internal_id, u.auth_user_id::text as id, u.full_name, u.email, u.phone, u.role,
-           u.created_at::text as created_at
+           u.created_at::text as created_at, u.suspended_at::text as suspended_at, u.suspension_reason
     from upserted u`,
     [input.authUserId, input.email, input.fullName ?? "", input.phone ?? null, input.role ?? null],
   );
