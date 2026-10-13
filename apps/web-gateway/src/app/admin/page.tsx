@@ -5,6 +5,7 @@ import type { ComponentType } from "react";
 import {
   AlertTriangle,
   ShieldQuestion,
+  Users,
   Package,
   DollarSign,
   Clock,
@@ -168,7 +169,13 @@ function AdminOverview() {
 
   return (
     <>
-      <h1 className="font-display text-h2 text-foreground">Admin overview</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-display text-h2 text-foreground">Admin overview</h1>
+        <Link href="/admin/users" className="focus-ring inline-flex items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-body-sm text-foreground transition-colors hover:bg-muted">
+          <Users className="size-4" aria-hidden />
+          Manage users
+        </Link>
+      </div>
 
       {error ? (
         <div className="mt-6 flex items-center justify-between gap-3 rounded-md border border-destructive bg-destructive-soft px-4 py-3 text-body-sm text-destructive-foreground">

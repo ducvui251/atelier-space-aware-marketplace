@@ -67,6 +67,15 @@ export async function listComplaints(): Promise<Complaint[]> {
   return rows.map(mapComplaint);
 }
 
+export async function listComplaintsByReporter(reporterAuthId: string): Promise<Complaint[]> {
+  const rows = await query<ComplaintRow>(
+    `select id::text, order_id::text, artwork_id::text, reporter_id::text, reason, status, resolution_note
+     from admin.complaints where reporter_id = $1::uuid order by created_at desc`,
+    [reporterAuthId],
+  );
+  return rows.map(mapComplaint);
+}
+
 export async function createComplaint(input: { authUserId: string; orderId?: string; artworkId?: string; reason: string; evidenceUrl?: string }): Promise<Complaint> {
   const rows = await query<ComplaintRow>(
     `insert into admin.complaints (order_id, artwork_id, reporter_id, reason, evidence_url)
@@ -190,9 +199,11 @@ async function getComplaintStatusCounts(): Promise<Record<string, number>> {
  * proxies straight through to Commerce's own orders table instead of
  * duplicating it here.
  */
-export async function getAdminOrders(query_: { status?: string; page: number; limit: number }) {
+export async function getAdminOrders(query_: { status?: string; from?: string; to?: string; page: number; limit: number }) {
   const params = new URLSearchParams({ page: String(query_.page), limit: String(query_.limit) });
   if (query_.status) params.set("status", query_.status);
+  if (query_.from) params.set("from", query_.from);
+  if (query_.to) params.set("to", query_.to);
   return requestInternalService<{ items: unknown[]; total: number }>("commerce", `/v1/commerce/orders/admin?${params.toString()}`);
 }
 

@@ -9,14 +9,18 @@ function bearerToken(request: NextRequest | Request): string | null {
   return match?.[1] ?? null;
 }
 
-export async function getAuthUser(request: NextRequest | Request): Promise<AccountProfile | null> {
+/**
+ * The signed-in account, re-read on every request. A suspended account counts as signed out (null), which is what
+ * stops a suspended user on every route; only `/api/account/me` passes `allowSuspended` so the client can say why.
+ */
+export async function getAuthUser(request: NextRequest | Request, options: { allowSuspended?: boolean } = {}): Promise<AccountProfile | null> {
   try {
     const supabase = await createClient();
     const token = bearerToken(request);
     const result = token ? await supabase.auth.getUser(token) : await supabase.auth.getUser();
     if (result.error || !result.data.user?.id || !result.data.user.email) return null;
     const authUser = result.data.user;
-    const profile = await requestService<{ user: AccountProfile }>("account", "/v1/account/users/sync", {
+    const profile = await requestService<{ user: AccountProfile & { suspendedAt?: string; suspensionReason?: string } }>("account", "/v1/account/users/sync", {
       method: "POST",
       body: {
         authUserId: authUser.id,
@@ -26,7 +30,9 @@ export async function getAuthUser(request: NextRequest | Request): Promise<Accou
       },
       headers: { ...(token ? { authorization: `Bearer ${token}` } : {}) },
     });
-    return profile.user;
+    const { suspendedAt, suspensionReason, ...user } = profile.user;
+    if (!suspendedAt) return user;
+    return options.allowSuspended ? { ...user, suspension: { reason: suspensionReason ?? "" } } : null;
   } catch {
     return null;
   }
@@ -47,5 +53,6 @@ export function publicUser(user: AccountProfile): AccountProfile {
     role: user.role,
     createdAt: user.createdAt,
     artistId: user.artistId,
+    ...(user.suspension ? { suspension: user.suspension } : {}),
   };
 }

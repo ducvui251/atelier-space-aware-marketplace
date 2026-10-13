@@ -554,3 +554,13 @@ export async function updatePersistedAvailability(id: string, availability: Artw
     return true;
   });
 }
+
+/** How many artworks (any verification status) each of these artists has; artists without any are absent. */
+export async function countArtworksByArtist(artistIds: string[]): Promise<{ artistId: string; artworkCount: number }[]> {
+  if (artistIds.length === 0) return [];
+  const rows = await query<{ artist_id: string; count: string }>(
+    `select artist_id::text, count(*)::text as count from artist_artwork.artworks where artist_id = any($1::uuid[]) group by artist_id`,
+    [artistIds],
+  );
+  return rows.map((r) => ({ artistId: r.artist_id, artworkCount: Number(r.count) }));
+}

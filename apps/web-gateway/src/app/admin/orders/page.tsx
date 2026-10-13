@@ -18,6 +18,7 @@ import { formatPrice } from "@/lib/utils";
 import { useApiResource } from "@/lib/client/hooks";
 import type { Artwork } from "@/types";
 import { FilterSelect } from "@/components/ui/filter-select";
+import { DateRangeFilter, DateRangeNote, dayRangeInstants, useDateRange } from "@/components/ui/date-range-filter";
 
 type AdminOrder = Order & { shipment: Shipment | null };
 
@@ -217,9 +218,15 @@ function AdminOrdersView() {
   const [status, setStatus] = React.useState<(typeof STATUS_OPTIONS)[number]>(initialStatus);
   const [page, setPage] = React.useState(1);
   const [selected, setSelected] = React.useState<{ order: AdminOrder; artwork: Artwork | null } | null>(null);
+  const range = useDateRange();
+  const { from, to } = range;
+  React.useEffect(() => setPage(1), [from, to]); // a new range starts at page 1
 
   const query = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
   if (status !== "all") query.set("status", status);
+  const instants = dayRangeInstants({ from, to });
+  if (instants.from) query.set("from", instants.from);
+  if (instants.to) query.set("to", instants.to);
 
   const { data, loading, error, refresh } = useApiResource<{ items: AdminOrder[]; total: number }>(`/api/admin/orders?${query.toString()}`);
   const orders = data?.items ?? [];
@@ -243,15 +250,19 @@ function AdminOrdersView() {
           <h1 className="font-display text-h2 text-foreground">Orders</h1>
           <p className="mt-1 text-body-sm text-muted-foreground">{total} order{total === 1 ? "" : "s"}{status !== "all" ? ` · ${status}` : ""} · click an order for full detail</p>
         </div>
-        <FilterSelect
-          compact
-          capitalize
-          ariaLabel="Filter by status"
-          value={status}
-          options={STATUS_OPTIONS.map((option) => ({ value: option, label: option === "all" ? "All statuses" : option }))}
-          onChange={changeStatus}
-        />
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <DateRangeFilter {...range} />
+          <FilterSelect
+            compact
+            capitalize
+            ariaLabel="Filter by status"
+            value={status}
+            options={STATUS_OPTIONS.map((option) => ({ value: option, label: option === "all" ? "All statuses" : option }))}
+            onChange={changeStatus}
+          />
+        </div>
       </div>
+      <DateRangeNote from={from} to={to} count={total} />
 
       <div className="mt-8">
         {loading ? (
@@ -272,7 +283,7 @@ function AdminOrdersView() {
             }
           />
         ) : orders.length === 0 ? (
-          <EmptyState icon={Package} title="No orders" description="Orders placed across the platform will show up here." />
+          <EmptyState icon={Package} title={from || to ? "No orders in this date range" : "No orders"} description={from || to ? "Try a wider date range, or clear the dates." : "Orders placed across the platform will show up here."} />
         ) : (
           <div className="flex flex-col gap-3">
             {orders.map((order) => (

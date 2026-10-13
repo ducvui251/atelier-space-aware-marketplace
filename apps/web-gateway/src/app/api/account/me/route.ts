@@ -17,8 +17,9 @@ function principalHeaders(request: NextRequest, userId: string): Record<string, 
 }
 
 export async function GET(request: NextRequest) {
-  const user = await getAuthUser(request);
+  const user = await getAuthUser(request, { allowSuspended: true }); // the client shows a suspended account why
   if (!user) return errorResponse("Unauthorized", 401);
+  if (user.suspension) return json({ user: publicUser(user), artistProfile: null });
 
   const profile = await requestService<{ user: typeof user }>("account", "/v1/account/me", {
     headers: principalHeaders(request, user.id),

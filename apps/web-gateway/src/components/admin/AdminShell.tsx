@@ -2,65 +2,28 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import {
-  ExternalLink,
-  Frame,
-  GalleryVerticalEnd,
-  LayoutDashboard,
-  LogOut,
-  Menu,
-  MessageSquareWarning,
-  Package,
-  Palette,
-  SlidersHorizontal,
-  UserCheck,
-  type LucideIcon,
-} from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ChevronDown, ExternalLink, LogOut, Menu } from "lucide-react";
 import type { AdminStats } from "@atelier/contracts";
 import { cn } from "@/lib/utils";
 import { WORDMARK } from "@/constants/nav";
 import { useAuth, useApiResource } from "@/lib/client/hooks";
 import { AdminNotificationsMenu } from "@/components/layout/AdminNotificationsMenu";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-
-type Badge = "pendingArtists" | "pendingArtworks" | "openComplaints";
-type Item = { label: string; href: string; icon: LucideIcon; badge?: Badge };
-
-const GROUPS: { title?: string; items: Item[] }[] = [
-  { items: [{ label: "Overview", href: "/admin", icon: LayoutDashboard }] },
-  {
-    title: "Needs review",
-    items: [
-      { label: "Artists", href: "/admin/artists/pending", icon: UserCheck, badge: "pendingArtists" },
-      { label: "Artworks", href: "/admin/artworks/pending", icon: Frame, badge: "pendingArtworks" },
-      { label: "Complaints", href: "/admin/complaints", icon: MessageSquareWarning, badge: "openComplaints" },
-    ],
-  },
-  {
-    title: "Catalog",
-    items: [
-      { label: "All artists", href: "/admin/artists", icon: Palette },
-      { label: "All artworks", href: "/admin/artworks", icon: Frame },
-      { label: "Exhibitions", href: "/exhibitions/manage", icon: GalleryVerticalEnd },
-    ],
-  },
-  { title: "Sales", items: [{ label: "Orders", href: "/admin/orders", icon: Package }] },
-  { title: "System", items: [{ label: "Config", href: "/admin/config", icon: SlidersHorizontal }] },
-];
-
-/** Longest matching href wins, so /admin/artists/pending does not also light up /admin/artists. */
-function activeHref(pathname: string) {
-  const hrefs = GROUPS.flatMap((g) => g.items.map((i) => i.href));
-  const matches = hrefs.filter((h) => pathname === h || (h !== "/admin" && pathname.startsWith(`${h}/`)));
-  return matches.sort((a, b) => b.length - a.length)[0];
-}
+import { ADMIN_NAV_GROUPS, activeNavHref } from "./admin-nav";
 
 function SidebarBody({ stats, onNavigate }: { stats: AdminStats | null; onNavigate?: () => void }) {
   const pathname = usePathname();
   const router = useRouter();
   const { currentUser, logout } = useAuth();
-  const current = activeHref(pathname);
+  const role = useSearchParams().get("role");
+  const current = activeNavHref(pathname, role);
+  // Dropdown rows (Users > Customers / Artists) start open on their own pages and toggle freely.
+  const [open, setOpen] = React.useState<string[]>(() => ADMIN_NAV_GROUPS.flatMap((g) => g.items).filter((i) => i.children && pathname.startsWith(i.href)).map((i) => i.href));
+  React.useEffect(() => {
+    const own = ADMIN_NAV_GROUPS.flatMap((g) => g.items).filter((i) => i.children && pathname.startsWith(i.href)).map((i) => i.href);
+    setOpen((cur) => [...new Set([...cur, ...own])]);
+  }, [pathname]);
   const navRef = React.useRef<HTMLElement>(null);
   const [pos, setPos] = React.useState<{ y: number; h: number } | null>(null);
   const [animate, setAnimate] = React.useState(false);
@@ -70,7 +33,7 @@ function SidebarBody({ stats, onNavigate }: { stats: AdminStats | null; onNaviga
   React.useLayoutEffect(() => {
     const el = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
     setPos(el ? { y: el.offsetTop, h: el.offsetHeight } : null);
-  }, [current]);
+  }, [current, open]);
   // Skip the slide on first paint so it doesn't fly in from the top.
   React.useEffect(() => {
     const id = requestAnimationFrame(() => setAnimate(true));
@@ -97,26 +60,60 @@ function SidebarBody({ stats, onNavigate }: { stats: AdminStats | null; onNaviga
             transition: animate ? "transform 240ms cubic-bezier(0.77, 0, 0.175, 1), opacity 150ms ease-out" : "none",
           }}
         />
-        {GROUPS.map((group, i) => (
+        {ADMIN_NAV_GROUPS.map((group, i) => (
           <div key={group.title ?? i} className={cn(i > 0 && "mt-6")}>
             {group.title ? <p className="px-3 pb-2 text-caption font-medium uppercase tracking-wider text-subdued">{group.title}</p> : null}
             <ul className="flex flex-col gap-0.5">
-              {group.items.map(({ label, href, icon: Icon, badge }) => {
+              {group.items.map(({ label, href, icon: Icon, badge, children: sub }) => {
                 const active = href === current;
                 const count = badge && stats ? stats[badge] : 0;
+                const rowClass = cn(
+                  "focus-ring relative flex h-10 w-full items-center gap-3 rounded-md px-3 text-left text-body-sm transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98]",
+                  active ? "font-medium text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                );
+                if (sub) {
+                  const expanded = open.includes(href);
+                  return (
+                    <li key={href}>
+                      <button
+                        type="button"
+                        aria-expanded={expanded}
+                        aria-current={active ? "page" : undefined}
+                        onClick={() => setOpen((cur) => (cur.includes(href) ? cur.filter((h) => h !== href) : [...cur, href]))}
+                        className={rowClass}
+                      >
+                        <Icon className={cn("size-[18px] shrink-0 transition-colors duration-150", active && "text-primary")} aria-hidden />
+                        <span className="truncate">{label}</span>
+                        <ChevronDown className={cn("ml-auto size-4 shrink-0 transition-transform duration-200", expanded && "rotate-180")} aria-hidden />
+                      </button>
+                      {expanded ? (
+                        <ul className="mt-0.5 flex flex-col gap-0.5">
+                          {sub.map((child) => {
+                            const childActive = child.href === current;
+                            return (
+                              <li key={child.href}>
+                                <Link
+                                  href={child.href}
+                                  onClick={onNavigate}
+                                  aria-current={childActive ? "page" : undefined}
+                                  className={cn(
+                                    "focus-ring relative flex h-9 items-center rounded-md pl-11 pr-3 text-body-sm transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98]",
+                                    childActive ? "font-medium text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                                  )}
+                                >
+                                  <span className="truncate">{child.label}</span>
+                                </Link>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      ) : null}
+                    </li>
+                  );
+                }
                 return (
                   <li key={href}>
-                    <Link
-                      href={href}
-                      onClick={onNavigate}
-                      aria-current={active ? "page" : undefined}
-                      className={cn(
-                        "focus-ring relative flex h-10 items-center gap-3 rounded-md px-3 text-body-sm transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98]",
-                        active
-                          ? "font-medium text-foreground"
-                          : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                      )}
-                    >
+                    <Link href={href} onClick={onNavigate} aria-current={active ? "page" : undefined} className={rowClass}>
                       <Icon className={cn("size-[18px] shrink-0 transition-colors duration-150", active && "text-primary")} aria-hidden />
                       <span className="truncate">{label}</span>
                       {count > 0 ? (
@@ -212,7 +209,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-background lg:grid lg:grid-cols-[256px_minmax(0,1fr)]">
       <aside className="sticky top-0 hidden h-dvh border-r border-border bg-surface-strong lg:block">
-        <SidebarBody stats={stats} />
+        <React.Suspense fallback={null}>
+          <SidebarBody stats={stats} />
+        </React.Suspense>
       </aside>
 
       <div className="flex min-w-0 flex-col">
@@ -230,7 +229,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               </SheetTrigger>
               <SheetContent side="left" className="w-[280px] bg-surface-strong p-0">
                 <SheetTitle className="sr-only">Admin menu</SheetTitle>
-                <SidebarBody stats={stats} onNavigate={() => setOpen(false)} />
+                <React.Suspense fallback={null}>
+                  <SidebarBody stats={stats} onNavigate={() => setOpen(false)} />
+                </React.Suspense>
               </SheetContent>
             </Sheet>
             <span className="font-serif-display text-xl text-foreground">{WORDMARK}</span>

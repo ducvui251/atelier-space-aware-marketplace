@@ -279,6 +279,10 @@ export const RevenueTrendQuerySchema = z.object({
 
 export const AdminOrdersQuerySchema = z.object({
   status: z.enum(["pending", "confirmed", "paid", "shipped", "completed", "cancelled"]).optional(),
+  buyerId: z.string().uuid().optional(), // auth user id of the buyer
+  // Orders created from `from` (inclusive) up to `to` (exclusive), as ISO instants.
+  from: z.string().datetime({ offset: true }).optional(),
+  to: z.string().datetime({ offset: true }).optional(),
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(100).default(25),
 });
@@ -379,6 +383,47 @@ export const ArtistFollowersResponseSchema = z.object({
 // Display names only — an artist never gets another user's email or phone.
 export const AccountNamesQuerySchema = z.object({
   ids: z.string().min(1).transform((v) => v.split(",").filter(Boolean)).pipe(z.array(z.string().uuid()).max(200)),
+});
+
+// Admin user management. `role` buyer = "customer" in the UI.
+export const AdminUsersQuerySchema = z.object({
+  role: z.enum(["buyer", "artist"]),
+  status: z.enum(["active", "suspended"]).optional(),
+  q: z.string().trim().max(100).optional(),
+  // Registration date range as ISO instants: `from` inclusive, `to` exclusive.
+  from: z.string().datetime({ offset: true }).optional(),
+  to: z.string().datetime({ offset: true }).optional(),
+  page: z.coerce.number().int().positive().default(1),
+  limit: z.coerce.number().int().positive().max(100).default(25),
+});
+
+// The admin Users list: the account query plus the artist verification statuses (those live in artist-artwork).
+export const AdminUserListQuerySchema = AdminUsersQuerySchema.extend({
+  status: z.enum(["active", "suspended", "pending", "verified", "rejected"]).optional(),
+});
+
+export const AccountUserLookupSchema = z.object({
+  id: z.string().uuid(),
+  authUserId: z.string().uuid(),
+  fullName: z.string(),
+  email: z.string(),
+  role: z.enum(["buyer", "artist", "admin"]),
+  createdAt: z.string(),
+  suspendedAt: z.string().optional(),
+  suspensionReason: z.string().optional(),
+});
+
+export const AccountUserIdsQuerySchema = z.object({
+  ids: z.string().min(1).transform((v) => v.split(",").filter(Boolean)).pipe(z.array(z.string().uuid()).max(500)),
+});
+
+export const SuspendUserRequestSchema = z.object({
+  actorAuthUserId: z.string().uuid(),
+  reason: z.string().trim().min(1).max(500),
+});
+
+export const ReactivateUserRequestSchema = z.object({
+  actorAuthUserId: z.string().uuid(),
 });
 
 export const AccountNamesResponseSchema = z.object({
@@ -869,6 +914,9 @@ export type CheckoutConfirmRequest = z.infer<typeof CheckoutConfirmRequestSchema
 export type CheckoutCancelRequest = z.infer<typeof CheckoutCancelRequestSchema>;
 export type ShippingQuoteRequest = z.infer<typeof ShippingQuoteRequestSchema>;
 export type AccountSyncRequest = z.infer<typeof AccountSyncRequestSchema>;
+export type AdminUsersQuery = z.infer<typeof AdminUsersQuerySchema>;
+export type AdminUserListQuery = z.infer<typeof AdminUserListQuerySchema>;
+export type AccountUserLookup = z.infer<typeof AccountUserLookupSchema>;
 export type AccountUpdateRequest = z.infer<typeof AccountUpdateRequestSchema>;
 export type ArtistProfileUpdateRequest = z.infer<typeof ArtistProfileUpdateRequestSchema>;
 export type SignupRequest = z.infer<typeof SignupRequestSchema>;

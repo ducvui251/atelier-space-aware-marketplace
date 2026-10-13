@@ -42,15 +42,25 @@ export function formatRelativeTime(iso: string): string {
 }
 
 /**
- * Repeated checkout attempts leave several unpaid orders for one artwork;
- * keep only the newest of those. Orders that were paid or refunded always stay.
+ * Repeated checkout attempts leave several unpaid orders behind. Per buyer and artwork only the newest unpaid one is
+ * kept, and a buyer keeps at most one cancelled (unpaid) order in total, the newest. Paid and refunded orders always stay.
  */
-export function latestUnpaidOnly<T extends { artworkId: string; createdAt: string; paymentStatus: string | null }>(orders: T[]): T[] {
-  const newest = new Map<string, T>();
-  for (const o of orders) {
-    if (o.paymentStatus === "success" || o.paymentStatus === "refunded") continue;
-    const cur = newest.get(o.artworkId);
-    if (!cur || o.createdAt > cur.createdAt) newest.set(o.artworkId, o);
-  }
-  return orders.filter((o) => o.paymentStatus === "success" || o.paymentStatus === "refunded" || newest.get(o.artworkId) === o);
+export function latestUnpaidOnly<T extends { id: string; artworkId: string; buyerId: string; status: string; createdAt: string; paymentStatus: string | null }>(orders: T[]): T[] {
+  const unpaid = orders.filter((o) => o.paymentStatus !== "success" && o.paymentStatus !== "refunded");
+  const newestOf = (key: (o: T) => string, among: T[]) => {
+    const m = new Map<string, T>();
+    for (const o of among) {
+      const cur = m.get(key(o));
+      if (!cur || o.createdAt > cur.createdAt || (o.createdAt === cur.createdAt && o.id > cur.id)) m.set(key(o), o);
+    }
+    return m;
+  };
+  const perArtwork = newestOf((o) => `${o.buyerId}|${o.artworkId}`, unpaid);
+  const perBuyerCancelled = newestOf((o) => o.buyerId, unpaid.filter((o) => o.status === "cancelled"));
+  return orders.filter(
+    (o) =>
+      o.paymentStatus === "success" ||
+      o.paymentStatus === "refunded" ||
+      (perArtwork.get(`${o.buyerId}|${o.artworkId}`) === o && (o.status !== "cancelled" || perBuyerCancelled.get(o.buyerId) === o)),
+  );
 }

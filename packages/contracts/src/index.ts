@@ -300,6 +300,8 @@ export type UserRole = "buyer" | "artist" | "admin";
 export interface AccountProfile {
   id: string; fullName: string; email: string; phone?: string;
   role: UserRole; createdAt: string; artistId?: string;
+  /** Set only on a suspended account, and only where the caller opted in (`/api/account/me`); everywhere else a suspended user is simply signed out. */
+  suspension?: { reason: string };
 }
 
 export type OrderStatus = "pending" | "confirmed" | "paid" | "shipped" | "completed" | "cancelled";

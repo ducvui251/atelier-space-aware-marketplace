@@ -6,9 +6,11 @@ export function getAdminStats() { return requestService<AdminStats>("admin", "/v
 export function getComplaints() { return requestService<{ items: Complaint[]; total: number }>("admin", "/v1/admin/complaints"); }
 export function createComplaint(input: Record<string, unknown>) { return requestService<Complaint>("admin", "/v1/admin/complaints", { method: "POST", body: input }); }
 export function resolveComplaint(id: string, input: Record<string, unknown>) { return requestService<Complaint>("admin", `/v1/admin/complaints/${encodeURIComponent(id)}/resolve`, { method: "POST", body: input }); }
-export function getAdminOrders(params: { status?: string; page: number; limit: number }) {
+export function getAdminOrders(params: { status?: string; from?: string; to?: string; page: number; limit: number }) {
   const query = new URLSearchParams({ page: String(params.page), limit: String(params.limit) });
   if (params.status) query.set("status", params.status);
+  if (params.from) query.set("from", params.from);
+  if (params.to) query.set("to", params.to);
   return requestService<{ items: (Order & { shipment: Shipment | null })[]; total: number }>("admin", `/v1/admin/orders?${query.toString()}`);
 }
 export function getAdminArtworks(params: { status?: string; q?: string; page: number; limit: number }) {
@@ -33,3 +35,12 @@ export function saveSiteBanner(input: SiteBanner) { return requestService<SiteBa
 /** The sale itself lives with the owner of prices, artist-artwork. */
 export function getPricingOverview() { return requestService<PricingOverview>("artist-artwork", "/v1/artist-artwork/pricing", { timeoutMs: 5000 }); }
 export function savePricing(input: Record<string, unknown>, actor: string) { return requestService<PricingOverview>("artist-artwork", "/v1/artist-artwork/pricing", { method: "PUT", body: { ...input, actor } }); }
+
+export function getAdminUsers(params: { role: string; status?: string; q?: string; from?: string; to?: string; page: number; limit: number }) {
+  const query = new URLSearchParams({ role: params.role, page: String(params.page), limit: String(params.limit) });
+  for (const key of ["status", "q", "from", "to"] as const) if (params[key]) query.set(key, params[key]!);
+  return requestService<{ items: unknown[]; total: number }>("admin", `/v1/admin/users?${query.toString()}`, { timeoutMs: 8000 });
+}
+export function getAdminUser(id: string) { return requestService<Record<string, unknown>>("admin", `/v1/admin/users/${encodeURIComponent(id)}`, { timeoutMs: 8000 }); }
+export function suspendAdminUser(id: string, input: { actorAuthUserId: string; reason: string }) { return requestService<unknown>("admin", `/v1/admin/users/${encodeURIComponent(id)}/suspend`, { method: "POST", body: input, timeoutMs: 8000 }); }
+export function reactivateAdminUser(id: string, input: { actorAuthUserId: string }) { return requestService<unknown>("admin", `/v1/admin/users/${encodeURIComponent(id)}/reactivate`, { method: "POST", body: input, timeoutMs: 8000 }); }
