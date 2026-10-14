@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { FilterSelect as RoundedSelect } from "@/components/ui/filter-select";
 import { cn } from "@/lib/utils";
 import { useExploreLinks } from "@/lib/client/explore";
-import { PRICE_BUCKETS, type ArtworkFilterQuery } from "@/lib/artwork-filters";
+import { PRICE_BUCKETS, type ArtworkFilterQuery, type FilterOption } from "@/lib/artwork-filters";
 
 export type { ArtworkFilterQuery };
 
@@ -48,20 +48,6 @@ function getPageWindow(current: number, total: number): PageToken[] {
   return tokens;
 }
 
-function deriveOptions(artworks: Artwork[], pick: (artwork: Artwork) => string[]): { value: string; label: string }[] {
-  const seen = new Set<string>();
-  const options: { value: string; label: string }[] = [];
-  for (const artwork of artworks) {
-    for (const value of pick(artwork)) {
-      if (!seen.has(value)) {
-        seen.add(value);
-        options.push({ value, label: value });
-      }
-    }
-  }
-  return options.sort((a, b) => a.label.localeCompare(b.label));
-}
-
 interface FilterSelectProps {
   label: string;
   value: string;
@@ -86,7 +72,8 @@ function FilterSelect({ label, value, options, onChange, disabled }: FilterSelec
 
 interface FilterableArtworksProps {
   results: Artwork[];
-  allArtworks: Artwork[];
+  styleOptions: FilterOption[];
+  colorOptions: FilterOption[];
   query: ArtworkFilterQuery;
   unavailable?: boolean;
   totalResults?: number;
@@ -94,15 +81,12 @@ interface FilterableArtworksProps {
   totalPages?: number;
 }
 
-export function FilterableArtworks({ results, allArtworks, query, unavailable, totalResults, currentPage = 1, totalPages = 1 }: FilterableArtworksProps) {
+export function FilterableArtworks({ results, styleOptions, colorOptions, query, unavailable, totalResults, currentPage = 1, totalPages = 1 }: FilterableArtworksProps) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [isPending, startTransition] = React.useTransition();
   const explore = useExploreLinks(results.map((a) => a.id));
-
-  const styleOptions = React.useMemo(() => deriveOptions(allArtworks, (a) => a.style), [allArtworks]);
-  const colorOptions = React.useMemo(() => deriveOptions(allArtworks, (a) => a.dominantColors), [allArtworks]);
 
   function updateQuery(patch: Partial<ArtworkFilterQuery>, options: { resetPage?: boolean } = {}) {
     const params = new URLSearchParams(searchParams.toString());

@@ -24,9 +24,8 @@ export function displayableImageUrl(url: string | undefined | null): string {
   return url && isDisplayableImageUrl(url) ? url : "";
 }
 
-// Must be one of next/image's configured `deviceSizes` (the defaults, since
-// next.config.ts doesn't override them: 640/750/828/1080/1200/1920/2048/3840
-// — anything else 400s) or the optimizer rejects the request outright. 768
+// Must be one of next/image's configured `deviceSizes` (see next.config.ts —
+// anything else 400s) or the optimizer rejects the request outright. 768
 // isn't one of them; caught by testing this against the running gateway
 // after the first fix (768) silently reintroduced the exact CORS-shaped 400
 // this same helper exists to avoid.
