@@ -264,6 +264,8 @@ services:
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       AR_PHONE_ORIGIN: ${AR_PHONE_ORIGIN:-}
+      # glibc keeps per-thread arenas that sharp's worker threads fragment, so RSS only grows; 2 arenas is sharp's documented fix.
+      MALLOC_ARENA_MAX: "2"
     ports: ["3000:3000"]
     volumes:
       # Self-hosted artwork images (migrated off external Met/Cleveland CDN
@@ -277,8 +279,10 @@ services:
         # Was 512m - the catalog has grown to ~4,700 artworks since this
         # limit was set for the original small mock dataset, and pages like
         # /artists/[id] were getting OOM-killed under that ceiling (docker
-        # stats showed 489MB/512MB at idle). 1024m gives real headroom.
-        limits: { memory: 1024m, cpus: "1.0" }
+        # stats showed 489MB/512MB at idle). Raised again to 2048m: at 1024m
+        # the VPS kernel OOM-killed next-server 19 times in 30 days, each time
+        # inside a libvips worker resizing a 4000px met-import image.
+        limits: { memory: 2048m, cpus: "1.0" }
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
     depends_on:

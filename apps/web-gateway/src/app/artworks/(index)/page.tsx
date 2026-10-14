@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { DualViewToggle } from "@/components/discovery/DualViewToggle";
 import { FilterableArtworks } from "@/components/discovery/FilterableArtworks";
+import { loadArtworkFilterOptions } from "@/lib/artwork-filter-options";
 import { searchCatalogArtworks } from "@/lib/gateway/clients/artwork.client";
 import { ARTWORKS_PAGE_SIZE, priceBucketToRange, type ArtworkFilterQuery } from "@/lib/artwork-filters";
 
@@ -49,11 +50,11 @@ export default async function ArtworksPage({ searchParams }: ArtworksPageProps) 
 
   let unavailable = false;
   const [allResult, filteredResult] = await Promise.allSettled([
-    // Unfiltered fetch backs the dropdown option lists — filtering must
+    // Unfiltered catalog backs the dropdown option lists — filtering must
     // not shrink the universe of choices out from under the user. Deliberately
     // NOT paginated: it needs every distinct style/color across the whole
-    // catalog, not just the artworks on the current results page.
-    searchCatalogArtworks(),
+    // catalog. Cached for a few minutes, see loadArtworkFilterOptions.
+    loadArtworkFilterOptions(async () => (await searchCatalogArtworks()).items),
     searchCatalogArtworks({
       q: query.q,
       style: query.style,
@@ -69,7 +70,7 @@ export default async function ArtworksPage({ searchParams }: ArtworksPageProps) 
     }),
   ]);
 
-  const allArtworks = allResult.status === "fulfilled" ? allResult.value.items : [];
+  const filterOptions = allResult.status === "fulfilled" ? allResult.value : { styleOptions: [], colorOptions: [] };
   const filteredResponse = filteredResult.status === "fulfilled" ? filteredResult.value : undefined;
   const filtered = filteredResponse?.items ?? [];
   const totalPages = filteredResponse?.totalPages ?? 1;
@@ -96,7 +97,8 @@ export default async function ArtworksPage({ searchParams }: ArtworksPageProps) 
       <div className="mt-8">
         <FilterableArtworks
           results={filtered}
-          allArtworks={allArtworks}
+          styleOptions={filterOptions.styleOptions}
+          colorOptions={filterOptions.colorOptions}
           query={query}
           unavailable={unavailable}
           totalResults={filteredResponse?.total ?? filtered.length}

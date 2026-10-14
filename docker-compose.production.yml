@@ -1,23 +1,39 @@
+# Docker's default json-file driver never rotates; cap each container at 3 x 10 MB.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
 services:
   postgres:
+    logging: *logging
     ports: !reset []
   message-broker:
+    logging: *logging
     ports: !reset []
   account-service:
+    logging: *logging
     ports: !reset []
   catalog-discovery-service:
+    logging: *logging
     ports: !reset []
   artist-artwork-service:
+    logging: *logging
     ports: !reset []
   commerce-service:
+    logging: *logging
     ports: !reset []
   recommendation-service:
+    logging: *logging
     ports: !reset []
   verification-service:
+    logging: *logging
     ports: !reset []
   room-preview-service:
+    logging: *logging
     ports: !reset []
   admin-service:
+    logging: *logging
     ports: !reset []
   web-gateway:
+    logging: *logging
     ports: !override ["127.0.0.1:3000:3000"]
