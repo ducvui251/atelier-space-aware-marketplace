@@ -1,12 +1,11 @@
 "use client";
 
 import * as React from "react";
-import Image from "next/image";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Info } from "lucide-react";
-import { IMAGE_UPLOAD_ALLOWED_MIME_TYPES } from "@atelier/contracts";
+import { ArtistAvatarUpload } from "./ArtistAvatarUpload";
 import { useAuth } from "@/lib/client/hooks";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -23,7 +22,6 @@ const accountSchema = z.object({
     .url("Invalid URL")
     .optional()
     .or(z.literal("")),
-  imageUrl: z.string().trim().optional(),
   originPostalCode: z.string().trim().optional(),
   originCountry: z.string().trim().max(2).optional(),
   originPhone: z.string().trim().optional(),
@@ -34,16 +32,13 @@ const accountSchema = z.object({
 type AccountFormValues = z.infer<typeof accountSchema>;
 
 export function AccountForm() {
-  const { currentUser, currentArtist, updateProfile } = useAuth();
+  const { currentUser, currentArtist, updateProfile, refreshUser } = useAuth();
   const [savedMessage, setSavedMessage] = React.useState<string | null>(null);
   const [formError, setFormError] = React.useState<string | null>(null);
-  const [uploading, setUploading] = React.useState(false);
-  const [uploadError, setUploadError] = React.useState<string | null>(null);
 
   const {
     register,
     handleSubmit,
-    setValue,
     watch,
     formState: { errors },
   } = useForm<AccountFormValues>({
@@ -53,7 +48,6 @@ export function AccountForm() {
       phone: currentUser?.phone ?? "",
       bio: currentArtist?.bio ?? "",
       portfolioUrl: currentArtist?.portfolioUrl ?? "",
-      imageUrl: currentArtist?.imageUrl ?? "",
       originPostalCode: currentArtist?.originPostalCode ?? "",
       originCountry: currentArtist?.originCountry ?? "",
       originPhone: currentArtist?.originPhone ?? "",
@@ -64,29 +58,6 @@ export function AccountForm() {
 
   if (!currentUser) return null;
 
-  async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    setUploadError(null);
-    setUploading(true);
-    try {
-      const body = new FormData();
-      body.append("file", file);
-      const response = await fetch("/api/uploads/image", { method: "POST", body });
-      const data = await response.json().catch(() => null);
-      if (!response.ok) {
-        setUploadError(typeof data?.error === "string" ? data.error : "Image upload failed");
-        return;
-      }
-      setValue("imageUrl", data.url, { shouldValidate: true });
-    } catch {
-      setUploadError("Image upload failed");
-    } finally {
-      setUploading(false);
-    }
-  }
-
   async function onSubmit(values: AccountFormValues) {
     setSavedMessage(null);
     setFormError(null);
@@ -95,7 +66,6 @@ export function AccountForm() {
       phone: values.phone,
       bio: values.bio,
       portfolioUrl: values.portfolioUrl,
-      imageUrl: values.imageUrl,
       originPostalCode: values.originPostalCode,
       originCountry: values.originCountry,
       originPhone: values.originPhone,
@@ -110,29 +80,11 @@ export function AccountForm() {
   }
 
   const avatar = currentArtist ? (
-    <div className="order-first flex flex-col items-center gap-4 lg:order-none lg:h-full lg:justify-center">
-      <div className="relative size-56 overflow-hidden rounded-full border border-border bg-muted shadow-sm sm:size-72 lg:size-96">
-        {watch("imageUrl") ? (
-          <Image
-            src={watch("imageUrl")!}
-            alt="Your avatar"
-            fill
-            sizes="(max-width: 640px) 224px, (max-width: 1024px) 288px, 384px"
-            className="object-cover"
-          />
-        ) : null}
-      </div>
-      <label className="focus-ring cursor-pointer rounded-md border border-border bg-surface px-4 py-2 text-body-sm font-medium text-foreground transition-colors duration-normal hover:bg-muted">
-        {uploading ? "Uploading…" : "Choose image"}
-        <input
-          type="file"
-          accept={IMAGE_UPLOAD_ALLOWED_MIME_TYPES.join(",")}
-          onChange={handleFileChange}
-          disabled={uploading}
-          className="sr-only"
-        />
-      </label>
-      {uploadError ? <p className="text-caption text-destructive">{uploadError}</p> : null}
+    <div className="order-first lg:order-none">
+      <ArtistAvatarUpload
+        currentImageUrl={currentArtist.imageUrl}
+        onUploaded={() => void refreshUser()}
+      />
     </div>
   ) : null;
 

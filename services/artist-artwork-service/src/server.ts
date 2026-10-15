@@ -1,4 +1,5 @@
 import { verifyActor } from "@atelier/config/principal";
+import { ArtistArtworkListQuerySchema } from "@atelier/contracts";
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import { requestInternalService } from "@atelier/config/service-client";
 import { createLogger } from "@atelier/config/logger";
@@ -64,16 +65,11 @@ const routes: Record<string, ServiceRouteHandler> = {
     return writeServiceJson(response, 200, result, correlationId);
   },
   "GET /v1/artist-artwork/artist/artworks": async ({ url, response, correlationId }) => {
-    const artistId = url.searchParams.get("artistId");
-    if (!artistId) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "artistId is required", correlationId, field: "artistId", retryable: false });
-    const pageParam = url.searchParams.get("page");
-    const limitParam = url.searchParams.get("limit");
-    const { items, total } = await listPersistedArtistArtworks(artistId, {
-      page: pageParam ? Number(pageParam) : undefined,
-      limit: limitParam ? Number(limitParam) : undefined,
-      q: url.searchParams.get("q") ?? undefined,
-    });
-    return writeServiceJson(response, 200, { items, total }, correlationId);
+    const parsed = parseBody(ArtistArtworkListQuerySchema, Object.fromEntries(url.searchParams.entries()));
+    if (!parsed.success) return validationError(response, correlationId, parsed);
+    const { artistId, ...options } = parsed.data;
+    const result = await listPersistedArtistArtworks(artistId, options);
+    return writeServiceJson(response, 200, result, correlationId);
   },
   "GET /v1/artist-artwork/artworks/:id": async ({ url, response, correlationId }) => {
     const artwork = await findPersistedArtwork(url.pathname.split("/").pop() ?? "");
@@ -123,7 +119,7 @@ const routes: Record<string, ServiceRouteHandler> = {
     const parsed = parseBody(ArtistProfileUpdateRequestSchema, await readJson(request));
     if (!parsed.success) return validationError(response, correlationId, parsed);
     if (!authorizeArtist({ request, response, correlationId }, url.pathname.split("/").pop())) return;
-    const artist = await updatePersistedArtistProfile(url.pathname.split("/").pop() ?? "", parsed.data);
+    const artist = await updatePersistedArtistProfile(url.pathname.split("/").pop() ?? "", parsed.data, correlationId);
     return artist ? writeServiceJson(response, 200, artist, correlationId) : writeServiceError(response, 404, { code: "NOT_FOUND", message: "Artist not found", correlationId, retryable: false });
   },
   "PATCH /v1/artist-artwork/artworks/:id/verification": async ({ request, url, response, correlationId }) => {

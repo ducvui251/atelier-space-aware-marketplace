@@ -7,7 +7,13 @@ export async function GET(request: NextRequest) {
   const user = await getAuthUser(request);
   const roleError = requireRole(user, ["artist"]);
   if (roleError) return errorResponse(roleError, user ? 403 : 401);
+  const artistId = user?.artistId?.trim();
+  if (!artistId) return errorResponse("Forbidden: artist profile is not mapped", 403);
   const rawFilter = new URL(request.url).searchParams.get("paymentFilter");
   const paymentFilter = rawFilter === "received" || rawFilter === "pendingPayment" || rawFilter === "refunded" ? rawFilter : undefined;
-  return json(await listArtistOrders(user!.artistId ?? "", paymentFilter));
+  try {
+    return json(await listArtistOrders(artistId, paymentFilter));
+  } catch {
+    return errorResponse("Artist orders are temporarily unavailable. Please try again.", 503);
+  }
 }

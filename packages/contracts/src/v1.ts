@@ -63,6 +63,10 @@ export const ArtworkSearchQuerySchema = z.object({
   exploreFirst: z.enum(["true"]).optional(),
 });
 
+export const ArtistArtworkListQuerySchema = ArtworkSearchQuerySchema.pick({ page: true, limit: true, q: true }).extend({
+  artistId: z.string().uuid(),
+});
+
 // The Gateway boundary (what the browser submits) and the internal-service
 // boundary (what commerce-service requires) are different contracts: the
 // browser never supplies buyerId — it's derived from the caller's validated

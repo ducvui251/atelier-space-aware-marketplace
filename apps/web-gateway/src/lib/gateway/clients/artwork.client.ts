@@ -66,7 +66,7 @@ export async function listArtistArtworks(artistId: string, options: { page?: num
   if (page !== undefined) params.set("page", String(page));
   if (limit !== undefined) params.set("limit", String(limit));
   if (q) params.set("q", q);
-  return requestService<{ items: Artwork[]; total: number }>("artist-artwork", `/v1/artist-artwork/artist/artworks?${params.toString()}`, requestOptions);
+  return requestService<PagedListResponse<Artwork>>("artist-artwork", `/v1/artist-artwork/artist/artworks?${params.toString()}`, requestOptions);
 }
 
 export async function createArtwork(input: Record<string, unknown>, actor: Actor) {
