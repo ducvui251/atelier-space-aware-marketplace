@@ -443,7 +443,7 @@ export const routes: Record<string, ServiceRouteHandler> = {
     if (!artistId) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "artistId is required", correlationId, field: "artistId", retryable: false });
     const rawFilter = url.searchParams.get("paymentFilter");
     const paymentFilter = rawFilter === "received" || rawFilter === "pendingPayment" || rawFilter === "refunded" ? rawFilter : undefined;
-    const items = await listArtistOrders(artistId, paymentFilter, correlationId);
+    const items = await listArtistOrders(artistId, paymentFilter);
     return writeServiceJson(response, 200, { items, total: items.length }, correlationId);
   },
   "GET /v1/commerce/revenue-trend": async ({ url, response, correlationId }) => {

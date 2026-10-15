@@ -1,5 +1,4 @@
 import { readModelAge } from "@atelier/config/telemetry";
-import { refreshArtistProfile } from "./infrastructure/artist-profile-refresh.ts";
 import { createServiceServer, getPort, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import { createLogger } from "@atelier/config/logger";
 import { applySale, ArtworkSearchQuerySchema, CollectionsListResponseSchema, parseBody, type Artwork } from "@atelier/contracts";
@@ -58,11 +57,7 @@ const artworkIdPayloadSchemas = [ArtworkPublishedPayloadSchema, ArtworkVerifiedP
  * running on a longer interval as a reconciliation safety net for any
  * event that was missed or never published).
  */
-async function handleArtworkEvent(event: { type: string; payload: unknown; correlationId?: string }, client: PoolClient): Promise<void> {
-  if (event.type === "ArtistProfileUpdated") {
-    await refreshArtistProfile(event.payload, client, event.correlationId);
-    return;
-  }
+async function handleArtworkEvent(event: { type: string; payload: unknown }, client: PoolClient): Promise<void> {
   let artworkId: string | undefined;
   for (const schema of artworkIdPayloadSchemas) {
     const parsed = schema.safeParse(event.payload);
@@ -172,7 +167,7 @@ if (process.env.EVENT_BROKER_URL) {
     brokerUrl: process.env.EVENT_BROKER_URL,
     exchange: process.env.EVENT_EXCHANGE ?? "atelier.events.v1",
     queue: "atelier.catalog-discovery.v1",
-    routingKeys: ["artwork.published", "artwork.verified", "artwork.reserved", "artwork.sold", "artist.profile.updated"],
+    routingKeys: ["artwork.published", "artwork.verified", "artwork.reserved", "artwork.sold"],
     dedupSchema: "catalog_discovery",
     handler: handleArtworkEvent,
   }).catch(() => undefined);

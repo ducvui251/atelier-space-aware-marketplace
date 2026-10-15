@@ -23,11 +23,10 @@ function mapOrder(row: OrderRow): Order {
  * cards can link straight to the orders behind each total, the same way
  * the admin dashboard's StatusBreakdown links into /admin/orders.
  */
-export async function listArtistOrders(artistId: string, paymentFilter?: "received" | "pendingPayment" | "refunded", correlationId?: string) {
+export async function listArtistOrders(artistId: string, paymentFilter?: "received" | "pendingPayment" | "refunded") {
   const { items: artworks } = await requestInternalService<{ items: { id: string }[] }>(
     "artist-artwork",
     `/v1/artist-artwork/artist/artworks?artistId=${encodeURIComponent(artistId)}`,
-    { correlationId },
   );
   const artworkIds = artworks.map((a) => a.id);
   if (artworkIds.length === 0) return [];

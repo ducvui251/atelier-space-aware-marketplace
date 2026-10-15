@@ -23,98 +23,6 @@
 // from .env if present).
 import { readFileSync, existsSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { pathToFileURL } from "node:url";
-
-// The Met API exposes subject keyword tags, not a computed palette or a
-// machine-generated style classification. Only exact, reviewed source terms
-// are copied into Atelier's filter vocabulary. In particular, do not derive a
-// color from an image or a style from `medium`/`classification`.
-const MET_STYLE_TAG_MAP = Object.freeze({
-  abstraction: "Abstract",
-  abstract: "Abstract",
-  minimalism: "Minimal",
-  minimal: "Minimal",
-  impressionism: "Impressionist",
-  expressionism: "Expressionist",
-  surrealism: "Surrealist",
-  cubism: "Cubist",
-  realism: "Realist",
-  "pop art": "Pop Art",
-  photography: "Photography",
-  architecture: "Architecture",
-  organic: "Organic",
-  gestural: "Gestural",
-});
-
-const MET_COLOR_TAG_MAP = Object.freeze({
-  black: "Black",
-  white: "White",
-  grey: "Grey",
-  gray: "Grey",
-  red: "Red",
-  blue: "Blue",
-  green: "Green",
-  yellow: "Yellow",
-  orange: "Orange",
-  purple: "Purple",
-  brown: "Brown",
-  pink: "Pink",
-  gold: "Gold",
-  silver: "Silver",
-  ivory: "Ivory",
-  "warm grey": "Warm Grey",
-  "warm gray": "Warm Grey",
-  sand: "Sand",
-  terracotta: "Terracotta",
-  charcoal: "Charcoal",
-  ochre: "Ochre",
-  ink: "Ink",
-  stone: "Stone",
-  "pale moss": "Pale Moss",
-  vermilion: "Vermilion",
-  bone: "Bone",
-  concrete: "Concrete",
-  sky: "Sky",
-});
-
-function normaliseMetTerm(value) {
-  return typeof value === "string" ? value.trim().toLocaleLowerCase("en-US").replace(/\s+/g, " ") : "";
-}
-
-function unique(values) {
-  return [...new Set(values.filter(Boolean))];
-}
-
-/**
- * Maps only exact Met `tags[].term` values that have an explicit Atelier
- * taxonomy mapping. Unmapped terms are returned to make omissions visible in
- * importer logs and backfill reports instead of silently pretending that the
- * source supplied a supported style or color.
- */
-export function mapMetArtworkTags(object) {
-  const sourceTerms = Array.isArray(object?.tags)
-    ? object.tags.map((tag) => (typeof tag === "string" ? tag : tag?.term)).filter((term) => typeof term === "string")
-    : [];
-  const mappedSourceTerms = new Set();
-  const style = unique(sourceTerms.map((term) => {
-    const mapped = MET_STYLE_TAG_MAP[normaliseMetTerm(term)];
-    if (mapped) mappedSourceTerms.add(normaliseMetTerm(term));
-    return mapped;
-  }));
-  const dominantColors = unique(sourceTerms.map((term) => {
-    const mapped = MET_COLOR_TAG_MAP[normaliseMetTerm(term)];
-    if (mapped) mappedSourceTerms.add(normaliseMetTerm(term));
-    return mapped;
-  }));
-  const unmappedTerms = unique(sourceTerms.filter((term) => !mappedSourceTerms.has(normaliseMetTerm(term))));
-
-  return {
-    style,
-    dominantColors,
-    sourceTerms: unique(sourceTerms.map((term) => term.trim()).filter(Boolean)),
-    unmappedTerms,
-  };
-}
 
 // Tracks Met object IDs already imported across runs (persisted locally, not
 // committed) so re-running the script with a higher count pulls NEW
@@ -164,13 +72,9 @@ function loadServiceToken() {
   return match[1].trim();
 }
 
-function loadImporterConfig() {
-  return {
-    serviceUrl: process.env.ARTIST_ARTWORK_URL ?? "http://localhost:4103",
-    serviceToken: loadServiceToken(),
-    targetCount: Number(process.argv[2] ?? 20),
-  };
-}
+const SERVICE_URL = process.env.ARTIST_ARTWORK_URL ?? "http://localhost:4103";
+const SERVICE_TOKEN = loadServiceToken();
+const TARGET_COUNT = Number(process.argv[2] ?? 20);
 
 // The 3 artist profiles seeded by every fresh migration run
 // (0002_seed_catalog.sql) — the only ids guaranteed to exist on a brand new
@@ -263,11 +167,11 @@ async function fetchObject(id) {
   return withRetry(() => fetchJson(`https://collectionapi.metmuseum.org/public/collection/v1/objects/${id}`));
 }
 
-async function createArtwork(body, { serviceUrl, serviceToken }) {
+async function createArtwork(body) {
   const res = await withRetry(() =>
-    fetch(`${serviceUrl}/v1/artist-artwork/artworks`, {
+    fetch(`${SERVICE_URL}/v1/artist-artwork/artworks`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-service-token": serviceToken },
+      headers: { "Content-Type": "application/json", "x-service-token": SERVICE_TOKEN },
       body: JSON.stringify(body),
     }),
   );
@@ -275,11 +179,11 @@ async function createArtwork(body, { serviceUrl, serviceToken }) {
   return res.json();
 }
 
-async function verifyArtwork(id, { serviceUrl, serviceToken }) {
+async function verifyArtwork(id) {
   const res = await withRetry(() =>
-    fetch(`${serviceUrl}/v1/artist-artwork/artworks/${id}/verification`, {
+    fetch(`${SERVICE_URL}/v1/artist-artwork/artworks/${id}/verification`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", "x-service-token": serviceToken },
+      headers: { "Content-Type": "application/json", "x-service-token": SERVICE_TOKEN },
       body: JSON.stringify({ status: "verified", note: "Auto-verified: real artwork sourced from The Met Open Access API" }),
     }),
   );
@@ -288,7 +192,6 @@ async function verifyArtwork(id, { serviceUrl, serviceToken }) {
 }
 
 async function main() {
-  const { serviceUrl, serviceToken, targetCount } = loadImporterConfig();
   const ids = await searchObjectIds();
   console.log(`Met search returned ${ids.length} candidate object IDs.`);
 
@@ -301,7 +204,7 @@ async function main() {
   let consecutiveFailures = 0;
 
   for (const id of ids) {
-    if (inserted >= targetCount) break;
+    if (inserted >= TARGET_COUNT) break;
     if (importedIds.has(id)) continue;
 
     scanned += 1;
@@ -343,19 +246,16 @@ async function main() {
 
     const title = obj.title?.trim() || "Untitled";
     const artistDisplay = obj.artistDisplayName?.trim() || "Unknown Artist";
+    // artist_artwork.artworks.medium is varchar(100) — the Met API's medium
+    // field is free text and some entries (mounted scrolls, multi-material
+    // pieces) run well past that, which Postgres rejects as an unhandled
+    // 500 instead of a clean validation error. Truncate client-side.
     const medium = (obj.medium?.trim() || "Mixed media").slice(0, 100);
     const year = parseYear(obj.objectDate);
     const price = pickPrice(medium, Boolean(obj.isHighlight));
     const orientation = pickOrientation(dims.widthCm, dims.heightCm);
     const artistId = ARTIST_IDS[artistCursor % ARTIST_IDS.length];
     artistCursor += 1;
-    const mappedTags = mapMetArtworkTags(obj);
-    if (mappedTags.unmappedTerms.length > 0) {
-      console.warn(`object ${id} has unmapped Met tags; leaving them out of Atelier filters: ${mappedTags.unmappedTerms.join(", ")}`);
-    }
-    if (mappedTags.sourceTerms.length === 0) {
-      console.warn(`object ${id} has no Met subject tags; style and color fields remain empty.`);
-    }
 
     const description = `${artistDisplay} — ${obj.objectDate ?? "date unknown"}. Sourced from The Metropolitan Museum of Art Open Access collection (public domain).`;
 
@@ -373,15 +273,13 @@ async function main() {
         heightCm: dims.heightCm,
         year,
         orientation,
-        dominantColors: mappedTags.dominantColors,
-        style: mappedTags.style,
-      }, { serviceUrl, serviceToken });
+      });
       importedIds.add(id); // mark used even if verification below fails, so we never double-create this object
       existingImageUrls.add(imageUrl);
       saveImportedIds(importedIds);
-      await verifyArtwork(created.id, { serviceUrl, serviceToken });
+      await verifyArtwork(created.id);
       inserted += 1;
-      console.log(`[${inserted}/${targetCount}] ${title} (${medium}) — $${price} — ${orientation}`);
+      console.log(`[${inserted}/${TARGET_COUNT}] ${title} (${medium}) — $${price} — ${orientation}`);
     } catch (err) {
       console.warn(`skipped object ${id} (${title}): ${err.message}`);
     }
@@ -390,9 +288,7 @@ async function main() {
   console.log(`Done. Scanned ${scanned} new candidates, created and verified ${inserted} real artworks from the Met Open Access API.`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch((err) => {
-    console.error(err);
-    process.exit(1);
-  });
-}
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
