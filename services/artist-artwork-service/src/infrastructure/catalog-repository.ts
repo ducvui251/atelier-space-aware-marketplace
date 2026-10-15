@@ -1,6 +1,7 @@
 import type { Artist, Artwork } from "@atelier/contracts";
 import { query, transaction, type PoolClient } from "@atelier/persistence";
 import { writeOutboxEvent } from "@atelier/events";
+import { ARTIST_ARTWORK_ORDER_BY, buildArtistArtworkPagination, normalizeArtistArtworkPagination, type ArtistArtworkPaginationMetadata } from "../pagination.ts";
 
 const SCHEMA = "artist_artwork";
 
@@ -151,10 +152,10 @@ export async function listPersistedArtworksForAdmin(options: { status?: Artwork[
  * artworks after the Met/Cleveland imports. `q` (also optional) narrows to
  * a title substring match so an artist can find one listing among hundreds.
  */
-export async function listPersistedArtistArtworks(artistId: string, options: { page?: number; limit?: number; q?: string } = {}): Promise<{ items: Artwork[]; total: number }> {
+export async function listPersistedArtistArtworks(artistId: string, options: { page?: number; limit?: number; q?: string } = {}): Promise<{ items: Artwork[]; total: number } & Partial<ArtistArtworkPaginationMetadata>> {
   const q = options.q?.trim();
   const params: unknown[] = [artistId];
-  let where = `a.artist_id::text = $1`;
+  let where = `a.artist_id = $1::uuid`;
   if (q) {
     params.push(`%${q}%`);
     where += ` and a.title ilike $${params.length}`;
@@ -163,17 +164,18 @@ export async function listPersistedArtistArtworks(artistId: string, options: { p
   const countRows = await query<{ count: string }>(`select count(*)::text as count from artist_artwork.artworks a where ${where}`, params);
   const total = Number(countRows[0]?.count ?? 0);
   if (options.page === undefined && options.limit === undefined) {
-    const items = (await query<ArtworkRow>(`${artworkSql} where ${where} order by a.created_at desc`, params)).map(mapArtwork);
+    const items = (await query<ArtworkRow>(`${artworkSql} where ${where} order by ${ARTIST_ARTWORK_ORDER_BY}`, params)).map(mapArtwork);
     return { items, total };
   }
-  const limit = options.limit ?? 24;
-  const page = options.page ?? 1;
+  const pagination = normalizeArtistArtworkPagination(options)!;
+  const metadata = buildArtistArtworkPagination(pagination.page, pagination.limit, total);
+  const { page, limit } = metadata;
   const offset = (page - 1) * limit;
   const items = (await query<ArtworkRow>(
-    `${artworkSql} where ${where} order by a.created_at desc limit $${params.length + 1} offset $${params.length + 2}`,
+    `${artworkSql} where ${where} order by ${ARTIST_ARTWORK_ORDER_BY} limit $${params.length + 1} offset $${params.length + 2}`,
     [...params, limit, offset],
   )).map(mapArtwork);
-  return { items, total };
+  return { items, ...metadata };
 }
 
 /**
@@ -337,14 +339,27 @@ export async function findPersistedArtist(id: string, client?: PoolClient): Prom
  * showing their old name forever (not a sync-delay bug, the rename just
  * never happened here at all).
  */
-export async function updatePersistedArtistProfile(id: string, input: { displayName?: string; bio?: string; portfolioUrl?: string; imageUrl?: string; originPostalCode?: string; originCountry?: string; originPhone?: string; originEmail?: string; originState?: string }): Promise<Artist | null> {
-  const current = await findPersistedArtist(id);
-  if (!current) return null;
-  await query(
-    `update artist_artwork.artist_profiles set display_name = $2, bio = $3, portfolio_url = $4, image_url = $5, origin_postal_code = $6, origin_country = $7, origin_phone = $8, origin_email = $9, origin_state = $10, updated_at = now() where id::text = $1`,
-    [id, input.displayName ?? current.displayName, input.bio ?? current.bio ?? null, input.portfolioUrl ?? current.portfolioUrl ?? null, input.imageUrl ?? current.imageUrl ?? null, input.originPostalCode ?? current.originPostalCode ?? null, input.originCountry ?? current.originCountry ?? null, input.originPhone ?? current.originPhone ?? null, input.originEmail ?? current.originEmail ?? null, input.originState ?? current.originState ?? null],
-  );
-  return findPersistedArtist(id);
+export async function updatePersistedArtistProfile(id: string, input: { displayName?: string; bio?: string; portfolioUrl?: string; imageUrl?: string; originPostalCode?: string; originCountry?: string; originPhone?: string; originEmail?: string; originState?: string }, correlationId: string): Promise<Artist | null> {
+  return transaction(async (client) => {
+    const locked = await query<ArtistRow>(`select ${artistColumns} from artist_artwork.artist_profiles where id::text = $1 for update`, [id], client);
+    const current = locked[0] ? mapArtist(locked[0]) : null;
+    if (!current) return null;
+    const updated = await query<ArtistRow & { updated_at: string }>(
+      `update artist_artwork.artist_profiles set display_name = $2, bio = $3, portfolio_url = $4, image_url = $5, origin_postal_code = $6, origin_country = $7, origin_phone = $8, origin_email = $9, origin_state = $10, updated_at = now() where id::text = $1 returning ${artistColumns}, updated_at::text`,
+      [id, input.displayName ?? current.displayName, input.bio ?? current.bio ?? null, input.portfolioUrl ?? current.portfolioUrl ?? null, input.imageUrl ?? current.imageUrl ?? null, input.originPostalCode ?? current.originPostalCode ?? null, input.originCountry ?? current.originCountry ?? null, input.originPhone ?? current.originPhone ?? null, input.originEmail ?? current.originEmail ?? null, input.originState ?? current.originState ?? null],
+      client,
+    );
+    const row = updated[0];
+    const artist = mapArtist(row);
+    if (artist.userId && (artist.displayName !== current.displayName || artist.imageUrl !== current.imageUrl)) {
+      await writeOutboxEvent(client, SCHEMA, {
+        type: "ArtistProfileUpdated", aggregateId: id, correlationId,
+        payload: { artistId: id, userId: artist.userId, displayName: artist.displayName,
+          ...(artist.imageUrl ? { imageUrl: artist.imageUrl } : {}), profileVersion: new Date(row.updated_at).toISOString() },
+      });
+    }
+    return artist;
+  });
 }
 
 /**

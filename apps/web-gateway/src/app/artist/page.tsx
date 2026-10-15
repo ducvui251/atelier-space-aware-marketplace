@@ -113,7 +113,10 @@ function ArtistDashboard() {
 
   const query = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
   if (search) query.set("q", search);
-  const { data, loading, error, refresh } = useApiResource<{ items: Artwork[]; total: number }>(`/api/artist/artworks?${query.toString()}`);
+  const { data, loading, error, refresh } = useApiResource<{ items: Artwork[]; total: number; page?: number }>(`/api/artist/artworks?${query.toString()}`);
+  React.useEffect(() => {
+    if (!loading && data?.page !== undefined) setPage(data.page);
+  }, [data, loading]);
   const listings = data?.items ?? [];
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));

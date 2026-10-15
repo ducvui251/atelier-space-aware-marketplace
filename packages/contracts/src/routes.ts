@@ -1,5 +1,6 @@
 import type { ZodType } from "zod";
 import {
+  ArtistArtworkListQuerySchema,
   AccountSyncRequestSchema,
   AccountUpdateRequestSchema,
   AdminArtistsQuerySchema,
@@ -105,7 +106,7 @@ export const ROUTES: RouteDefinition[] = [
   { method: "GET", path: "/v1/artist-artwork/verification-counts", service: "artist-artwork", summary: "Cheap grouped COUNT of artists/artworks by verification status — for stats, not listing", auth: "internal", successStatus: 200, errorStatuses: [401] },
   { method: "GET", path: "/v1/artist-artwork/pricing", service: "artist-artwork", summary: "Storewide sale settings, status (live/scheduled/off) and the last 5 changes", auth: "internal", successStatus: 200, errorStatuses: [401] },
   { method: "GET", path: "/v1/artist-artwork/pricing/active", service: "artist-artwork", summary: "The sale if one is live right now, otherwise null (read by catalog-discovery)", auth: "internal", successStatus: 200, errorStatuses: [401] },
-  { method: "GET", path: "/v1/artist-artwork/artist/artworks", service: "artist-artwork", summary: "List one artist's artworks", auth: "internal", successStatus: 200, errorStatuses: [400, 401] },
+  { method: "GET", path: "/v1/artist-artwork/artist/artworks", service: "artist-artwork", summary: "List one artist's artworks", auth: "internal", requestSchema: ArtistArtworkListQuerySchema, requestLocation: "query", successStatus: 200, errorStatuses: [400, 401] },
   { method: "GET", path: "/v1/artist-artwork/artworks/{id}", service: "artist-artwork", summary: "Get canonical artwork detail", auth: "internal", successStatus: 200, errorStatuses: [401, 404] },
   { method: "GET", path: "/v1/artist-artwork/artists/artwork-counts", service: "artist-artwork", summary: "Artwork count per artist for a batch of artist ids (admin)", auth: "internal", requestSchema: AccountUserIdsQuerySchema, requestLocation: "query", successStatus: 200, errorStatuses: [400, 401] },
   { method: "GET", path: "/v1/artist-artwork/artists", service: "artist-artwork", summary: "List artist profiles", auth: "internal", successStatus: 200, errorStatuses: [401] },

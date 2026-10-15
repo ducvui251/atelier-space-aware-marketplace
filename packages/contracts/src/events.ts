@@ -6,6 +6,7 @@ export const DomainEventTypeSchema = z.enum([
   "ArtworkResubmitted",
   "ArtworkVerified",
   "ArtistVerified",
+  "ArtistProfileUpdated",
   "ArtworkReserved",
   "ArtworkSold",
   "ArtworkSaved",
@@ -81,6 +82,16 @@ export const ArtistVerifiedPayloadSchema = z.object({
   reviewerId: z.string().uuid().optional(),
   note: z.string().trim().optional(),
 });
+
+export const ArtistProfileUpdatedPayloadSchema = z.object({
+  artistId: z.string().uuid(),
+  userId: z.string().uuid(),
+  displayName: z.string().trim().min(1),
+  imageUrl: z.string().trim().min(1).optional(),
+  profileVersion: z.string().datetime(),
+});
+
+export type ArtistProfileUpdatedPayload = z.infer<typeof ArtistProfileUpdatedPayloadSchema>;
 
 export const ArtworkSoldPayloadSchema = z.object({
   artworkId: z.string().uuid(),

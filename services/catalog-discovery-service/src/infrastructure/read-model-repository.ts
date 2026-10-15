@@ -58,3 +58,13 @@ export async function upsertReadModelArtwork(artwork: Artwork, client?: PoolClie
 export async function removeReadModelArtwork(artworkId: string, client?: PoolClient): Promise<void> {
   await query(`delete from catalog_discovery.artwork_read_models where id::text = $1`, [artworkId], client);
 }
+
+/** Update denormalized names using the canonical profile fetched under the refresh lock. */
+export async function updateReadModelArtist(artistId: string, displayName: string, client: PoolClient): Promise<void> {
+  await query(
+    `update catalog_discovery.artwork_read_models
+     set payload = jsonb_set(payload, '{artist}', to_jsonb($2::text), true), synced_at = now()
+     where payload->>'artistId' = $1`,
+    [artistId, displayName], client,
+  );
+}
