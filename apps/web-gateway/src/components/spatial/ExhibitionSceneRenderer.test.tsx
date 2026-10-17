@@ -7,6 +7,7 @@ vi.mock("react", async (importOriginal) => ({
   ...await importOriginal<typeof import("react")>(),
   useMemo: (factory: () => unknown) => factory(),
   useEffect: () => undefined,
+  useContext: () => false,
 }));
 vi.mock("@react-three/fiber", async (importOriginal) => {
   const { Texture } = await import("three");

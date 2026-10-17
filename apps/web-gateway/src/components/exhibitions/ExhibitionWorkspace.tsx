@@ -1,17 +1,20 @@
 "use client";
-
 import { ExhibitionEditor } from "@/components/exhibition-editor/ExhibitionEditor";
+import type { Exhibition } from "@atelier/contracts";
+import { useAuth, useApiResource } from "@/lib/client/hooks";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 
 export function ExhibitionWorkspace({ id }: { id: string }) {
-  return (
-    <div className="grid gap-4">
-      <div className="rounded-lg border border-border bg-surface p-4 sm:p-5">
-        <h1 className="font-display text-h3 text-foreground">Define your exhibition space</h1>
-        <p className="mt-1 max-w-2xl text-body-sm text-muted-foreground">
-          Edit the exhibition space with the unified Define Space editor.
-        </p>
-      </div>
-      <ExhibitionEditor id={id} />
-    </div>
-  );
+  const { currentUser, ready } = useAuth();
+  const router = useRouter();
+  const participant = currentUser?.role === "artist";
+  const { data: exhibition, loading } = useApiResource<Exhibition>(participant ? `/api/exhibitions/${id}` : null);
+  useEffect(() => {
+    if (participant && exhibition?.type === "public") router.replace(`/exhibitions/contribute/${encodeURIComponent(id)}`);
+  }, [participant, exhibition?.type, id, router]);
+  if (!ready || (participant && loading)) return <p>Loading exhibition…</p>;
+  if (participant && !exhibition) return <p role="alert">This exhibition is unavailable to your account.</p>;
+  if (participant && exhibition?.type === "public") return <p>Opening contribution editor…</p>;
+  return <ExhibitionEditor id={id} />;
 }

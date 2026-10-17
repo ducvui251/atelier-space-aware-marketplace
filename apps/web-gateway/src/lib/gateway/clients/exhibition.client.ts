@@ -51,6 +51,11 @@ export async function listPublishedExhibitionsByCreator(creatorId: string): Prom
   return withModelArtworkPreviews(result.items);
 }
 
+export async function listArtistOpenExhibitions(): Promise<Exhibition[]> {
+  const result = await requestService<ListResponse<Exhibition>>("room-preview", "/v1/room-preview/exhibitions?status=artists");
+  return result.items.filter(exhibition => exhibition.type === "public");
+}
+
 export async function listPublishedExhibitions(): Promise<Exhibition[]> {
   const result = await requestService<ListResponse<Exhibition>>(
     "room-preview",
@@ -69,7 +74,10 @@ export async function listExhibitionPlacements(exhibitionId: string): Promise<Ex
 
 export async function listManageableExhibitions(actor: ExhibitionActor): Promise<Exhibition[]> {
   const query = actor.role === "artist" ? `?creatorId=${encodeURIComponent(actor.id)}` : "";
-  return (await requestService<ListResponse<Exhibition>>("room-preview", `/v1/room-preview/exhibitions${query}`)).items;
+  const owned = (await requestService<ListResponse<Exhibition>>("room-preview", `/v1/room-preview/exhibitions${query}`)).items;
+  if (actor.role !== "artist") return owned;
+  const joined = (await requestService<ListResponse<Exhibition>>("room-preview", `/v1/room-preview/exhibitions?participantId=${encodeURIComponent(actor.id)}`)).items;
+  return [...owned, ...joined.filter(exhibition => exhibition.status === "artists" || exhibition.status === "published")];
 }
 
 export async function createManagedExhibition(actor: ExhibitionActor, input: CreateExhibitionBuilderRequest): Promise<Exhibition> {

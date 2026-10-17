@@ -48,6 +48,7 @@ import {
   CreateComplaintRequestSchema,
   CreateExhibitionPlacementRequestSchema,
   CreateExhibitionRequestSchema,
+  ExhibitionContributionRequestSchema,
   CreatePlacementRequestSchema,
   CreateReservationRequestSchema,
   EnsureArtistProfileRequestSchema,
@@ -183,12 +184,14 @@ export const ROUTES: RouteDefinition[] = [
   { method: "GET", path: "/v1/room-preview/exhibitions/{id}", service: "room-preview", summary: "Get one exhibition by id", auth: "internal", successStatus: 200, errorStatuses: [401, 404] },
   { method: "PATCH", path: "/v1/room-preview/exhibitions/{id}", service: "room-preview", summary: "Update an exhibition (owner artist, or any admin)", auth: "internal", requestSchema: UpdateExhibitionRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401, 403, 404, 409] },
   { method: "DELETE", path: "/v1/room-preview/exhibitions/{id}", service: "room-preview", summary: "Delete an exhibition (owner artist, or any admin)", auth: "internal", successStatus: 200, errorStatuses: [400, 401, 403, 404] },
+  { method: "GET", path: "/v1/room-preview/exhibitions/{id}/events", service: "room-preview", summary: "Stream committed exhibition changes as server-sent events", auth: "internal", successStatus: 200, errorStatuses: [401, 500] },
   { method: "GET", path: "/v1/room-preview/exhibitions/{id}/placements", service: "room-preview", summary: "List an exhibition's artwork placements", auth: "internal", successStatus: 200, errorStatuses: [401, 404] },
   { method: "POST", path: "/v1/room-preview/exhibitions/{id}/placements", service: "room-preview", summary: "Add an artwork placement (artist may only use their own artworks)", auth: "internal", requestSchema: CreateExhibitionPlacementRequestSchema, requestLocation: "body", successStatus: 201, errorStatuses: [400, 401, 403, 404] },
   { method: "PATCH", path: "/v1/room-preview/exhibitions/{id}/placements/{placementId}", service: "room-preview", summary: "Update a placement's transform", auth: "internal", requestSchema: UpdateExhibitionPlacementRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401, 403, 404] },
   { method: "DELETE", path: "/v1/room-preview/exhibitions/{id}/placements/{placementId}", service: "room-preview", summary: "Remove a placement", auth: "internal", successStatus: 200, errorStatuses: [400, 401, 403, 404] },
 
   // admin
+  { method: "POST", path: "/v1/room-preview/exhibitions/{id}/contributions", service: "room-preview", summary: "Place, replace, withdraw or remove a public contribution; requesterId and requesterRole are internal query parameters", auth: "internal", requestSchema: ExhibitionContributionRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401, 403, 404, 409] },
   { method: "GET", path: "/v1/admin/verification-queue", service: "admin", summary: "List artists/artworks pending verification", auth: "internal", successStatus: 200, errorStatuses: [401] },
   { method: "GET", path: "/v1/admin/stats", service: "admin", summary: "Aggregate operational stats across services", auth: "internal", successStatus: 200, errorStatuses: [401] },
   { method: "GET", path: "/v1/admin/site-banner", service: "admin", summary: "The storefront announcement bar text and whether it is enabled", auth: "internal", successStatus: 200, errorStatuses: [401] },

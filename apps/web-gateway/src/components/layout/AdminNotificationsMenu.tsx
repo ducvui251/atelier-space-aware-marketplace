@@ -51,7 +51,7 @@ function NotificationRow({ item, onOpen, fallbackLink }: { item: AdminNotificati
         <NotificationIcon type={item.type} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-body-sm font-medium text-foreground">{item.title}</span>
-          {item.body ? <span className="block truncate text-caption text-muted-foreground">{item.body}</span> : null}
+          {item.body ? <span className={cn("block text-caption text-muted-foreground", item.type === "exhibition_artwork_removed" ? "whitespace-normal" : "truncate")}>{item.body}</span> : null}
           <span className="mt-0.5 block text-caption text-muted-foreground">{formatRelativeTime(item.createdAt)}</span>
         </span>
         {unread ? <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary" aria-hidden /> : null}

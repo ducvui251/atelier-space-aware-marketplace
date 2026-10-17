@@ -14,6 +14,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const { id } = await params;
   const access = await requireExhibitionAccess(request, id);
   if (!access.ok) return access.response;
+  if (access.actor.role === "artist" && access.exhibition.type === "public") return errorResponse("Only admins can change the group exhibition setup", 403);
   const body = await request.json().catch(() => null);
   const parsed = UpdateExhibitionBuilderRequestSchema.safeParse(body);
   if (!parsed.success) {
@@ -33,6 +34,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   const { id } = await params;
   const access = await requireExhibitionAccess(request, id);
   if (!access.ok) return access.response;
+  if (access.actor.role === "artist" && access.exhibition.type === "public") return errorResponse("Only admins can delete a group exhibition", 403);
   try {
     const result = await deleteManagedExhibition(id, access.actor);
     return result.removed ? json(result) : errorResponse("Exhibition not found", 404);

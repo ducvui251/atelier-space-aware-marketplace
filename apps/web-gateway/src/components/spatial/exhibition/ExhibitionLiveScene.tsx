@@ -1,5 +1,6 @@
 "use client";
 
+import { getGroupExhibitionSlots, groupSlotWallId } from "@atelier/contracts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { VIEWER_RADIUS, type ExhibitionSceneDocument, type Artwork, type ExhibitionViewerSpawn, type ExhibitionPlacement, type ExhibitionSceneDoor, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneStair, type ExhibitionSceneStyle, type ExhibitionSceneWindow, type SceneWall } from "@atelier/contracts";
 import { ViewerPointerLockControls } from "./ViewerPointerLockControls";
@@ -12,7 +13,7 @@ import { availabilityLabel, canSelectWork, initialYaw, resolveWalkTarget, walkBo
 import { GuidedTourCamera } from "./GuidedTourCamera";
 import { collisionWallsForDoors } from "../door-geometry";
 import { getExhibitionRoomOption } from "../../exhibitions/exhibition-room-options";
-import { getGalleryArtworkSlot } from "@atelier/contracts";
+import { getGalleryArtworkSlot, gallerySlotTransform } from "@atelier/contracts";
 import { isClickDelta } from "./viewer-input";
 
 const METERS_PER_CM = 0.01;
@@ -31,6 +32,7 @@ export interface GuidedTourTarget {
 
 
 interface ExhibitionLiveSceneProps {
+  publicExhibition?: boolean;
   scene?: ExhibitionSceneDocument;
   viewerSpawn?: ExhibitionViewerSpawn;
   roomTemplateId?: string;
@@ -66,6 +68,7 @@ interface ExhibitionLiveSceneProps {
  * (the /exhibitions/demo spike, which uses a fixed 3-slot layout).
  */
 export function ExhibitionLiveScene({
+  publicExhibition,
   scene,
   viewerSpawn,
   roomTemplateId = "white-cube",
@@ -99,7 +102,7 @@ export function ExhibitionLiveScene({
   const visitorElevation = visitorLevel?.elevation ?? levelElevation;
   const visitorWalls = useMemo(() => scene?.walls.filter((wall) => wall.levelId === visitorLevelId) ?? wallSegments, [scene, visitorLevelId, wallSegments]);
   const visitorDoors = useMemo(() => scene?.doors?.filter((door) => door.levelId === visitorLevelId) ?? doors, [scene, visitorLevelId, doors]);
-  const artworkElevation = (wallId?: string | null) => scene?.levels.find((item) => item.id === scene.walls.find((wall) => wall.id === wallId)?.levelId)?.elevation ?? levelElevation;
+  const artworkElevation = (wallId?: string | null) => scene?.levels.find((item) => item.id === scene.walls.find((wall) => wall.id === groupSlotWallId(wallId))?.levelId)?.elevation ?? levelElevation;
   const modelDimensions = getExhibitionRoomOption(roomTemplateId)?.dimensionsMeters;
   // A pre-made model's own footprint wins so a small room (e.g. 6 m wide) isn't walkable out to the default 10 m box.
   const resolvedRoomWidth = modelDimensions?.[0] ?? visitorLevel?.floor.width ?? roomWidth ?? ROOM_WIDTH;
@@ -163,6 +166,7 @@ export function ExhibitionLiveScene({
       <ViewerInputController enabled={ready && !paused && !cameraTarget && !immersive} elevation={visitorElevation} walk={walk} limits={limits} />
 
       <RoomEnvironment
+        neutralPaintings={publicExhibition}
         scene={scene}
         onStairWalk={ready && !paused && !cameraTarget ? (event) => { walk.current = { x: event.point.x, z: event.point.z }; } : undefined}
         waitForAssets
@@ -182,6 +186,15 @@ export function ExhibitionLiveScene({
         style={style}
       />
 
+      {publicExhibition && roomTemplateId !== "gallery-3-fitz-favourites" && getGroupExhibitionSlots(roomTemplateId ?? "", scene).map((slot) => {
+        const wallId = slot.id;
+        if (placedArtworks.some(work => work.placement.wallId === wallId)) return null;
+        const t = gallerySlotTransform(slot);
+        return <mesh key={wallId} position={[t.positionX, artworkElevation(wallId) + t.positionY, t.positionZ]} rotation={[0, t.rotationY * DEGREES_TO_RADIANS, 0]}>
+          <planeGeometry args={[slot.width, slot.height]} />
+          <meshBasicMaterial color="#c9c5bc" />
+        </mesh>;
+      })}
       {placedArtworks.map(({ placement, artwork, embedded }) => embedded ? (
         <mesh
           key={placement.id}

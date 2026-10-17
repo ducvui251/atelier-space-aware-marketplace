@@ -87,7 +87,7 @@ export interface Placement {
  * the same artwork can appear in multiple exhibitions.
  */
 export type ExhibitionCreatorType = "artist" | "admin";
-export type ExhibitionStatus = "draft" | "published" | "archived";
+export type ExhibitionStatus = "draft" | "artists" | "published" | "archived";
 
 /**
  * A single wall segment in an Artsteps-style custom floor plan.
@@ -245,6 +245,11 @@ export interface ExhibitionRoomTemplate {
 }
 
 export interface Exhibition {
+  type?: "individual" | "public";
+  themeStyle?: string;
+  totalSlots?: number;
+  usedSlots?: number;
+  firstPublishedAt?: string;
   id: string;
   title: string;
   slug: string;
@@ -272,6 +277,7 @@ export interface Exhibition {
 }
 
 export interface ExhibitionPlacement {
+  contributorId?: string;
   id: string;
   exhibitionId: string;
   artworkId: string;
@@ -443,5 +449,10 @@ export * from "./exhibition-spawn.ts";
 export * from "./explore.ts";
 
 export * from "./gallery-artwork-slots.ts";
+export * from "./group-exhibition-slots.ts";
 
 export * from "./exhibition-stairs.ts";
+
+export * from "./exhibition-lifecycle.ts";
+
+export * from "./contribution-wall-placement.ts";

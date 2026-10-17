@@ -9,6 +9,15 @@ export async function GET(request: NextRequest) {
   try {
     if (access.actor.role === "artist") {
       const q = new URL(request.url).searchParams.get("q") ?? undefined;
+      if (new URL(request.url).searchParams.get("all") === "1") {
+        const items = [];
+        for (let page = 1; ; page++) {
+          const batch = await listArtistArtworks(access.actor.id, { q, page, limit: 60 });
+          items.push(...batch.items);
+          if (batch.items.length < 60 || batch.total !== undefined && items.length >= batch.total) break;
+        }
+        return json({ items, total: items.length });
+      }
       const result = await listArtistArtworks(access.actor.id, { q });
       return json({ items: result.items, total: result.total ?? result.items.length });
     }

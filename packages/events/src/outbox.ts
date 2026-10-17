@@ -90,7 +90,7 @@ async function publishPendingBatch(options: OutboxPublisherOptions): Promise<num
  * publishing resumes automatically once the broker is reachable again.
  */
 export function runOutboxPublisher(options: OutboxPublisherOptions): { stop: () => void } {
-  if (!["artist_artwork", "commerce", "verification"].includes(options.schema)) throw new Error("Invalid outbox schema");
+  if (!["artist_artwork", "commerce", "verification", "room_preview"].includes(options.schema)) throw new Error("Invalid outbox schema");
   const collect = async (pending: { observe: (n: number) => void }, exhausted: { observe: (n: number) => void }) => {
     try {
       const [counts] = await query<{ pending: string; exhausted: string }>(

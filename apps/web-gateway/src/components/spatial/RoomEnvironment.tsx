@@ -14,6 +14,7 @@ export const ROOM_DEPTH = EXHIBITION_BOX_DEPTH;
 export const ROOM_HEIGHT = EXHIBITION_BOX_HEIGHT;
 
 interface RoomEnvironmentProps {
+  neutralPaintings?: boolean;
   scene?: ExhibitionSceneDocument;
   onStairWalk?: (event: ThreeEvent<MouseEvent>) => void;
   templateId?: string;
@@ -37,7 +38,7 @@ interface RoomEnvironmentProps {
 
 /** Adapts the legacy rectangular room props to the shared scene renderer. */
 export function RoomEnvironment({
-  scene, onStairWalk,
+  scene, onStairWalk, neutralPaintings = false,
   waitForAssets = false,
   templateId = EXHIBITION_BUILDER_ROOM_TEMPLATE_ID,
   width,
@@ -76,6 +77,7 @@ export function RoomEnvironment({
 
   return (
     <ExhibitionSceneRenderer
+      neutralPaintings={neutralPaintings}
       waitForAssets={waitForAssets}
       level={scene?.levels.find((item) => item.id === levelId) ?? level}
       levels={scene?.levels}

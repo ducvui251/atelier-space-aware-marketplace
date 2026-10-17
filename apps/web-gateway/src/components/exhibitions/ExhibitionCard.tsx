@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Exhibition } from "@atelier/contracts";
 import { ArtworkImage } from "@/components/artwork/ArtworkImage";
 import { Button } from "@/components/ui/button";
+import { getExhibitionRoomOption } from "./exhibition-room-options";
 
 interface ExhibitionCardProps {
   exhibition: Exhibition;
@@ -11,14 +12,19 @@ interface ExhibitionCardProps {
 }
 
 export function ExhibitionCard({ exhibition, previewImageUrl, priority }: ExhibitionCardProps) {
-  const href = `/exhibitions/${exhibition.slug}`;
+  const href = exhibition.type === "public" && exhibition.status === "artists" ? `/exhibitions/contribute/${exhibition.id}` : `/exhibitions/${exhibition.slug}`;
   const count = exhibition.artworkCount;
+  const group = exhibition.type === "public";
+  const artistOpen = group && exhibition.status === "artists";
+  const thumbnail = getExhibitionRoomOption(exhibition.roomTemplateId)?.thumbnailFile;
+  const image = previewImageUrl || exhibition.scene?.imagePlacements?.[0]?.imageUrl || (thumbnail ? `/pre-made-models/${thumbnail}` : "");
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-lg border border-border bg-surface">
-      <Link href={href} className="group focus-ring relative block aspect-[4/3] w-full overflow-hidden bg-muted">
+    <div className={`relative flex flex-col overflow-hidden rounded-lg border border-border bg-surface ${artistOpen ? "group transition-colors hover:border-foreground/40" : ""}`}>
+      {artistOpen && <Link href={href} aria-label={`Edit ${exhibition.title}`} className="focus-ring absolute inset-0 z-10 rounded-lg" />}
+      <Link href={href} tabIndex={artistOpen ? -1 : undefined} aria-hidden={artistOpen || undefined} className="group focus-ring relative block aspect-[4/3] w-full overflow-hidden bg-muted">
         <ArtworkImage
-          src={previewImageUrl ?? ""}
+          src={image}
           alt={exhibition.title}
           fill
           priority={priority}
@@ -27,15 +33,17 @@ export function ExhibitionCard({ exhibition, previewImageUrl, priority }: Exhibi
         />
       </Link>
       <div className="flex flex-col gap-1 p-5">
+        <p className="eyebrow text-muted-foreground">{group ? exhibition.status === "artists" ? "Group Exhibition · Open for Artists" : "Group Exhibition · Public" : "Curated Exhibition"}</p>
         <h3 className="font-display text-h3 text-foreground">{exhibition.title}</h3>
         <p className="text-body-sm text-muted-foreground">
           {count} {count === 1 ? "artwork" : "artworks"}
         </p>
+        {group && <p className="mt-1 text-body-sm text-muted-foreground">{exhibition.themeStyle} · {exhibition.status === "artists" ? `${Math.max(0, (exhibition.totalSlots ?? 0) - count)} positions available` : "Open to everyone"}</p>}
         {exhibition.description ? (
           <p className="mt-1 line-clamp-2 text-body-sm text-muted-foreground">{exhibition.description}</p>
         ) : null}
         <Button asChild variant="outline" size="sm" className="mt-3 w-fit">
-          <Link href={href}>Enter Exhibition</Link>
+          {artistOpen ? <span>Edit</span> : <Link href={href}>Enter Exhibition</Link>}
         </Button>
       </div>
     </div>

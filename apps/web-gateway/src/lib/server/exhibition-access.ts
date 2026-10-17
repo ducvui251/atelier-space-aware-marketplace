@@ -1,4 +1,5 @@
-import type { Exhibition } from "@atelier/contracts";
+import { canViewExhibition, type ExhibitionAudience, type Exhibition } from "@atelier/contracts";
+import { headers } from "next/headers";
 import type { NextRequest } from "next/server";
 import { findArtist } from "@/lib/gateway/clients/artwork.client";
 import { findExhibitionById, type ExhibitionActor } from "@/lib/gateway/clients/exhibition.client";
@@ -10,7 +11,7 @@ type ActorResult =
   | { ok: true; actor: ExhibitionActor }
   | { ok: false; response: Response };
 
-export async function requireExhibitionActor(request: NextRequest | Request): Promise<ActorResult> {
+export async function requireExhibitionActor(request: NextRequest | Request, requireVerified = true): Promise<ActorResult> {
   const user = await getAuthUser(request);
   const roleError = requireRole(user, ["artist", "admin"]);
   if (roleError) return { ok: false, response: errorResponse(roleError, user ? 403 : 401) };
@@ -21,7 +22,7 @@ export async function requireExhibitionActor(request: NextRequest | Request): Pr
 
   // Same "verified profile only" rule as listing artwork - an artist can't
   // build exhibitions until an admin has verified them, admins are exempt.
-  if (user!.role === "artist") {
+  if (user!.role === "artist" && requireVerified) {
     const artist = await findArtist(user!.artistId!);
     if (!artist || artist.verificationStatus !== "verified") {
       return { ok: false, response: errorResponse("Your artist profile must be verified before you can build exhibitions", 403) };
@@ -46,6 +47,7 @@ export async function requireExhibitionAccess(request: NextRequest | Request, ex
     const exhibition = await findExhibitionById(exhibitionId);
     if (!exhibition) return { ok: false, response: errorResponse("Exhibition not found", 404) };
     const canManage = actorResult.actor.role === "admin"
+      || (exhibition.type === "public" && canViewExhibition(exhibition, "artist"))
       || (exhibition.creatorType === "artist" && exhibition.creatorId === actorResult.actor.id);
     if (!canManage) return { ok: false, response: errorResponse("You do not have permission to edit this exhibition", 403) };
     return { ok: true, actor: actorResult.actor, exhibition };
@@ -60,4 +62,15 @@ export function exhibitionServiceError(error: unknown): Response {
     return errorResponse("Exhibition service unavailable", 503);
   }
   return errorResponse("Exhibition service unavailable", 503);
+}
+
+/** Authenticated server-page audience, never inferred from client-supplied roles. */
+export async function getExhibitionAudience(request?: Request): Promise<ExhibitionAudience> {
+  const user = await getAuthUser(request ?? new Request("http://localhost", { headers: await headers() }), { throwOnServiceError: true });
+  if (user?.role === "admin") return "admin";
+  if (user?.role === "artist" && user.artistId) {
+    const artist = await findArtist(user.artistId);
+    if (artist?.verificationStatus === "verified") return "artist";
+  }
+  return "public";
 }

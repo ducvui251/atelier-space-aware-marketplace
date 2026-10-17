@@ -5,7 +5,7 @@ import type { ExhibitionSceneDoor, ExhibitionSceneLevel, ExhibitionSceneStair, E
 import { useLoader, type ThreeEvent } from "@react-three/fiber";
 import { Billboard, Text } from "@react-three/drei";
 import { Box3, TextureLoader, Vector3, type Object3D } from "three";
-import { Suspense, useMemo } from "react";
+import { Suspense, useContext, useEffect, useMemo } from "react";
 import { CeilingMesh } from "./CeilingMesh";
 import { isClickDelta } from "./exhibition/viewer-input";
 import { DoorMesh } from "./DoorMesh";
@@ -22,9 +22,12 @@ import { configureSurfaceTexture, surfaceWallpaperTextureSource } from "./surfac
 import { getExhibitionRoomOption, type DecorItem } from "../exhibitions/exhibition-room-options";
 import { useGalleryModel } from "./use-gallery-model";
 
+import { FitzPaintingModeContext } from "./fitz-painting-mode";
+import { neutralizeFitzPaintings } from "./fitz-neutral-paintings";
+
 const PREMADE_ROOM_NONSTRUCTURAL_NODES = /^(ambientlight.*|board|logo.*|sign|exit_sign|start|occupancy_.*|splash_.*|bench.*|fixtures_ovg_.*|lightfixtures|artistpanels.*|rails|inlay|props_ceiling|extinguisher|radiators|sun_.*|t_daylight_glow|daylight_ovg_glow|f_.*|cube)$/i;
 
-function PremadeRoomModel({ path, elevation, templateId }: { path: string; elevation: number; templateId?: string }) {
+function PremadeRoomModel({ path, elevation, templateId, neutralPaintings = false }: { path: string; elevation: number; templateId?: string; neutralPaintings?: boolean }) {
   const { scene } = useGalleryModel(path);
   const model = useMemo(() => {
     const copy = scene.clone(true);
@@ -43,10 +46,12 @@ function PremadeRoomModel({ path, elevation, templateId }: { path: string; eleva
     copy.position.x -= origin[0];
     copy.position.y -= origin[1];
     copy.position.z -= origin[2];
-    return copy;
-  }, [scene, templateId]);
+    const disposeMaterials = neutralPaintings && templateId === "gallery-3-fitz-favourites" ? neutralizeFitzPaintings(copy) : () => undefined;
+    return { object: copy, disposeMaterials };
+  }, [scene, templateId, neutralPaintings]);
+  useEffect(() => () => model.disposeMaterials(), [model]);
 
-  return <group position={[0, elevation, 0]}><primitive object={model} dispose={null} /></group>;
+  return <group position={[0, elevation, 0]}><primitive object={model.object} dispose={null} /></group>;
 }
 
 function DecorModel({ file, position, scale, rotationY = 0 }: DecorItem) {
@@ -64,6 +69,7 @@ function DecorModel({ file, position, scale, rotationY = 0 }: DecorItem) {
 }
 
 interface ExhibitionSceneRendererProps {
+  neutralPaintings?: boolean;
   level: ExhibitionSceneLevel;
   levels?: ExhibitionSceneLevel[];
   activeLevelId?: string;
@@ -92,6 +98,7 @@ interface ExhibitionSceneRendererProps {
 }
 
 export function ExhibitionSceneRenderer({
+  neutralPaintings = false,
   level,
   levels: previewLevels,
   activeLevelId = level.id,
@@ -118,6 +125,7 @@ export function ExhibitionSceneRenderer({
   onDoorToggle,
   doorInteractionsEnabled = false,
 }: ExhibitionSceneRendererProps) {
+  const editorNeutralPaintings = useContext(FitzPaintingModeContext);
   const sceneStyle = useMemo(() => resolveSceneStyle(style, templateId), [style, templateId]);
   const roomOption = getExhibitionRoomOption(templateId);
   const modelFile = roomOption?.modelFile;
@@ -162,7 +170,7 @@ export function ExhibitionSceneRenderer({
     <>
       <color attach="background" args={[sceneStyle.environmentColor]} />
       <Lighting templateId={templateId} style={sceneStyle} />
-      {modelFile ? waitForAssets ? <PremadeRoomModel templateId={templateId} path={`/pre-made-models/${modelFile}`} elevation={levels[0]?.elevation ?? level.elevation} /> : <Suspense fallback={null}><PremadeRoomModel templateId={templateId} path={`/pre-made-models/${modelFile}`} elevation={levels[0]?.elevation ?? level.elevation} /></Suspense> : null}
+      {modelFile ? waitForAssets ? <PremadeRoomModel neutralPaintings={neutralPaintings || editorNeutralPaintings} templateId={templateId} path={`/pre-made-models/${modelFile}`} elevation={levels[0]?.elevation ?? level.elevation} /> : <Suspense fallback={null}><PremadeRoomModel neutralPaintings={neutralPaintings || editorNeutralPaintings} templateId={templateId} path={`/pre-made-models/${modelFile}`} elevation={levels[0]?.elevation ?? level.elevation} /></Suspense> : null}
       {roomOption?.decor ? waitForAssets ? <group position={[0, levels[0]?.elevation ?? level.elevation, 0]}>{roomOption.decor.map((item, index) => <DecorModel key={`${item.file}-${index}`} {...item} />)}</group> : <Suspense fallback={null}><group position={[0, levels[0]?.elevation ?? level.elevation, 0]}>{roomOption.decor.map((item, index) => <DecorModel key={`${item.file}-${index}`} {...item} />)}</group></Suspense> : null}
       <group>
         {levels.map((sceneLevel, index) => {

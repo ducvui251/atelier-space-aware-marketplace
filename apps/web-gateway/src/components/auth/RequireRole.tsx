@@ -11,13 +11,14 @@ import { Button } from "@/components/ui/button";
 interface RequireRoleProps {
   role: UserRole | UserRole[];
   children: React.ReactNode;
+  loadingFallback?: React.ReactNode;
 }
 
-export function RequireRole({ role, children }: RequireRoleProps) {
+export function RequireRole({ role, children, loadingFallback }: RequireRoleProps) {
   const { currentUser, ready } = useAuth();
   const roles = Array.isArray(role) ? role : [role];
 
-  if (!ready) return null;
+  if (!ready) return <>{loadingFallback ?? null}</>;
 
   if (!currentUser) {
     return (
