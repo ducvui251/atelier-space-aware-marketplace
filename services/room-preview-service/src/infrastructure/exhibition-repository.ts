@@ -1,4 +1,4 @@
-import { ExhibitionSceneDocumentSchema, gallerySlotTransform, getGalleryArtworkSlot } from "@atelier/contracts";
+import { getGroupExhibitionSlots, ExhibitionSceneDocumentSchema, gallerySlotTransform, getGalleryArtworkSlot, GALLERY_ARTWORK_SLOTS } from "@atelier/contracts";
 import type { Exhibition, ExhibitionCreatorType, ExhibitionPlacement, ExhibitionSceneDocument, SceneWall } from "@atelier/contracts";
 import { query } from "@atelier/persistence";
 import { requestInternalService } from "@atelier/config/service-client";
@@ -10,6 +10,10 @@ export interface Actor {
 
 type ExhibitionRow = {
   id: string;
+  exhibition_type: 'individual' | 'public';
+  theme_style: string | null;
+  total_slots: number;
+  first_published_at: string | null;
   title: string;
   slug: string;
   description: string | null;
@@ -30,6 +34,7 @@ type ExhibitionRow = {
 };
 
 type PlacementRow = {
+  contributor_id: string | null;
   id: string;
   exhibition_id: string;
   artwork_id: string;
@@ -50,10 +55,10 @@ type PlacementRow = {
 // Every exhibition query aliases the table as `e` so these two correlated
 // subqueries (read-model enrichment, not stored columns) resolve the same
 // way in SELECT, INSERT ... RETURNING, and UPDATE ... RETURNING.
-const EXHIBITION_COLUMNS = `e.id::text, e.title, e.slug, e.description, e.creator_type, e.creator_id::text, e.room_template_id, e.room_width::text, e.room_depth::text, e.wall_color, e.wall_segments::text, e.scene_document::text, e.status, e.featured, e.created_at::text, e.updated_at::text,
+const EXHIBITION_COLUMNS = `e.exhibition_type, e.theme_style, e.total_slots, e.first_published_at::text, e.id::text, e.title, e.slug, e.description, e.creator_type, e.creator_id::text, e.room_template_id, e.room_width::text, e.room_depth::text, e.wall_color, e.wall_segments::text, e.scene_document::text, e.status, e.featured, e.created_at::text, e.updated_at::text,
   (select count(*) from room_preview.exhibition_placements p where p.exhibition_id = e.id)::int as artwork_count,
   (select p.artwork_id::text from room_preview.exhibition_placements p where p.exhibition_id = e.id order by p.placement_order nulls last, p.created_at limit 1) as preview_artwork_id`;
-const PLACEMENT_COLUMNS = `id::text, exhibition_id::text, artwork_id::text, position_x::text, position_y::text, position_z::text, rotation_x::text, rotation_y::text, rotation_z::text, scale::text, wall_id, frame_style, placement_order, created_at::text, updated_at::text`;
+const PLACEMENT_COLUMNS = `contributor_id::text, id::text, exhibition_id::text, artwork_id::text, position_x::text, position_y::text, position_z::text, rotation_x::text, rotation_y::text, rotation_z::text, scale::text, wall_id, frame_style, placement_order, created_at::text, updated_at::text`;
 
 function parseWallSegments(raw: string | null): SceneWall[] | undefined {
   if (!raw) return undefined;
@@ -80,6 +85,11 @@ function parseWallSegments(raw: string | null): SceneWall[] | undefined {
 function mapExhibition(row: ExhibitionRow): Exhibition {
   return {
     id: row.id,
+    type: row.exhibition_type ?? 'individual',
+    themeStyle: row.theme_style ?? undefined,
+    totalSlots: row.total_slots ?? 0,
+    usedSlots: row.artwork_count,
+    firstPublishedAt: row.first_published_at ?? undefined,
     title: row.title,
     slug: row.slug,
     ...(row.description ? { description: row.description } : {}),
@@ -122,6 +132,7 @@ function parseSceneDocument(raw: string | null): ExhibitionSceneDocument | undef
 function mapPlacement(row: PlacementRow): ExhibitionPlacement {
   const slot = getGalleryArtworkSlot(row.wall_id);
   return {
+    contributorId: row.contributor_id ?? undefined,
     id: row.id,
     exhibitionId: row.exhibition_id,
     artworkId: row.artwork_id,
@@ -152,12 +163,16 @@ export function canManageExhibition(exhibition: Exhibition, actor: Actor): boole
   return exhibition.creatorType === "artist" && exhibition.creatorId === actor.id;
 }
 
-export async function listExhibitions(filter: { creatorId?: string; status?: string; slug?: string }): Promise<Exhibition[]> {
+export async function listExhibitions(filter: { creatorId?: string; participantId?: string; status?: string; slug?: string }): Promise<Exhibition[]> {
   const conditions: string[] = [];
   const params: string[] = [];
   if (filter.creatorId) {
     params.push(filter.creatorId);
     conditions.push(`creator_id = $${params.length}::uuid`);
+  }
+  if (filter.participantId) {
+    params.push(filter.participantId);
+    conditions.push(`e.exhibition_type = 'public' and exists (select 1 from room_preview.exhibition_placements p where p.exhibition_id=e.id and p.contributor_id=$${params.length}::uuid)`);
   }
   if (filter.status) {
     params.push(filter.status);
@@ -185,6 +200,9 @@ export async function findExhibitionById(id: string): Promise<Exhibition | null>
 
 /** Returns null when the slug is already taken. */
 export async function createExhibition(input: {
+  type?: 'individual' | 'public';
+  themeStyle?: string;
+  totalSlots?: number;
   creatorType: ExhibitionCreatorType;
   creatorId: string;
   title: string;
@@ -202,8 +220,8 @@ export async function createExhibition(input: {
   if (existing[0]) return null;
 
   const rows = await query<ExhibitionRow>(
-    `insert into room_preview.exhibitions as e (title, slug, description, creator_type, creator_id, room_template_id, room_width, room_depth, wall_color, wall_segments, scene_document, featured)
-     values ($1, $2, $3, $4, $5::uuid, $6, $7, $8, $9, $10, $11, $12)
+    `insert into room_preview.exhibitions as e (title, slug, description, creator_type, creator_id, room_template_id, room_width, room_depth, wall_color, wall_segments, scene_document, featured, exhibition_type, theme_style, total_slots)
+     values ($1, $2, $3, $4, $5::uuid, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
      returning ${EXHIBITION_COLUMNS}`,
     [
       input.title,
@@ -218,6 +236,9 @@ export async function createExhibition(input: {
       input.wallSegments ? JSON.stringify(input.wallSegments) : null,
       input.scene ? JSON.stringify(input.scene) : null,
       input.featured ?? false,
+      input.type ?? 'individual',
+      input.themeStyle ?? null,
+      input.totalSlots ?? 0,
     ],
   );
   return mapExhibition(rows[0]);
@@ -227,6 +248,7 @@ export async function createExhibition(input: {
 export async function updateExhibition(
   id: string,
   patch: {
+    themeStyle?: string;
     title?: string;
     slug?: string;
     description?: string;
@@ -251,10 +273,16 @@ export async function updateExhibition(
     params.push(value);
     setClauses.push(`${column} = $${params.length}`);
   };
+  if (patch.themeStyle !== undefined) addSet("theme_style", patch.themeStyle);
   if (patch.title !== undefined) addSet("title", patch.title);
   if (patch.slug !== undefined) addSet("slug", patch.slug);
   if (patch.description !== undefined) addSet("description", patch.description);
   if (patch.roomTemplateId !== undefined) addSet("room_template_id", patch.roomTemplateId);
+  if (patch.roomTemplateId !== undefined || patch.scene !== undefined) {
+    const existing = await findExhibitionById(id);
+    params.push(getGroupExhibitionSlots(patch.roomTemplateId ?? existing!.roomTemplateId, patch.scene ?? existing!.scene).length);
+    setClauses.push(`total_slots = case when exhibition_type = 'public' then $${params.length} else total_slots end`);
+  }
   if (patch.roomWidth !== undefined) addSet("room_width", patch.roomWidth);
   if (patch.roomDepth !== undefined) addSet("room_depth", patch.roomDepth);
   if (patch.wallColor !== undefined) addSet("wall_color", patch.wallColor);
@@ -350,7 +378,7 @@ export async function createExhibitionPlacement(
   const rows = await query<PlacementRow>(
     `insert into room_preview.exhibition_placements
        (exhibition_id, artwork_id, position_x, position_y, position_z, rotation_x, rotation_y, rotation_z, scale, wall_id, frame_style, placement_order)
-     values ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+     values ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
      returning ${PLACEMENT_COLUMNS}`,
     [
       exhibitionId,

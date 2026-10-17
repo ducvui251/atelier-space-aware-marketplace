@@ -69,6 +69,7 @@ function TexturedPanel({
   const [texture, setTexture] = useState<Texture | null>(null);
   // Anisotropic filtering keeps a painting sharp when it is seen at an angle along a wall.
   const anisotropy = useThree((state) => Math.min(8, state.gl.capabilities.getMaxAnisotropy()));
+  const renderer = useThree((state) => state.gl);
   const onAspectRef = useRef(onAspect);
   onAspectRef.current = onAspect;
   useEffect(() => {
@@ -92,6 +93,9 @@ function TexturedPanel({
           loaded.offset.set((1 - loaded.repeat.x) / 2, (1 - loaded.repeat.y) / 2);
         } else onAspectRef.current?.(aspect);
       }
+      // Upload every painting, including those outside the initial camera view,
+      // before the loading manager reports this image as finished.
+      renderer.initTexture(loaded);
       setTexture(loaded);
     }, undefined, () => {
       if (active) setTexture(null);
@@ -100,7 +104,7 @@ function TexturedPanel({
       active = false;
       loadedTexture?.dispose();
     };
-  }, [anisotropy, textureUrl, cover, widthMeters, heightMeters]);
+  }, [anisotropy, renderer, textureUrl, cover, widthMeters, heightMeters]);
 
   if (!texture) return <ColorPanel widthMeters={widthMeters} heightMeters={heightMeters} color={color} />;
   return <mesh position={[0, 0, FRAME_DEPTH / 2 + 0.001]}><planeGeometry args={[widthMeters, heightMeters]} /><meshStandardMaterial map={texture} /></mesh>;

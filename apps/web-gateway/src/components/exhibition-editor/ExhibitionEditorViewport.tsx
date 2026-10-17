@@ -14,6 +14,8 @@ import { getWallMeshTransform } from "@/components/spatial/wall-geometry";
 import { KeyboardCameraControls, type OrbitControlsHandle } from "./KeyboardCameraControls";
 
 interface ExhibitionEditorViewportProps {
+  showWorkspaceGrid?: boolean;
+  minCameraDistance?: number;
   level: ExhibitionSceneLevel;
   scene?: ExhibitionSceneDocument;
   walls: ExhibitionSceneWall[];
@@ -611,6 +613,8 @@ interface DragTarget {
 }
 
 function ExhibitionEditorScene({
+  showWorkspaceGrid = true,
+  minCameraDistance = 4,
   level,
   scene,
   walls,
@@ -888,7 +892,7 @@ function ExhibitionEditorScene({
         onBeginWallEndpointDrag={readOnly ? undefined : beginEndpointDrag}
       />
       </group>
-      <Grid
+      {showWorkspaceGrid ? <><Grid
         args={[EDITOR_WORKSPACE_SIZE, EDITOR_WORKSPACE_SIZE]}
         position={[0, level.elevation, 0]}
         cellSize={1}
@@ -901,7 +905,7 @@ function ExhibitionEditorScene({
         fadeDistance={EDITOR_WORKSPACE_SIZE * 3}
         fadeStrength={0.7}
       />
-      <WorkspaceBoundary elevation={level.elevation} />
+      <WorkspaceBoundary elevation={level.elevation} /></> : null}
       <Ground
         onDeselect={!groundPlacementEnabled && !rotationPivotPicking ? onDeselect : undefined}
         elevation={level.elevation}
@@ -934,7 +938,7 @@ function ExhibitionEditorScene({
         makeDefault
         mouseButtons={{ MIDDLE: THREE.MOUSE.PAN }}
         target={orbitTarget}
-        minDistance={4}
+        minDistance={minCameraDistance}
         maxDistance={160}
       />
     </>
@@ -1007,7 +1011,9 @@ export function ExhibitionEditorViewport({ sceneContent, guidedCameraPoint, ...p
         >
           <ExhibitionEditorScene {...props} guidedCameraPoint={guidedCameraPoint} guidedCameraRotationRef={cameraRotationRef} guidedCameraMode={cameraMode} />
           {sceneContent}
-          <View track={canvasRef} index={1} />
+          {/* Only take over the render loop when the guided camera inset needs
+              multiple views. Artwork updates use Canvas's normal render loop. */}
+          {guidedCameraPoint ? <View track={canvasRef} index={1} /> : null}
           {guidedCameraPoint ? <View track={pointPreviewRef} index={2}>
             <GuidedCameraPreview
               point={guidedCameraPoint}

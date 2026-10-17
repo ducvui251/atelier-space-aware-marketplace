@@ -70,6 +70,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshCart = React.useCallback(async () => {
+    if (currentUser?.role !== "buyer") {
+      setCartItems([]);
+      setCartLoading(false);
+      return;
+    }
     setCartLoading(true);
     try {
       const result = await apiFetch<{ items: Artwork[]; total: number }>("/api/cart");
@@ -79,7 +84,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setCartLoading(false);
     }
-  }, []);
+  }, [currentUser?.role]);
 
   const refreshSaved = React.useCallback(async () => {
     setSavedLoading(true);
@@ -119,7 +124,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     refreshFollows();
     // Only re-run when the signed-in user actually changes, not on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, currentUser?.id]);
+  }, [ready, currentUser?.id, currentUser?.role]);
 
   const login = React.useCallback(
     async (email: string, password: string): Promise<ActionResult> => {

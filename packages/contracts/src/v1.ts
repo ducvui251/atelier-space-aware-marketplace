@@ -563,7 +563,7 @@ export const CreatePlacementRequestSchema = z.object({
 // Status starts at "draft" on create; only the update route can change it.
 
 const exhibitionCreatorTypeSchema = z.enum(["artist", "admin"]);
-const exhibitionStatusSchema = z.enum(["draft", "published", "archived"]);
+const exhibitionStatusSchema = z.enum(["draft", "artists", "published", "archived"]);
 const exhibitionSlugSchema = z
   .string()
   .trim()
@@ -775,6 +775,8 @@ export const ExhibitionSceneDocumentSchema = z.object({
 });
 
 export const CreateExhibitionRequestSchema = z.object({
+  type: z.enum(["individual", "public"]).optional(),
+  themeStyle: z.string().trim().min(1).max(100).optional(),
   creatorType: exhibitionCreatorTypeSchema,
   creatorId: z.string().uuid(),
   title: z.string().trim().min(1),
@@ -789,7 +791,14 @@ export const CreateExhibitionRequestSchema = z.object({
   featured: z.boolean().optional(),
 });
 
+export const ExhibitionContributionRequestSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("place"), wallPlacement: z.object({ wallId: z.string().min(1).max(200), along: z.number().finite(), height: z.number().finite(), side: z.enum(["front", "back"]) }).optional(), slotId: z.string().min(1).max(200), artworkId: z.string().uuid(), placementId: z.string().uuid().optional() }),
+  z.object({ action: z.literal("withdraw"), placementId: z.string().uuid() }),
+  z.object({ action: z.literal("remove"), placementId: z.string().uuid(), reasonCode: z.enum(["UNSUITABLE_POSITION", "UNSUITABLE_ARTWORK"]), note: z.string().trim().max(2000).optional() }),
+]);
+
 export const UpdateExhibitionRequestSchema = z.object({
+  themeStyle: z.string().trim().min(1).max(100).optional(),
   requesterId: z.string().uuid(),
   requesterRole: exhibitionCreatorTypeSchema,
   title: z.string().trim().min(1).optional(),
@@ -841,6 +850,8 @@ export const UpdateExhibitionPlacementRequestSchema = z.object({
 export const EXHIBITION_BUILDER_ROOM_TEMPLATE_ID = "white-cube" as const;
 
 export const CreateExhibitionBuilderRequestSchema = z.object({
+  type: z.enum(["individual", "public"]).optional(),
+  themeStyle: z.string().trim().min(1).max(100).optional(),
   title: z.string().trim().min(1).max(120),
   slug: exhibitionSlugSchema,
   description: z.string().trim().max(2000).optional(),
@@ -853,6 +864,7 @@ export const CreateExhibitionBuilderRequestSchema = z.object({
 }).strict();
 
 export const UpdateExhibitionBuilderRequestSchema = z.object({
+  themeStyle: z.string().trim().min(1).max(100).optional(),
   title: z.string().trim().min(1).max(120).optional(),
   slug: exhibitionSlugSchema.optional(),
   description: z.string().trim().max(2000).optional(),

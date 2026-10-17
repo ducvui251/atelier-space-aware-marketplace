@@ -7,6 +7,11 @@ const exhibition = { id: "exhibition", roomTemplateId: "gallery-3-fitz-favourite
 const catalog = FITZ_MODEL_ARTWORKS.map(([sourceKey], index) => ({ sourceKey, artwork: { id: `local-${index}`, verificationStatus: "verified" } as Artwork }));
 
 describe("embedded Fitz artwork links", () => {
+  it("keeps public exhibitions empty and excludes premade artwork from thumbnails", () => {
+    const publicExhibition = { ...exhibition, type: "public" as const, artworkCount: 0 };
+    expect(linkPremadeModelArtworks(publicExhibition, [], catalog)).toEqual([]);
+    expect(premadeExhibitionPreview(publicExhibition, catalog, [])).toEqual(publicExhibition);
+  });
   it.each([['the-picture-gallery', 'hallwyl', 110], ['sbhs-art-gallery', 'sbhs', 86]])("links all %s paintings by stable slot keys", (roomTemplateId, source, count) => {
     const gallery = { ...exhibition, roomTemplateId, artworkCount: 0 };
     const records = Array.from({ length: Number(count) }, (_, index) => ({ sourceKey: `${source}:slot-${index}`, artwork: { id: `remote-${index}`, verificationStatus: 'verified' } as Artwork }));

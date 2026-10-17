@@ -28,3 +28,19 @@ it("keeps exploration blocked when an exhibition asset fails", () => {
   for (let i = 0; i < 10; i++) mocks.frame!();
   expect(onReady).not.toHaveBeenCalled();
 });
+
+it("does not reveal an empty scene before the saved artworks arrive", () => {
+  const onReady = vi.fn();
+  mocks.progress = { active: false, errors: [] };
+  SceneReady({ onReady, dataReady: false });
+  for (let i = 0; i < 30; i++) mocks.frame!();
+  expect(onReady).not.toHaveBeenCalled();
+});
+
+it("does not complete strict loading when a painting texture fails", () => {
+  const onReady = vi.fn();
+  mocks.progress = { active: false, errors: ["/_next/image?url=painting"] };
+  SceneReady({ onReady, requireAllImages: true });
+  for (let i = 0; i < 30; i++) mocks.frame!();
+  expect(onReady).not.toHaveBeenCalled();
+});

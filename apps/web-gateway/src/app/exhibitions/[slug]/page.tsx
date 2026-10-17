@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { getExhibitionAudience } from "@/lib/server/exhibition-access";
+import { canViewExhibition } from "@atelier/contracts";
 import type { Artwork } from "@atelier/contracts";
 import { ExhibitionLandingClient } from "@/components/exhibitions/ExhibitionLandingClient";
 import { findExhibitionBySlug, listExhibitionPlacements } from "@/lib/gateway/clients/exhibition.client";
@@ -18,7 +20,7 @@ export const dynamic = "force-dynamic";
 
 async function loadPublishedExhibition(slug: string) {
   const exhibition = await findExhibitionBySlug(slug);
-  if (!exhibition || exhibition.status !== "published") return null;
+  if (!exhibition || !canViewExhibition(exhibition, await getExhibitionAudience()) || !["artists", "published"].includes(exhibition.status)) return null;
   return exhibition;
 }
 
@@ -49,12 +51,12 @@ export default async function ExhibitionPage({ params, searchParams }: Exhibitio
   }));
   const placedArtworks: PlacedArtwork[] = placements
     .map((placement, index) => ({ placement, artwork: artworks[index] }))
-    .filter((entry): entry is { placement: (typeof placements)[number]; artwork: Artwork } => entry.artwork !== null);
+    .filter((entry): entry is { placement: (typeof placements)[number]; artwork: Artwork } => entry.artwork !== null && entry.artwork.verificationStatus === "verified");
 
   const creator = exhibition.creatorType === "admin" ? null : await findArtist(exhibition.creatorId).catch(() => null);
   const creatorName = exhibition.creatorType === "admin" ? "Atelier" : (creator?.displayName ?? "An Atelier artist");
 
   const linkedArtworks = linkPremadeModelArtworks(exhibition, placedArtworks,
     PREMADE_MODEL_ARTWORKS[exhibition.roomTemplateId] ? await listPremadeArtworks().catch(() => []) : [], placements);
-  return <ExhibitionLandingClient exhibition={exhibition} creatorName={creatorName} placedArtworks={linkedArtworks} focusArtworkId={typeof artwork === "string" ? artwork : undefined} enter={enter} />;
+  return <ExhibitionLandingClient key={exhibition.id} exhibition={exhibition} placements={placements} creatorName={creatorName} placedArtworks={linkedArtworks} focusArtworkId={typeof artwork === "string" ? artwork : undefined} enter={enter} />;
 }

@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 const HINT_VISIBLE_MS = 5000;
 
 interface ExhibitionViewerProps {
+  publicExhibition?: boolean;
   scene?: ExhibitionSceneDocument;
   viewerSpawn?: ExhibitionViewerSpawn;
   title: string;
@@ -36,7 +37,7 @@ interface ExhibitionViewerProps {
   onExit: () => void;
 }
 
-export function ExhibitionViewer({ scene, viewerSpawn, title, roomTemplateId, roomWidth, roomDepth, levelElevation, levelId, wallColor, wallSegments, doors, windows, stairs, style, imagePlacements, guidedPaths = [], placedArtworks, onExit }: ExhibitionViewerProps) {
+export function ExhibitionViewer({ publicExhibition, scene, viewerSpawn, title, roomTemplateId, roomWidth, roomDepth, levelElevation, levelId, wallColor, wallSegments, doors, windows, stairs, style, imagePlacements, guidedPaths = [], placedArtworks, onExit }: ExhibitionViewerProps) {
   const errorBaseline = useRef(countFatalLoadErrors(useProgress.getState().errors));
   const [loadFailed, setLoadFailed] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
@@ -123,6 +124,7 @@ export function ExhibitionViewer({ scene, viewerSpawn, title, roomTemplateId, ro
       <SpatialCanvas cameraPosition={[viewerSpawn?.position[0] ?? 0, (levelElevation ?? 0) + (viewerSpawn?.cameraHeight ?? 1.6), viewerSpawn?.position[1] ?? 2.5]}>
         <Suspense fallback={null}>
         <ExhibitionLiveScene
+          publicExhibition={publicExhibition}
           scene={scene}
           ready={exploreReady}
           viewerSpawn={viewerSpawn}

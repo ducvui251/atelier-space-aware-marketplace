@@ -13,6 +13,7 @@ import { serverStageMode, stageStore } from "@/lib/stage/stage-store";
 export function SiteChrome({ header, footer, children }: { header: React.ReactNode; footer: React.ReactNode; children: React.ReactNode }) {
   const pathname = usePathname();
   const mode = useSyncExternalStore(stageStore.subscribe, stageStore.get, serverStageMode);
+  if (pathname.startsWith("/exhibitions/contribute/")) return <>{children}</>;
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return <>{children}</>;
   const isStage = roomIndexForPath(pathname) !== null;
   const landing = isGlassLanding(pathname); // an exhibition page: glass theme on its own photo, no hero and no walk

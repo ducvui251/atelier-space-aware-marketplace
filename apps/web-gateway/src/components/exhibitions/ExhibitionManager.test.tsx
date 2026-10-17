@@ -14,7 +14,7 @@ vi.mock("react", async (original) => ({
   useState: (value: unknown) => [value, vi.fn()],
 }));
 vi.mock("@/lib/client/api", () => ({ apiFetch: mocks.apiFetch, ApiError: Error }));
-vi.mock("@/lib/client/hooks", () => ({ useApiResource: () => ({ data: { items: [] }, loading: false, refresh: vi.fn() }) }));
+vi.mock("@/lib/client/hooks", () => ({ useAuth: () => ({ currentUser: { role: "artist" } }), useApiResource: () => ({ data: { items: [] }, loading: false, refresh: vi.fn() }) }));
 
 import { ExhibitionManager } from "./ExhibitionManager";
 

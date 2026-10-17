@@ -42,6 +42,10 @@ export async function GET(request: NextRequest) {
 
   const items: AdminNotification[] = visible.map((n) => {
     const base = { id: n.id, type: n.type, createdAt: n.createdAt, ...(n.readAt ? { readAt: n.readAt } : {}) };
+    if (n.type === "exhibition_artwork_removed") {
+      const reason = n.data.reasonCode === "UNSUITABLE_POSITION" ? "Vị trí không phù hợp" : "Tranh không phù hợp";
+      return { ...base, title: `Tranh đã được gỡ: ${String(n.data.artworkTitle)}`, body: `${String(n.data.exhibitionTitle)} · ${String(n.data.slotId)} · ${reason}. ${n.data.note ? String(n.data.note) + ". " : ""}${String(n.data.guidance)}`, link: `/exhibitions/manage/${String(n.data.exhibitionId)}` };
+    }
     if (n.type === "new_follower") {
       return { ...base, title: `${nameById.get(String(n.data.buyerId)) ?? "Someone"} started following you`, link: "/artist/analytics" };
     }

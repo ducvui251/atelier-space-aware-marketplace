@@ -138,6 +138,11 @@ createServiceServer({ name: "admin", version: "v1", port: getPort("ADMIN_PORT", 
  * genuinely paid order).
  */
 async function handleAdminEvent(event: ConsumedEvent, client: PoolClient): Promise<void> {
+  if (event.type === "ExhibitionFilled") {
+    const data = event.payload as { exhibitionId: string; title: string };
+    await insertNotification({ type: "ExhibitionFilled", title: "Exhibition đã đầy", body: `${data.title}: tất cả vị trí đã có tranh, vui lòng rà soát.`, link: "/admin/exhibitions" }, client);
+    return;
+  }
   if (event.type === "OrderCreated") {
     const created = OrderCreatedPayloadSchema.safeParse(event.payload);
     if (created.success) await upsertOrderFeedCreated(created.data, client);
@@ -194,7 +199,7 @@ if (process.env.EVENT_BROKER_URL) {
     brokerUrl: process.env.EVENT_BROKER_URL,
     exchange: process.env.EVENT_EXCHANGE ?? "atelier.events.v1",
     queue: "atelier.admin.v1",
-    routingKeys: ["order.created", "payment.succeeded", "payment.failed", "order.shipped", "artwork.published", "artwork.resubmitted"],
+    routingKeys: ["order.created", "payment.succeeded", "payment.failed", "order.shipped", "artwork.published", "artwork.resubmitted", "exhibition.filled"],
     dedupSchema: "admin",
     handler: handleAdminEvent,
   }).catch(() => undefined);

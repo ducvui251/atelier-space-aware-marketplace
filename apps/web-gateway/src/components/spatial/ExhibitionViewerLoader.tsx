@@ -12,6 +12,7 @@ const ExhibitionViewer = dynamic(
 );
 
 interface ExhibitionViewerLoaderProps {
+  publicExhibition?: boolean;
   scene?: ExhibitionSceneDocument;
   viewerSpawn?: ExhibitionViewerSpawn;
   title: string;

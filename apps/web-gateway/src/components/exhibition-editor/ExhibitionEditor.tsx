@@ -1,12 +1,16 @@
 "use client";
 
-import { GALLERY_ARTWORK_SLOTS } from "@atelier/contracts";
+import { FitzPaintingModeContext } from "../spatial/fitz-painting-mode";
+import { GroupExhibitionSettings } from "../exhibitions/GroupExhibitionSettings";
+import { useLiveExhibition } from "../exhibitions/use-live-exhibition";
+import { groupSlotWallId, GALLERY_ARTWORK_SLOTS } from "@atelier/contracts";
 
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
+import * as PublishMenu from "@radix-ui/react-dropdown-menu";
 import type { ThreeEvent } from "@react-three/fiber";
 import { ArrowLeft, Box, Brush, CirclePlus, ExternalLink, Eye, Grid2X2, Plus, Redo2, Rocket, Route, Save, Trash2, Undo2, X } from "lucide-react";
 import { getViewerSpawnError, DEFAULT_GUIDED_CAMERA_HEIGHT, EXHIBITION_BUILDER_ROOM_TEMPLATE_ID, IMAGE_UPLOAD_ALLOWED_MIME_TYPES, IMAGE_UPLOAD_MAX_BYTES, type Artwork, type Exhibition, type ExhibitionDoorType, type ExhibitionPlacement, type ExhibitionRoomTemplateId, type ExhibitionSceneDocument, type ExhibitionSceneDoor, type ExhibitionSceneGuidedPath, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneLevel, type ExhibitionSceneStair, type ExhibitionSceneStairType, type ExhibitionSceneStyle, type ExhibitionSceneWall, type ExhibitionSceneWindow, type ExhibitionSceneWindowType, type ExhibitionSurfaceMaterial, type ExhibitionViewerSpawn, type SceneWall } from "@atelier/contracts";
@@ -237,9 +241,19 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
   const [guidedHeightPreview, setGuidedHeightPreview] = useState<{ pointId: string; height: number } | null>(null);
   const cameraPoseRef = useRef<EditorCameraPose | null>(null);
   const sharedPlacementsResource = useApiResource<{ items: ExhibitionPlacement[]; total: number }>(
-    activeStep === 2 ? null : `/api/exhibitions/${encodeURIComponent(id)}/placements`,
+    activeStep === 2 && exhibition?.type !== "public" ? null : `/api/exhibitions/${encodeURIComponent(id)}/placements`,
   );
-  const sharedArtworksResource = useApiResource<{ items: Artwork[]; total: number }>(activeStep === 2 ? null : "/api/exhibitions/artworks");
+  const sharedArtworksResource = useApiResource<{ items: Artwork[]; total: number }>(activeStep === 2 && exhibition?.type !== "public" ? null : "/api/exhibitions/artworks");
+  const { snapshot: liveSnapshot } = useLiveExhibition(id, exhibition?.type === "public", {
+    status: exhibition?.status ?? "draft", placements: sharedPlacementsResource.data?.items ?? [], placedArtworks: [],
+  });
+  useEffect(() => {
+    if (exhibition?.type !== "public") return;
+    sharedPlacementsResource.refresh();
+    sharedArtworksResource.refresh();
+    // Refresh the viewport resources only when the live server revision changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveSnapshot]);
 
   useEffect(() => {
     let cancelled = false;
@@ -256,6 +270,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
         setSavedScene(scene);
         setExhibitionTitle(loaded.title);
         setExhibition(loaded);
+        if (loaded.type === "public" && loaded.firstPublishedAt) setActiveStep(4);
         setDefineSpaceMode(getExhibitionRoomOption(loaded.roomTemplateId)?.modelFile ? "premade" : "custom");
       })
       .catch((loadError: unknown) => {
@@ -343,7 +358,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
             <ArtworkMesh
               key={placement.id}
               wallId={placement.wallId}
-              position={[placement.positionX, (elevationByWallId.get(placement.wallId ?? "") ?? activeLevel?.elevation ?? 0) + placement.positionY, placement.positionZ]}
+              position={[placement.positionX, (elevationByWallId.get(groupSlotWallId(placement.wallId) ?? "") ?? activeLevel?.elevation ?? 0) + placement.positionY, placement.positionZ]}
               rotation={[
                 (placement.rotationX * Math.PI) / 180,
                 (placement.rotationY * Math.PI) / 180,
@@ -466,6 +481,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
   }
 
   const saveScene = useCallback(async (sceneOverride = state.scene): Promise<boolean> => {
+    if (exhibition?.type === "public" && exhibition.firstPublishedAt) return true;
     setBusy(true);
     setError(null);
     setSavedMessage(null);
@@ -486,7 +502,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
     } finally {
       setBusy(false);
     }
-  }, [id, state.scene]);
+  }, [id, state.scene, exhibition]);
 
   useEffect(() => {
     if (loading || busy || state.dragStartScene || !dirty || failedAutoSaveScene.current === state.scene) return;
@@ -571,6 +587,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
 
   async function selectWorkflowStep(step: number) {
     if (step === activeStep || busy) return;
+    if (exhibition?.type === "public" && exhibition.firstPublishedAt && step !== 2 && step !== 4) { setError("Group exhibition layout is locked after opening for artists. You can manage contributions and publishing."); return; }
     if (dirty && !(await saveScene())) return;
     setSelectedStructure(null);
     setSpawnSelected(false);
@@ -786,6 +803,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
         </div>
       </header>
 
+      <FitzPaintingModeContext.Provider value={exhibition?.type === "public"}>
       <SharedEditorLayout previewMode={previewMode} onExitPreview={() => setPreviewMode(false)}>
       {activeStep === 0 ? (
         <ExhibitionEditorStepLayout
@@ -1047,7 +1065,36 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
           />
         ) : null
       ) : activeStep === 2 ? (
-        activeLevel ? (
+        exhibition?.type === "public" && activeLevel ? (
+          <ExhibitionEditorStepLayout
+            workflowNavigation={<WorkflowNavigation activeStep={activeStep} busy={busy} onSelect={(step) => void selectWorkflowStep(step)} />}
+            canvas={null}
+            viewport={<ExhibitionEditorViewport
+              level={activeLevel}
+              scene={state.scene}
+              sceneContent={sharedArtworkContent}
+              walls={activeWalls}
+              doors={activeDoors}
+              windows={activeWindows}
+              stairs={activeStairs}
+              roofLoops={allRoofLoops}
+              showCeilings={false}
+              roomTemplateId={exhibition.roomTemplateId}
+              style={sceneStyle}
+              readOnly
+              cameraPoseRef={cameraPoseRef}
+              selectedWallId={null}
+              onSelectWall={() => undefined}
+              onGroundPointerDown={() => false}
+              onGroundPointerUp={() => undefined}
+              onGroundPointerCancel={() => undefined}
+              onBeginWallEndpointDrag={() => undefined}
+              onMoveWallEndpoint={() => undefined}
+              onEndWallEndpointDrag={() => undefined}
+            />}>
+            <GroupExhibitionSettings key={exhibition.id} exhibition={exhibition} onChanged={setExhibition} onContributionsChanged={sharedPlacementsResource.refresh} />
+          </ExhibitionEditorStepLayout>
+        ) : activeLevel ? (
           <AddContentStep
               previewMode={previewMode}
               workflowNavigation={<WorkflowNavigation activeStep={activeStep} busy={busy} onSelect={(step) => void selectWorkflowStep(step)} />}
@@ -1178,6 +1225,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
         </div>
       )}
       </SharedEditorLayout>
+      </FitzPaintingModeContext.Provider>
       {selectedPremadeModel || confirmingCustomReplacement ? (
         <DialogPrimitive.Root
           open
@@ -1466,7 +1514,7 @@ function PublishStep({ spawnError, exhibition, artworkCount, onPublished }: { sp
     setError(null);
     setMessage(null);
     try {
-      if (patch.status === "published" && spawnError) throw new Error(spawnError);
+      if ((patch.status === "published" || patch.status === "artists") && spawnError) throw new Error(spawnError);
       const updated = await apiFetch<Exhibition>(`/api/exhibitions/${encodeURIComponent(exhibition!.id)}`, {
         method: "PATCH",
         body: JSON.stringify(patch),
@@ -1488,7 +1536,7 @@ function PublishStep({ spawnError, exhibition, artworkCount, onPublished }: { sp
           <h2 className="font-medium text-foreground">Publish & Share</h2>
           <p className="mt-1 text-caption text-muted-foreground">{roomName} room · {artworkCount} artwork{artworkCount === 1 ? "" : "s"}</p>
         </div>
-        <Badge variant="outline" className="capitalize">{exhibition.status}</Badge>
+        <Badge variant="outline" className="capitalize">{exhibition.status === "artists" ? "Open for Artists" : exhibition.status}</Badge>
       </div>
 
       <label className="grid gap-1.5 text-caption font-medium text-foreground">
@@ -1528,7 +1576,23 @@ function PublishStep({ spawnError, exhibition, artworkCount, onPublished }: { sp
         >
           Save details
         </Button>
-        {exhibition.status === "draft" ? (
+        {exhibition.type === "public" ? (
+          <PublishMenu.Root>
+            <PublishMenu.Trigger asChild>
+              <Button disabled={busy || !title.trim() || !slug}>{busy ? "Publishing…" : "Publish"}</Button>
+            </PublishMenu.Trigger>
+            <PublishMenu.Portal>
+              <PublishMenu.Content side="top" align="end" sideOffset={8} collisionPadding={12} aria-label="Publish audience" className="z-[150] min-w-48 rounded-lg border border-border bg-surface p-1.5 text-foreground shadow-xl">
+                {([{ status: "artists", label: "Open for Artists" }, { status: "published", label: "Open for Everyone" }] as const).map(option => (
+                  <PublishMenu.Item key={option.status} disabled={busy || exhibition.status === option.status} onSelect={() => void save({ title: title.trim(), slug, description, status: option.status }, option.status === "artists" ? "Exhibition opened for artists." : "Exhibition opened for everyone.")} className="cursor-pointer rounded-md px-3 py-2 text-sm outline-none data-[highlighted]:bg-muted data-[disabled]:cursor-default data-[disabled]:opacity-50">
+                    {option.label}{exhibition.status === option.status ? " ✓" : ""}
+                  </PublishMenu.Item>
+                ))}
+                <PublishMenu.Arrow className="fill-surface" />
+              </PublishMenu.Content>
+            </PublishMenu.Portal>
+          </PublishMenu.Root>
+        ) : exhibition.status === "draft" ? (
           <Button disabled={busy || !title.trim() || !slug} onClick={() => void save({ title: title.trim(), slug, description, status: "published" }, "Exhibition published.")}>Publish</Button>
         ) : exhibition.status === "published" ? (
           <>

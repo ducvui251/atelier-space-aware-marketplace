@@ -1,5 +1,7 @@
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import { requestInternalService } from "@atelier/config/service-client";
+import { consumeEvents } from "@atelier/events";
+import { query } from "@atelier/persistence";
 import { ArtistArtworkViewsQuerySchema, ArtistArtworkViewsResponseSchema, ArtworkViewLogQuerySchema, ArtworkViewLogResponseSchema, ArtistFollowersQuerySchema, ArtistFollowersResponseSchema, ArtworkPublishedNotifyRequestSchema, NotificationListResponseSchema, NotificationReadRequestSchema, NotificationRecipientSchema, ArtistAudienceQuerySchema, ArtworkViewRequestSchema, RecordArtworkViewResponseSchema, ToggleFollowRequestSchema, ToggleSavedRequestSchema, parseBody, type Artwork } from "@atelier/contracts";
 import { ping } from "@atelier/persistence";
 import { health } from "./health.ts";
@@ -129,3 +131,15 @@ async function ready() {
 }
 
 createServiceServer({ name: "recommendation", version: "v1", port: getPort("RECOMMENDATION_PORT", 4105), health, ready, routes, internalToken: process.env.ATELIER_INTERNAL_SERVICE_TOKEN }).listen(getPort("RECOMMENDATION_PORT", 4105));
+if (process.env.EVENT_BROKER_URL) consumeEvents({
+  brokerUrl: process.env.EVENT_BROKER_URL,
+  exchange: process.env.EVENT_EXCHANGE ?? "atelier.events.v1",
+  queue: "atelier.recommendation.exhibitions.v1",
+  routingKeys: ["exhibition.artwork.removed"],
+  dedupSchema: "recommendation",
+  handler: async (event, client) => {
+    if (event.type !== "ExhibitionArtworkRemoved") return;
+    const data = event.payload as { artistId: string };
+    await query(`insert into recommendation.notifications(recipient_kind,recipient_id,type,data,dedupe_key) values('artist',$1::uuid,'exhibition_artwork_removed',$2::jsonb,$3) on conflict do nothing`, [data.artistId,JSON.stringify(event.payload),event.id],client);
+  },
+}).catch(() => undefined);
