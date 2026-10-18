@@ -26,7 +26,7 @@ export function SaveButton({ saved, disabled = false, onToggle, className }: Sav
         "focus-ring absolute right-3 top-3 flex size-9 items-center justify-center rounded-full bg-on-image/80 shadow-xs backdrop-blur-sm transition-opacity duration-normal",
         "disabled:pointer-events-none disabled:opacity-50",
         saved
-          ? "text-destructive opacity-100"
+          ? "text-danger-on-image opacity-100"
           : "text-ink opacity-0 hover:bg-on-image focus-visible:opacity-100 group-hover:opacity-100",
         className,
       )}

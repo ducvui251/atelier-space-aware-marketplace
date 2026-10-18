@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import type { Artwork } from "@/types";
-import { cn } from "@/lib/utils";
+import { cn, loginHref } from "@/lib/utils";
 import { artworkAspect } from "@/lib/artwork-aspect";
 import { useAppState, useSaved } from "@/lib/client/hooks";
 import { buttonVariants } from "@/components/ui/button";
@@ -30,7 +30,7 @@ export function ArtworkCard({ artwork, priority, className, explore }: ArtworkCa
 
   function handleSaveToggle() {
     if (!currentUser) {
-      router.push("/login");
+      router.push(loginHref(location.pathname + location.search));
       return;
     }
     toggleSaved(live.id);

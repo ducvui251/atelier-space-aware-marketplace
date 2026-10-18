@@ -122,24 +122,20 @@ export function ArtistAvatarUpload({ currentImageUrl = "", onUploaded }: ArtistA
   const errorId = `${inputId}-error`;
 
   return (
-    <section aria-labelledby={`${inputId}-title`} className="flex flex-col gap-3">
-      <div>
-        <h2 id={`${inputId}-title`} className="text-label text-foreground">
-          Artist avatar
-        </h2>
-        <p id={hintId} className="mt-1 text-caption text-muted-foreground">
-          JPG, PNG, WEBP, or AVIF. Maximum 5 MB.
-        </p>
-      </div>
+    // the frame as it was before: one big round picture centred in the right column, the button under it
+    <section aria-labelledby={`${inputId}-title`} className="order-first flex flex-col items-center gap-4 lg:order-none lg:h-full lg:justify-center">
+      <h2 id={`${inputId}-title`} className="sr-only">
+        Artist avatar
+      </h2>
 
-      <div className="flex items-center gap-4">
-        <div className="relative size-28 shrink-0 overflow-hidden rounded-full border border-border bg-muted">
+      <div className="flex flex-col items-center gap-4">
+        <div className="relative size-56 shrink-0 overflow-hidden rounded-full border border-border bg-muted shadow-sm sm:size-72 lg:size-96">
           {imageSource ? (
             <Image
               src={imageSource}
               alt="Artist avatar preview"
               fill
-              sizes="112px"
+              sizes="(max-width: 640px) 224px, (max-width: 1024px) 288px, 384px"
               className="object-cover"
               unoptimized
             />
@@ -150,7 +146,7 @@ export function ArtistAvatarUpload({ currentImageUrl = "", onUploaded }: ArtistA
           )}
         </div>
 
-        <div className="flex flex-col items-start gap-2">
+        <div className="flex flex-col items-center gap-2">
           <Button asChild type="button" variant="outline" size="sm" disabled={uploading}>
             <label htmlFor={inputId} className="cursor-pointer">
               {uploading ? "Uploading…" : "Choose image"}
@@ -165,6 +161,9 @@ export function ArtistAvatarUpload({ currentImageUrl = "", onUploaded }: ArtistA
               />
             </label>
           </Button>
+          <p id={hintId} className="text-caption text-muted-foreground">
+            JPG, PNG, WEBP, or AVIF. Maximum 5 MB.
+          </p>
           {uploading ? (
             <p className="text-caption text-muted-foreground" role="status">
               Uploading and saving avatar…

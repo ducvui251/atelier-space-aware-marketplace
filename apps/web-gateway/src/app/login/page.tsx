@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { LoginForm } from "@/components/auth/LoginForm";
+import { safeNextPath } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "Sign in",
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   // Come back to the page that sent the visitor here (e.g. to follow an artist). Same-site paths only.
   const { next } = await searchParams;
-  const redirectTo = next && next.startsWith("/") && !next.startsWith("//") ? next : undefined;
+  const redirectTo = safeNextPath(typeof next === "string" ? next : null) ?? undefined;
   return (
     <PageContainer className="py-16">
       <div className="mx-auto w-full max-w-md">
@@ -24,7 +25,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </div>
         <p className="mt-6 text-body-sm text-muted-foreground">
           New to Atelier?{" "}
-          <Link href="/signup" className="font-medium text-foreground underline underline-offset-4">
+          <Link href={redirectTo ? `/signup?next=${encodeURIComponent(redirectTo)}` : "/signup"}className="font-medium text-foreground underline underline-offset-4">
             Create an account
           </Link>
         </p>

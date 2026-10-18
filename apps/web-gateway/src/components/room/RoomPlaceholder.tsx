@@ -8,7 +8,7 @@ import { Search, Trash2, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { FilterChip } from "@/components/discovery/FilterChip";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { cn, loginHref } from "@/lib/utils";
 import { artworkAspect, layoutWidthPct } from "@/lib/artwork-aspect";
 import { SavedLayoutDialog, type SavedRoomEntry } from "@/components/room/SavedLayoutDialog";
 import { useAuth, useApiResource } from "@/lib/client/hooks";
@@ -120,7 +120,7 @@ export function RoomPlaceholder({ artworks, rooms }: { artworks: Artwork[]; room
 
   async function saveRoom() {
     if (!currentUser) {
-      router.push("/login");
+      router.push(loginHref(location.pathname + location.search));
       return;
     }
     setSaving(true);
@@ -150,7 +150,7 @@ export function RoomPlaceholder({ artworks, rooms }: { artworks: Artwork[]; room
 
   return (
     <div className="mt-8 flex flex-col gap-10">
-      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
         {/* Room canvas */}
         <div
           ref={canvasRef}

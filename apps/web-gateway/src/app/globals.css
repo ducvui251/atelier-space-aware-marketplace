@@ -45,6 +45,7 @@
      (resolved here at :root, so a scope that re-maps --foreground/--surface never reaches --ink/--on-image) ---- */
   --ink: var(--foreground);        /* scrims and dark marks over a picture: dark everywhere */
   --on-image: var(--surface);      /* text and light chips over a picture: white everywhere */
+  --danger-on-image: var(--destructive); /* the saved heart on its white chip over a picture: red everywhere */
   --inverse: var(--background);    /* text on a --foreground fill; the glass turns it to dark ink */
   --selection: var(--accent-soft);
 
@@ -92,6 +93,7 @@
   --color-subdued: var(--subdued);
   --color-ink: var(--ink);
   --color-on-image: var(--on-image);
+  --color-danger-on-image: var(--danger-on-image);
   --color-inverse: var(--inverse);
 
   --color-primary: var(--primary);
@@ -553,6 +555,11 @@
   flex: 1;
   scroll-margin-top: 64px; /* the door button's scroll lands under the header, just past the hero observer's edge */
 }
+/* a live stage's wrapper is dark ink under its photo layers: the frame before a tab page's photo mounts, or before a glass
+   page's backdrop fades in, never shows the paper between two dark pages ("off" keeps the paper) */
+:is([data-stage="hero"], [data-stage="sheet"]) {
+  background-color: var(--glass-ink);
+}
 /* Warm glass: the same components with their tokens swapped, only while the photo is live (never "off", never :root).
    Every value is a --glass-* variable from lib/stage/stage-glass.ts (SiteChrome sets them). */
 :is([data-stage="hero"], [data-stage="sheet"]) :is(.stage-sheet, .stage-footer),
@@ -573,11 +580,19 @@
   --success-soft: var(--glass-success-soft);
   --warning-foreground: var(--glass-warning);
   --warning-soft: var(--glass-warning-soft);
+  /* errors: the paper red is 1.9:1 on the glass, so they read in the (contrast-gated) warning inks */
+  --destructive: var(--glass-warning);
+  --destructive-foreground: var(--glass-warning);
+  --destructive-soft: var(--glass-warning-soft);
   color: var(--glass-text);
 }
 /* a highlight never stacks (an image box and its "No image" placeholder): on paper both are opaque, so nothing changes */
 :is([data-stage="hero"], [data-stage="sheet"]) .stage-sheet .bg-muted .bg-muted {
   background-color: transparent;
+}
+/* a native select's open list (checkout): the browser paints it on white, under the cream text it inherits */
+:is([data-stage="hero"], [data-stage="sheet"]) :is(.stage-sheet, .stage-footer) option {
+  background-color: var(--glass-ink);
 }
 /* cards, chips and panels on a surface token become the glass material (a bg-surface* class, not a hover:bg-surface variant) */
 :is([data-stage="hero"], [data-stage="sheet"]) :is(.stage-sheet, .stage-footer) :is([class^="bg-surface"], [class*=" bg-surface"]) {
@@ -657,9 +672,9 @@ html[data-scrolling] :is([data-stage="hero"], [data-stage="sheet"]) :is(.stage-s
   }
 }
 
-/* an exhibition's landing page: the exhibitions room photo, softened and dimmed, behind the glass page (SiteChrome gives
-   it data-stage="sheet"; the glass tokens come from the sheet theme above) */
-.glass-landing-bg {
+/* a glass page without a walk (an exhibition's landing page, artwork detail, cart, login, ...): a room photo, softened and
+   dimmed, behind it (SiteChrome gives it data-stage="sheet"; the glass tokens come from the sheet theme above) */
+.glass-backdrop {
   position: fixed;
   inset: 0;
   z-index: 0;
@@ -667,14 +682,14 @@ html[data-scrolling] :is([data-stage="hero"], [data-stage="sheet"]) :is(.stage-s
   pointer-events: none;
   background: rgb(var(--glass-dim-rgb));
 }
-.glass-landing-bg img {
+.glass-backdrop img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   filter: blur(var(--glass-photo-blur));
   transform: scale(1.04); /* hides the soft edge the blur leaves */
 }
-.glass-landing-bg::after {
+.glass-backdrop::after {
   content: "";
   position: absolute;
   inset: 0;

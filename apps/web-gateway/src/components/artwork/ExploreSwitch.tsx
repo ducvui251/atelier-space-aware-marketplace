@@ -40,7 +40,7 @@ export function ExploreSwitch({ artwork }: { artwork: Artwork }) {
       >
         <span
           className={cn(
-            "absolute left-0.5 top-0.5 size-4.5 rounded-full bg-background shadow-xs transition-transform duration-normal [transition-timing-function:var(--ease-out)]",
+            "absolute left-0.5 top-0.5 size-4.5 rounded-full bg-primary-foreground shadow-xs transition-transform duration-normal [transition-timing-function:var(--ease-out)]",
             checked && "translate-x-4",
           )}
         />

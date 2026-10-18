@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Lock } from "lucide-react";
 import type { UserRole } from "@/types";
 import { useAuth } from "@/lib/client/hooks";
+import { loginHref } from "@/lib/utils";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
@@ -16,6 +18,7 @@ interface RequireRoleProps {
 
 export function RequireRole({ role, children, loadingFallback }: RequireRoleProps) {
   const { currentUser, ready } = useAuth();
+  const pathname = usePathname();
   const roles = Array.isArray(role) ? role : [role];
 
   if (!ready) return <>{loadingFallback ?? null}</>;
@@ -29,7 +32,7 @@ export function RequireRole({ role, children, loadingFallback }: RequireRoleProp
           description="Sign in to continue to this area."
           action={
             <Button asChild>
-              <Link href="/login">Sign in</Link>
+              <Link href={loginHref(pathname + (typeof window === "undefined" ? "" : window.location.search))}>Sign in</Link>
             </Button>
           }
         />

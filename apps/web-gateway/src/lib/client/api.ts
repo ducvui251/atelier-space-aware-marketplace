@@ -19,3 +19,13 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   }
   return body as T;
 }
+
+/** For a form's request: null when it went through, else the message to show. Never rejects. */
+export async function requestError(request: Promise<unknown>, fallback: string): Promise<string | null> {
+  try {
+    await request;
+    return null;
+  } catch (error) {
+    return error instanceof ApiError ? error.message : fallback;
+  }
+}

@@ -13,7 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn, formatPrice } from "@/lib/utils";
 import { useApiResource } from "@/lib/client/hooks";
-import { apiFetch } from "@/lib/client/api";
+import { apiFetch, requestError } from "@/lib/client/api";
 import { TrackingPanel } from "@/components/orders/TrackingPanel";
 import type { Artwork, Order, Shipment } from "@/types";
 
@@ -23,6 +23,8 @@ function ReviewForm({ orderId }: { orderId: string }) {
   const [rating, setRating] = React.useState(5);
   const [comment, setComment] = React.useState("");
   const [submitted, setSubmitted] = React.useState(false);
+  const [submitting, setSubmitting] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
 
   if (submitted) {
     return <p className="text-caption text-success-foreground">Thanks for your review!</p>;
@@ -42,7 +44,7 @@ function ReviewForm({ orderId }: { orderId: string }) {
             <Star
               className={cn(
                 "size-5",
-                value <= rating ? "fill-warning text-warning" : "text-border-strong",
+                value <= rating ? "fill-warning text-warning" : "text-subdued",
               )}
             />
           </button>
@@ -53,21 +55,33 @@ function ReviewForm({ orderId }: { orderId: string }) {
         onChange={(e) => setComment(e.target.value)}
         rows={2}
         placeholder="Your comment (optional)"
-        className="focus-ring w-full rounded-md border border-border bg-surface px-3 py-2 text-body-sm text-foreground"
+        className="focus-ring w-full rounded-md border border-border bg-surface px-3 py-2 text-body-sm text-foreground placeholder:text-subdued"
       />
       <Button
         size="sm"
         className="w-fit"
+        disabled={submitting}
         onClick={async () => {
-          await apiFetch(`/api/orders/${encodeURIComponent(orderId)}/reviews`, {
-            method: "POST",
-            body: JSON.stringify({ rating, comment: comment || undefined }),
-          });
-          setSubmitted(true);
+          if (submitting) return;
+          setSubmitting(true);
+          try {
+            const failed = await requestError(
+              apiFetch(`/api/orders/${encodeURIComponent(orderId)}/reviews`, {
+                method: "POST",
+                body: JSON.stringify({ rating, comment: comment || undefined }),
+              }),
+              "Couldn't send your review. Please try again.",
+            );
+            setError(failed);
+            if (!failed) setSubmitted(true);
+          } finally {
+            setSubmitting(false);
+          }
         }}
       >
-        Submit review
+        {submitting ? "Submitting…" : "Submit review"}
       </Button>
+      {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
     </div>
   );
 }
@@ -76,9 +90,11 @@ function ComplaintForm({ orderId }: { orderId: string }) {
   const [reason, setReason] = React.useState("");
   const [open, setOpen] = React.useState(false);
   const [submitted, setSubmitted] = React.useState(false);
+  const [submitting, setSubmitting] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
 
   if (submitted) {
-    return <p className="text-caption text-warning-foreground">Your report has been submitted — our support team will follow up.</p>;
+    return <p className="text-caption text-success-foreground">Your report has been submitted — our support team will follow up.</p>;
   }
 
   if (!open) {
@@ -90,29 +106,40 @@ function ComplaintForm({ orderId }: { orderId: string }) {
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex w-full flex-col gap-2">
       <textarea
         value={reason}
         onChange={(e) => setReason(e.target.value)}
         rows={2}
         placeholder="Describe the problem (late, lost, damaged…)"
-        className="focus-ring w-full rounded-md border border-border bg-surface px-3 py-2 text-body-sm text-foreground"
+        className="focus-ring w-full rounded-md border border-border bg-surface px-3 py-2 text-body-sm text-foreground placeholder:text-subdued"
       />
       <Button
         size="sm"
         variant="outline"
         className="w-fit"
-        disabled={!reason.trim()}
+        disabled={!reason.trim() || submitting}
         onClick={async () => {
-          await apiFetch(`/api/orders/${encodeURIComponent(orderId)}/complaints`, {
-            method: "POST",
-            body: JSON.stringify({ reason: reason.trim() }),
-          });
-          setSubmitted(true);
+          if (submitting) return;
+          setSubmitting(true);
+          try {
+            const failed = await requestError(
+              apiFetch(`/api/orders/${encodeURIComponent(orderId)}/complaints`, {
+                method: "POST",
+                body: JSON.stringify({ reason: reason.trim() }),
+              }),
+              "Couldn't send the report. Please try again.",
+            );
+            setError(failed);
+            if (!failed) setSubmitted(true);
+          } finally {
+            setSubmitting(false);
+          }
         }}
       >
-        Submit report
+        {submitting ? "Submitting…" : "Submit report"}
       </Button>
+      {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
     </div>
   );
 }
@@ -121,26 +148,27 @@ function OrderRow({ order, onChanged }: { order: BuyerOrder; onChanged: () => vo
   const { data: artwork } = useApiResource<Artwork>(`/api/artworks/${encodeURIComponent(order.artworkId)}`);
   const [confirming, setConfirming] = React.useState(false);
   const [resuming, setResuming] = React.useState(false);
-  const [resumeError, setResumeError] = React.useState<string | null>(null);
+  const [actionError, setActionError] = React.useState<string | null>(null);
 
   async function confirmReceived() {
     setConfirming(true);
-    try {
-      await apiFetch(`/api/orders/${encodeURIComponent(order.id)}/confirm-received`, { method: "POST" });
-      onChanged();
-    } finally {
-      setConfirming(false);
-    }
+    const failed = await requestError(
+      apiFetch(`/api/orders/${encodeURIComponent(order.id)}/confirm-received`, { method: "POST" }),
+      "Couldn't mark the order as received. Please try again.",
+    );
+    setConfirming(false);
+    setActionError(failed);
+    if (!failed) onChanged();
   }
 
   async function continueCheckout() {
     setResuming(true);
-    setResumeError(null);
+    setActionError(null);
     try {
       const { checkoutUrl } = await apiFetch<{ checkoutUrl: string }>(`/api/orders/${encodeURIComponent(order.id)}/resume-checkout`);
       window.location.href = checkoutUrl;
     } catch {
-      setResumeError("This checkout link has expired. Start a new purchase to try again.");
+      setActionError("This checkout link has expired. Start a new purchase to try again.");
       setResuming(false);
     }
   }
@@ -195,7 +223,7 @@ function OrderRow({ order, onChanged }: { order: BuyerOrder; onChanged: () => vo
         ) : null}
         {order.status === "shipped" || order.status === "completed" ? <ComplaintForm orderId={order.id} /> : null}
       </div>
-      {resumeError ? <p role="alert" className="mt-2 text-caption text-destructive">{resumeError}</p> : null}
+      {actionError ? <p role="alert" className="mt-2 text-caption text-destructive">{actionError}</p> : null}
 
       {order.status === "completed" ? (
         <div className="mt-4 border-t border-border pt-4">

@@ -36,7 +36,7 @@ export default async function CollectionDetailPage({ params }: CollectionDetailP
     <>
       <div className="relative h-[38vh] min-h-[280px] w-full overflow-hidden bg-muted">
         <ArtworkImage src={collection.imageUrl} alt={collection.title} fill priority className="object-cover" />
-        <div className="absolute inset-0 bg-gradient-to-t from-foreground/60 via-foreground/10 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-ink/60 via-ink/10 to-transparent" />
       </div>
 
       <PageContainer className="py-10">

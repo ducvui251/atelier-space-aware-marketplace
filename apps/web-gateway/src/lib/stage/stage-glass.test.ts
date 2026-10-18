@@ -93,6 +93,13 @@ describe("single source of the glass", () => {
     expect(css).toMatch(/\.stage-dim\s*\{[^}]*background:\s*rgb\(var\(--glass-dim-rgb\) \/ var\(--glass-dim-alpha\)\)/);
   });
 
+  it("draws the shared page backdrop from the glass tokens, with a solid dim colour while the photo loads", () => {
+    expect(css).not.toContain("glass-landing-bg");
+    expect(css).toMatch(/\.glass-backdrop\s*\{[^}]*background:\s*rgb\(var\(--glass-dim-rgb\)\)/);
+    expect(css).toMatch(/\.glass-backdrop img\s*\{[^}]*filter:\s*blur\(var\(--glass-photo-blur\)\)/);
+    expect(css).toMatch(/\.glass-backdrop::after\s*\{[^}]*background:\s*rgb\(var\(--glass-dim-rgb\) \/ var\(--glass-dim-alpha\)\)/);
+  });
+
   it("has SiteChrome set the variables and Stage render the dim layer", () => {
     expect(chrome).toMatch(/style=\{glassVars\(\)/);
     expect(chrome).toMatch(/stage-footer/);

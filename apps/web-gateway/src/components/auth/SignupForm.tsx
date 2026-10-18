@@ -98,11 +98,11 @@ export function SignupForm({ redirectTo = "/account", className }: { redirectTo?
       <fieldset className="flex flex-col gap-1.5">
         <legend className="text-label text-foreground">I want to</legend>
         <div className="flex gap-2">
-          <label className="focus-ring flex flex-1 cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-body-sm has-[:checked]:border-primary">
+          <label className="focus-ring flex flex-1 cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-body-sm has-[:checked]:border-foreground">
             <input type="radio" value="buyer" className="accent-primary" disabled={submitting} {...register("role")} />
             Buy art
           </label>
-          <label className="focus-ring flex flex-1 cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-body-sm has-[:checked]:border-primary">
+          <label className="focus-ring flex flex-1 cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-body-sm has-[:checked]:border-foreground">
             <input type="radio" value="artist" className="accent-primary" disabled={submitting} {...register("role")} />
             Sell art
           </label>
