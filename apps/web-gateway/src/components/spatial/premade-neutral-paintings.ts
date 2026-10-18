@@ -1,11 +1,11 @@
-import { Mesh, MeshStandardMaterial, type Material, type Object3D, type Texture } from "three";
+import { Mesh, MeshBasicMaterial, MeshStandardMaterial, type Material, type Object3D, type Texture } from "three";
 
 /** Atlas masks cover calibrated painting regions, leaving the rest of each shared texture intact. */
 export function neutralizeAtlasPaintings(scene: Object3D, masks: ReadonlyMap<string, Texture>): () => void {
   const replacements = new Map<Material, Material>();
   function replace(original: Material) {
     const mask = masks.get(original.name);
-    if (!mask || !(original instanceof MeshStandardMaterial) || !original.map) return original;
+    if (!mask || (!(original instanceof MeshStandardMaterial) && !(original instanceof MeshBasicMaterial)) || !original.map) return original;
     const cached = replacements.get(original);
     if (cached) return cached;
     const copy = original.clone();
