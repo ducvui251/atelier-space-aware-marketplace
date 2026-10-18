@@ -101,6 +101,22 @@ export function isGlassLanding(pathname: string): boolean {
   return m !== null && m[1] !== "manage" && m[1] !== "demo";
 }
 
+/** The room photo behind a glass page: one of the four stills in public/stage. */
+export type GlassPhoto = "home" | "artworks" | "artists" | "exhibitions";
+
+// Customer pages that wear the glass over a room photo; anchored, so a deeper segment (/artworks/a/b) never matches.
+const GLASS_PAGES: readonly [RegExp, GlassPhoto][] = [
+  [/^\/(artworks|collections)\/[^/]+$/, "artworks"],
+  [/^\/artists\/[^/]+$/, "artists"],
+  [/^\/(cart|checkout|checkout\/success|orders|saved)$/, "home"],
+  [/^\/(account|login|signup)$/, "exhibitions"],
+];
+
+/** The photo a customer page (detail, cart, login, ...) draws behind its glass sheet, or null: stage rooms, /artist, /admin and exhibitions have their own look. */
+export function glassPageBackdrop(pathname: string): GlassPhoto | null {
+  return GLASS_PAGES.find(([re]) => re.test(pathname))?.[1] ?? null;
+}
+
 /** full = play the walk-through, fade = plain cross-fade, off = no stage at all. */
 export function stageCapability(env: {
   reducedMotion: boolean;

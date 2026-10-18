@@ -44,8 +44,8 @@ export async function searchCatalogArtworks(query: Partial<ArtworkSearchQuery> =
   return requestService<PagedListResponse<Artwork>>("catalog-discovery", `/v1/catalog/artworks${qs ? `?${qs}` : ""}`);
 }
 
-export async function listFeaturedArtworks(): Promise<Artwork[]> {
-  return (await listArtworks()).filter((artwork) => artwork.availability === "available").slice(0, 6);
+export async function listFeaturedArtworks(limit = 6): Promise<Artwork[]> {
+  return (await listArtworks()).filter((artwork) => artwork.availability === "available").slice(0, limit);
 }
 /** Base price by default (artist edit and admin flows); pass `pricing: "effective"` for buyer-facing reads. */
 export async function findArtwork(id: string, { pricing, ...options }: { timeoutMs?: number; correlationId?: string; pricing?: "effective" } = {}): Promise<Artwork | null> {

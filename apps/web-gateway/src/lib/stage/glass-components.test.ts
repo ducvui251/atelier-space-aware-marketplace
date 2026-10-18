@@ -12,18 +12,19 @@ const decls = (name: string) => [...css.matchAll(new RegExp(`${name}\\s*:\\s*([^
 
 describe("picture and inverse roles: the same colours on paper, readable on the glass", () => {
   it("on paper each role is the token the components used before (resolved once at :root)", () => {
-    for (const [role, was] of [["--ink", "--foreground"], ["--on-image", "--surface"], ["--inverse", "--background"], ["--selection", "--accent-soft"]])
+    for (const [role, was] of [["--ink", "--foreground"], ["--on-image", "--surface"], ["--danger-on-image", "--destructive"], ["--inverse", "--background"], ["--selection", "--accent-soft"]])
       expect(root).toContain(`${role}: var(${was});`);
-    for (const role of ["ink", "on-image", "inverse"]) expect(css).toContain(`--color-${role}: var(--${role});`);
+    for (const role of ["ink", "on-image", "danger-on-image", "inverse"]) expect(css).toContain(`--color-${role}: var(--${role});`);
     expect(css).toMatch(/::selection \{\s*background-color: var\(--selection\);\s*color: var\(--foreground\);/);
   });
 
-  it("pictures keep dark scrims and white text everywhere: --ink and --on-image are never re-mapped", () => {
+  it("pictures keep dark scrims, white text and the red saved heart everywhere: the picture roles are never re-mapped", () => {
     expect(decls("--ink")).toEqual(["var(--foreground)"]);
     expect(decls("--on-image")).toEqual(["var(--surface)"]);
+    expect(decls("--danger-on-image")).toEqual(["var(--destructive)"]);
   });
 
-  it("the glass re-maps the inverse ink, the selection and the success/warning family (and nothing else declares them)", () => {
+  it("the glass re-maps the inverse ink, the selection, the success/warning family and errors (and nothing else declares them)", () => {
     const remaps = {
       "--inverse": "var(--glass-ink)",
       "--selection": "var(--primary)",
@@ -31,6 +32,10 @@ describe("picture and inverse roles: the same colours on paper, readable on the 
       "--success-soft": "var(--glass-success-soft)",
       "--warning-foreground": "var(--glass-warning)",
       "--warning-soft": "var(--glass-warning-soft)",
+      // paper red is 1.9:1 on the glass and GLASS has no red: errors read in the gated warning inks
+      "--destructive": "var(--glass-warning)",
+      "--destructive-foreground": "var(--glass-warning)",
+      "--destructive-soft": "var(--glass-warning-soft)",
     };
     for (const [token, value] of Object.entries(remaps)) {
       expect(glass).toContain(`${token}: ${value};`);
@@ -40,6 +45,14 @@ describe("picture and inverse roles: the same colours on paper, readable on the 
 
   it("a highlight inside a highlight is not painted twice on the glass (No image placeholders)", () => {
     expect(css).toMatch(/:is\(\[data-stage="hero"\], \[data-stage="sheet"\]\) \.stage-sheet \.bg-muted \.bg-muted \{\s*background-color: transparent;\s*\}/);
+  });
+
+  it("a live stage wrapper is dark ink under its photo: the frame before a tab page's photo mounts never shows the paper", () => {
+    expect(css).toMatch(/(^|\n):is\(\[data-stage="hero"\], \[data-stage="sheet"\]\) \{\s*background-color: var\(--glass-ink\);\s*\}/);
+  });
+
+  it("a native select's open list is dark ink under the glass text (the browser paints it on white otherwise)", () => {
+    expect(css).toMatch(/:is\(\[data-stage="hero"\], \[data-stage="sheet"\]\) :is\(\.stage-sheet, \.stage-footer\) option \{\s*background-color: var\(--glass-ink\);\s*\}/);
   });
 });
 
@@ -85,10 +98,41 @@ const STAGE_FILES = [
   "components/ui/skeleton.tsx",
 ];
 
+// The customer pages that sit on the glass over their group's photo (glassPageBackdrop, plan Task 2) and the components
+// only they render. Left out: ArtworkArViewer (its QR code needs its white quiet zone) and ArtworkArQrModal (a portal, on paper).
+const CUSTOMER_FILES = [
+  "app/artworks/[id]/page.tsx",
+  "app/artworks/[id]/loading.tsx",
+  "app/collections/[slug]/page.tsx",
+  "app/collections/[slug]/loading.tsx",
+  "app/artists/[id]/page.tsx",
+  "app/artists/[id]/loading.tsx",
+  "app/cart/page.tsx",
+  "app/checkout/page.tsx",
+  "app/checkout/success/page.tsx",
+  "app/orders/page.tsx",
+  "app/saved/page.tsx",
+  "app/account/page.tsx",
+  "app/login/page.tsx",
+  "app/signup/page.tsx",
+  "components/artwork/ArtworkDetailClient.tsx",
+  "components/artwork/VerificationBadge.tsx",
+  "components/artwork/ExploreSwitch.tsx",
+  "components/artist/FollowButton.tsx",
+  "components/auth/LoginForm.tsx",
+  "components/auth/SignupForm.tsx",
+  "components/auth/RequireRole.tsx",
+  "components/account/AccountForm.tsx",
+  "components/saved/SavedView.tsx",
+  "components/orders/TrackingPanel.tsx",
+  "components/discovery/RecommendationSection.tsx",
+];
+
+const INVERSE_INK = /\b(text-background|text-surface|(from|via|to)-foreground|bg-surface\/\d+)\b/;
+const LIGHT_ONLY = /\b(bg|text|border|from|via|to)-(white|black|(gray|slate|zinc|neutral|stone)-\d+)\b|\[#[0-9a-f]{3,8}\]/i;
+
 describe("stage page components", () => {
   it("never use paper tokens as ink (they turn transparent or cream on the glass) nor hard-coded light-only colours", () => {
-    const INVERSE_INK = /\b(text-background|text-surface|(from|via|to)-foreground|bg-surface\/\d+)\b/;
-    const LIGHT_ONLY = /\b(bg|text|border|from|via|to)-(white|black|(gray|slate|zinc|neutral|stone)-\d+)\b|\[#[0-9a-f]{3,8}\]/i;
     for (const file of STAGE_FILES) {
       const text = src(file);
       expect(text, file).not.toMatch(INVERSE_INK);
@@ -96,11 +140,28 @@ describe("stage page components", () => {
     }
   });
 
+  it("customer pages: the same, and no marks the glass hides (oxblood 1.3:1, the 16% border, a transparent knob)", () => {
+    const HIDDEN = /\b(bg-background|(text|border|fill|stroke)-primary|(text|fill|stroke)-border(-strong)?)(?![\w-])/;
+    for (const file of CUSTOMER_FILES) {
+      const text = src(file);
+      expect(text, file).not.toMatch(INVERSE_INK);
+      expect(text, file).not.toMatch(LIGHT_ONLY);
+      expect(text, file).not.toMatch(HIDDEN);
+    }
+  });
+
+  it("customer pages: a textarea's hint uses the gated placeholder ink like Input (the 50% default is 3.8:1 on the glass)", () => {
+    const hinted = CUSTOMER_FILES.flatMap((file) => [...src(file).matchAll(/<textarea[\s\S]*?\/>/g)].map((m) => [file, m[0]]).filter(([, tag]) => tag.includes("placeholder=")));
+    expect(hinted.length).toBeGreaterThan(0);
+    for (const [file, tag] of hinted) expect(tag, file).toContain("placeholder:text-subdued");
+  });
+
   it("use the picture and inverse roles with the alphas they had", () => {
     const uses: [string, string[]][] = [
       ["components/collection/CollectionCard.tsx", ["from-ink/70 via-ink/10", 'p-5 text-on-image"', "eyebrow text-on-image/70", "text-h3 text-on-image", "size-4 text-on-image/80", "text-body-sm text-on-image/80"]],
       ["components/home/SpaceTeaser.tsx", ["from-ink/75 via-ink/50", "eyebrow text-on-image/80", "text-h1 text-on-image", "text-body text-on-image/85"]],
-      ["components/artwork/SaveButton.tsx", ["rounded-full bg-on-image/80 shadow-xs", '"text-ink opacity-0 hover:bg-on-image ']], // a white chip on the picture, never glass
+      ["components/artwork/SaveButton.tsx", ["rounded-full bg-on-image/80 shadow-xs", '"text-danger-on-image opacity-100"', '"text-ink opacity-0 hover:bg-on-image ']], // a white chip on the picture, never glass
+      ["app/collections/[slug]/page.tsx", ["from-ink/60 via-ink/10"]],
       ["components/artwork/ArtworkCard.tsx", ["bg-foreground/85 px-2.5 py-1 text-metadata font-medium capitalize text-inverse"]],
       ["components/discovery/DualViewToggle.tsx", ['!isRoom ? "bg-foreground text-inverse"', 'isRoom ? "bg-foreground text-inverse"']],
       ["components/home/StyleTiles.tsx", ['"bg-foreground text-inverse"']],

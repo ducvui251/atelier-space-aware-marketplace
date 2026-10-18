@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react"
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowDown, ArrowRight } from "lucide-react";
-import { STAGE_ROOMS, isGlassLanding, roomIndexForPath } from "@/lib/stage/stage-rooms";
+import { STAGE_ROOMS, glassPageBackdrop, isGlassLanding, roomIndexForPath } from "@/lib/stage/stage-rooms";
 import { shouldResetScroll } from "@/lib/stage/scroll-policy";
 import { serverStageCopy, stageActions, stageStore } from "@/lib/stage/stage-store";
 import { useReveal } from "./use-reveal";
@@ -54,6 +54,10 @@ export function StageMain({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const onPop = () => {
       popTarget.current = location.pathname;
+      // The browser restores the old scroll position; under html's scroll-behavior: smooth it glided there from the top.
+      const html = document.documentElement;
+      html.style.scrollBehavior = "auto";
+      setTimeout(() => html.style.removeProperty("scroll-behavior"), 1000); // ponytail: fixed window, the restore lands within ~100 ms here
     };
     addEventListener("popstate", onPop, { capture: true });
     return () => removeEventListener("popstate", onPop, { capture: true });
@@ -135,7 +139,7 @@ export function StageMain({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       )}
-      <main ref={sheet} id={isStage ? "stage-content" : undefined} className={isStage || isGlassLanding(pathname) ? "stage-sheet" : "flex-1"}>
+      <main ref={sheet} id={isStage ? "stage-content" : undefined} className={isStage || isGlassLanding(pathname) || glassPageBackdrop(pathname) ? "stage-sheet" : "flex-1"}>
         {children}
       </main>
     </>

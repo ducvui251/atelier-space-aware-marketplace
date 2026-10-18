@@ -1,15 +1,17 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { gallerySlotPlacementError, type Artwork, type Exhibition } from "@atelier/contracts";
-import { FITZ_MODEL_ARTWORKS, linkPremadeModelArtworks, premadeExhibitionPreview } from "./premade-model-artworks";
+import { FITZ_MODEL_ARTWORKS, PREMADE_MODEL_ARTWORKS, linkPremadeModelArtworks, premadeExhibitionPreview } from "./premade-model-artworks";
 
 const exhibition = { id: "exhibition", roomTemplateId: "gallery-3-fitz-favourites", scene: { builtinArtworks: true }, createdAt: "", updatedAt: "" } as Exhibition;
 const catalog = FITZ_MODEL_ARTWORKS.map(([sourceKey], index) => ({ sourceKey, artwork: { id: `local-${index}`, verificationStatus: "verified" } as Artwork }));
 
 describe("embedded Fitz artwork links", () => {
-  it("keeps the default Fitz template empty unless original artworks are enabled", () => {
-    expect(linkPremadeModelArtworks({ ...exhibition, scene: undefined }, [], catalog)).toEqual([]);
-    expect(linkPremadeModelArtworks({ ...exhibition, scene: { ...exhibition.scene!, builtinArtworks: false } }, [], catalog)).toEqual([]);
+  it.each(Object.keys(PREMADE_MODEL_ARTWORKS))("keeps default %s empty unless original artworks are enabled", roomTemplateId => {
+    const records = PREMADE_MODEL_ARTWORKS[roomTemplateId].map(([sourceKey], index) => ({ sourceKey, artwork: { id: `${roomTemplateId}-${index}`, verificationStatus: "verified" } as Artwork }));
+    expect(linkPremadeModelArtworks({ ...exhibition, roomTemplateId }, [], records)).toHaveLength(records.length);
+    expect(linkPremadeModelArtworks({ ...exhibition, roomTemplateId, scene: undefined }, [], records)).toEqual([]);
+    expect(linkPremadeModelArtworks({ ...exhibition, roomTemplateId, scene: { ...exhibition.scene!, builtinArtworks: false } }, [], records)).toEqual([]);
   });
   it("keeps public exhibitions empty and excludes premade artwork from thumbnails", () => {
     const publicExhibition = { ...exhibition, type: "public" as const, artworkCount: 0 };

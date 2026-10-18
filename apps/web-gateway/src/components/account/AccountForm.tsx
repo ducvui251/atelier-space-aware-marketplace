@@ -214,8 +214,11 @@ function Field({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label className="text-label text-foreground">{label}</label>
-      {children}
+      {/* the label wraps its control, so it names it */}
+      <label className="flex flex-col gap-1.5">
+        <span className="text-label text-foreground">{label}</span>
+        {children}
+      </label>
       {error ? (
         <p role="alert" className="text-caption text-destructive">
           {error}

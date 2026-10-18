@@ -28,10 +28,10 @@ import { ExploreSwitch } from "@/components/artwork/ExploreSwitch";
 import { VerificationBadge } from "@/components/artwork/VerificationBadge";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { cn, formatPrice } from "@/lib/utils";
+import { cn, formatPrice, loginHref } from "@/lib/utils";
 import { artworkAspect } from "@/lib/artwork-aspect";
 import { useAuth, useCart, useSaved } from "@/lib/client/hooks";
-import { apiFetch } from "@/lib/client/api";
+import { apiFetch, requestError } from "@/lib/client/api";
 import type { Artist, Artwork } from "@/types";
 import { FollowButton } from "@/components/artist/FollowButton";
 
@@ -43,9 +43,10 @@ function ReportArtworkForm({ artworkId, onRequireAuth }: { artworkId: string; on
   const [reason, setReason] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   if (submitted) {
-    return <p className="text-caption text-warning-foreground">Thanks — our team will take a look.</p>;
+    return <p className="text-caption text-success-foreground">Thanks — our team will take a look.</p>;
   }
 
   if (!open) {
@@ -71,7 +72,7 @@ function ReportArtworkForm({ artworkId, onRequireAuth }: { artworkId: string; on
         onChange={(e) => setReason(e.target.value)}
         rows={2}
         placeholder="What's wrong with this listing? (e.g. copyright, misleading, inappropriate…)"
-        className="focus-ring w-full rounded-md border border-border bg-surface px-3 py-2 text-body-sm text-foreground"
+        className="focus-ring w-full rounded-md border border-border bg-surface px-3 py-2 text-body-sm text-foreground placeholder:text-subdued"
       />
       <div className="flex gap-2">
         <Button
@@ -80,15 +81,16 @@ function ReportArtworkForm({ artworkId, onRequireAuth }: { artworkId: string; on
           disabled={!reason.trim() || submitting}
           onClick={async () => {
             setSubmitting(true);
-            try {
-              await apiFetch(`/api/artworks/${encodeURIComponent(artworkId)}/complaints`, {
+            const failed = await requestError(
+              apiFetch(`/api/artworks/${encodeURIComponent(artworkId)}/complaints`, {
                 method: "POST",
                 body: JSON.stringify({ reason: reason.trim() }),
-              });
-              setSubmitted(true);
-            } finally {
-              setSubmitting(false);
-            }
+              }),
+              "Couldn't send the report. Please try again.",
+            );
+            setSubmitting(false);
+            setError(failed);
+            if (!failed) setSubmitted(true);
           }}
         >
           {submitting ? "Submitting…" : "Submit report"}
@@ -97,6 +99,7 @@ function ReportArtworkForm({ artworkId, onRequireAuth }: { artworkId: string; on
           Cancel
         </Button>
       </div>
+      {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
     </div>
   );
 }
@@ -143,7 +146,7 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
 
   function requireAuth(action: () => void) {
     if (!currentUser) {
-      router.push("/login");
+      router.push(loginHref(`/artworks/${artwork.id}`));
       return;
     }
     action();
@@ -151,7 +154,7 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
 
   function ensureAuth(): boolean {
     if (!currentUser) {
-      router.push("/login");
+      router.push(loginHref(`/artworks/${artwork.id}`));
       return false;
     }
     return true;
@@ -296,7 +299,7 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
 
             <div className="mt-8 space-y-4 rounded-lg border border-border bg-surface p-5">
               <InfoRow icon={<Truck className="size-4" />} title="Shipping">
-                Ships in 3–5 business days from {artist?.location ?? "the studio"}. Insured,
+                Ships in 3–5 business days from {artist?.location || "the studio"}. Insured,
                 tracked, and framed-to-order.
               </InfoRow>
               <InfoRow icon={<ShieldCheck className="size-4" />} title="Authenticity">
@@ -396,7 +399,7 @@ function InfoRow({
 }) {
   return (
     <div className="flex gap-3">
-      <span className="mt-0.5 shrink-0 text-primary">{icon}</span>
+      <span className="mt-0.5 shrink-0 text-muted-foreground">{icon}</span>
       <div>
         <p className="text-body-sm font-medium text-foreground">{title}</p>
         <p className="mt-0.5 text-body-sm text-muted-foreground">{children}</p>

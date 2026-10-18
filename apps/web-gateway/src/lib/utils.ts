@@ -14,6 +14,36 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+/** Sign in, then come back to `path` (login/page.tsx follows it only through safeNextPath). */
+export function loginHref(path: string): string {
+  return `/login?next=${encodeURIComponent(path)}`;
+}
+
+/**
+ * The `next` page to open after signing in, or null. Only a path on this site: no backslash or control character (raw or
+ * %-encoded; URL parsing turns `/\evil.com` and `/<TAB>/evil.com` into `//evil.com`), no `//`, and never back to /login or /signup.
+ * The normalized result is checked again (dot segments can collapse `/..//evil.com` into `//evil.com`), so what is returned is
+ * exactly what passed the check.
+ */
+export function safeNextPath(next: string | null | undefined): string | null {
+  const out = normalizedNextPath(next);
+  return out !== null && normalizedNextPath(out) === out ? out : null;
+}
+
+function normalizedNextPath(next: string | null | undefined): string | null {
+  if (!next || next.length > 2000 || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return null;
+  try {
+    const decoded = decodeURIComponent(next);
+    const url = new URL(next, "http://x");
+    if (url.origin !== "http://x") return null;
+    const path = decodeURIComponent(url.pathname);
+    if (/[\\\u0000-\u001f\u007f]/.test(next + decoded) || /^\/(login|signup)(\/|$)/.test(path)) return null;
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return null; // malformed %-escape
+  }
+}
+
 export function formatPrice(amount: number, currency: string): string {
   try {
     return new Intl.NumberFormat("en-US", {
