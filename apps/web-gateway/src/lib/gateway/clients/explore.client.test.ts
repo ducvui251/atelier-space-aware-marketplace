@@ -62,8 +62,8 @@ it("preserves saved links when model enrichment fails", async () => {
   expect(await getExploreStatus(["saved", catalog[0].artwork.id])).toEqual(saved);
 });
 
-it("does not link original Fitz artworks to the default placeholder template", async () => {
+it("does not link original artworks to any default placeholder template", async () => {
   vi.mocked(requestService).mockImplementation(async (_service, path) => ({ items: path.includes("explore?") ? [] : path.endsWith("/placements") ? [] : galleries.map(gallery => ({ ...gallery, scene: {} })) }));
-  const ids = PREMADE_MODEL_ARTWORKS["gallery-3-fitz-favourites"].map(([sourceKey]) => sourceKey);
+  const ids = catalog.map(entry => entry.artwork.id);
   expect((await getExploreStatus(ids)).every(item => item.exhibition === null)).toBe(true);
 });

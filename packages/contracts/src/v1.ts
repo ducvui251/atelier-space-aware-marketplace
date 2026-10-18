@@ -721,7 +721,7 @@ const exhibitionSceneGuidedPathSchema = z.object({
 
 export const ExhibitionSceneDocumentSchema = z.object({
   version: z.literal(1),
-  /** Preserve original Fitz paintings only for explicitly curated museum exhibitions. */
+  /** Preserve original model paintings only for explicitly curated exhibitions. */
   builtinArtworks: z.boolean().optional(),
   activeLevelId: z.string().trim().min(1).max(64),
   levels: z.array(exhibitionSceneLevelSchema).min(1).max(MAX_EXHIBITION_LEVELS),
