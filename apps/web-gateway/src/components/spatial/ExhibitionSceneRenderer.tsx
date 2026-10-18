@@ -4,7 +4,7 @@ import { stairConnection, stairFootprint, pointInPolygon } from "@atelier/contra
 import type { ExhibitionSceneDoor, ExhibitionSceneLevel, ExhibitionSceneStair, ExhibitionSceneStyle, ExhibitionSceneWindow, SceneWall } from "@atelier/contracts";
 import { useLoader, type ThreeEvent } from "@react-three/fiber";
 import { Billboard, Text } from "@react-three/drei";
-import { Box3, TextureLoader, Vector3, type Object3D } from "three";
+import { Box3, TextureLoader, Vector3, type Object3D, type Texture } from "three";
 import { Suspense, useContext, useEffect, useMemo } from "react";
 import { CeilingMesh } from "./CeilingMesh";
 import { isClickDelta } from "./exhibition/viewer-input";
@@ -24,10 +24,30 @@ import { useGalleryModel } from "./use-gallery-model";
 
 import { FitzPaintingModeContext } from "./fitz-painting-mode";
 import { neutralizeFitzPaintings } from "./fitz-neutral-paintings";
+import { neutralizeAtlasPaintings } from "./premade-neutral-paintings";
+import paintingMaskFiles from "./premade-painting-masks.json";
 
 const PREMADE_ROOM_NONSTRUCTURAL_NODES = /^(ambientlight.*|board|logo.*|sign|exit_sign|start|occupancy_.*|splash_.*|bench.*|fixtures_ovg_.*|lightfixtures|artistpanels.*|rails|inlay|props_ceiling|extinguisher|radiators|sun_.*|t_daylight_glow|daylight_ovg_glow|f_.*|cube)$/i;
 
-function PremadeRoomModel({ path, elevation, templateId, neutralPaintings = false }: { path: string; elevation: number; templateId?: string; neutralPaintings?: boolean }) {
+interface PremadeRoomModelProps { path: string; elevation: number; templateId?: string; neutralPaintings?: boolean; }
+
+function PremadeRoomModel(props: PremadeRoomModelProps) {
+  const files: Record<string, string> | undefined = paintingMaskFiles[props.templateId as keyof typeof paintingMaskFiles];
+  return props.neutralPaintings && files ? <AtlasRoomModel {...props} files={files} /> : <LoadedPremadeRoomModel {...props} />;
+}
+
+function AtlasRoomModel({ files, ...props }: PremadeRoomModelProps & { files: Record<string, string> }) {
+  const textures = useLoader(TextureLoader, Object.values(files));
+  const masks = useMemo(() => new Map(Object.keys(files).map((name, index) => {
+    const texture = textures[index];
+    texture.flipY = false;
+    texture.needsUpdate = true;
+    return [name, texture] as const;
+  })), [files, textures]);
+  return <LoadedPremadeRoomModel {...props} paintingMasks={masks} />;
+}
+
+function LoadedPremadeRoomModel({ path, elevation, templateId, neutralPaintings = false, paintingMasks }: PremadeRoomModelProps & { paintingMasks?: ReadonlyMap<string, Texture> }) {
   const { scene } = useGalleryModel(path);
   const model = useMemo(() => {
     const copy = scene.clone(true);
@@ -46,9 +66,9 @@ function PremadeRoomModel({ path, elevation, templateId, neutralPaintings = fals
     copy.position.x -= origin[0];
     copy.position.y -= origin[1];
     copy.position.z -= origin[2];
-    const disposeMaterials = neutralPaintings && templateId === "gallery-3-fitz-favourites" ? neutralizeFitzPaintings(copy) : () => undefined;
+    const disposeMaterials = paintingMasks ? neutralizeAtlasPaintings(copy, paintingMasks) : neutralPaintings && templateId === "gallery-3-fitz-favourites" ? neutralizeFitzPaintings(copy) : () => undefined;
     return { object: copy, disposeMaterials };
-  }, [scene, templateId, neutralPaintings]);
+  }, [scene, templateId, neutralPaintings, paintingMasks]);
   useEffect(() => () => model.disposeMaterials(), [model]);
 
   return <group position={[0, elevation, 0]}><primitive object={model.object} dispose={null} /></group>;

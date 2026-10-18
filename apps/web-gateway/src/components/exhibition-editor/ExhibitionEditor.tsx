@@ -879,10 +879,10 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
             {defineSpaceMode === "premade" ? (
               <div className="mt-4 grid gap-3">
                 <p className="text-caption text-muted-foreground">Choose a local room model to preview it in the editor and exhibition.</p>
-                {exhibition?.roomTemplateId === "gallery-3-fitz-favourites" && exhibition.type !== "public" && (
+                {["gallery-3-fitz-favourites", "the-picture-gallery", "sbhs-art-gallery"].includes(exhibition?.roomTemplateId ?? "") && exhibition?.type !== "public" && (
                   <label className="flex items-center gap-2 text-body-sm">
                     <input type="checkbox" checked={Boolean(state.scene.builtinArtworks)} onChange={event => dispatch({ type: "set-builtin-artworks", enabled: event.target.checked })} />
-                    Include original Fitz museum artworks
+                    Include original gallery artworks
                   </label>
                 )}
                 <div className="grid grid-cols-2 gap-2">
