@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Texture } from "three";
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Texture } from "three";
 import maskFiles from "./premade-painting-masks.json";
 import { neutralizeAtlasPaintings } from "./premade-neutral-paintings";
 
 describe("premade atlas painting masks", () => {
-  it("masks only the matching material on a clone and preserves shared source textures", () => {
-    const painting = new MeshStandardMaterial({ map: new Texture() });
+  it.each([MeshStandardMaterial, MeshBasicMaterial])("masks matching lit and unlit materials on clones and preserves shared source textures (%s)", MaterialType => {
+    const painting = new MaterialType({ map: new Texture() });
     painting.name = "atlas";
     const furniture = new MeshStandardMaterial({ map: new Texture() });
     furniture.name = "furniture";
