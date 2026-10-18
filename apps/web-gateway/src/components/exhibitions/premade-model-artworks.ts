@@ -129,6 +129,7 @@ export const PREMADE_MODEL_ARTWORKS: Record<string, readonly (readonly [string, 
 
 export function linkPremadeModelArtworks(exhibition: Exhibition, placed: PlacedArtwork[], catalog: { sourceKey: string; artwork: Artwork | null }[], savedPlacements: readonly { wallId?: string }[] = placed.map(work => work.placement)): PlacedArtwork[] {
   if (exhibition.type === "public") return placed;
+  if (exhibition.roomTemplateId === "gallery-3-fitz-favourites" && !exhibition.scene?.builtinArtworks) return placed;
   const mapping = PREMADE_MODEL_ARTWORKS[exhibition.roomTemplateId];
   if (!mapping) return placed;
   const occupied = new Set([...savedPlacements.map(placement => placement.wallId), ...(exhibition.scene?.imagePlacements ?? []).map(image => image.wallId)]);
