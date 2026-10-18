@@ -158,6 +158,22 @@ export async function getArtistArtworkViews(
   return rows.map((row) => ({ artworkId: row.artwork_id, views: Number(row.views) }));
 }
 
+/** Catalogue-wide ranking of the most viewed artworks in the last `days` days
+ * (public Home carousel). Ids only; the gateway resolves them through the
+ * Artist & Artwork API. */
+export async function getTopViewedArtworks(days: number, limit: number): Promise<{ artworkId: string; views: number }[]> {
+  const rows = await query<{ artwork_id: string; views: string }>(
+    `select artwork_id::text, count(*)::text as views
+     from recommendation.artwork_views
+     where viewed_on >= current_date - $1::int
+     group by artwork_id
+     order by count(*) desc, artwork_id
+     limit $2`,
+    [days, limit],
+  );
+  return rows.map((row) => ({ artworkId: row.artwork_id, views: Number(row.views) }));
+}
+
 /** Newest-first timestamps of the views recorded for one artwork. The viewer
  * hash is deliberately not selected. */
 export async function getArtworkViewLog(artworkId: string, from: string, to: string, limit = 100) {

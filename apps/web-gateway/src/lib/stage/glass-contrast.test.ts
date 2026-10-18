@@ -60,15 +60,15 @@ const INKS: [string, (bg: Rgb) => [Rgb, Rgb]][] = [
   ["subdued text (--subdued: sizes, placeholders, footer)", (bg) => [blend(TEXT, bg, GLASS.subduedAlpha), bg]],
   ["muted text on a highlight in a card (No image)", (bg) => [blend(TEXT, highlight(bg), GLASS.mutedAlpha), highlight(bg)]],
   ["success text (Verified)", (bg) => [SUCCESS, bg]],
-  ["warning text (Pending review)", (bg) => [WARNING, bg]],
+  ["warning text (Pending review; form errors, the --destructive remap)", (bg) => [WARNING, bg]],
   ["success badge", (bg) => [SUCCESS, blend(SUCCESS, bg, GLASS.softAlpha)]],
-  ["warning badge (Pending)", (bg) => [WARNING, blend(WARNING, bg, GLASS.softAlpha)]],
+  ["warning badge (Pending; error alerts, the --destructive-soft remap)", (bg) => [WARNING, blend(WARNING, bg, GLASS.softAlpha)]],
   // the sheet-mode header's dark glass over a near-white artwork scrolling under it (its blur cannot darken white)
   ["header text over a white artwork", () => [TEXT, headerOverWhite]],
   ["header muted nav links over a white artwork", () => [blend(TEXT, headerOverWhite, GLASS.mutedAlpha), headerOverWhite]],
 ];
 
-it("dark ink reads on the cream fills (selected toggle, Monochrome tile, availability badge over any picture)", () => {
+it("dark ink reads on the cream fills (selected toggle, Monochrome tile, availability badge over any picture) and cream on dark ink (a select's open list)", () => {
   expect(contrastRatio(DIM, TEXT)).toBeGreaterThanOrEqual(AA);
   expect(contrastRatio(DIM, blend(TEXT, [0, 0, 0], 0.85))).toBeGreaterThanOrEqual(AA); // bg-foreground/85 on a black picture
 });

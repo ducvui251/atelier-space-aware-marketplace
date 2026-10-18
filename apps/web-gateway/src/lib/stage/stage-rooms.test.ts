@@ -1,9 +1,23 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { isGlassLanding, roomIndexForPath, STAGE_ROOMS, STAGE_WIDTHS, stageCapability } from "./stage-rooms";
+import { glassPageBackdrop, isGlassLanding, roomIndexForPath, STAGE_ROOMS, STAGE_WIDTHS, stageCapability } from "./stage-rooms";
 
 const clear = { reducedMotion: false, saveData: false };
+
+describe("glassPageBackdrop", () => {
+  it("gives each customer page group its room photo", () => {
+    for (const p of ["/artworks/674c", "/collections/mood"]) expect(glassPageBackdrop(p)).toBe("artworks");
+    expect(glassPageBackdrop("/artists/9")).toBe("artists");
+    for (const p of ["/cart", "/checkout", "/checkout/success", "/orders", "/saved"]) expect(glassPageBackdrop(p)).toBe("home");
+    for (const p of ["/account", "/login", "/signup"]) expect(glassPageBackdrop(p)).toBe("exhibitions");
+  });
+
+  it("is null for the stage rooms, the artist and admin areas, exhibitions and deeper paths", () => {
+    const none = ["/", "/artworks", "/artists", "/collections", "/artist/orders", "/artist/artworks/new", "/admin/users", "/exhibitions/vr", "/exhibitions/manage", "/artworks/a/b"];
+    for (const p of none) expect(glassPageBackdrop(p), p).toBeNull();
+  });
+});
 
 describe("isGlassLanding", () => {
   it("is an exhibition's own page, not the list, the manage pages or the demo", () => {

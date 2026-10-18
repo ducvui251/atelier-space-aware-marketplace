@@ -1,4 +1,4 @@
-import type { ArtistFollowers, ArtistArtworkViews, ArtworkViewLog, ArtistAudience, ArtworkSaveCount } from "@atelier/contracts";
+import type { ArtistFollowers, ArtistArtworkViews, ArtworkViewLog, ArtistAudience, ArtworkSaveCount, TopViewed } from "@atelier/contracts";
 import { requestService } from "../http-client";
 
 export function getArtistAudience(artistId: string, periodDays: number, timeoutMs: number, correlationId?: string) {
@@ -12,6 +12,11 @@ export function getArtistSaves(artistId: string, timeoutMs: number, correlationI
 export function getArtistViews(artistId: string, query: { from: string; to: string }, timeoutMs: number, correlationId?: string) {
   const params = new URLSearchParams({ artistId, from: query.from, to: query.to });
   return requestService<ArtistArtworkViews>("recommendation", `/v1/recommendation/artist-views?${params}`, { timeoutMs, correlationId });
+}
+
+export function getTopViewed(days: number, limit: number, timeoutMs: number, correlationId?: string) {
+  const params = new URLSearchParams({ days: String(days), limit: String(limit) });
+  return requestService<TopViewed>("recommendation", `/v1/recommendation/top-viewed?${params}`, { timeoutMs, correlationId });
 }
 
 export function getArtworkViewLog(artistId: string, artworkId: string, query: { from: string; to: string }, timeoutMs: number, correlationId?: string) {

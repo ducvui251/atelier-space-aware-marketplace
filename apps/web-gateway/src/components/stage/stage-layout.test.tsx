@@ -95,7 +95,7 @@ it.each(STAGE_ROOMS.map((r, i) => [r.route, i] as const))("%s: View full page ju
 });
 
 it("non-stage routes: data-stage off, no hero copy, no photo, plain main", () => {
-  const html = render("/artworks/abc");
+  const html = render("/artist/orders");
   expect(html).not.toMatch(/stage-content|View full page/);
   expect(html).toContain('data-stage="off"');
   for (const room of STAGE_ROOMS) expect(html).not.toContain(room.title);
@@ -111,6 +111,36 @@ it("an exhibition's landing page wears the glass without a hero or a walk", () =
   expect(html).toContain("stage-footer");
   expect(html).not.toContain("stage-hero");
   expect(html).not.toContain("<picture"); // the stage photo layers belong to the rooms; the page draws its own backdrop
+});
+
+// route, photo stem
+it.each([
+  ["/artworks/abc", "artworks"],
+  ["/artists/9", "artists"],
+  ["/cart", "home"],
+  ["/login", "exhibitions"],
+])("%s: the page group's photo behind the glass sheet, no hero and no walk", (route, photo) => {
+  const html = render(route);
+  expect(html).toContain('data-stage="sheet"');
+  expect(html).toContain('<main class="stage-sheet"><p>sheet content</p></main>');
+  expect(html).toContain("stage-footer");
+  expect(html).not.toContain("stage-hero");
+  expect(html.match(/class="glass-backdrop"/g)).toHaveLength(1);
+  expect(html).toContain(`/stage/${photo}-1280.avif`);
+  expect(html).toMatch(/<div class="glass-backdrop" aria-hidden="true"><picture>.*<img[^>]*alt=""/);
+});
+
+it("the artist and admin areas stay paper, with no backdrop", () => {
+  for (const p of ["/artist/orders", "/admin"]) {
+    const html = render(p);
+    expect(html).not.toContain("glass-backdrop");
+    if (p === "/admin") expect(html).not.toContain("data-stage"); // /admin ships its own shell
+    else expect(html).toContain('data-stage="off"');
+  }
+});
+
+it("the exhibition landing draws its own backdrop, not SiteChrome's", () => {
+  expect(render("/exhibitions/vr")).not.toContain("glass-backdrop");
 });
 
 it("the manage pages and the demo stay paper", () => {

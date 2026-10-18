@@ -403,6 +403,16 @@ export const ArtistArtworkViewsResponseSchema = z
     path: ["totalViews"],
   });
 
+// Most-viewed artworks across the whole catalogue (public Home carousel).
+export const TopViewedQuerySchema = z.object({
+  days: z.coerce.number().int().min(1).max(365).default(30),
+  limit: z.coerce.number().int().min(1).max(12).default(8),
+});
+
+export const TopViewedResponseSchema = z.object({
+  items: z.array(ArtworkViewCountSchema),
+});
+
 // Per-view log for one artwork: when each (anonymous) view was recorded. The
 // viewer hash never leaves Recommendation.
 export const ArtworkViewLogQuerySchema = ArtistArtworkViewsQuerySchema.and(z.object({ artworkId: z.string().uuid() }));
@@ -990,6 +1000,7 @@ export type CartAddRequest = z.infer<typeof CartAddRequestSchema>;
 export type ShipOrderRequest = z.infer<typeof ShipOrderRequestSchema>;
 export type NotificationList = z.infer<typeof NotificationListResponseSchema>;
 export type ArtistFollowers = z.infer<typeof ArtistFollowersResponseSchema>;
+export type TopViewed = z.infer<typeof TopViewedResponseSchema>;
 export type ArtworkViewLog = z.infer<typeof ArtworkViewLogResponseSchema>;
 export type ArtistEarningsQuery = z.infer<typeof ArtistEarningsQuerySchema>;
 export type ArtistAudienceQuery = z.infer<typeof ArtistAudienceQuerySchema>;

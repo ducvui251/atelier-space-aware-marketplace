@@ -174,19 +174,6 @@ function CheckoutView() {
             Checkout cancelled — the artwork has been released.
           </p>
         ) : null}
-        {formError ? (
-          <div
-            role="alert"
-            className="rounded-md border border-destructive bg-destructive-soft px-3 py-2 text-body-sm text-destructive-foreground"
-          >
-            <p>{formError}</p>
-            {checkoutConflict ? (
-              <Link href="/cart" className="mt-1 inline-block underline underline-offset-2">
-                Review your cart before trying again
-              </Link>
-            ) : null}
-          </div>
-        ) : null}
 
         <p className="eyebrow">Shipping address</p>
         <Field label="Full name" error={errors.fullName?.message}>
@@ -221,6 +208,21 @@ function CheckoutView() {
             <option value="wallet">E-wallet</option>
           </select>
         </Field>
+
+        {/* next to the button: the form is taller than a screen, an alert at its top went unseen */}
+        {formError ? (
+          <div
+            role="alert"
+            className="mt-4 rounded-md border border-destructive bg-destructive-soft px-3 py-2 text-body-sm text-destructive-foreground"
+          >
+            <p>{formError}</p>
+            {checkoutConflict ? (
+              <Link href="/cart" className="mt-1 inline-block underline underline-offset-2">
+                Review your cart before trying again
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
 
         <Button type="submit" size="lg" className="mt-4 w-fit" disabled={submitting}>
           {submitting ? "Processing…" : `Place order — ${formatPrice(orderTotal, items[0]?.currency ?? "USD")}`}
@@ -280,8 +282,11 @@ function Field({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label className="text-label text-foreground">{label}</label>
-      {children}
+      {/* the label wraps its control, so it names it */}
+      <label className="flex flex-col gap-1.5">
+        <span className="text-label text-foreground">{label}</span>
+        {children}
+      </label>
       {error ? (
         <p role="alert" className="text-caption text-destructive">
           {error}

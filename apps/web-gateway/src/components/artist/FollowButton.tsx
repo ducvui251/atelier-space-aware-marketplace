@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Heart, HeartHandshake } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAppState } from "@/lib/client/hooks";
+import { loginHref } from "@/lib/utils";
 
 export function FollowButton({ artistId }: { artistId: string }) {
   const router = useRouter();
@@ -16,7 +17,7 @@ export function FollowButton({ artistId }: { artistId: string }) {
 
   async function onClick() {
     if (!currentUser) {
-      router.push(`/login?next=${encodeURIComponent(pathname)}`);
+      router.push(loginHref(pathname));
       return;
     }
     setBusy(true);
