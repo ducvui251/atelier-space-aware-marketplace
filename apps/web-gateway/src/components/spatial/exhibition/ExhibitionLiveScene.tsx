@@ -166,7 +166,7 @@ export function ExhibitionLiveScene({
       <ViewerInputController enabled={ready && !paused && !cameraTarget && !immersive} elevation={visitorElevation} walk={walk} limits={limits} />
 
       <RoomEnvironment
-        neutralPaintings={publicExhibition}
+        neutralPaintings={publicExhibition || !scene?.builtinArtworks}
         scene={scene}
         onStairWalk={ready && !paused && !cameraTarget ? (event) => { walk.current = { x: event.point.x, z: event.point.z }; } : undefined}
         waitForAssets

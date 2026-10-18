@@ -62,6 +62,7 @@ export type EditorAction =
   | { type: "transform-stair"; id: string; position: Point2D; rotationY: number; stairType?: ExhibitionSceneStairType; toLevelId?: string | null }
   | { type: "update-wall"; wallId: string; patch: Partial<ExhibitionSceneWall> }
   | { type: "update-style"; patch: Partial<ExhibitionSceneStyle> }
+  | { type: "set-builtin-artworks"; enabled: boolean }
   | { type: "update-image-placements"; imagePlacements: ExhibitionSceneImagePlacement[] }
   | { type: "add-guided-path"; path: ExhibitionSceneGuidedPath }
   | { type: "update-guided-path"; pathId: string; patch: Partial<Pick<ExhibitionSceneGuidedPath, "title" | "visible">> }
@@ -417,6 +418,8 @@ function reduceEditorState(state: EditorState, action: EditorAction): EditorStat
       return withHistory(state, { ...state.scene, style: { ...resolveSceneStyle(state.scene.style), ...action.patch } });
     case "update-image-placements":
       return withHistory(state, { ...state.scene, imagePlacements: action.imagePlacements });
+    case "set-builtin-artworks":
+      return withHistory(state, { ...state.scene, builtinArtworks: action.enabled });
     case "add-guided-path":
       return withHistory(state, { ...state.scene, guidedPaths: [...(state.scene.guidedPaths ?? []), action.path] });
     case "update-guided-path":
