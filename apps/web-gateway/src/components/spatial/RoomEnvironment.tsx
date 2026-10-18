@@ -38,7 +38,7 @@ interface RoomEnvironmentProps {
 
 /** Adapts the legacy rectangular room props to the shared scene renderer. */
 export function RoomEnvironment({
-  scene, onStairWalk, neutralPaintings = false,
+  scene, onStairWalk, neutralPaintings,
   waitForAssets = false,
   templateId = EXHIBITION_BUILDER_ROOM_TEMPLATE_ID,
   width,
@@ -77,7 +77,7 @@ export function RoomEnvironment({
 
   return (
     <ExhibitionSceneRenderer
-      neutralPaintings={neutralPaintings}
+      neutralPaintings={neutralPaintings ?? !scene?.builtinArtworks}
       waitForAssets={waitForAssets}
       level={scene?.levels.find((item) => item.id === levelId) ?? level}
       levels={scene?.levels}

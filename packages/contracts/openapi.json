@@ -6310,6 +6310,9 @@
                           1
                         ]
                       },
+                      "builtinArtworks": {
+                        "type": "boolean"
+                      },
                       "activeLevelId": {
                         "type": "string",
                         "minLength": 1,
@@ -7307,6 +7310,9 @@
                         "enum": [
                           1
                         ]
+                      },
+                      "builtinArtworks": {
+                        "type": "boolean"
                       },
                       "activeLevelId": {
                         "type": "string",

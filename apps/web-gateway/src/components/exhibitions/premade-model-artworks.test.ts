@@ -3,10 +3,14 @@ import { describe, expect, it } from "vitest";
 import { gallerySlotPlacementError, type Artwork, type Exhibition } from "@atelier/contracts";
 import { FITZ_MODEL_ARTWORKS, linkPremadeModelArtworks, premadeExhibitionPreview } from "./premade-model-artworks";
 
-const exhibition = { id: "exhibition", roomTemplateId: "gallery-3-fitz-favourites", createdAt: "", updatedAt: "" } as Exhibition;
+const exhibition = { id: "exhibition", roomTemplateId: "gallery-3-fitz-favourites", scene: { builtinArtworks: true }, createdAt: "", updatedAt: "" } as Exhibition;
 const catalog = FITZ_MODEL_ARTWORKS.map(([sourceKey], index) => ({ sourceKey, artwork: { id: `local-${index}`, verificationStatus: "verified" } as Artwork }));
 
 describe("embedded Fitz artwork links", () => {
+  it("keeps the default Fitz template empty unless original artworks are enabled", () => {
+    expect(linkPremadeModelArtworks({ ...exhibition, scene: undefined }, [], catalog)).toEqual([]);
+    expect(linkPremadeModelArtworks({ ...exhibition, scene: { ...exhibition.scene!, builtinArtworks: false } }, [], catalog)).toEqual([]);
+  });
   it("keeps public exhibitions empty and excludes premade artwork from thumbnails", () => {
     const publicExhibition = { ...exhibition, type: "public" as const, artworkCount: 0 };
     expect(linkPremadeModelArtworks(publicExhibition, [], catalog)).toEqual([]);
@@ -51,7 +55,7 @@ describe("embedded Fitz artwork links", () => {
   it("respects authored catalog and uploaded image overrides", () => {
     const linked = linkPremadeModelArtworks(exhibition, [], catalog);
     const placed = [{ ...linked[0], embedded: false }];
-    const scene = { imagePlacements: [{ wallId: linked[1].placement.wallId }] } as Exhibition["scene"];
+    const scene = { ...exhibition.scene, imagePlacements: [{ wallId: linked[1].placement.wallId }] } as Exhibition["scene"];
     const result = linkPremadeModelArtworks({ ...exhibition, scene }, placed, catalog);
     expect(result).toHaveLength(28);
     expect(result[0]).toBe(placed[0]);

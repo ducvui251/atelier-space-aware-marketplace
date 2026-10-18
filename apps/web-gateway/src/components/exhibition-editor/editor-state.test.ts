@@ -5,6 +5,14 @@ import { clampPointToWorkspace, createDefaultScene, createInitialEditorState, cr
 import { getExhibitionRoomOption, getExhibitionViewerSpawn } from "../exhibitions/exhibition-room-options";
 
 describe("Exhibition Editor state", () => {
+  it("defaults to placeholders and preserves the curated artwork choice through saving and undo", () => {
+    const state = createInitialEditorState();
+    expect(state.scene.builtinArtworks).toBeUndefined();
+    const curated = editorReducer(state, { type: "set-builtin-artworks", enabled: true });
+    expect(ExhibitionSceneDocumentSchema.parse(curated.scene).builtinArtworks).toBe(true);
+    expect(createInitialEditorState(curated.scene).scene.builtinArtworks).toBe(true);
+    expect(editorReducer(curated, { type: "undo" }).scene.builtinArtworks).toBeUndefined();
+  });
   it("opens and loads scenes in selection mode; drawing requires choosing a tool", () => {
     const state = createInitialEditorState();
     expect(state.tool).toBe("select");

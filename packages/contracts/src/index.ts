@@ -223,6 +223,7 @@ export interface ExhibitionSceneGuidedPath {
 /** Versioned scene document used by the Exhibition Editor. */
 export interface ExhibitionSceneDocument {
   version: 1;
+  builtinArtworks?: boolean;
   activeLevelId: string;
   levels: ExhibitionSceneLevel[];
   walls: ExhibitionSceneWall[];
