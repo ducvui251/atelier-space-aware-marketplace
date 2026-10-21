@@ -11,7 +11,9 @@ RUN pnpm install --frozen-lockfile
 
 ARG SERVICE_NAME
 ENV SERVICE_NAME=${SERVICE_NAME}
-CMD ["sh", "-c", "pnpm --filter @atelier/${SERVICE_NAME} start"]
+# Run the package's own `start` script without pnpm as PID 1: pnpm stays resident (~100 MB, counted against the
+# container limit) and does not forward SIGTERM, so every deploy used to end in a 10 s SIGKILL.
+CMD cd services/${SERVICE_NAME} && eval exec "$(node -p "require('./package.json').scripts.start")"
 
 ARG RELEASE_COMMIT
 ARG RELEASE_SOURCE

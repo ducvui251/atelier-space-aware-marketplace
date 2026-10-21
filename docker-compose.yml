@@ -42,6 +42,7 @@ services:
       args:
         SERVICE_NAME: account-service
     environment:
+      NODE_OPTIONS: --max-old-space-size=160
       ACCOUNT_PORT: 4101
       DATABASE_URL: postgresql://account_service:account_service_dev_pw@postgres:5432/atelier
       ARTIST_ARTWORK_SERVICE_URL: http://artist-artwork-service:4103
@@ -49,6 +50,7 @@ services:
       ATELIER_PRINCIPAL_SIGNING_SECRET: ${ATELIER_PRINCIPAL_SIGNING_SECRET:?required}
     ports: ["4101:4101"]
     restart: unless-stopped
+    init: true # tini as PID 1 forwards SIGTERM; node alone as PID 1 ignores it and every stop ends in SIGKILL
     deploy:
       resources:
         limits: { memory: 256m, cpus: "0.5" }
@@ -65,6 +67,7 @@ services:
       args:
         SERVICE_NAME: catalog-discovery-service
     environment:
+      NODE_OPTIONS: --max-old-space-size=384
       CATALOG_DISCOVERY_PORT: 4102
       DATABASE_URL: postgresql://catalog_discovery_service:catalog_discovery_service_dev_pw@postgres:5432/atelier
       ARTIST_ARTWORK_SERVICE_URL: http://artist-artwork-service:4103
@@ -74,6 +77,7 @@ services:
       ATELIER_INTERNAL_SERVICE_TOKEN: ${ATELIER_INTERNAL_SERVICE_TOKEN:?required}
     ports: ["4102:4102"]
     restart: unless-stopped
+    init: true # tini as PID 1 forwards SIGTERM; node alone as PID 1 ignores it and every stop ends in SIGKILL
     deploy:
       resources:
         # Full catalog reads and reconciliation need headroom alongside readiness probes.
@@ -92,6 +96,7 @@ services:
       args:
         SERVICE_NAME: artist-artwork-service
     environment:
+      NODE_OPTIONS: --max-old-space-size=288
       ARTIST_ARTWORK_PORT: 4103
       DATABASE_URL: postgresql://artist_artwork_service:artist_artwork_service_dev_pw@postgres:5432/atelier
       # Notifies an artist's followers when one of their artworks is verified (best-effort).
@@ -102,9 +107,10 @@ services:
       ATELIER_PRINCIPAL_SIGNING_SECRET: ${ATELIER_PRINCIPAL_SIGNING_SECRET:?required}
     ports: ["4103:4103"]
     restart: unless-stopped
+    init: true # tini as PID 1 forwards SIGTERM; node alone as PID 1 ignores it and every stop ends in SIGKILL
     deploy:
       resources:
-        limits: { memory: 256m, cpus: "0.5" }
+        limits: { memory: 384m, cpus: "0.5" }
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:4103/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
     depends_on:
@@ -118,6 +124,7 @@ services:
       args:
         SERVICE_NAME: commerce-service
     environment:
+      NODE_OPTIONS: --max-old-space-size=160
       COMMERCE_PORT: 4104
       DATABASE_URL: postgresql://commerce_service:commerce_service_dev_pw@postgres:5432/atelier
       ARTIST_ARTWORK_SERVICE_URL: http://artist-artwork-service:4103
@@ -130,6 +137,7 @@ services:
       WEB_GATEWAY_URL: ${WEB_GATEWAY_URL:-http://localhost:3000}
     ports: ["4104:4104"]
     restart: unless-stopped
+    init: true # tini as PID 1 forwards SIGTERM; node alone as PID 1 ignores it and every stop ends in SIGKILL
     deploy:
       resources:
         limits: { memory: 256m, cpus: "0.5" }
@@ -147,6 +155,7 @@ services:
       args:
         SERVICE_NAME: recommendation-service
     environment:
+      NODE_OPTIONS: --max-old-space-size=160
       RECOMMENDATION_PORT: 4105
       EVENT_BROKER_URL: amqp://atelier_events:atelier_events_dev_pw@message-broker:5672
       EVENT_EXCHANGE: atelier.events.v1
@@ -155,6 +164,7 @@ services:
       ATELIER_INTERNAL_SERVICE_TOKEN: ${ATELIER_INTERNAL_SERVICE_TOKEN:?required}
     ports: ["4105:4105"]
     restart: unless-stopped
+    init: true # tini as PID 1 forwards SIGTERM; node alone as PID 1 ignores it and every stop ends in SIGKILL
     deploy:
       resources:
         limits: { memory: 256m, cpus: "0.5" }
@@ -171,6 +181,7 @@ services:
       args:
         SERVICE_NAME: verification-service
     environment:
+      NODE_OPTIONS: --max-old-space-size=160
       VERIFICATION_PORT: 4106
       DATABASE_URL: postgresql://verification_service:verification_service_dev_pw@postgres:5432/atelier
       ARTIST_ARTWORK_SERVICE_URL: http://artist-artwork-service:4103
@@ -179,6 +190,7 @@ services:
       ATELIER_INTERNAL_SERVICE_TOKEN: ${ATELIER_INTERNAL_SERVICE_TOKEN:?required}
     ports: ["4106:4106"]
     restart: unless-stopped
+    init: true # tini as PID 1 forwards SIGTERM; node alone as PID 1 ignores it and every stop ends in SIGKILL
     deploy:
       resources:
         limits: { memory: 256m, cpus: "0.5" }
@@ -196,6 +208,7 @@ services:
       args:
         SERVICE_NAME: room-preview-service
     environment:
+      NODE_OPTIONS: --max-old-space-size=160
       ROOM_PREVIEW_PORT: 4107
       EVENT_BROKER_URL: amqp://atelier_events:atelier_events_dev_pw@message-broker:5672
       EVENT_EXCHANGE: atelier.events.v1
@@ -204,6 +217,7 @@ services:
       ATELIER_INTERNAL_SERVICE_TOKEN: ${ATELIER_INTERNAL_SERVICE_TOKEN:?required}
     ports: ["4107:4107"]
     restart: unless-stopped
+    init: true # tini as PID 1 forwards SIGTERM; node alone as PID 1 ignores it and every stop ends in SIGKILL
     deploy:
       resources:
         limits: { memory: 256m, cpus: "0.5" }
@@ -220,6 +234,7 @@ services:
       args:
         SERVICE_NAME: admin-service
     environment:
+      NODE_OPTIONS: --max-old-space-size=160
       ADMIN_PORT: 4108
       DATABASE_URL: postgresql://admin_service:admin_service_dev_pw@postgres:5432/atelier
       ACCOUNT_SERVICE_URL: http://account-service:4101
@@ -231,6 +246,7 @@ services:
       ATELIER_INTERNAL_SERVICE_TOKEN: ${ATELIER_INTERNAL_SERVICE_TOKEN:?required}
     ports: ["4108:4108"]
     restart: unless-stopped
+    init: true # tini as PID 1 forwards SIGTERM; node alone as PID 1 ignores it and every stop ends in SIGKILL
     deploy:
       resources:
         limits: { memory: 256m, cpus: "0.5" }
@@ -253,6 +269,7 @@ services:
         NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}
         NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}
     environment:
+      NODE_OPTIONS: --max-old-space-size=1536
       ACCOUNT_SERVICE_URL: http://account-service:4101
       CATALOG_DISCOVERY_SERVICE_URL: http://catalog-discovery-service:4102
       ARTIST_ARTWORK_SERVICE_URL: http://artist-artwork-service:4103
