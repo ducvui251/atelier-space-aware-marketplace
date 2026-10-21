@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({ currentUser: null as { id: string } | null }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/artworks" }));
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ usePathname: () => "/artworks", useRouter: () => ({ push }) }));
 vi.mock("@/lib/client/hooks", () => ({ useAuth: () => auth }));
 
 import { SaveButton, saveClickAction } from "./SaveButton";
@@ -21,15 +22,17 @@ it("a click toggles for a signed-in visitor and prompts a signed-out one", () =>
   expect(saveClickAction(false)).toBe("prompt");
 });
 
-it("signed out with the prompt open: the bubble says to sign in and links to /login back to this page", () => {
+it("signed out with the prompt open: the bubble says to sign in with a Sign in button (never a nested link)", () => {
   const out = html({ hintOpen: true });
-  expect(out).toContain('role="status"');
-  expect(out).toContain("Sign in to save artworks");
-  expect(out).toMatch(/<a [^>]*href="\/login\?next=%2Fartworks"[^>]*>Sign in<\/a>/);
+  expect(out).toMatch(/<div[^>]*role="status"[^>]*>[\s\S]*Sign in to save artworks/);
+  expect(out).toMatch(/<button type="button"[^>]*>Sign in<\/button>/);
+  expect(out).not.toContain("<a ");
 });
 
-it("the bubble is closed until someone clicks", () => {
-  expect(html()).not.toContain("Sign in to save artworks");
+it("the status region is always there (so screen readers announce it) but empty until someone clicks", () => {
+  const out = html();
+  expect(out).toMatch(/<div[^>]*role="status"[^>]*><\/div>/);
+  expect(out).not.toContain("Sign in to save artworks");
 });
 
 it("a signed-in visitor never sees the bubble", () => {

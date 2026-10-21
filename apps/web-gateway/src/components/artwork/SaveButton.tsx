@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Heart } from "lucide-react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/client/hooks";
 import { cn, loginHref } from "@/lib/utils";
 
@@ -25,14 +25,20 @@ export function saveClickAction(signedIn: boolean): "toggle" | "prompt" {
 export function SaveButton({ saved, disabled = false, onToggle, className, hintOpen = false }: SaveButtonProps) {
   const { currentUser } = useAuth();
   const pathname = usePathname();
+  const router = useRouter();
+  const [paused, setPaused] = React.useState(false);
   const [open, setOpen] = React.useState(hintOpen);
   const buttonRef = React.useRef<HTMLButtonElement>(null);
   const bubbleRef = React.useRef<HTMLDivElement>(null);
   const showHint = open && !currentUser;
 
   React.useEffect(() => {
-    if (!showHint) return;
-    const timer = window.setTimeout(() => setOpen(false), HINT_MS);
+    if (!showHint) {
+      setPaused(false); // the emptied bubble may never get its mouseleave
+      return;
+    }
+    // Hover or focus inside the bubble holds it open; leaving restarts the 4 s.
+    const timer = paused ? undefined : window.setTimeout(() => setOpen(false), HINT_MS);
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
       if (!bubbleRef.current?.contains(target) && !buttonRef.current?.contains(target)) setOpen(false);
@@ -49,7 +55,7 @@ export function SaveButton({ saved, disabled = false, onToggle, className, hintO
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [showHint]);
+  }, [showHint, paused]);
 
   return (
     <>
@@ -76,23 +82,37 @@ export function SaveButton({ saved, disabled = false, onToggle, className, hintO
       >
         <Heart className={cn("size-4", saved && "fill-current")} />
       </button>
-      {showHint ? (
-        <div
-          ref={bubbleRef}
-          role="status"
-          className="absolute right-3 top-14 z-10 w-max max-w-[calc(100%-1.5rem)] rounded-md border border-border bg-surface p-3 text-body-sm text-foreground shadow-md"
-        >
-          <p>Sign in to save artworks</p>
-          {/* A plain anchor: the card's own link must not also navigate. */}
-          <a
-            href={loginHref(pathname)}
-            onClick={(event) => event.stopPropagation()}
-            className="focus-ring mt-1 inline-block rounded-sm font-medium underline underline-offset-2"
-          >
-            Sign in
-          </a>
-        </div>
-      ) : null}
+      {/* Always mounted, so screen readers announce the text when it appears. Sits inside the card's link: swallow clicks. */}
+      <div
+        ref={bubbleRef}
+        role="status"
+        onClick={(event) => {
+          event.stopPropagation();
+          event.preventDefault();
+        }}
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
+        onFocus={() => setPaused(true)}
+        onBlur={() => setPaused(false)}
+        className="absolute right-3 top-14 z-10 w-max max-w-[calc(100%-1.5rem)]"
+      >
+        {showHint ? (
+          <div className="rounded-md border border-border bg-surface p-3 text-body-sm text-foreground shadow-md">
+            <p>Sign in to save artworks</p>
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                event.preventDefault();
+                router.push(loginHref(pathname));
+              }}
+              className="focus-ring mt-1 rounded-sm font-medium underline underline-offset-2"
+            >
+              Sign in
+            </button>
+          </div>
+        ) : null}
+      </div>
     </>
   );
 }
