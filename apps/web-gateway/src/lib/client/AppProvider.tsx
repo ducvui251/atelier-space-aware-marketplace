@@ -32,6 +32,7 @@ export interface AppContextValue {
   toggleSaved(artworkId: string): Promise<void>;
 
   followedArtistIds: string[];
+  followsLoaded: boolean;
   isFollowing(artistId: string): boolean;
   toggleFollow(artistId: string): Promise<void>;
 }
@@ -60,6 +61,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [savedItems, setSavedItems] = React.useState<Artwork[]>([]);
   const [savedLoading, setSavedLoading] = React.useState(false);
   const [followedArtistIds, setFollowedArtistIds] = React.useState<string[]>([]);
+  const [followsLoaded, setFollowsLoaded] = React.useState(false);
 
   const refreshUser = React.useCallback(async () => {
     try {
@@ -107,6 +109,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setFollowedArtistIds(result.artistIds);
     } catch {
       setFollowedArtistIds([]);
+    } finally {
+      setFollowsLoaded(true);
     }
   }, []);
 
@@ -120,6 +124,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setCartItems([]);
       setSavedItems([]);
       setFollowedArtistIds([]);
+      setFollowsLoaded(false);
       return;
     }
     refreshCart();
@@ -150,6 +155,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setCartItems([]);
         setSavedItems([]);
         setFollowedArtistIds([]);
+        setFollowsLoaded(false);
       }),
     [router],
   );
@@ -236,6 +242,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     isSaved,
     toggleSaved,
     followedArtistIds,
+    followsLoaded,
     isFollowing,
     toggleFollow,
   };
