@@ -27,18 +27,18 @@ export default function HomeLoading() {
         </div>
       </section>
 
-      {/* Browse what you love: the same two-column shape as the page (text left, the big card right) */}
+      {/* Top viewed: the same two-column shape as the page (text left, the big card right) */}
       <Section spacing="compact" className={DISCOVER_SECTION}>
         <PageContainer>
           <div className={cn("grid gap-10", DISCOVER_GRID)}>
             <div>
               <Skeleton className="h-4 w-24" />
-              <Skeleton className="mt-3 h-10 w-72 max-w-full" />
-              <Skeleton className="mt-3 h-5 w-80 max-w-full" />
-              <div className="mt-8 flex flex-wrap items-center gap-2">
-                {["w-24", "w-20", "w-28", "w-28", "w-32"].map((width, i) => (
-                  <Skeleton key={i} className={`h-9 rounded-full ${width}`} />
-                ))}
+              <Skeleton className="mt-5 h-14 w-96 max-w-full" />
+              <Skeleton className="mt-3 h-14 w-72 max-w-full" />
+              <Skeleton className="mt-5 h-5 w-80 max-w-full" />
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+                <Skeleton className="h-12 w-48 rounded-full" />
+                <Skeleton className="h-12 w-48 rounded-full" />
               </div>
             </div>
             <Skeleton className={cn("w-full rounded-lg", CARD_SIZE)} />

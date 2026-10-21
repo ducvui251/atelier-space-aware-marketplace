@@ -1,6 +1,6 @@
 import { distanceToStair, getStairPlacementError, projectStair, stairConnection, STAIR_WIDTH, VIEWER_RADIUS, type ExhibitionSceneDocument } from "@atelier/contracts";
 import { collisionWallsForDoors } from "../door-geometry";
-import { moveWithWalls } from "./viewer-input";
+import { moveWithWalls, type WallSegment } from "./viewer-input";
 
 export interface StairNavigationPosition {
   x: number;
@@ -10,14 +10,14 @@ export interface StairNavigationPosition {
   stairId?: string;
 }
 
-/** One collision policy for keyboard and click-to-move; no obstacle route finding. */
-export function createStairNavigation(scene: ExhibitionSceneDocument, openDoorIds: ReadonlySet<string> = new Set()) {
+/** One collision policy for keyboard and click-to-move; no obstacle route finding. `modelWalls` belong to a pre-made room model, which sits on the first level. */
+export function createStairNavigation(scene: ExhibitionSceneDocument, openDoorIds: ReadonlySet<string> = new Set(), modelWalls: WallSegment[] = []) {
   const stairs = scene.stairs ?? [];
   const connections = new Map(stairs.flatMap((stair) => {
     const connection = stairConnection(scene, stair);
     return connection && !getStairPlacementError(scene, stair) ? [[stair.id, connection] as const] : [];
   }));
-  const walls = new Map(scene.levels.map((level) => [level.id, collisionWallsForDoors(scene.walls.filter((wall) => wall.levelId === level.id), scene.doors, openDoorIds) ?? []]));
+  const walls = new Map<string, WallSegment[]>(scene.levels.map((level, index) => [level.id, [...collisionWallsForDoors(scene.walls.filter((wall) => wall.levelId === level.id), scene.doors, openDoorIds) ?? [], ...index === 0 ? modelWalls : []]]));
   const floorAllows = (levelId: string, x: number, z: number) => {
     const level = scene.levels.find((level) => level.id === levelId);
     if (!level || Math.abs(x) > level.floor.width / 2 - VIEWER_RADIUS || Math.abs(z) > level.floor.depth / 2 - VIEWER_RADIUS) return false;

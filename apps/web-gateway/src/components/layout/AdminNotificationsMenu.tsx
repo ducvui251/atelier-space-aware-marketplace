@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { AlertTriangle, Bell, CheckCheck, ImageIcon, Package, UserPlus } from "lucide-react";
+import { AlertTriangle, Bell, CheckCheck, CheckCircle2, ImageIcon, Package, UserPlus } from "lucide-react";
 import type { AdminNotification } from "@atelier/contracts";
 import { useApiResource } from "@/lib/client/hooks";
 import { apiFetch } from "@/lib/client/api";
@@ -23,6 +23,7 @@ const TYPE_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
   ComplaintOpened: AlertTriangle,
   new_follower: UserPlus,
   new_artwork: ImageIcon,
+  complaint_resolved: CheckCircle2,
 };
 
 function NotificationIcon({ type }: { type: string }) {
@@ -30,7 +31,9 @@ function NotificationIcon({ type }: { type: string }) {
   const tone =
     type === "ComplaintOpened"
       ? "bg-destructive-soft text-destructive-foreground"
-      : type === "new_follower" || type === "new_artwork"
+      : type === "complaint_resolved"
+        ? "bg-success-soft text-success-foreground"
+        : type === "new_follower" || type === "new_artwork"
         ? "bg-accent-soft text-accent-foreground"
         : "bg-warning-soft text-warning-foreground";
   return (

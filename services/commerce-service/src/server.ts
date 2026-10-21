@@ -7,6 +7,7 @@ import { runOutboxPublisher } from "@atelier/events";
 import { verifyActor, type Actor } from "@atelier/config/principal";
 import { ping, transaction } from "@atelier/persistence";
 import { findInventoryReconciliationSessions, reconcileCheckoutInventory } from "./application/inventory-reconciliation.ts";
+import { artworkLookupPaths } from "./application/artwork-source.ts";
 import { resolveCartArtworks } from "./application/checkout-cart.ts";
 import { interpretReservationResponse, type ReservationResponseResult } from "./application/reservation-response.ts";
 import { sweepAbandonedCheckouts } from "./application/abandoned-checkouts.ts";
@@ -23,25 +24,29 @@ function artistArtworkHeaders(): Record<string, string> {
   return process.env.ATELIER_INTERNAL_SERVICE_TOKEN ? { "x-service-token": process.env.ATELIER_INTERNAL_SERVICE_TOKEN } : {};
 }
 
-async function sourceArtworks(correlationId: string): Promise<Artwork[]> {
-  const baseUrl = process.env.ARTIST_ARTWORK_SERVICE_URL ?? "http://localhost:4103";
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 3000);
-  try {
-    const response = await fetch(`${baseUrl.replace(/\/$/, "")}/v1/artist-artwork/artworks?status=all&pricing=effective`, {
-      headers: { ...artistArtworkHeaders(), "x-correlation-id": correlationId },
-      signal: controller.signal,
-    });
-    if (!response.ok) throw new Error(`Artist artwork service returned ${response.status}`);
-    const body: unknown = await response.json().catch(() => null);
-    if (typeof body !== "object" || body === null || !("items" in body) || !Array.isArray(body.items)
-      || !body.items.every((item) => typeof item === "object" && item !== null && "id" in item && typeof item.id === "string")) {
-      throw new Error("Artist artwork service returned an invalid artwork list");
+/** Only the cart's artworks, never the whole catalogue: one request per chunk of ids, in parallel. */
+async function sourceArtworks(ids: string[], correlationId: string): Promise<Artwork[]> {
+  const baseUrl = (process.env.ARTIST_ARTWORK_SERVICE_URL ?? "http://localhost:4103").replace(/\/$/, "");
+  const fetchChunk = async (path: string): Promise<Artwork[]> => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    try {
+      const response = await fetch(`${baseUrl}${path}`, {
+        headers: { ...artistArtworkHeaders(), "x-correlation-id": correlationId },
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error(`Artist artwork service returned ${response.status}`);
+      const body: unknown = await response.json().catch(() => null);
+      if (typeof body !== "object" || body === null || !("items" in body) || !Array.isArray(body.items)
+        || !body.items.every((item) => typeof item === "object" && item !== null && "id" in item && typeof item.id === "string")) {
+        throw new Error("Artist artwork service returned an invalid artwork list");
+      }
+      return body.items as Artwork[];
+    } finally {
+      clearTimeout(timeout);
     }
-    return body.items as Artwork[];
-  } finally {
-    clearTimeout(timeout);
-  }
+  };
+  return (await Promise.all(artworkLookupPaths(ids).map(fetchChunk))).flat();
 }
 
 interface ShippingDestinationInput {
@@ -204,7 +209,7 @@ export const routes: Record<string, ServiceRouteHandler> = {
       const artworkIds = await listCart(buyerId, checkoutClient);
       let source: Artwork[];
       try {
-        source = await sourceArtworks(correlationId);
+        source = await sourceArtworks(artworkIds, correlationId);
       } catch (error) {
         logger.error("artwork availability lookup failed during checkout", { correlationId, error });
         return writeServiceError(response, 503, {
@@ -342,7 +347,7 @@ export const routes: Record<string, ServiceRouteHandler> = {
 
     let source: Artwork[];
     try {
-      source = await sourceArtworks(correlationId);
+      source = await sourceArtworks(artworkIds, correlationId);
     } catch (error) {
       logger.error("artwork lookup failed during shipping quote", { correlationId, error });
       return writeServiceError(response, 503, { code: "DEPENDENCY_UNAVAILABLE", message: "Could not look up artwork details. Please try again.", correlationId, retryable: true });

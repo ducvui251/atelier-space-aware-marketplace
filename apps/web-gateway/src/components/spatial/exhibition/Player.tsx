@@ -8,7 +8,7 @@ import { VIEWER_RADIUS, type ExhibitionSceneDocument, type ExhibitionViewerSpawn
 import { createStairNavigation, type StairNavigationPosition } from "./stair-navigation";
 import { collisionWallsForDoors } from "../door-geometry";
 import { prefersReducedMotion } from "./reduced-motion";
-import { moveWithWalls, stepToward, type Bounds, type WalkRequest } from "./viewer-input";
+import { moveWithWalls, stepToward, type Bounds, type WalkRequest, type WallSegment } from "./viewer-input";
 
 const MOVE_SPEED = 3.2;
 const PLAYER_RADIUS = VIEWER_RADIUS;
@@ -45,6 +45,8 @@ interface PlayerProps {
   wallSegments?: SceneWall[];
   doors?: ExhibitionSceneDoor[];
   openDoorIds?: ReadonlySet<string>;
+  /** A pre-made room model's wall faces (not scene walls); they block on the first level. */
+  modelWalls?: WallSegment[];
   /** A pending click-to-move request. The Player walks to it through the same collision as WASD; a key press or `paused` cancels it. */
   walk?: { current: WalkRequest | null };
   /** Yaw (radians) to enter facing when the exhibition's own viewer start does not set one. */
@@ -56,15 +58,15 @@ interface PlayerProps {
  * clear of every wall segment, sliding along walls, and inside `bounds` (the room's real wall faces
  * when known, else a box derived from the room size).
  */
-export function Player({ scene, onLevelChange, spawn, paused = false, elevation = 0, roomWidth = ROOM_WIDTH, roomDepth = ROOM_DEPTH, wallSegments, doors, openDoorIds = new Set<string>(), walk, firstFrameYaw, bounds }: PlayerProps) {
+export function Player({ scene, onLevelChange, spawn, paused = false, elevation = 0, roomWidth = ROOM_WIDTH, roomDepth = ROOM_DEPTH, wallSegments, doors, openDoorIds = new Set<string>(), modelWalls, walk, firstFrameYaw, bounds }: PlayerProps) {
   const { camera } = useThree();
   const position = useRef(new THREE.Vector3(0, elevation + EYE_HEIGHT, 2.5));
   const navigation = useRef<StairNavigationPosition>({ x: 0, z: 2.5, elevation, levelId: spawn?.levelId ?? scene?.activeLevelId ?? "room" });
-  const moveInScene = useMemo(() => scene ? createStairNavigation(scene, openDoorIds) : null, [scene, openDoorIds]);
+  const moveInScene = useMemo(() => scene ? createStairNavigation(scene, openDoorIds, modelWalls) : null, [scene, openDoorIds, modelWalls]);
 
   const limits: Bounds = bounds ?? { minX: -(roomWidth / 2 - PLAYER_RADIUS), maxX: roomWidth / 2 - PLAYER_RADIUS, minZ: -(roomDepth / 2 - PLAYER_RADIUS), maxZ: roomDepth / 2 - PLAYER_RADIUS };
   const collisionWalls = useMemo(() => collisionWallsForDoors(wallSegments, doors, openDoorIds), [doors, openDoorIds, wallSegments]);
-  const walls = useMemo(() => (collisionWalls ?? []).map((wall) => ({ start: wall.start, end: wall.end, thickness: wall.thickness })), [collisionWalls]);
+  const walls = useMemo(() => [...(collisionWalls ?? []).map((wall) => ({ start: wall.start, end: wall.end, thickness: wall.thickness })), ...modelWalls ?? []], [collisionWalls, modelWalls]);
   const spawnX = spawn?.position[0] ?? 0;
   const spawnZ = spawn?.position[1] ?? 2.5;
 

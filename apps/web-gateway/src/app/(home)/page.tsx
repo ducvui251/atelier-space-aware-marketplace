@@ -33,6 +33,7 @@ export default async function HomePage() {
   const pool = catalog.filter((a) => a.availability === "available").slice(0, 10);
   const top = resolveTopViewed(ranked, catalog, 10, pool);
   const featured = pool.slice(0, 6);
+  const live = top.some((i) => i.views !== null); // a real ranking, not the featured fallback
 
   return (
     <>
@@ -41,24 +42,28 @@ export default async function HomePage() {
         <Hero />
       </div>
 
-      {/* Popular starting points: text left, the most-viewed carousel right (below the chips on phones) */}
+      {/* Most viewed: the heading left, the carousel right (below the heading on phones) */}
       <Section spacing="compact" className={cn(top.length > 0 && DISCOVER_SECTION)}>
         <PageContainer>
-          {/* each child is a reveal leaf (the carousel card is its own leaf); the left column only times its header and chips */}
+          {/* each child is a reveal leaf (the carousel card is its own leaf); the left column only times its header */}
           <div data-reveal-stagger="" className={cn("grid gap-10", top.length > 0 && DISCOVER_GRID)}>
             <div data-reveal-stagger="">
-              <SectionHeader
-                eyebrow="Discover"
-                title="Browse what you love"
-                description="Quick starting points for your search."
-              />
-              {/* each glass chip is its own reveal leaf: a revealing row would cut them off from the photo until it settles */}
-              <div data-reveal-stagger="" className="mt-8 flex flex-wrap items-center gap-2">
-                <FilterChipAsLink label="Abstract" href="/artworks?style=Abstract" />
-                <FilterChipAsLink label="Minimal" href="/artworks?style=Minimal" />
-                <FilterChipAsLink label="Photography" href="/artworks?style=Photography" />
-                <FilterChipAsLink label="Under $700" href="/artworks?price=under-700" />
-                <FilterChipAsLink label="Limited edition" href="/artworks?edition=limited-edition" />
+              <p className="eyebrow">Discover</p>
+              <h2 className="mt-5 max-w-lg font-display text-h1 text-foreground text-balance">{live ? "Top artworks being viewed" : "Featured artworks"}</h2>
+              <p className="mt-5 max-w-md text-body-lg text-muted-foreground text-balance">
+                {live ? "The works visitors have opened most over the last 30 days." : "A first look at what is available right now."} Use the sides of the picture to step through.
+              </p>
+              {/* glass buttons are leaves of their own: a revealing row would cut them off from the photo until it settles */}
+              <div data-reveal-stagger="" className="mt-8 flex flex-col gap-3 sm:flex-row">
+                <Button asChild size="lg">
+                  <Link href="/artworks">
+                    Explore all artworks
+                    <ArrowRight className="size-4" />
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" size="lg">
+                  <Link href="/exhibitions">Walk an exhibition</Link>
+                </Button>
               </div>
             </div>
             <TopViewedCarousel items={top} />
@@ -191,16 +196,5 @@ export default async function HomePage() {
         </PageContainer>
       </Section>
     </>
-  );
-}
-
-function FilterChipAsLink({ label, href }: { label: string; href: string }) {
-  return (
-    <Link
-      href={href}
-      className="focus-ring inline-flex items-center rounded-full border border-border bg-surface px-3.5 py-1.5 text-label text-foreground transition-colors hover:border-border-strong hover:bg-muted"
-    >
-      {label}
-    </Link>
   );
 }

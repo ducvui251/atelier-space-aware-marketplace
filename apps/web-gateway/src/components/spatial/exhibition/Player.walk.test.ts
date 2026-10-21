@@ -108,3 +108,11 @@ it("moves the camera up and down connected stairs and changes the visitor floor 
   expect(state.camera.position.y).toBeCloseTo(3.6);
   expect(onLevelChange).toHaveBeenLastCalledWith("lower");
 });
+
+it("keeps out of a pre-made room model's walls, which the scene does not hold", () => {
+  const scene = { version: 1, activeLevelId: "l1", levels: [{ id: "l1", name: "Ground", elevation: 0, floor: { width: 30, depth: 30 } }], walls: [], doors: [], stairs: [] };
+  const modelWalls = [{ start: [-5, 1] as [number, number], end: [5, 1] as [number, number], thickness: 0 }];
+  const { camera } = state0({ x: 0, z: -2.5 }, { scene, modelWalls, bounds: { minX: -14, maxX: 14, minZ: -14, maxZ: 14 } } as never);
+  for (let frame = 0; frame < 30; frame += 1) state.frame?.(null, 0.1);
+  expect(camera.position.z).toBeGreaterThan(1.3); // face at z = 1, body radius 0.35
+});

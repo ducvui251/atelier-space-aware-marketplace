@@ -47,6 +47,8 @@ import {
   CheckoutRequestSchema,
   ConfirmReceivedRequestSchema,
   CreateBuyerRoomRequestSchema,
+  ComplaintResolvedNotifyRequestSchema,
+  ComplaintsByReporterQuerySchema,
   CreateComplaintRequestSchema,
   CreateExhibitionPlacementRequestSchema,
   CreateExhibitionRequestSchema,
@@ -169,6 +171,7 @@ export const ROUTES: RouteDefinition[] = [
   { method: "GET", path: "/v1/recommendation/notifications", service: "recommendation", summary: "A recipient's in-app notifications (artist or buyer), newest first", auth: "internal", requestSchema: NotificationRecipientSchema, requestLocation: "query", responseSchema: NotificationListResponseSchema, successStatus: 200, errorStatuses: [400, 401] },
   { method: "POST", path: "/v1/recommendation/notifications/read", service: "recommendation", summary: "Mark one (id) or all of a recipient's notifications as read", auth: "internal", requestSchema: NotificationReadRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401] },
   { method: "POST", path: "/v1/recommendation/notifications/artwork-published", service: "recommendation", summary: "Notify every follower of an artist that a new artwork was published", auth: "internal", requestSchema: ArtworkPublishedNotifyRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401] },
+  { method: "POST", path: "/v1/recommendation/notifications/complaint-resolved", service: "recommendation", summary: "Tell a customer their complaint was resolved or rejected (one notification per complaint and outcome)", auth: "internal", requestSchema: ComplaintResolvedNotifyRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401] },
 
   // verification
   { method: "POST", path: "/v1/verification/artworks/{id}/review", service: "verification", summary: "Record a verification decision for an artwork", auth: "internal", requestSchema: ArtworkVerificationReviewRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401, 404] },
@@ -201,6 +204,7 @@ export const ROUTES: RouteDefinition[] = [
   { method: "GET", path: "/v1/admin/complaints", service: "admin", summary: "List complaints", auth: "internal", successStatus: 200, errorStatuses: [401] },
   { method: "POST", path: "/v1/admin/complaints", service: "admin", summary: "File a complaint against an order or a reported artwork", auth: "internal", requestSchema: CreateComplaintRequestSchema, requestLocation: "body", successStatus: 201, errorStatuses: [400, 401] },
   { method: "POST", path: "/v1/admin/complaints/{id}/resolve", service: "admin", summary: "Resolve or reject a complaint", auth: "internal", requestSchema: ResolveComplaintRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401, 404] },
+  { method: "GET", path: "/v1/admin/complaints/by-reporter", service: "admin", summary: "One customer's complaints, newest first", auth: "internal", requestSchema: ComplaintsByReporterQuerySchema, requestLocation: "query", successStatus: 200, errorStatuses: [400, 401] },
   { method: "GET", path: "/v1/admin/orders", service: "admin", summary: "List every order platform-wide with shipment detail, paginated", auth: "internal", requestSchema: AdminOrdersQuerySchema, requestLocation: "query", successStatus: 200, errorStatuses: [400, 401] },
   { method: "GET", path: "/v1/admin/users", service: "admin", summary: "Customers or artists with search, status and registration-date filters and key figures, paginated", auth: "internal", requestSchema: AdminUserListQuerySchema, requestLocation: "query", successStatus: 200, errorStatuses: [400, 401] },
   { method: "GET", path: "/v1/admin/users/{id}", service: "admin", summary: "One account: profile, suspension history, orders, complaints and (artists) artworks and earnings", auth: "internal", successStatus: 200, errorStatuses: [401, 404] },

@@ -2,11 +2,11 @@ import { createServiceServer, getPort, readJson, writeServiceError, writeService
 import { requestInternalService } from "@atelier/config/service-client";
 import { consumeEvents } from "@atelier/events";
 import { query } from "@atelier/persistence";
-import { ArtistArtworkViewsQuerySchema, ArtistArtworkViewsResponseSchema, ArtworkViewLogQuerySchema, ArtworkViewLogResponseSchema, TopViewedQuerySchema, TopViewedResponseSchema, ArtistFollowersQuerySchema, ArtistFollowersResponseSchema, ArtworkPublishedNotifyRequestSchema, NotificationListResponseSchema, NotificationReadRequestSchema, NotificationRecipientSchema, ArtistAudienceQuerySchema, ArtworkViewRequestSchema, RecordArtworkViewResponseSchema, ToggleFollowRequestSchema, ToggleSavedRequestSchema, parseBody, type Artwork } from "@atelier/contracts";
+import { ArtistArtworkViewsQuerySchema, ArtistArtworkViewsResponseSchema, ArtworkViewLogQuerySchema, ArtworkViewLogResponseSchema, TopViewedQuerySchema, TopViewedResponseSchema, ArtistFollowersQuerySchema, ArtistFollowersResponseSchema, ArtworkPublishedNotifyRequestSchema, ComplaintResolvedNotifyRequestSchema, NotificationListResponseSchema, NotificationReadRequestSchema, NotificationRecipientSchema, ArtistAudienceQuerySchema, ArtworkViewRequestSchema, RecordArtworkViewResponseSchema, ToggleFollowRequestSchema, ToggleSavedRequestSchema, parseBody, type Artwork } from "@atelier/contracts";
 import { ping } from "@atelier/persistence";
 import { health } from "./health.ts";
 import { getRecommendations } from "./application/recommendations.ts";
-import { getArtistArtworkSaves, getArtistArtworkViews, getArtworkViewLog, getTopViewedArtworks, getArtistFollowers, listNotifications, markNotificationsRead, notifyFollowersOfArtwork, getArtistAudience, getSignals, listFollowedArtistIds, listSavedArtworkIds, recordArtworkView, toggleFollow, toggleSaved } from "./infrastructure/recommendation-repository.ts";
+import { getArtistArtworkSaves, getArtistArtworkViews, getArtworkViewLog, getTopViewedArtworks, getArtistFollowers, listNotifications, markNotificationsRead, notifyFollowersOfArtwork, notifyComplaintResolved, getArtistAudience, getSignals, listFollowedArtistIds, listSavedArtworkIds, recordArtworkView, toggleFollow, toggleSaved } from "./infrastructure/recommendation-repository.ts";
 
 async function sourceArtworks(): Promise<Artwork[]> {
   const baseUrl = process.env.ARTIST_ARTWORK_SERVICE_URL ?? "http://localhost:4103";
@@ -108,6 +108,11 @@ const routes: Record<string, ServiceRouteHandler> = {
     const parsed = parseBody(ArtworkPublishedNotifyRequestSchema, await readJson(request));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
     return writeServiceJson(response, 200, { notified: await notifyFollowersOfArtwork(parsed.data) }, correlationId);
+  },
+  "POST /v1/recommendation/notifications/complaint-resolved": async ({ request, response, correlationId }) => {
+    const parsed = parseBody(ComplaintResolvedNotifyRequestSchema, await readJson(request));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    return writeServiceJson(response, 200, { notified: await notifyComplaintResolved(parsed.data) }, correlationId);
   },
   "GET /v1/recommendation/artist-followers": async ({ url, response, correlationId }) => {
     const parsed = parseBody(ArtistFollowersQuerySchema, Object.fromEntries(url.searchParams.entries()));

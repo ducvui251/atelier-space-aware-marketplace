@@ -63,6 +63,13 @@ export const ArtworkSearchQuerySchema = z.object({
   exploreFirst: z.enum(["true"]).optional(),
 });
 
+// Checkout and shipping quote ask for just the cart's artworks instead of the whole
+// catalogue. Empty segments are ignored; at most 100 ids per request.
+export const ArtworkIdsQuerySchema = z.object({
+  ids: z.string().min(1).transform((v) => v.split(",").filter(Boolean)).pipe(z.array(z.string().uuid()).min(1).max(100)),
+});
+export type ArtworkIdsQuery = z.infer<typeof ArtworkIdsQuerySchema>;
+
 export const ArtistArtworkListQuerySchema = ArtworkSearchQuerySchema.pick({ page: true, limit: true, q: true }).extend({
   artistId: z.string().uuid(),
 });
@@ -944,6 +951,17 @@ export const ResolveComplaintRequestSchema = z.object({
   status: z.enum(["resolved", "rejected"]),
   note: z.string().trim().optional(),
 });
+
+/** Admin-service tells recommendation a complaint was decided so the reporter gets a bell notification. */
+export const ComplaintResolvedNotifyRequestSchema = z.object({
+  reporterId: z.string().uuid(),
+  complaintId: z.string().uuid(),
+  orderId: z.string().uuid().nullable().optional(),
+  status: z.enum(["resolved", "rejected"]),
+  note: z.string().max(1000).optional(),
+});
+
+export const ComplaintsByReporterQuerySchema = z.object({ reporterId: z.string().uuid() });
 
 // --- Gateway: image upload relay (G-05) --------------------------------
 // `POST /api/uploads/image` is a Gateway-only public route (not an internal

@@ -172,7 +172,7 @@ describe("stage page components", () => {
   it("reveal glass controls as leaves of their own (components/stage/use-reveal.ts), never inside a revealing row", () => {
     const stagger = 'data-reveal-stagger="" className=';
     expect(src("components/home/StyleTiles.tsx")).toContain(`<div ${stagger}"grid grid-cols-2`);
-    expect(src("app/(home)/page.tsx")).toContain(`<div ${stagger}"mt-8 flex flex-wrap items-center gap-2">`); // the chips
+    expect(src("app/(home)/page.tsx")).toContain(`<div ${stagger}"mt-8 flex flex-col gap-3 sm:flex-row">`); // the Discover buttons
     const artworks = src("app/artworks/(index)/page.tsx");
     expect(artworks).toContain(`<div ${stagger}"flex flex-col gap-2 md:flex-row`); // title row
     expect(artworks).toMatch(new RegExp(`<div ${stagger}"flex items-center gap-3">\\s*<DualViewToggle />`));
