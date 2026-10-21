@@ -107,7 +107,8 @@ export function ExhibitionLandingClient({ exhibition: initialExhibition, placeme
     <>
       {/* the same room photo as the Exhibitions tab, softened and dimmed behind the glass (header and footer turn to glass with it) */}
       <GlassBackdrop photo="exhibitions" className="landing-fade" />
-    <PageContainer className="flex min-h-[70svh] items-center py-10">
+    <PageContainer className="flex min-h-[70svh] flex-col justify-center py-10">
+      <Link href="/exhibitions" className="focus-ring mb-4 self-start rounded-md text-body-sm text-muted-foreground transition-colors hover:text-foreground">← Exhibitions</Link>
       <div className="grid w-full gap-8 md:grid-cols-2 md:items-stretch">
         <div className="landing-rise bg-surface flex flex-col justify-center rounded-xl p-8 md:p-10" style={{ "--landing-delay": "150ms" } as React.CSSProperties}>
           <p className="eyebrow">{exhibition.type === "public" ? "Group Exhibition · Hosted by" : "Curated by"} {creatorName}</p>
