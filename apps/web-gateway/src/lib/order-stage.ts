@@ -1,4 +1,5 @@
 import type { Order } from "@/types";
+import { latestUnpaidOnly } from "@/lib/utils";
 
 // One status per order instead of an order badge + a payment badge, so lists
 // read at a glance. "pendingPayment" = paid but stuck (see commerce earnings);
@@ -21,4 +22,50 @@ export function stageOf(o: Pick<Order, "status"> & { paymentStatus: string | nul
   if (o.status === "shipped") return "shipped";
   if (o.status === "completed") return "completed";
   return o.paymentStatus === "success" ? "pendingPayment" : "unpaid";
+}
+
+// Customer-side (/orders) wording: one coloured status per order, plus the filter chips built on it.
+export const BUYER_STATUS: Record<Order["status"], { label: string; variant: "warning" | "accent" | "success" | "neutral" }> = {
+  pending: { label: "Awaiting payment", variant: "warning" },
+  confirmed: { label: "Awaiting payment", variant: "warning" },
+  paid: { label: "To ship", variant: "warning" },
+  shipped: { label: "Shipped", variant: "accent" },
+  completed: { label: "Completed", variant: "success" },
+  cancelled: { label: "Cancelled", variant: "neutral" },
+};
+
+export type OrderFilter = "all" | "awaiting" | "toShip" | "shipped" | "completed" | "cancelled" | "reported";
+
+export function orderFilterOf(status: Order["status"]): Exclude<OrderFilter, "all" | "reported"> {
+  if (status === "pending" || status === "confirmed") return "awaiting";
+  return status === "paid" ? "toShip" : status;
+}
+
+export function filterBuyerOrders<T extends { id: string; status: Order["status"] }>(
+  orders: T[],
+  filter: OrderFilter,
+  reportedOrderIds: ReadonlySet<string>,
+): T[] {
+  if (filter === "all") return orders;
+  if (filter === "reported") return orders.filter((o) => reportedOrderIds.has(o.id));
+  return orders.filter((o) => orderFilterOf(o.status) === filter);
+}
+
+export function buyerOrderCounts<T extends { id: string; status: Order["status"] }>(
+  orders: T[],
+  reportedOrderIds: ReadonlySet<string>,
+): Record<OrderFilter, number> {
+  const counts: Record<OrderFilter, number> = { all: 0, awaiting: 0, toShip: 0, shipped: 0, completed: 0, cancelled: 0, reported: 0 };
+  for (const f of Object.keys(counts) as OrderFilter[]) counts[f] = filterBuyerOrders(orders, f, reportedOrderIds).length;
+  return counts;
+}
+
+// Repeated checkout attempts collapse (see latestUnpaidOnly); paid/shipped/completed orders always stay.
+export function dedupeBuyerOrders<T extends { id: string; artworkId: string; buyerId: string; status: Order["status"]; createdAt: string }>(
+  orders: T[],
+): T[] {
+  const paidLike = new Set<Order["status"]>(["paid", "shipped", "completed"]);
+  const tagged = orders.map((o) => ({ o, paymentStatus: paidLike.has(o.status) ? "success" : null }));
+  const keep = new Set(latestUnpaidOnly(tagged.map((t) => ({ ...t.o, paymentStatus: t.paymentStatus }))).map((o) => o.id));
+  return orders.filter((o) => keep.has(o.id));
 }

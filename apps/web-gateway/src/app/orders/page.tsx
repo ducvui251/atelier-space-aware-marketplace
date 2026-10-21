@@ -15,6 +15,8 @@ import { cn, formatPrice } from "@/lib/utils";
 import { useApiResource } from "@/lib/client/hooks";
 import { apiFetch, requestError } from "@/lib/client/api";
 import { TrackingPanel } from "@/components/orders/TrackingPanel";
+import { OrderFilterBar } from "@/components/orders/OrderFilterBar";
+import { BUYER_STATUS, buyerOrderCounts, dedupeBuyerOrders, filterBuyerOrders, type OrderFilter } from "@/lib/order-stage";
 import type { Artwork, Order, Shipment } from "@/types";
 
 type BuyerOrder = Order & { shipment: Shipment | null };
@@ -183,9 +185,7 @@ function OrderRow({ order, onChanged }: { order: BuyerOrder; onChanged: () => vo
             {new Date(order.createdAt).toLocaleDateString("en-US")}
           </p>
         </div>
-        <Badge variant="outline" className="capitalize">
-          {order.status}
-        </Badge>
+        <Badge variant={BUYER_STATUS[order.status].variant}>{BUYER_STATUS[order.status].label}</Badge>
       </div>
 
       {order.shipment ? (
@@ -238,7 +238,10 @@ function OrdersView() {
   const { data, loading, error, refresh } = useApiResource<{ items: BuyerOrder[]; total: number }>("/api/orders");
   const searchParams = useSearchParams();
   const justPlaced = searchParams.get("success") === "1";
-  const orders = data?.items ?? [];
+  const [filter, setFilter] = React.useState<OrderFilter>("all");
+  const orders = React.useMemo(() => dedupeBuyerOrders(data?.items ?? []), [data]);
+  const reportedOrderIds = React.useMemo(() => new Set<string>(), []); // Task 5 fills this from complaints
+  const visible = filterBuyerOrders(orders, filter, reportedOrderIds);
 
   return (
     <>
@@ -280,11 +283,26 @@ function OrdersView() {
           }
         />
       ) : (
-        <div className="flex flex-col gap-4">
-          {orders.map((order) => (
-            <OrderRow key={order.id} order={order} onChanged={refresh} />
-          ))}
-        </div>
+        <>
+          <OrderFilterBar counts={buyerOrderCounts(orders, reportedOrderIds)} value={filter} onChange={setFilter} />
+          {visible.length === 0 ? (
+            <EmptyState
+              icon={PackageOpen}
+              title="No orders here"
+              action={
+                <Button variant="outline" onClick={() => setFilter("all")}>
+                  Show all orders
+                </Button>
+              }
+            />
+          ) : (
+            <div className="flex flex-col gap-4">
+              {visible.map((order) => (
+                <OrderRow key={order.id} order={order} onChanged={refresh} />
+              ))}
+            </div>
+          )}
+        </>
       )}
     </>
   );
