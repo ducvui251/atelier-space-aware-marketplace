@@ -43,7 +43,7 @@ export function OrderFilterBar({
             onClick={() => onChange(c.key)}
             className={cn(
               "focus-ring inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-body-sm transition-colors",
-              selected ? "border-foreground bg-foreground text-background" : "border-border bg-surface text-foreground hover:bg-muted",
+              selected ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-foreground hover:bg-muted",
               !selected && counts[c.key] === 0 && "text-muted-foreground",
             )}
           >

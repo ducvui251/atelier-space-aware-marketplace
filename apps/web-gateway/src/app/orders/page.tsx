@@ -16,6 +16,7 @@ import { useApiResource } from "@/lib/client/hooks";
 import { apiFetch, requestError } from "@/lib/client/api";
 import { TrackingPanel } from "@/components/orders/TrackingPanel";
 import { OrderFilterBar } from "@/components/orders/OrderFilterBar";
+import { ArtworkImage } from "@/components/artwork/ArtworkImage";
 import { complaintByOrder } from "@/lib/complaint-status";
 import { BUYER_STATUS, buyerOrderCounts, dedupeBuyerOrders, filterBuyerOrders, type OrderFilter } from "@/lib/order-stage";
 import type { Artwork, Order, Shipment } from "@/types";
@@ -189,15 +190,18 @@ function OrderRow({ order, report, onChanged, onReported }: { order: BuyerOrder;
 
   return (
     <div className="rounded-lg border border-border bg-surface p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <div className="flex items-start gap-4">
+        <Link href={`/artworks/${encodeURIComponent(order.artworkId)}`} aria-label={artwork ? `Open ${artwork.title}` : "Open artwork"} className="focus-ring relative block size-20 shrink-0 overflow-hidden rounded-md bg-muted sm:size-24">
+          <ArtworkImage src={artwork?.imageUrl ?? ""} alt={artwork?.title ?? ""} fill sizes="96px" className="object-cover" />
+        </Link>
+        <div className="min-w-0 flex-1">
           <p className="text-body font-medium text-foreground">{artwork?.title ?? order.artworkId}</p>
           <p className="text-caption text-muted-foreground">
             {formatPrice(order.totalAmount, order.currency)} ·{" "}
             {new Date(order.createdAt).toLocaleDateString("en-US")}
           </p>
         </div>
-        <Badge variant={BUYER_STATUS[order.status].variant}>{BUYER_STATUS[order.status].label}</Badge>
+        <Badge variant={BUYER_STATUS[order.status].variant} className="shrink-0">{BUYER_STATUS[order.status].label}</Badge>
       </div>
 
       {order.shipment ? (
