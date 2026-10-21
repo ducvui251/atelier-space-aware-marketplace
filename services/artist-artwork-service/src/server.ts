@@ -1,5 +1,5 @@
 import { verifyActor } from "@atelier/config/principal";
-import { ArtistArtworkListQuerySchema } from "@atelier/contracts";
+import { ArtistArtworkListQuerySchema, ArtworkIdsQuerySchema } from "@atelier/contracts";
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import { requestInternalService } from "@atelier/config/service-client";
 import { createLogger } from "@atelier/config/logger";
@@ -11,7 +11,7 @@ import { health } from "./health.ts";
 import { FitzArtworkImportRequestSchema, PremadeArtworkImportRequestSchema } from "@atelier/contracts";
 import { importCuratedArtwork, listImportedArtworks } from "./infrastructure/curated-import-repository.ts";
 import { getPricingOverview, getSaleSettings, saveSaleSettings } from "./infrastructure/pricing-repository.ts";
-import { commitReservation, countArtworksByArtist, countVerificationStatuses, createPersistedArtwork, ensureArtistProfile, findPersistedArtist, findPersistedArtistByUserId, findPersistedArtwork, listPersistedArtistArtworks, listPersistedArtists, listPersistedArtworks, listPersistedArtworksForAdmin, releaseExpiredReservations, releaseReservation, reserveArtwork, updatePersistedArtistProfile, updatePersistedArtistVerification, updatePersistedArtwork, updatePersistedArtworkVerification, updatePersistedAvailability } from "./infrastructure/catalog-repository.ts";
+import { commitReservation, countArtworksByArtist, countVerificationStatuses, createPersistedArtwork, ensureArtistProfile, findPersistedArtist, findPersistedArtistByUserId, findPersistedArtwork, listPersistedArtistArtworks, listPersistedArtists, listPersistedArtworks, listPersistedArtworksByIds, listPersistedArtworksForAdmin, releaseExpiredReservations, releaseReservation, reserveArtwork, updatePersistedArtistProfile, updatePersistedArtistVerification, updatePersistedArtwork, updatePersistedArtworkVerification, updatePersistedAvailability } from "./infrastructure/catalog-repository.ts";
 
 function validationError(response: Parameters<ServiceRouteHandler>[0]["response"], correlationId: string, parsed: { code: "VALIDATION_ERROR"; message: string; field?: string }) {
   return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
@@ -52,6 +52,12 @@ const routes: Record<string, ServiceRouteHandler> = {
   },
   "GET /v1/artist-artwork/artworks": async ({ url, response, correlationId }) => {
     const includeAllStatuses = url.searchParams.get("status") === "all";
+    if (url.searchParams.has("ids")) {
+      const parsed = parseBody(ArtworkIdsQuerySchema, { ids: url.searchParams.get("ids") });
+      if (!parsed.success) return validationError(response, correlationId, parsed);
+      const found = await listPersistedArtworksByIds(parsed.data.ids, { includeAllStatuses });
+      return writeServiceJson(response, 200, { items: await withSale(found, url) }, correlationId);
+    }
     const items = await listPersistedArtworks({ includeAllStatuses });
     return writeServiceJson(response, 200, { items: await withSale(items, url) }, correlationId);
   },

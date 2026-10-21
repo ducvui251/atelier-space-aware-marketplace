@@ -21,8 +21,10 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     if (error instanceof ServiceClientError) {
       if (error.status < 500) return errorResponse(error.message, error.status);
+      console.error("checkout failed upstream", { correlationId: error.correlationId, status: error.status });
       return errorResponse("Checkout is temporarily unavailable. Please try again.", 503);
     }
+    console.error("checkout failed unexpectedly", error);
     return errorResponse("Checkout is temporarily unavailable. Please try again.", 503);
   }
 }

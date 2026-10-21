@@ -63,6 +63,13 @@ export const ArtworkSearchQuerySchema = z.object({
   exploreFirst: z.enum(["true"]).optional(),
 });
 
+// Checkout and shipping quote ask for just the cart's artworks instead of the whole
+// catalogue. Empty segments are ignored; at most 100 ids per request.
+export const ArtworkIdsQuerySchema = z.object({
+  ids: z.string().min(1).transform((v) => v.split(",").filter(Boolean)).pipe(z.array(z.string().uuid()).min(1).max(100)),
+});
+export type ArtworkIdsQuery = z.infer<typeof ArtworkIdsQuerySchema>;
+
 export const ArtistArtworkListQuerySchema = ArtworkSearchQuerySchema.pick({ page: true, limit: true, q: true }).extend({
   artistId: z.string().uuid(),
 });

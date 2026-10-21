@@ -91,6 +91,13 @@ export async function listPersistedArtworks(options: { includeAllStatuses?: bool
   return (await query<ArtworkRow>(`${artworkSql} ${where}`)).map(mapArtwork);
 }
 
+/** Just the given artworks (checkout / shipping quote), same visibility rules as listPersistedArtworks. */
+export async function listPersistedArtworksByIds(ids: string[], options: { includeAllStatuses?: boolean } = {}): Promise<Artwork[]> {
+  if (ids.length === 0) return [];
+  const verified = options.includeAllStatuses ? "" : " and a.verification_status = 'verified'";
+  return (await query<ArtworkRow>(`${artworkSql} where a.id = any($1::uuid[])${verified}`, [ids])).map(mapArtwork);
+}
+
 /**
  * Verification counts for Admin's overview (pending/verified/rejected, both
  * entities) — a single grouped COUNT instead of what getStats() used to do:
