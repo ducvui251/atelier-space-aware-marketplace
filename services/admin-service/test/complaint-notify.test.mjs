@@ -24,3 +24,11 @@ test("an open complaint is not announced", async () => {
   await notifyReporter({ ...complaint, status: "open" }, async () => { called = true; return {}; });
   assert.equal(called, false);
 });
+
+test("a note over 1000 characters is cut so recommendation does not answer 400", async () => {
+  const calls = [];
+  await notifyReporter({ ...complaint, resolutionNote: "x".repeat(1001) }, async (...args) => { calls.push(args); return {}; });
+  assert.equal(calls[0][2].body.note.length, 1000);
+  await notifyReporter({ ...complaint, resolutionNote: undefined }, async (...args) => { calls.push(args); return {}; });
+  assert.equal(calls[1][2].body.note, undefined);
+});

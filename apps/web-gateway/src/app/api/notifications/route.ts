@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
     }
     if (n.type === "complaint_resolved") {
       const note = n.data.note ? String(n.data.note) : undefined;
-      return { ...base, title: n.data.status === "rejected" ? "Your report was rejected" : "Your report was resolved", ...(note ? { body: note } : {}), link: "/orders" };
+      return { ...base, title: n.data.status === "rejected" ? "Your report was rejected" : "Your report was resolved", ...(note ? { body: note } : {}), ...(n.data.orderId ? { link: "/orders" } : {}) }; // no order (artwork report): the bell falls back to its default link
     }
     return { ...base, title: "Notification" };
   });
