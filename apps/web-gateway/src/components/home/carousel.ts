@@ -1,5 +1,5 @@
 /** How long one slide stays before the next one fades in. */
-export const AUTOPLAY_MS = 1000;
+export const AUTOPLAY_MS = 2000;
 
 /** The slide after `current` in the given direction; wraps, and stays on 0 with nothing to move to. */
 export function nextIndex(current: number, count: number, step: 1 | -1): number {
