@@ -20,3 +20,9 @@ it("links back to the exhibitions list before entering", () => {
   const html = renderToStaticMarkup(<ExhibitionLandingClient exhibition={exhibition} creatorName="Ada" placedArtworks={[]} />);
   expect(html).toMatch(/<a [^>]*href="\/exhibitions"[^>]*>← Exhibitions<\/a>/);
 });
+
+it("positions the back link so the page's fixed glass backdrop (z-index 0, same sheet) does not paint over it", () => {
+  const html = renderToStaticMarkup(<ExhibitionLandingClient exhibition={exhibition} creatorName="Ada" placedArtworks={[]} />);
+  const link = html.match(/<a [^>]*>← Exhibitions<\/a>/)?.[0] ?? "";
+  expect(link).toMatch(/class="[^"]*\brelative\b/);
+});
