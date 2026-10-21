@@ -16,10 +16,19 @@ import { useApiResource } from "@/lib/client/hooks";
 import { apiFetch, requestError } from "@/lib/client/api";
 import { TrackingPanel } from "@/components/orders/TrackingPanel";
 import { OrderFilterBar } from "@/components/orders/OrderFilterBar";
+import { complaintByOrder } from "@/lib/complaint-status";
 import { BUYER_STATUS, buyerOrderCounts, dedupeBuyerOrders, filterBuyerOrders, type OrderFilter } from "@/lib/order-stage";
 import type { Artwork, Order, Shipment } from "@/types";
 
 type BuyerOrder = Order & { shipment: Shipment | null };
+type Report = { status: string; note?: string };
+type Complaints = { items: { id: string; orderId?: string | null; status: "open" | "resolved" | "rejected"; resolutionNote?: string | null }[] };
+
+const REPORT_STATUS: Record<string, { label: string; variant: "warning" | "success" | "neutral" }> = {
+  open: { label: "Open", variant: "warning" },
+  resolved: { label: "Resolved", variant: "success" },
+  rejected: { label: "Rejected", variant: "neutral" },
+};
 
 function ReviewForm({ orderId }: { orderId: string }) {
   const [rating, setRating] = React.useState(5);
@@ -88,7 +97,7 @@ function ReviewForm({ orderId }: { orderId: string }) {
   );
 }
 
-function ComplaintForm({ orderId }: { orderId: string }) {
+function ComplaintForm({ orderId, onSubmitted }: { orderId: string; onSubmitted: () => void }) {
   const [reason, setReason] = React.useState("");
   const [open, setOpen] = React.useState(false);
   const [submitted, setSubmitted] = React.useState(false);
@@ -133,7 +142,10 @@ function ComplaintForm({ orderId }: { orderId: string }) {
               "Couldn't send the report. Please try again.",
             );
             setError(failed);
-            if (!failed) setSubmitted(true);
+            if (!failed) {
+              setSubmitted(true);
+              onSubmitted();
+            }
           } finally {
             setSubmitting(false);
           }
@@ -146,7 +158,7 @@ function ComplaintForm({ orderId }: { orderId: string }) {
   );
 }
 
-function OrderRow({ order, onChanged }: { order: BuyerOrder; onChanged: () => void }) {
+function OrderRow({ order, report, onChanged, onReported }: { order: BuyerOrder; report?: Report; onChanged: () => void; onReported: () => void }) {
   const { data: artwork } = useApiResource<Artwork>(`/api/artworks/${encodeURIComponent(order.artworkId)}`);
   const [confirming, setConfirming] = React.useState(false);
   const [resuming, setResuming] = React.useState(false);
@@ -221,8 +233,14 @@ function OrderRow({ order, onChanged }: { order: BuyerOrder; onChanged: () => vo
             {confirming ? "Confirming…" : "Mark as received"}
           </Button>
         ) : null}
-        {order.status === "shipped" || order.status === "completed" ? <ComplaintForm orderId={order.id} /> : null}
+        {(order.status === "shipped" || order.status === "completed") && report?.status !== "open" ? <ComplaintForm orderId={order.id} onSubmitted={onReported} /> : null}
       </div>
+      {report ? (
+        <p className="mt-3 text-body-sm text-muted-foreground">
+          Report: <Badge variant={REPORT_STATUS[report.status]?.variant ?? "neutral"}>{REPORT_STATUS[report.status]?.label ?? report.status}</Badge>
+          {report.note ? <span className="ml-2 text-foreground">{report.note}</span> : null}
+        </p>
+      ) : null}
       {actionError ? <p role="alert" className="mt-2 text-caption text-destructive">{actionError}</p> : null}
 
       {order.status === "completed" ? (
@@ -240,7 +258,9 @@ function OrdersView() {
   const justPlaced = searchParams.get("success") === "1";
   const [filter, setFilter] = React.useState<OrderFilter>("all");
   const orders = React.useMemo(() => dedupeBuyerOrders(data?.items ?? []), [data]);
-  const reportedOrderIds = React.useMemo(() => new Set<string>(), []); // Task 5 fills this from complaints
+  const { data: complaints, refresh: refreshComplaints } = useApiResource<Complaints>("/api/complaints/mine");
+  const reports = React.useMemo(() => complaintByOrder(complaints?.items ?? []), [complaints]);
+  const reportedOrderIds = React.useMemo(() => new Set(reports.keys()), [reports]);
   const visible = filterBuyerOrders(orders, filter, reportedOrderIds);
 
   return (
@@ -298,7 +318,7 @@ function OrdersView() {
           ) : (
             <div className="flex flex-col gap-4">
               {visible.map((order) => (
-                <OrderRow key={order.id} order={order} onChanged={refresh} />
+                <OrderRow key={order.id} order={order} report={reports.get(order.id)} onChanged={refresh} onReported={refreshComplaints} />
               ))}
             </div>
           )}

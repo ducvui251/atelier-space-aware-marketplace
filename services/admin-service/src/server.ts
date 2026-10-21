@@ -1,10 +1,11 @@
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
-import { SiteBannerUpdateSchema, AdminArtistsQuerySchema, AdminArtworksQuerySchema, AdminOrdersQuerySchema, AdminUserListQuerySchema, ReactivateUserRequestSchema, SuspendUserRequestSchema, CreateComplaintRequestSchema, ResolveComplaintRequestSchema, parseBody } from "@atelier/contracts";
+import { SiteBannerUpdateSchema, AdminArtistsQuerySchema, AdminArtworksQuerySchema, AdminOrdersQuerySchema, AdminUserListQuerySchema, ReactivateUserRequestSchema, SuspendUserRequestSchema, CreateComplaintRequestSchema, ComplaintsByReporterQuerySchema, ResolveComplaintRequestSchema, parseBody } from "@atelier/contracts";
 import { ArtworkPublishedPayloadSchema, ArtworkResubmittedPayloadSchema, OrderCreatedPayloadSchema, OrderShippedPayloadSchema, PaymentFailedPayloadSchema, PaymentSucceededPayloadSchema } from "@atelier/contracts/events";
 import { consumeEvents, type ConsumedEvent } from "@atelier/events";
 import { ping, type PoolClient } from "@atelier/persistence";
 import { InternalServiceError } from "@atelier/config/service-client";
 import { health } from "./health.ts";
+import { notifyReporter } from "./infrastructure/complaint-notify.ts";
 import { buildUserDetail, buildUserList, changeSuspension } from "./infrastructure/user-directory.ts";
 import { getSiteBanner, saveSiteBanner } from "./infrastructure/site-settings.ts";
 import { createComplaint, getAdminArtists, getAdminArtwork, getAdminArtworks, getAdminOrders, getStats, insertNotification, listComplaints, listComplaintsByReporter, listNotifications, markAllNotificationsRead, markNotificationRead, markOrderFeedFailed, markOrderFeedPaid, markOrderFeedShipped, resolveComplaint, upsertOrderFeedCreated } from "./infrastructure/admin-repository.ts";
@@ -38,6 +39,11 @@ const routes: Record<string, ServiceRouteHandler> = {
   },
   "GET /v1/admin/stats": async ({ response, correlationId }) => writeServiceJson(response, 200, await getStats(), correlationId),
   "GET /v1/admin/complaints": async ({ response, correlationId }) => { const items = await listComplaints(); return writeServiceJson(response, 200, { items, total: items.length }, correlationId); },
+  "GET /v1/admin/complaints/by-reporter": async ({ url, response, correlationId }) => {
+    const parsed = parseBody(ComplaintsByReporterQuerySchema, Object.fromEntries(url.searchParams.entries()));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    return writeServiceJson(response, 200, { items: await listComplaintsByReporter(parsed.data.reporterId) }, correlationId);
+  },
   "POST /v1/admin/complaints": async ({ request, response, correlationId }) => {
     const parsed = parseBody(CreateComplaintRequestSchema, await readJson(request));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
@@ -47,6 +53,7 @@ const routes: Record<string, ServiceRouteHandler> = {
     const parsed = parseBody(ResolveComplaintRequestSchema, await readJson(request));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
     const complaint = await resolveComplaint(url.pathname.split("/")[4] ?? "", parsed.data.status, parsed.data.note);
+    if (complaint) await notifyReporter(complaint);
     return complaint ? writeServiceJson(response, 200, complaint, correlationId) : writeServiceError(response, 404, { code: "NOT_FOUND", message: "Complaint not found", correlationId, retryable: false });
   },
   "GET /v1/admin/orders": async ({ url, response, correlationId }) => {

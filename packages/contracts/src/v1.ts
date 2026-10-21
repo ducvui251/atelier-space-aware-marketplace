@@ -952,6 +952,17 @@ export const ResolveComplaintRequestSchema = z.object({
   note: z.string().trim().optional(),
 });
 
+/** Admin-service tells recommendation a complaint was decided so the reporter gets a bell notification. */
+export const ComplaintResolvedNotifyRequestSchema = z.object({
+  reporterId: z.string().uuid(),
+  complaintId: z.string().uuid(),
+  orderId: z.string().uuid().nullable().optional(),
+  status: z.enum(["resolved", "rejected"]),
+  note: z.string().max(1000).optional(),
+});
+
+export const ComplaintsByReporterQuerySchema = z.object({ reporterId: z.string().uuid() });
+
 // --- Gateway: image upload relay (G-05) --------------------------------
 // `POST /api/uploads/image` is a Gateway-only public route (not an internal
 // service route, so it isn't in routes.ts) that relays a browser-uploaded

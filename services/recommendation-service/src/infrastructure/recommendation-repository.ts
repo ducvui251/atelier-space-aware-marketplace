@@ -241,3 +241,16 @@ export async function notifyFollowersOfArtwork(input: { artistId: string; artwor
   );
   return rows.length;
 }
+
+/** One bell notification per complaint and outcome (dedupe key), so resolving twice never doubles it. True when a row was added. */
+export async function notifyComplaintResolved(input: { reporterId: string; complaintId: string; orderId?: string | null; status: "resolved" | "rejected"; note?: string }): Promise<boolean> {
+  const rows = await query<{ id: string }>(
+    `insert into recommendation.notifications (recipient_kind, recipient_id, type, data, dedupe_key)
+     values ('buyer', $1::uuid, 'complaint_resolved',
+             jsonb_build_object('complaintId', $2::text, 'orderId', $3::text, 'status', $4::text, 'note', $5::text), $6::text)
+     on conflict do nothing
+     returning id::text`,
+    [input.reporterId, input.complaintId, input.orderId ?? null, input.status, input.note ?? null, `${input.complaintId}:${input.status}`],
+  );
+  return rows.length > 0;
+}
