@@ -15,7 +15,7 @@ import { useArtworkArQr } from "@/lib/ar/use-artwork-ar-qr";
  * client-side only rather than at module scope (SSR has no DOM to touch).
  *
  * Only reached by scanning the QR code shown in ArtworkArQrModal (this page
- * with ?ar=1) — i.e. it's expected to already be running on an AR-capable
+ * with ?ar=1, which also scrolls the panel into view) — i.e. it's expected to already be running on an AR-capable
  * phone. The `canActivateAR === false` branch below is just a defensive
  * fallback (someone opens a ?ar=1 link directly on a desktop, a bookmark
  * gets shared, etc.), not the primary desktop entry point anymore.
@@ -24,12 +24,20 @@ export function ArtworkArViewer({ artworkId, title, onClose }: { artworkId: stri
   const [ready, setReady] = React.useState(false);
   const [canActivateAR, setCanActivateAR] = React.useState<boolean | null>(null);
   const modelRef = React.useRef<HTMLElement | null>(null);
+  const panelRef = React.useRef<HTMLDivElement | null>(null);
   const { arLink, qrDataUrl } = useArtworkArQr(artworkId);
   // Belt-and-suspenders alongside the route's own `no-store`: Scene
   // Viewer/Quick Look are native downloaders outside the browser's own HTTP
   // cache, and may cache-by-URL regardless of response headers. A
   // per-session query param keeps every AR open a distinct URL.
   const cacheBuster = React.useRef(Date.now()).current;
+
+  // Opened by scanning the QR code: the panel sits below the fold on the artwork page, so bring it into view
+  // instead of making the visitor scroll down to find it.
+  React.useEffect(() => {
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    panelRef.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  }, []);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -60,13 +68,16 @@ export function ArtworkArViewer({ artworkId, title, onClose }: { artworkId: stri
   }, [ready]);
 
   return (
-    <div className="mt-4 overflow-hidden rounded-lg border border-border bg-muted">
+    <div ref={panelRef} className="mt-4 scroll-mt-20 overflow-hidden rounded-lg border border-border bg-muted">
       <div className="flex items-center justify-between border-b border-border bg-surface px-4 py-2.5">
         <p className="text-body-sm font-medium text-foreground">View in AR</p>
         <Button size="icon" variant="ghost" aria-label="Close AR view" onClick={onClose}>
           <X className="size-4" />
         </Button>
       </div>
+      <p role="status" className="bg-primary px-4 py-3 text-body-sm text-primary-foreground">
+        <span className="font-medium">View in AR</span> · Tap the AR icon in the viewer to place {title} on your own wall, true to scale.
+      </p>
       {ready ? (
         <model-viewer
           ref={modelRef as React.RefObject<HTMLElement>}
@@ -101,11 +112,7 @@ export function ArtworkArViewer({ artworkId, title, onClose }: { artworkId: stri
             <p className="text-caption text-muted-foreground">Generating QR code…</p>
           )}
         </div>
-      ) : (
-        <p className="border-t border-border bg-surface px-4 py-2.5 text-caption text-muted-foreground">
-          Tap the AR icon in the viewer to place {title} on your own wall, true to scale.
-        </p>
-      )}
+      ) : null}
     </div>
   );
 }
