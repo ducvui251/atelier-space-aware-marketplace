@@ -140,22 +140,36 @@ export async function recordArtworkView(input: { artworkId: string; viewedOn: st
   return rows.length > 0;
 }
 
-/** Aggregate views only for artwork ids resolved by Recommendation over the
- * Artist & Artwork HTTP API; this service never reads another service's DB. */
-export async function getArtistArtworkViews(
+/** The artworks (among `artworkIds`) viewed most recently in the range, with their view counts: at most `limit` rows. */
+export async function getRecentlyViewedArtworks(
   artworkIds: string[],
   from: string,
   to: string,
-): Promise<{ artworkId: string; views: number }[]> {
+  limit: number,
+): Promise<{ artworkId: string; views: number; lastViewedAt: string }[]> {
   if (artworkIds.length === 0) return [];
-  const rows = await query<{ artwork_id: string; views: string }>(
-    `select artwork_id::text, count(*)::text as views
+  const rows = await query<{ artwork_id: string; views: string; last_viewed_at: string }>(
+    `select artwork_id::text, count(*)::text as views, max(created_at)::text as last_viewed_at
      from recommendation.artwork_views
      where artwork_id = any($1::uuid[]) and viewed_on >= $2::date and viewed_on <= $3::date
-     group by artwork_id`,
+     group by artwork_id
+     order by max(created_at) desc, artwork_id
+     limit $4`,
+    [artworkIds, from, to, limit],
+  );
+  return rows.map((row) => ({ artworkId: row.artwork_id, views: Number(row.views), lastViewedAt: row.last_viewed_at }));
+}
+
+/** Total views and how many different artworks were viewed, over every artwork in `artworkIds` (not just the shown ones). */
+export async function getArtworkViewTotals(artworkIds: string[], from: string, to: string): Promise<{ totalViews: number; viewedArtworks: number }> {
+  if (artworkIds.length === 0) return { totalViews: 0, viewedArtworks: 0 };
+  const rows = await query<{ total_views: string; viewed_artworks: string }>(
+    `select count(*)::text as total_views, count(distinct artwork_id)::text as viewed_artworks
+     from recommendation.artwork_views
+     where artwork_id = any($1::uuid[]) and viewed_on >= $2::date and viewed_on <= $3::date`,
     [artworkIds, from, to],
   );
-  return rows.map((row) => ({ artworkId: row.artwork_id, views: Number(row.views) }));
+  return { totalViews: Number(rows[0]?.total_views ?? 0), viewedArtworks: Number(rows[0]?.viewed_artworks ?? 0) };
 }
 
 /** Catalogue-wide ranking of the most viewed artworks in the last `days` days

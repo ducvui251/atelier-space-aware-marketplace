@@ -7,6 +7,7 @@ import { listArtistArtworks } from "@/lib/gateway/clients/artwork.client";
 import { selectActiveRows } from "@/lib/artist-performance";
 import { getArtistEarnings, getArtistTopArtworks } from "@/lib/gateway/clients/commerce.client";
 import { getArtistAudience, getArtistSaves, getArtistViews } from "@/lib/gateway/clients/recommendation.client";
+import { rowViews } from "@/lib/analytics-views";
 
 const DEPENDENCY_TIMEOUT_MS = 3000;
 
@@ -73,7 +74,6 @@ export async function GET(request: NextRequest) {
 
   const savesByArtwork = new Map((saves.data?.items ?? []).map((s) => [s.artworkId, s.saves]));
   const salesByArtwork = new Map((topArtworks.data?.items ?? []).map((s) => [s.artworkId, s]));
-  const viewsByArtwork = new Map((views.data?.items ?? []).map((view) => [view.artworkId, view.views]));
 
   const performance = artworksSection.unavailable
     ? null
@@ -85,7 +85,7 @@ export async function GET(request: NextRequest) {
           availability: artwork.availability,
           verificationStatus: artwork.verificationStatus,
           saves: savesByArtwork.get(artwork.id) ?? 0,
-          views: views.data ? viewsByArtwork.get(artwork.id) ?? 0 : null,
+          views: rowViews(views.data, artwork.id),
           salesCount: salesByArtwork.get(artwork.id)?.salesCount ?? 0,
           revenue: salesByArtwork.get(artwork.id)?.revenue ?? 0,
           lastSoldAt: salesByArtwork.get(artwork.id)?.lastSoldAt ?? null,

@@ -382,7 +382,11 @@ export const RecordArtworkViewResponseSchema = z.object({
 export const ArtworkViewCountSchema = z.object({
   artworkId: z.string().uuid(),
   views: z.number().int().nonnegative(),
+  // When the artwork was last viewed in the range (the list is ordered by it, newest first).
+  lastViewedAt: z.string().optional(),
 });
+
+export const ArtistIdQuerySchema = z.object({ artistId: z.string().uuid() });
 
 export const ArtistArtworkViewsQuerySchema = z
   .object({
@@ -400,15 +404,21 @@ export const ArtistArtworkViewsResponseSchema = z
     artistId: z.string().uuid(),
     from: z.string().date(),
     to: z.string().date(),
+    // At most the 20 most recently viewed artworks; the totals below always cover every artwork.
     items: z.array(ArtworkViewCountSchema),
     totalViews: z.number().int().nonnegative(),
+    viewedArtworks: z.number().int().nonnegative(),
   })
   .refine((response) => response.from <= response.to, {
     message: "to must be on or after from",
     path: ["to"],
   })
-  .refine((response) => response.totalViews === response.items.reduce((total, item) => total + item.views, 0), {
-    message: "totalViews must equal the sum of per-artwork views",
+  // A complete list adds up exactly; a capped list (fewer items than viewedArtworks) can only be at most the total.
+  .refine((response) => {
+    const listed = response.items.reduce((total, item) => total + item.views, 0);
+    return response.viewedArtworks <= response.items.length ? response.totalViews === listed : response.totalViews >= listed;
+  }, {
+    message: "totalViews must equal the listed views when the list is complete, and be at least that when it is capped",
     path: ["totalViews"],
   });
 

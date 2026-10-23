@@ -159,6 +159,12 @@ export async function listPersistedArtworksForAdmin(options: { status?: Artwork[
  * artworks after the Met/Cleveland imports. `q` (also optional) narrows to
  * a title substring match so an artist can find one listing among hundreds.
  */
+/** Only the ids of an artist's artworks: cheap, for services that aggregate over them and must not load the artworks. */
+export async function listPersistedArtistArtworkIds(artistId: string): Promise<string[]> {
+  const rows = await query<{ id: string }>(`select id::text from artist_artwork.artworks where artist_id = $1::uuid`, [artistId]);
+  return rows.map((r) => r.id);
+}
+
 /** The artist-scoped WHERE shared by the count and the rows; the artist scope is always `$1`. */
 export function buildArtistArtworkWhere(artistId: string, options: { q?: string; status?: "pending" | "verified" | "rejected" }): { where: string; params: unknown[] } {
   const q = options.q?.trim();
