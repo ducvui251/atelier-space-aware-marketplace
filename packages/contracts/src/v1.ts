@@ -72,6 +72,8 @@ export type ArtworkIdsQuery = z.infer<typeof ArtworkIdsQuerySchema>;
 
 export const ArtistArtworkListQuerySchema = ArtworkSearchQuerySchema.pick({ page: true, limit: true, q: true }).extend({
   artistId: z.string().uuid(),
+  // The artist's own review-state filter (the listing shows every state to its owner).
+  status: z.enum(["pending", "verified", "rejected"]).optional(),
 });
 
 // The Gateway boundary (what the browser submits) and the internal-service

@@ -30,6 +30,15 @@ it("preserves search and metadata while deriving ownership from the session", as
   expect(await response.json()).toEqual(result);
 });
 
+it("forwards a verification status filter and rejects unknown statuses", async () => {
+  list.mockResolvedValue({ items: [], total: 0 });
+  await GET(request("?status=rejected&page=1"));
+  expect(list).toHaveBeenCalledWith(artist.artistId, { page: 1, status: "rejected" });
+  for (const query of ["?status=all", "?status=approved", "?status="]) {
+    expect((await GET(request(query))).status).toBe(400);
+  }
+});
+
 it("keeps signed actor authorization on artwork creation", async () => {
   create.mockResolvedValue({ id: "new-artwork" });
   const response = await POST(new NextRequest("http://localhost/api/artist/artworks", {

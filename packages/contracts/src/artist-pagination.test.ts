@@ -11,6 +11,15 @@ it("keeps unpaged internal reads and validates bounded artist queries", () => {
   }
 });
 
+it("accepts a verification status filter and nothing else", () => {
+  for (const status of ["pending", "verified", "rejected"]) {
+    expect(ArtistArtworkListQuerySchema.parse({ artistId: id, status })).toEqual({ artistId: id, status });
+  }
+  for (const status of ["all", "approved", "", "VERIFIED"]) {
+    expect(ArtistArtworkListQuerySchema.safeParse({ artistId: id, status }).success).toBe(false);
+  }
+});
+
 it("accepts versioned artist profile events without dropping artwork resubmissions", () => {
   expect(DomainEventTypeSchema.parse("ArtistProfileUpdated")).toBe("ArtistProfileUpdated");
   expect(DomainEventTypeSchema.parse("ArtworkResubmitted")).toBe("ArtworkResubmitted");
