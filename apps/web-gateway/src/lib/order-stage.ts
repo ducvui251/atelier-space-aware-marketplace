@@ -69,3 +69,19 @@ export function dedupeBuyerOrders<T extends { id: string; artworkId: string; buy
   const keep = new Set(latestUnpaidOnly(tagged.map((t) => ({ ...t.o, paymentStatus: t.paymentStatus }))).map((o) => o.id));
   return orders.filter((o) => keep.has(o.id));
 }
+
+/** Mirrors CHECKOUT_WINDOW_MINUTES in the commerce service: an unpaid order older than this can no longer be paid. */
+export const UNPAID_ORDER_WINDOW_MINUTES = 35;
+
+/**
+ * An order that was never paid and is older than the checkout window is dead (the buyer abandoned it), so it is
+ * shown as cancelled instead of lingering in the Unpaid tab. Paid and refunded orders are never touched, whatever their
+ * age; an unreadable date is left alone. Returns the same object for every order that does not change.
+ */
+export function treatExpiredAsCancelled<T extends { status: string; createdAt: string; paymentStatus: string | null }>(orders: T[], now: number = Date.now()): T[] {
+  return orders.map((o) => {
+    if ((o.status !== "pending" && o.status !== "confirmed") || o.paymentStatus === "success" || o.paymentStatus === "refunded") return o;
+    const created = Date.parse(o.createdAt);
+    return Number.isNaN(created) || now - created <= UNPAID_ORDER_WINDOW_MINUTES * 60_000 ? o : { ...o, status: "cancelled" };
+  });
+}

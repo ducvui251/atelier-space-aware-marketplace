@@ -245,17 +245,17 @@ function AdminOrdersView() {
         Back to admin overview
       </Link>
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
+      <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-h2 text-foreground">Orders</h1>
           <p className="mt-1 text-body-sm text-muted-foreground">{total} order{total === 1 ? "" : "s"}{status !== "all" ? ` · ${status}` : ""} · click an order for full detail</p>
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="flex flex-wrap items-end justify-end gap-3">
           <DateRangeFilter {...range} />
           <FilterSelect
-            compact
             capitalize
-            ariaLabel="Filter by status"
+            label="Status"
+            eyebrow
             value={status}
             options={STATUS_OPTIONS.map((option) => ({ value: option, label: option === "all" ? "All statuses" : option }))}
             onChange={changeStatus}
