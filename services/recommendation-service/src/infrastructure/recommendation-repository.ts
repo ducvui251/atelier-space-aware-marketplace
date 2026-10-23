@@ -1,4 +1,5 @@
 import { query, transaction } from "@atelier/persistence";
+import { NOTIFICATION_FEED_LIMIT } from "../notification-feed.ts";
 
 /**
  * buyer_id stores the caller-supplied Supabase auth user id directly (same
@@ -221,7 +222,7 @@ export async function getArtistFollowers(artistId: string, from: string, to: str
   };
 }
 
-export async function listNotifications(recipientKind: string, recipientId: string, limit = 30) {
+export async function listNotifications(recipientKind: string, recipientId: string, limit = NOTIFICATION_FEED_LIMIT) {
   const rows = await query<{ id: string; type: string; data: Record<string, unknown>; read_at: string | null; created_at: string }>(
     `select id::text, type, data, read_at::text, created_at::text
      from recommendation.notifications
