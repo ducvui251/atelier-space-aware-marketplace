@@ -16,7 +16,7 @@ import { formatPrice, latestUnpaidOnly } from "@/lib/utils";
 import { useApiResource } from "@/lib/client/hooks";
 import { apiFetch } from "@/lib/client/api";
 import { ArtworkImage } from "@/components/artwork/ArtworkImage";
-import { STAGES, stageOf, type Stage } from "@/lib/order-stage";
+import { STAGES, stageOf, treatExpiredAsCancelled, type Stage } from "@/lib/order-stage";
 import { TrackingPanel } from "@/components/orders/TrackingPanel";
 import type { Artwork, Order, Shipment } from "@/types";
 
@@ -111,7 +111,8 @@ function ArtistOrdersView() {
   const range = useDateRange();
   const { from, to } = range;
   // Local calendar day of the order as YYYY-MM-DD (en-CA), so it compares as a string with the date range.
-  const all = latestUnpaidOnly(data?.items ?? []).filter((o) => {
+  // An unpaid order past the checkout window is abandoned: it counts as cancelled (so it leaves Unpaid and the one-cancelled-per-buyer rule applies).
+  const all = latestUnpaidOnly(treatExpiredAsCancelled(data?.items ?? [])).filter((o) => {
     const day = localDay(new Date(o.createdAt));
     return (!from || day >= from) && (!to || day <= to);
   });
@@ -137,7 +138,7 @@ function ArtistOrdersView() {
         ) : null}
       </div>
 
-      <div className="mt-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+      <div className="mt-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div role="tablist" className="flex flex-wrap gap-2">
           {(["all", "toShip", "shipped", "completed", "unpaid", "cancelled"] as const).map((t) => (
             <button

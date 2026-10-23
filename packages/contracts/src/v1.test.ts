@@ -81,9 +81,25 @@ describe("artwork view response contracts", () => {
       artistId: uuid1,
       from: "2026-09-01",
       to: "2026-09-12",
-      items: [{ artworkId: uuid2, views: 4 }],
-      totalViews: 4,
+      items: [{ artworkId: uuid2, views: 4, lastViewedAt: "2026-09-12 08:30:00+00" }],
+      totalViews: 9,
+      viewedArtworks: 3,
     }).success).toBe(true);
+  });
+
+  it("needs the number of viewed artworks so the list can say it is capped", () => {
+    const base = { artistId: uuid1, from: "2026-09-01", to: "2026-09-12", items: [], totalViews: 0 };
+    expect(ArtistArtworkViewsResponseSchema.safeParse(base).success).toBe(false);
+    expect(ArtistArtworkViewsResponseSchema.safeParse({ ...base, viewedArtworks: 0 }).success).toBe(true);
+    expect(ArtistArtworkViewsResponseSchema.safeParse({ ...base, viewedArtworks: -1 }).success).toBe(false);
+  });
+
+  it("a complete list must add up exactly; a capped list may only be at most the total", () => {
+    const base = { artistId: uuid1, from: "2026-09-01", to: "2026-09-12", items: [{ artworkId: uuid2, views: 4 }] };
+    expect(ArtistArtworkViewsResponseSchema.safeParse({ ...base, totalViews: 4, viewedArtworks: 1 }).success).toBe(true);
+    expect(ArtistArtworkViewsResponseSchema.safeParse({ ...base, totalViews: 9, viewedArtworks: 1 }).success).toBe(false); // complete list, wrong sum
+    expect(ArtistArtworkViewsResponseSchema.safeParse({ ...base, totalViews: 9, viewedArtworks: 5 }).success).toBe(true); // capped
+    expect(ArtistArtworkViewsResponseSchema.safeParse({ ...base, totalViews: 3, viewedArtworks: 5 }).success).toBe(false); // total below the listed views
   });
 
   it("rejects negative view counts", () => {
@@ -92,6 +108,7 @@ describe("artwork view response contracts", () => {
       from: "2026-09-01",
       to: "2026-09-12",
       items: [{ artworkId: uuid2, views: -1 }],
+      viewedArtworks: 1,
       totalViews: 0,
     }).success).toBe(false);
   });

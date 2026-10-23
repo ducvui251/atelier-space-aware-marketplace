@@ -43,20 +43,28 @@ export function dayRangeInstants({ from, to }: { from: string; to: string }) {
 }
 
 const shortDay = (day: string) => new Date(`${day}T00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-const dateInput = "focus-ring h-10 rounded-full border border-border bg-surface px-4 text-body-sm text-foreground";
+const dateInput = "focus-ring h-11 rounded-full border border-border bg-surface px-5 text-body text-foreground";
 
-/** Etsy-style range picker: a rounded preset dropdown, plus two day inputs for "Custom range". */
+function DateField({ label, ...input }: { label: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <label data-reveal-stagger="" className="flex flex-col gap-1.5">
+      <span className="eyebrow">{label}</span>
+      <input type="date" {...input} className={dateInput} />
+    </label>
+  );
+}
+
+/** Same look as the catalog filters: eyebrow-labelled rounded controls. Presets in a dropdown; "Custom range" adds From and To. */
 export function DateRangeFilter({ preset, setPreset, custom, setCustom }: ReturnType<typeof useDateRange>) {
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2">
+    <div className="flex flex-wrap items-end gap-3">
+      <FilterSelect label="Date range" eyebrow value={preset} options={DATE_PRESETS} onChange={setPreset} />
       {preset === "custom" ? (
         <>
-          <input type="date" aria-label="From date" value={custom.from} max={custom.to || undefined} onChange={(e) => setCustom({ ...custom, from: e.target.value })} className={dateInput} />
-          <span className="text-body-sm text-muted-foreground">to</span>
-          <input type="date" aria-label="To date" value={custom.to} min={custom.from || undefined} onChange={(e) => setCustom({ ...custom, to: e.target.value })} className={dateInput} />
+          <DateField label="From" value={custom.from} max={custom.to || undefined} onChange={(e) => setCustom({ ...custom, from: e.target.value })} />
+          <DateField label="To" value={custom.to} min={custom.from || undefined} onChange={(e) => setCustom({ ...custom, to: e.target.value })} />
         </>
       ) : null}
-      <FilterSelect compact ariaLabel="Date range" value={preset} options={DATE_PRESETS} onChange={setPreset} />
     </div>
   );
 }

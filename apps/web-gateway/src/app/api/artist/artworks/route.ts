@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { ArtworkSearchQuerySchema } from "@atelier/contracts";
+import { ArtistArtworkListQuerySchema } from "@atelier/contracts";
 import { listArtistArtworks, createArtwork } from "@/lib/gateway/clients/artwork.client";
 import { getAuthUser, requireRole } from "@/lib/server/auth";
 import { json, errorResponse } from "@/lib/server/respond";
@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
   const roleError = requireRole(user, ["artist"]);
   if (roleError) return errorResponse(roleError, user ? 403 : 401);
   if (!user!.artistId) return errorResponse("No artist profile for this account", 403);
-  const parsed = ArtworkSearchQuerySchema.pick({ page: true, limit: true, q: true }).safeParse(
+  const parsed = ArtistArtworkListQuerySchema.omit({ artistId: true }).safeParse(
     Object.fromEntries(request.nextUrl.searchParams.entries()),
   );
   if (!parsed.success) return errorResponse("Invalid artist artwork pagination", 400);

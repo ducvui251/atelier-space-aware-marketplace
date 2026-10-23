@@ -60,12 +60,13 @@ export async function findArtist(id: string): Promise<Artist | null> {
   try { return await requestService<Artist>("artist-artwork", `/v1/artist-artwork/artists/${encodeURIComponent(id)}`); } catch (error) { if (error instanceof ServiceClientError && error.status === 404) return null; throw error; }
 }
 
-export async function listArtistArtworks(artistId: string, options: { page?: number; limit?: number; q?: string; timeoutMs?: number; correlationId?: string } = {}) {
-  const { page, limit, q, ...requestOptions } = options;
+export async function listArtistArtworks(artistId: string, options: { page?: number; limit?: number; q?: string; status?: "pending" | "verified" | "rejected"; timeoutMs?: number; correlationId?: string } = {}) {
+  const { page, limit, q, status, ...requestOptions } = options;
   const params = new URLSearchParams({ artistId });
   if (page !== undefined) params.set("page", String(page));
   if (limit !== undefined) params.set("limit", String(limit));
   if (q) params.set("q", q);
+  if (status) params.set("status", status);
   return requestService<PagedListResponse<Artwork>>("artist-artwork", `/v1/artist-artwork/artist/artworks?${params.toString()}`, requestOptions);
 }
 
@@ -77,6 +78,6 @@ export async function updateArtwork(id: string, input: Record<string, unknown>, 
   return requestService<Artwork>("artist-artwork", `/v1/artist-artwork/artworks/${encodeURIComponent(id)}`, { actor, method: "PATCH", body: input });
 }
 
-export async function updateArtistProfile(id: string, input: Record<string, unknown>, actor: Actor) {
-  return requestService<Artist>("artist-artwork", `/v1/artist-artwork/artists/${encodeURIComponent(id)}`, { actor, method: "PATCH", body: input });
+export async function updateArtistProfile(id: string, input: Record<string, unknown>, actor: Actor, options: { timeoutMs?: number } = {}) {
+  return requestService<Artist>("artist-artwork", `/v1/artist-artwork/artists/${encodeURIComponent(id)}`, { actor, method: "PATCH", body: input, ...options });
 }

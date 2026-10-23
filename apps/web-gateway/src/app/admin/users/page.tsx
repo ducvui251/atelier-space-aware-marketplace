@@ -56,7 +56,7 @@ function UsersView({ tab, initialStatus }: { tab: Tab; initialStatus: string }) 
 
   return (
     <>
-      <div className="mt-6 flex flex-wrap items-center gap-2">
+      <div className="mt-6 flex flex-wrap items-end gap-3">
         <label className="relative min-w-[220px] flex-1 sm:max-w-sm">
           <span className="sr-only">Search by name or email</span>
           <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -66,15 +66,15 @@ function UsersView({ tab, initialStatus }: { tab: Tab; initialStatus: string }) 
             onChange={(e) => setSearch(e.target.value)}
             maxLength={100}
             placeholder="Search by name or email"
-            className="focus-ring h-10 w-full rounded-full border border-border bg-surface pl-10 pr-4 text-body-sm text-foreground placeholder:text-muted-foreground"
+            className="focus-ring h-11 w-full rounded-full border border-border bg-surface pl-10 pr-4 text-body text-foreground placeholder:text-muted-foreground"
           />
         </label>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <div className="ml-auto flex flex-wrap items-end justify-end gap-3">
           <DateRangeFilter {...range} />
           <FilterSelect
-            compact
             capitalize
-            ariaLabel="Filter by status"
+            label="Status"
+            eyebrow
             value={status}
             options={STATUS_OPTIONS[tab].map((s) => ({ value: s, label: s === "all" ? "All statuses" : s }))}
             onChange={setStatus}

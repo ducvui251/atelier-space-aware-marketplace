@@ -159,7 +159,14 @@ export async function listPersistedArtworksForAdmin(options: { status?: Artwork[
  * artworks after the Met/Cleveland imports. `q` (also optional) narrows to
  * a title substring match so an artist can find one listing among hundreds.
  */
-export async function listPersistedArtistArtworks(artistId: string, options: { page?: number; limit?: number; q?: string } = {}): Promise<{ items: Artwork[]; total: number } & Partial<ArtistArtworkPaginationMetadata>> {
+/** Only the ids of an artist's artworks: cheap, for services that aggregate over them and must not load the artworks. */
+export async function listPersistedArtistArtworkIds(artistId: string): Promise<string[]> {
+  const rows = await query<{ id: string }>(`select id::text from artist_artwork.artworks where artist_id = $1::uuid`, [artistId]);
+  return rows.map((r) => r.id);
+}
+
+/** The artist-scoped WHERE shared by the count and the rows; the artist scope is always `$1`. */
+export function buildArtistArtworkWhere(artistId: string, options: { q?: string; status?: "pending" | "verified" | "rejected" }): { where: string; params: unknown[] } {
   const q = options.q?.trim();
   const params: unknown[] = [artistId];
   let where = `a.artist_id = $1::uuid`;
@@ -167,6 +174,15 @@ export async function listPersistedArtistArtworks(artistId: string, options: { p
     params.push(`%${q}%`);
     where += ` and a.title ilike $${params.length}`;
   }
+  if (options.status) {
+    params.push(options.status);
+    where += ` and a.verification_status = $${params.length}`;
+  }
+  return { where, params };
+}
+
+export async function listPersistedArtistArtworks(artistId: string, options: { page?: number; limit?: number; q?: string; status?: "pending" | "verified" | "rejected" } = {}): Promise<{ items: Artwork[]; total: number } & Partial<ArtistArtworkPaginationMetadata>> {
+  const { where, params } = buildArtistArtworkWhere(artistId, options);
 
   const countRows = await query<{ count: string }>(`select count(*)::text as count from artist_artwork.artworks a where ${where}`, params);
   const total = Number(countRows[0]?.count ?? 0);

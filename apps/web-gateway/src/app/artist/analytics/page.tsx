@@ -17,6 +17,7 @@ import { ArtworkImage } from "@/components/artwork/ArtworkImage";
 import { TrendChart } from "@/components/charts/TrendChart";
 import { AnimatedValue } from "@/components/charts/AnimatedValue";
 import { cn, formatPrice, latestUnpaidOnly } from "@/lib/utils";
+import { viewsDialogDescription } from "@/lib/analytics-views";
 import { STAGES, stageOf } from "@/lib/order-stage";
 import { useApiResource } from "@/lib/client/hooks";
 import type { Artwork, Order, Shipment } from "@/types";
@@ -174,7 +175,7 @@ function ViewLog({ artworkId, from, to }: { artworkId: string; from: string; to:
 }
 
 /** Views drill-down: which artworks were viewed (most first); click one to expand when, right under it. */
-function ViewsDialog({ rows, from, to, open, onOpenChange }: { rows: ArtworkPerformanceRow[]; from: string; to: string; open: boolean; onOpenChange: (open: boolean) => void }) {
+function ViewsDialog({ rows, viewedTotal, from, to, open, onOpenChange }: { rows: ArtworkPerformanceRow[]; viewedTotal: number; from: string; to: string; open: boolean; onOpenChange: (open: boolean) => void }) {
   const [pickedId, setPickedId] = useState<string | null>(null);
   const viewed = rows.filter((r) => (r.views ?? 0) > 0).sort((a, b) => (b.views ?? 0) - (a.views ?? 0));
   return (
@@ -185,7 +186,7 @@ function ViewsDialog({ rows, from, to, open, onOpenChange }: { rows: ArtworkPerf
         onOpenChange(o);
       }}
       title="Viewed artworks"
-      description={`${viewed.length} artwork${viewed.length === 1 ? "" : "s"} viewed · select one to see when`}
+      description={viewsDialogDescription(viewed.length, viewedTotal)}
     >
       <div className="mt-5 flex flex-col gap-2">
         {viewed.length === 0 ? (
@@ -603,7 +604,7 @@ function ArtistAnalyticsView() {
       ) : null}
 
       <FollowersDialog from={current.from} to={current.to} open={followersOpen} onOpenChange={setFollowersOpen} />
-      <ViewsDialog rows={data?.artworkPerformance.data ?? []} from={current.from} to={current.to} open={viewsOpen} onOpenChange={setViewsOpen} />
+      <ViewsDialog rows={data?.artworkPerformance.data ?? []} viewedTotal={data?.views.data?.viewedArtworks ?? 0} from={current.from} to={current.to} open={viewsOpen} onOpenChange={setViewsOpen} />
       <PaymentOrdersDialog filter={paymentPopup} onOpenChange={(open) => !open && setPaymentPopup(null)} />
     </>
   );

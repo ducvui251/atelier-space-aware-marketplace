@@ -5,6 +5,9 @@ import {
   dedupeBuyerOrders,
   filterBuyerOrders,
   orderFilterOf,
+  stageOf,
+  treatExpiredAsCancelled,
+  UNPAID_ORDER_WINDOW_MINUTES,
   type OrderFilter,
 } from "./order-stage";
 import type { Order } from "@/types";
@@ -76,5 +79,44 @@ describe("dedupeBuyerOrders", () => {
       o("n", "pending", { createdAt: "2026-10-03T00:00:00Z" }),
     ];
     expect(ids(dedupeBuyerOrders(list))).toEqual(["s", "d", "n"]);
+  });
+});
+
+describe("treatExpiredAsCancelled", () => {
+  const NOW = Date.parse("2026-10-23T12:00:00Z");
+  const minutesAgo = (m: number) => new Date(NOW - m * 60_000).toISOString();
+  const order = (id: string, status: Order["status"], createdAt: string, paymentStatus: string | null = null) => ({ id, status, createdAt, paymentStatus });
+
+  it("uses the same 35-minute checkout window as the commerce service", () => {
+    expect(UNPAID_ORDER_WINDOW_MINUTES).toBe(35);
+  });
+
+  it("turns an unpaid pending or confirmed order past the window into a cancelled one", () => {
+    const out = treatExpiredAsCancelled([order("p", "pending", minutesAgo(36)), order("c", "confirmed", minutesAgo(60 * 24 * 40)), order("f", "pending", minutesAgo(90), "failed")], NOW);
+    expect(out.map((x) => x.status)).toEqual(["cancelled", "cancelled", "cancelled"]);
+  });
+
+  it("keeps an order still inside the window, and the one exactly on the edge", () => {
+    const out = treatExpiredAsCancelled([order("a", "pending", minutesAgo(34)), order("b", "pending", minutesAgo(35))], NOW);
+    expect(out.map((x) => x.status)).toEqual(["pending", "pending"]);
+  });
+
+  it("never touches an order that was paid or refunded, however old", () => {
+    const old = minutesAgo(60 * 24 * 30);
+    const out = treatExpiredAsCancelled([order("s", "pending", old, "success"), order("r", "pending", old, "refunded")], NOW);
+    expect(out.map((x) => x.status)).toEqual(["pending", "pending"]);
+  });
+
+  it("leaves every other status and unreadable dates alone, and returns the same objects when nothing changes", () => {
+    const list = [order("1", "paid", minutesAgo(999)), order("2", "shipped", minutesAgo(999)), order("3", "completed", minutesAgo(999)), order("4", "cancelled", minutesAgo(999)), order("5", "pending", "not a date")];
+    const out = treatExpiredAsCancelled(list, NOW);
+    expect(out).toEqual(list);
+    out.forEach((x, i) => expect(x).toBe(list[i]));
+  });
+
+  it("lets the unpaid tab and the one-cancelled-per-buyer rule do the rest", () => {
+    // the expired one becomes cancelled, so it no longer counts as Unpaid
+    const mapped = treatExpiredAsCancelled([order("old", "pending", minutesAgo(500)), order("fresh", "pending", minutesAgo(5))], NOW);
+    expect(mapped.map((x) => stageOf(x))).toEqual(["cancelled", "unpaid"]);
   });
 });
