@@ -487,6 +487,24 @@ export const AccountUserLookupSchema = z.object({
   createdAt: z.string(),
   suspendedAt: z.string().optional(),
   suspensionReason: z.string().optional(),
+  // Latest report the artist wrote during the current suspension (absent when none, or not suspended).
+  reportedAt: z.string().optional(),
+});
+
+// A suspended artist writing to the admin. One per 24 hours, enforced by the account service.
+export const SuspensionReportRequestSchema = z.object({
+  message: z.string().trim().min(1).max(1000),
+});
+
+export const SuspensionReportSchema = z.object({
+  id: z.string().uuid(),
+  message: z.string(),
+  createdAt: z.string(),
+});
+
+export const SuspensionReportStatusSchema = z.object({
+  eligible: z.boolean(),
+  nextReportAt: z.string().nullable(),
 });
 
 export const AccountUserIdsQuerySchema = z.object({
@@ -1018,6 +1036,8 @@ export type AccountSyncRequest = z.infer<typeof AccountSyncRequestSchema>;
 export type AdminUsersQuery = z.infer<typeof AdminUsersQuerySchema>;
 export type AdminUserListQuery = z.infer<typeof AdminUserListQuerySchema>;
 export type AccountUserLookup = z.infer<typeof AccountUserLookupSchema>;
+export type SuspensionReport = z.infer<typeof SuspensionReportSchema>;
+export type SuspensionReportStatus = z.infer<typeof SuspensionReportStatusSchema>;
 export type AccountUpdateRequest = z.infer<typeof AccountUpdateRequestSchema>;
 export type ArtistProfileUpdateRequest = z.infer<typeof ArtistProfileUpdateRequestSchema>;
 export type SignupRequest = z.infer<typeof SignupRequestSchema>;

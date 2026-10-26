@@ -10,11 +10,13 @@ type LookupRow = {
   created_at: string;
   suspended_at: string | null;
   suspension_reason: string | null;
+  reported_at: string | null;
 };
 
 const lookupSelect = `
   select u.id::text, u.auth_user_id::text, u.full_name, u.email, u.role, u.created_at::text,
-         u.suspended_at::text, u.suspension_reason
+         u.suspended_at::text, u.suspension_reason,
+         (select max(r.created_at)::text from account.suspension_reports r where r.user_id = u.id and r.created_at >= u.suspended_at) as reported_at
   from account.users u`;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -29,6 +31,7 @@ function toLookup(row: LookupRow): AccountUserLookup {
     createdAt: row.created_at,
     ...(row.suspended_at ? { suspendedAt: row.suspended_at } : {}),
     ...(row.suspension_reason ? { suspensionReason: row.suspension_reason } : {}),
+    ...(row.reported_at ? { reportedAt: row.reported_at } : {}),
   };
 }
 

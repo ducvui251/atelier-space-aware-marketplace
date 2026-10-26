@@ -10,6 +10,8 @@ export type AdminUserRow = {
   role: "buyer" | "artist";
   createdAt: string;
   suspendedAt?: string;
+  /** A suspended artist wrote to the admin during this suspension. */
+  reportedAt?: string;
   /** `suspended` wins over everything; else `active` (customers) or the artist's verification status. */
   status: string;
   orderCount?: number;
@@ -61,9 +63,12 @@ export function UserRowCard({ user, onSelect }: { user: AdminUserRow; onSelect: 
       </div>
       <p className="hidden min-w-[130px] text-caption text-muted-foreground sm:block">Joined {joinedOn(user.createdAt)}</p>
       <p className="min-w-[120px] text-body-sm text-foreground">{userKeyFigure(user)}</p>
-      <Badge variant={userStatusVariant(user.status)} className="capitalize">
-        {user.status}
-      </Badge>
+      <div className="flex items-center gap-2">
+        {user.suspendedAt && user.reportedAt ? <Badge variant="warning">Reported</Badge> : null}
+        <Badge variant={userStatusVariant(user.status)} className="capitalize">
+          {user.status}
+        </Badge>
+      </div>
     </button>
   );
 }

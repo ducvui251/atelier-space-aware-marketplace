@@ -10,6 +10,8 @@ export type UserRow = {
   role: "buyer" | "artist";
   createdAt: string;
   suspendedAt?: string;
+  /** Latest report the artist filed during the current suspension. */
+  reportedAt?: string;
   /** `suspended` wins over everything; else `active` (customers) or the artist's verification status. */
   status: string;
   orderCount?: number;
@@ -56,6 +58,7 @@ export function mergeArtistRows(artists: ArtistLite[], accounts: AccountUserLook
       role: "artist",
       createdAt: account.createdAt,
       ...(account.suspendedAt ? { suspendedAt: account.suspendedAt } : {}),
+      ...(account.reportedAt ? { reportedAt: account.reportedAt } : {}),
       status,
       artistId: artist.id,
       verificationStatus: artist.verificationStatus,
@@ -123,7 +126,7 @@ async function section<T>(name: string, unavailable: string[], load: () => Promi
 }
 
 export async function buildUserDetail(id: string, loadComplaints: (reporterAuthId: string) => Promise<unknown[]>) {
-  const found = await requestInternalService<{ user: AccountUserLookup; actions: unknown[] }>("account", `/v1/account/users/${encodeURIComponent(id)}`);
+  const found = await requestInternalService<{ user: AccountUserLookup; actions: unknown[]; reports: unknown[] }>("account", `/v1/account/users/${encodeURIComponent(id)}`);
   const { user } = found;
   const unavailable: string[] = [];
   const complaints = await section("complaints", unavailable, () => loadComplaints(user.authUserId));

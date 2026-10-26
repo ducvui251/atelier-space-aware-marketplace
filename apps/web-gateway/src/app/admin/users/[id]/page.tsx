@@ -23,6 +23,8 @@ type DetailOrder = Order & { paymentStatus?: string | null };
 type Detail = {
   user: { id: string; authUserId: string; fullName: string; email: string; role: "buyer" | "artist" | "admin"; createdAt: string; suspendedAt?: string; suspensionReason?: string };
   actions: { action: "suspend" | "reactivate"; reason: string | null; actorName: string; createdAt: string }[];
+  /** Messages the account filed from its lock screen (artists only), newest first. */
+  reports?: { id: string; message: string; createdAt: string }[];
   artist?: { id: string; displayName: string; verificationStatus: string; location?: string; nationality?: string; bio?: string; verificationNote?: string } | null;
   artworks?: { items: Artwork[]; total: number } | null;
   orders?: { items: DetailOrder[]; total: number } | null;
@@ -32,7 +34,7 @@ type Detail = {
   unavailable: string[];
 };
 
-type TabKey = "overview" | "orders" | "complaints" | "activity" | "artworks";
+type TabKey = "overview" | "orders" | "complaints" | "activity" | "artworks" | "reports";
 
 const when = (value: string) => parseDbTime(value).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
 
@@ -238,13 +240,15 @@ function UserDetailView() {
 
   const { user, artist } = data;
   const suspended = Boolean(user.suspendedAt);
+  const reports = data.reports ?? [];
+  const sinceSuspension = suspended ? reports.filter((r) => parseDbTime(r.createdAt) >= parseDbTime(user.suspendedAt!)).length : 0;
   const status = suspended ? "suspended" : user.role === "artist" ? artist?.verificationStatus ?? "active" : "active";
   const tabs: { key: TabKey; label: string }[] = [
     { key: "overview", label: "Overview" },
     { key: "orders", label: `Orders${data.orders ? ` ${data.orders.total}` : ""}` },
     { key: "complaints", label: `Complaints${data.complaints ? ` ${data.complaints.length}` : ""}` },
     { key: "activity", label: `Activity ${data.actions.length}` },
-    ...(user.role === "artist" ? [{ key: "artworks" as const, label: `Artworks${data.artworks ? ` ${data.artworks.total}` : ""}` }] : []),
+    ...(user.role === "artist" ? [{ key: "artworks" as const, label: `Artworks${data.artworks ? ` ${data.artworks.total}` : ""}` }, { key: "reports" as const, label: `Reports ${reports.length}` }] : []),
   ];
 
   return (
@@ -271,6 +275,14 @@ function UserDetailView() {
           <p>
             Suspended on {when(user.suspendedAt!)}
             {user.suspensionReason ? ` — ${user.suspensionReason}` : ""}. This account can&apos;t use the site until it is reactivated.
+            {sinceSuspension > 0 ? (
+              <>
+                {" "}
+                <button type="button" className="focus-ring font-medium underline" onClick={() => setTab("reports")}>
+                  The artist has filed {sinceSuspension} report{sinceSuspension === 1 ? "" : "s"}.
+                </button>
+              </>
+            ) : null}
           </p>
         </div>
       ) : null}
@@ -322,6 +334,20 @@ function UserDetailView() {
                 <li key={i} className="rounded-lg border border-border bg-surface p-4 text-body-sm">
                   <span className="font-medium text-foreground">{a.action === "suspend" ? "Suspended" : "Reactivated"}</span> by {a.actorName} · {when(a.createdAt)}
                   {a.reason ? <p className="mt-1 text-muted-foreground">Reason: {a.reason}</p> : null}
+                </li>
+              ))}
+            </ol>
+          )
+        ) : null}
+        {tab === "reports" ? (
+          reports.length === 0 ? (
+            <EmptyState icon={PackageOpen} title="No reports" description="This artist hasn't written to the team from the suspension screen." />
+          ) : (
+            <ol className="flex flex-col gap-3">
+              {reports.map((r) => (
+                <li key={r.id} className="rounded-lg border border-border bg-surface p-4 text-body-sm">
+                  <p className="text-caption text-muted-foreground">{when(r.createdAt)}</p>
+                  <p className="mt-1 whitespace-pre-wrap break-words text-foreground">{r.message}</p>
                 </li>
               ))}
             </ol>
