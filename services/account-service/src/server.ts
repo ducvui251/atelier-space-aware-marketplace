@@ -5,7 +5,7 @@ import { ping } from "@atelier/persistence";
 import { health } from "./health.ts";
 import { findByAuthUserId, findNames, syncAuthUser, updateProfile } from "./infrastructure/account-repository.ts";
 import { fileSuspensionReport, getReportStatus, listSuspensionReports, type ReportError } from "./infrastructure/suspension-report-repository.ts";
-import { findUserById, findUsersByIds, listAdminActions, listUsers, setSuspension, type SuspensionError } from "./infrastructure/user-admin-repository.ts";
+import { findUserById, findUsersByAuthIds, findUsersByIds, listAdminActions, listUsers, setSuspension, type SuspensionError } from "./infrastructure/user-admin-repository.ts";
 
 /**
  * The caller's own identity, verified from the signed `x-principal` header
@@ -81,6 +81,11 @@ const routes: Record<string, ServiceRouteHandler> = {
     const parsed = parseBody(AccountUserIdsQuerySchema, Object.fromEntries(url.searchParams.entries()));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
     return writeServiceJson(response, 200, { items: await findUsersByIds(parsed.data.ids) }, correlationId);
+  },
+  "GET /v1/account/users/by-auth-ids": async ({ url, response, correlationId }) => {
+    const parsed = parseBody(AccountUserIdsQuerySchema, Object.fromEntries(url.searchParams.entries()));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    return writeServiceJson(response, 200, { items: await findUsersByAuthIds(parsed.data.ids) }, correlationId);
   },
   "GET /v1/account/users/:id": async ({ url, response, correlationId }) => {
     const id = url.pathname.split("/")[4] ?? "";

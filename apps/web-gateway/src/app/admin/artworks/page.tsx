@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ArtworkImage } from "@/components/artwork/ArtworkImage";
+import { AdminArtworkModal, statusVariant } from "@/components/admin/AdminArtworkModal";
 import { formatPrice } from "@/lib/utils";
 import { useApiResource } from "@/lib/client/hooks";
 import { apiFetch } from "@/lib/client/api";
@@ -27,62 +28,29 @@ function isStatusOption(value: string | null): value is StatusOption {
   return value !== null && (STATUS_OPTIONS as readonly string[]).includes(value);
 }
 
-function statusVariant(status: string): "warning" | "success" | "destructive" {
-  if (status === "verified") return "success";
-  if (status === "rejected") return "destructive";
-  return "warning";
-}
-
-function ArtworkRow({ artwork, onChanged }: { artwork: Artwork; onChanged: () => void }) {
-  const [rejecting, setRejecting] = React.useState(false);
-  const [reason, setReason] = React.useState("");
-  const [busy, setBusy] = React.useState(false);
-
-  async function review(status: "verified" | "rejected", note?: string) {
-    setBusy(true);
-    try {
-      await apiFetch(`/api/admin/artworks/${encodeURIComponent(artwork.id)}/review`, { method: "POST", body: JSON.stringify({ status, note }) });
-      onChanged();
-    } finally {
-      setBusy(false);
-    }
-  }
-
+/** One compact line (about 56 px) per artwork: the whole list fits a screen or two; the details open in a popup. */
+function ArtworkLine({ artwork, onOpen }: { artwork: Artwork; onOpen: () => void }) {
   return (
-    <div className="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-surface p-4">
-      <div className="relative size-16 shrink-0 overflow-hidden rounded-md bg-muted">
-        <ArtworkImage src={artwork.imageUrl} alt={artwork.title} fill sizes="64px" className="object-cover" />
-      </div>
-      <div className="min-w-[180px] flex-1">
-        <p className="truncate text-body font-medium text-foreground">{artwork.title}</p>
-        <p className="text-caption text-muted-foreground">{artwork.artist} · {formatPrice(artwork.price, artwork.currency)}</p>
-      </div>
-      <Badge variant={statusVariant(artwork.verificationStatus)} className="capitalize">
-        {artwork.verificationStatus}
-      </Badge>
-      {artwork.verificationStatus === "pending" ? (
-        rejecting ? (
-          <div className="flex min-w-[260px] flex-1 flex-wrap items-center gap-2">
-            <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Rejection reason" className="h-9 flex-1" />
-            <Button size="sm" variant="outline" disabled={busy || !reason.trim()} onClick={() => review("rejected", reason.trim())}>
-              Confirm reject
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setRejecting(false)}>
-              Cancel
-            </Button>
-          </div>
-        ) : (
-          <div className="flex gap-2">
-            <Button size="sm" disabled={busy} onClick={() => review("verified")}>
-              Approve
-            </Button>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => setRejecting(true)}>
-              Reject
-            </Button>
-          </div>
-        )
-      ) : null}
-    </div>
+    <li>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="focus-ring grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border bg-surface px-3 py-2 text-left transition-colors hover:border-border-strong hover:bg-muted/40 sm:grid-cols-[40px_minmax(0,1.6fr)_minmax(0,1fr)_72px_88px]"
+      >
+        <div className="relative size-10 overflow-hidden rounded bg-muted">
+          <ArtworkImage src={artwork.imageUrl} alt={artwork.title} fill sizes="40px" className="object-cover" />
+        </div>
+        <div className="min-w-0">
+          <p className="truncate text-body-sm font-medium text-foreground">{artwork.title}</p>
+          <p className="truncate text-caption text-muted-foreground">{artwork.artist}</p>
+        </div>
+        <p className="hidden truncate text-caption text-muted-foreground sm:block">{artwork.medium || "—"}</p>
+        <p className="text-right text-body-sm text-foreground">{formatPrice(artwork.price, artwork.currency)}</p>
+        <Badge variant={statusVariant(artwork.verificationStatus)} className="hidden justify-center capitalize sm:inline-flex">
+          {artwork.verificationStatus}
+        </Badge>
+      </button>
+    </li>
   );
 }
 
@@ -92,6 +60,7 @@ function AdminArtworksView() {
   const [status, setStatus] = React.useState<StatusOption>(initialStatus);
   const [search, setSearch] = React.useState("");
   const [page, setPage] = React.useState(1);
+  const [openId, setOpenId] = React.useState<string | null>(null);
 
   const query = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
   if (status !== "all") query.set("status", status);
@@ -101,10 +70,17 @@ function AdminArtworksView() {
   const artworks = data?.items ?? [];
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const open = artworks.find((artwork) => artwork.id === openId) ?? null;
 
   function changeStatus(next: StatusOption) {
     setStatus(next);
     setPage(1);
+  }
+
+  async function review(artwork: Artwork, next: "verified" | "rejected", note?: string) {
+    await apiFetch(`/api/admin/artworks/${encodeURIComponent(artwork.id)}/review`, { method: "POST", body: JSON.stringify({ status: next, note }) });
+    setOpenId(null);
+    refresh();
   }
 
   return (
@@ -114,16 +90,17 @@ function AdminArtworksView() {
         Back to admin overview
       </Link>
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-h2 text-foreground">Artworks</h1>
-          <p className="mt-1 text-body-sm text-muted-foreground">{total} artwork{total === 1 ? "" : "s"}{status !== "all" ? ` · ${status}` : ""}</p>
+          <p className="mt-1 text-body-sm text-muted-foreground">{total} artwork{total === 1 ? "" : "s"}{status !== "all" ? ` · ${status}` : ""} · select one for details</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Input
             value={search}
             onChange={(event) => { setSearch(event.target.value); setPage(1); }}
             placeholder="Search by title…"
+            aria-label="Search artworks by title"
             className="h-10 w-48"
           />
           <FilterSelect
@@ -137,10 +114,10 @@ function AdminArtworksView() {
         </div>
       </div>
 
-      <div className="mt-8">
+      <div className="mt-5">
         {loading ? (
-          <div className="flex flex-col gap-3">
-            {[0, 1, 2].map((i) => <Skeleton key={i} className="h-24 w-full rounded-lg" />)}
+          <div className="flex flex-col gap-1.5">
+            {Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-14 w-full rounded-md" />)}
           </div>
         ) : error ? (
           <EmptyState
@@ -152,16 +129,16 @@ function AdminArtworksView() {
         ) : artworks.length === 0 ? (
           <EmptyState icon={ImageOff} title="No artworks" description="No artworks match this filter." />
         ) : (
-          <div className="flex flex-col gap-3">
+          <ul className="flex flex-col gap-1.5">
             {artworks.map((artwork) => (
-              <ArtworkRow key={artwork.id} artwork={artwork} onChanged={refresh} />
+              <ArtworkLine key={artwork.id} artwork={artwork} onOpen={() => setOpenId(artwork.id)} />
             ))}
-          </div>
+          </ul>
         )}
       </div>
 
       {!loading && !error && totalPages > 1 ? (
-        <div className="mt-6 flex items-center justify-center gap-3">
+        <div className="mt-5 flex items-center justify-center gap-3">
           <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
             Previous
           </Button>
@@ -173,13 +150,21 @@ function AdminArtworksView() {
           </Button>
         </div>
       ) : null}
+
+      <AdminArtworkModal
+        artwork={open}
+        open={open !== null}
+        onOpenChange={(next) => { if (!next) setOpenId(null); }}
+        review={open ? { onApprove: () => review(open, "verified"), onReject: (reason) => review(open, "rejected", reason) } : undefined}
+        onChanged={refresh}
+      />
     </>
   );
 }
 
 export default function AdminArtworksPage() {
   return (
-    <PageContainer className="py-10">
+    <PageContainer className="py-8">
       <RequireRole role="admin">
         <Suspense fallback={null}>
           <AdminArtworksView />

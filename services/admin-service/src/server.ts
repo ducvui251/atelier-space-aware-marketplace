@@ -1,14 +1,16 @@
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
-import { SiteBannerUpdateSchema, AdminArtistsQuerySchema, AdminArtworksQuerySchema, AdminOrdersQuerySchema, AdminUserListQuerySchema, ReactivateUserRequestSchema, SuspendUserRequestSchema, CreateComplaintRequestSchema, ComplaintsByReporterQuerySchema, ResolveComplaintRequestSchema, parseBody } from "@atelier/contracts";
+import { OrderAddressUpdateRequestSchema, SiteBannerUpdateSchema, AdminArtistsQuerySchema, AdminArtworksQuerySchema, AdminOrdersQuerySchema, AdminUserListQuerySchema, ReactivateUserRequestSchema, SuspendUserRequestSchema, CreateComplaintRequestSchema, ComplaintsByReporterQuerySchema, ResolveComplaintRequestSchema, parseBody } from "@atelier/contracts";
 import { ArtworkPublishedPayloadSchema, ArtworkResubmittedPayloadSchema, OrderCreatedPayloadSchema, OrderShippedPayloadSchema, PaymentFailedPayloadSchema, PaymentSucceededPayloadSchema } from "@atelier/contracts/events";
 import { consumeEvents, type ConsumedEvent } from "@atelier/events";
 import { ping, type PoolClient } from "@atelier/persistence";
-import { InternalServiceError } from "@atelier/config/service-client";
+import { InternalServiceError, requestInternalService } from "@atelier/config/service-client";
 import { health } from "./health.ts";
 import { notifyReporter } from "./infrastructure/complaint-notify.ts";
+import { removeArtwork } from "./infrastructure/artwork-removal.ts";
+import { buildComplaintDetail } from "./infrastructure/complaint-detail.ts";
 import { buildUserDetail, buildUserList, changeSuspension } from "./infrastructure/user-directory.ts";
 import { getSiteBanner, saveSiteBanner } from "./infrastructure/site-settings.ts";
-import { createComplaint, getAdminArtists, getAdminArtwork, getAdminArtworks, getAdminOrders, getStats, insertNotification, listComplaints, listComplaintsByReporter, listNotifications, markAllNotificationsRead, markNotificationRead, markOrderFeedFailed, markOrderFeedPaid, markOrderFeedShipped, resolveComplaint, upsertOrderFeedCreated } from "./infrastructure/admin-repository.ts";
+import { createComplaint, dropOrderFeedRow, findComplaint, getAdminArtists, getAdminArtwork, getAdminArtworks, getAdminOrders, getStats, insertNotification, listComplaints, listComplaintsByReporter, listNotifications, markAllNotificationsRead, markNotificationRead, markOrderFeedFailed, markOrderFeedPaid, markOrderFeedShipped, resolveComplaint, upsertOrderFeedCreated } from "./infrastructure/admin-repository.ts";
 
 async function source<T>(path: string): Promise<T> {
   const baseUrl = process.env.ARTIST_ARTWORK_SERVICE_URL ?? "http://localhost:4103";
@@ -21,6 +23,14 @@ async function source<T>(path: string): Promise<T> {
 function accountError(error: unknown, response: Parameters<ServiceRouteHandler>[0]["response"], correlationId: string) {
   if (error instanceof InternalServiceError && (error.status === 404 || error.status === 403)) {
     return writeServiceError(response, error.status, { code: error.status === 404 ? "NOT_FOUND" : "FORBIDDEN", message: error.status === 404 ? "Account not found" : "That account cannot be suspended", correlationId, retryable: false });
+  }
+  throw error;
+}
+
+/** A commerce answer for an order action (404 unknown order, 409 refused with its reason) passes through with its message; anything else bubbles up. */
+function orderActionError(error: unknown, response: Parameters<ServiceRouteHandler>[0]["response"], correlationId: string) {
+  if (error instanceof InternalServiceError && (error.status === 404 || error.status === 409)) {
+    return writeServiceError(response, error.status, { code: error.status === 404 ? "NOT_FOUND" : "NOT_ALLOWED", message: error.message, correlationId, retryable: false });
   }
   throw error;
 }
@@ -61,6 +71,32 @@ const routes: Record<string, ServiceRouteHandler> = {
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
     return writeServiceJson(response, 200, await getAdminOrders(parsed.data), correlationId);
   },
+  "DELETE /v1/admin/orders/:id": async ({ url, response, correlationId }) => {
+    const id = url.pathname.split("/")[4] ?? "";
+    try {
+      const result = await requestInternalService<{ ok: boolean }>("commerce", `/v1/commerce/orders/${encodeURIComponent(id)}`, { method: "DELETE", correlationId });
+      await dropOrderFeedRow(id);
+      return writeServiceJson(response, 200, result, correlationId);
+    } catch (error) {
+      return orderActionError(error, response, correlationId);
+    }
+  },
+  "POST /v1/admin/orders/:id/cancel": async ({ url, response, correlationId }) => {
+    try {
+      return writeServiceJson(response, 200, await requestInternalService("commerce", `/v1/commerce/orders/${encodeURIComponent(url.pathname.split("/")[4] ?? "")}/admin-cancel`, { method: "POST", correlationId }), correlationId);
+    } catch (error) {
+      return orderActionError(error, response, correlationId);
+    }
+  },
+  "PATCH /v1/admin/orders/:id/shipping-address": async ({ request, url, response, correlationId }) => {
+    const parsed = parseBody(OrderAddressUpdateRequestSchema, await readJson(request));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    try {
+      return writeServiceJson(response, 200, await requestInternalService("commerce", `/v1/commerce/orders/${encodeURIComponent(url.pathname.split("/")[4] ?? "")}/shipping-address`, { method: "PATCH", body: parsed.data, correlationId }), correlationId);
+    } catch (error) {
+      return orderActionError(error, response, correlationId);
+    }
+  },
   "GET /v1/admin/users": async ({ url, response, correlationId }) => {
     const parsed = parseBody(AdminUserListQuerySchema, Object.fromEntries(url.searchParams.entries()));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
@@ -91,10 +127,25 @@ const routes: Record<string, ServiceRouteHandler> = {
       return accountError(error, response, correlationId);
     }
   },
+  "GET /v1/admin/complaints/:id": async ({ url, response, correlationId }) => {
+    const complaint = await findComplaint(url.pathname.split("/")[4] ?? "");
+    if (!complaint) return writeServiceError(response, 404, { code: "NOT_FOUND", message: "Complaint not found", correlationId, retryable: false });
+    return writeServiceJson(response, 200, await buildComplaintDetail(complaint), correlationId);
+  },
   "GET /v1/admin/artworks": async ({ url, response, correlationId }) => {
     const parsed = parseBody(AdminArtworksQuerySchema, Object.fromEntries(url.searchParams.entries()));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
     return writeServiceJson(response, 200, await getAdminArtworks(parsed.data), correlationId);
+  },
+  "DELETE /v1/admin/artworks/:id": async ({ url, response, correlationId }) => {
+    const result = await removeArtwork(url.pathname.split("/")[4] ?? "");
+    if ("ok" in result) return writeServiceJson(response, 200, { deleted: true }, correlationId);
+    const failure = {
+      HAS_ORDERS: { status: 409, code: "HAS_ORDERS", message: "This artwork has orders, so it cannot be deleted. Reject it instead to take it off the site." },
+      RESERVED: { status: 409, code: "RESERVED", message: "This artwork is being bought right now or was sold, so it cannot be deleted." },
+      NOT_FOUND: { status: 404, code: "NOT_FOUND", message: "Artwork not found" },
+    }[result.error];
+    return writeServiceError(response, failure.status, { code: failure.code, message: failure.message, correlationId, retryable: false });
   },
   "GET /v1/admin/artworks/:id": async ({ url, response, correlationId }) => {
     const id = url.pathname.split("/")[4] ?? "";

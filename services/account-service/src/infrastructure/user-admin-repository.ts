@@ -71,6 +71,14 @@ export async function findUsersByIds(ids: string[]): Promise<AccountUserLookup[]
   return rows.map(toLookup);
 }
 
+/** Same lookup as findUsersByIds, addressed by Supabase auth user id (what orders and complaints store). Unknown ids are absent. */
+export async function findUsersByAuthIds(authIds: string[]): Promise<AccountUserLookup[]> {
+  const valid = authIds.filter((id) => UUID.test(id));
+  if (valid.length === 0) return [];
+  const rows = await query<LookupRow>(`${lookupSelect} where u.auth_user_id = any($1::uuid[])`, [valid]);
+  return rows.map(toLookup);
+}
+
 export async function findUserById(id: string): Promise<AccountUserLookup | null> {
   if (!UUID.test(id)) return null;
   const rows = await query<LookupRow>(`${lookupSelect} where u.id = $1::uuid`, [id]);

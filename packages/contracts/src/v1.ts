@@ -346,11 +346,20 @@ export const RevenueTrendQuerySchema = z.object({
 export const AdminOrdersQuerySchema = z.object({
   status: z.enum(["pending", "confirmed", "paid", "shipped", "completed", "cancelled"]).optional(),
   buyerId: z.string().uuid().optional(), // auth user id of the buyer
+  // Free text: the start of an order id or part of the buyer's name on the order. `artworkIds` are the artworks whose
+  // title matched the same text (the artwork titles live in another service, so the caller resolves them).
+  q: z.string().trim().min(1).max(100).optional(),
+  artworkIds: z.string().optional().transform((v) => (v ? v.split(",").filter(Boolean) : [])).pipe(z.array(z.string().uuid()).max(200)),
   // Orders created from `from` (inclusive) up to `to` (exclusive), as ISO instants.
   from: z.string().datetime({ offset: true }).optional(),
   to: z.string().datetime({ offset: true }).optional(),
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(100).default(25),
+});
+
+// An admin corrects where an order that has not shipped yet is going.
+export const OrderAddressUpdateRequestSchema = z.object({
+  shippingAddress: CheckoutClientRequestSchema.shape.shippingAddress,
 });
 
 export const AdminArtworksQuerySchema = z.object({
@@ -1072,6 +1081,7 @@ export type ArtistTopArtworksQuery = z.infer<typeof ArtistTopArtworksQuerySchema
 export type RevenueTrendQuery = z.infer<typeof RevenueTrendQuerySchema>;
 export type RevenueTrendPoint = { period: string; amount: number };
 export type AdminOrdersQuery = z.infer<typeof AdminOrdersQuerySchema>;
+export type OrderAddressUpdateRequest = z.infer<typeof OrderAddressUpdateRequestSchema>;
 export type AdminArtworksQuery = z.infer<typeof AdminArtworksQuerySchema>;
 export type AdminArtistsQuery = z.infer<typeof AdminArtistsQuerySchema>;
 export type ConfirmReceivedRequest = z.infer<typeof ConfirmReceivedRequestSchema>;

@@ -18,6 +18,8 @@ import { formatPrice } from "@/lib/utils";
 import { useApiResource } from "@/lib/client/hooks";
 import type { Artwork } from "@/types";
 import { FilterSelect } from "@/components/ui/filter-select";
+import { SearchInput } from "@/components/discovery/SearchInput";
+import { OrderActions } from "@/components/admin/OrderActions";
 import { DateRangeFilter, DateRangeNote, dayRangeInstants, useDateRange } from "@/components/ui/date-range-filter";
 
 type AdminOrder = Order & { shipment: Shipment | null };
@@ -46,11 +48,14 @@ function OrderDetailModal({
   artwork,
   open,
   onOpenChange,
+  onChanged,
 }: {
   order: AdminOrder | null;
   artwork: Artwork | null | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** An order action went through: `removed` closes the popup, `updated` keeps it for the next step. */
+  onChanged: (outcome: "updated" | "removed") => void;
 }) {
   const { data: artist } = useApiResource<Artist>(artwork?.artistId ? `/api/artists/${encodeURIComponent(artwork.artistId)}` : null);
   if (!order) return null;
@@ -161,50 +166,45 @@ function OrderDetailModal({
               <p className="mt-2 text-body-sm text-muted-foreground">Not shipped yet.</p>
             )}
           </div>
+          <div className="mt-5 border-t border-border pt-5">
+            <p className="eyebrow mb-3">Manage order</p>
+            <OrderActions key={`${order.id}-${order.status}`} order={order} onChanged={onChanged} />
+          </div>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   );
 }
 
+/** One compact line (about 56 px) per order; everything else is in the popup. */
 function OrderRow({ order, onOpen }: { order: AdminOrder; onOpen: (order: AdminOrder, artwork: Artwork | null) => void }) {
   const { data: artwork } = useApiResource<Artwork>(`/api/artworks/${encodeURIComponent(order.artworkId)}`);
   const address = order.shippingAddress;
 
   return (
-    <button
-      type="button"
-      onClick={() => onOpen(order, artwork)}
-      className="focus-ring flex w-full items-center gap-4 rounded-lg border border-border bg-surface p-4 text-left transition-colors hover:border-border-strong hover:bg-muted/40"
-    >
-      <div className="relative size-14 shrink-0 overflow-hidden rounded-md bg-muted">
-        <ArtworkImage src={artwork?.imageUrl ?? ""} alt={artwork?.title ?? ""} fill sizes="56px" className="object-cover" />
-      </div>
-
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-body-sm font-medium text-foreground">{artwork?.title ?? order.artworkId}</p>
-        <p className="mt-0.5 truncate text-caption text-muted-foreground">
-          Order {order.id.slice(0, 8)} · {new Date(order.createdAt).toLocaleDateString("en-US")}
-        </p>
-      </div>
-
-      <div className="hidden min-w-0 flex-1 sm:block">
-        <p className="text-caption text-subdued">Buyer</p>
-        <p className="truncate text-body-sm text-foreground">{address.fullName}</p>
-      </div>
-
-      <div className="hidden min-w-0 flex-1 md:block">
-        <p className="text-caption text-subdued">Seller</p>
-        <p className="truncate text-body-sm text-foreground">{artwork?.artist ?? "—"}</p>
-      </div>
-
-      <div className="flex shrink-0 flex-col items-end gap-1.5">
-        <span className="text-body-sm font-medium text-foreground">{formatPrice(order.totalAmount, order.currency)}</span>
-        <Badge variant={statusVariant(order.status)} className="capitalize">
+    <li>
+      <button
+        type="button"
+        onClick={() => onOpen(order, artwork)}
+        className="focus-ring grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border bg-surface px-3 py-2 text-left transition-colors hover:border-border-strong hover:bg-muted/40 md:grid-cols-[40px_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_84px_92px]"
+      >
+        <div className="relative size-10 overflow-hidden rounded bg-muted">
+          <ArtworkImage src={artwork?.imageUrl ?? ""} alt={artwork?.title ?? ""} fill sizes="40px" className="object-cover" />
+        </div>
+        <div className="min-w-0">
+          <p className="truncate text-body-sm font-medium text-foreground">{artwork?.title ?? order.artworkId}</p>
+          <p className="truncate text-caption text-muted-foreground">
+            Order {order.id.slice(0, 8)} · {new Date(order.createdAt).toLocaleDateString("en-US")}
+          </p>
+        </div>
+        <p className="hidden truncate text-body-sm text-foreground md:block" title="Buyer">{address.fullName}</p>
+        <p className="hidden truncate text-body-sm text-muted-foreground md:block" title="Seller">{artwork?.artist ?? "—"}</p>
+        <span className="text-right text-body-sm font-medium text-foreground">{formatPrice(order.totalAmount, order.currency)}</span>
+        <Badge variant={statusVariant(order.status)} className="hidden justify-center capitalize md:inline-flex">
           {order.status}
         </Badge>
-      </div>
-    </button>
+      </button>
+    </li>
   );
 }
 
@@ -221,9 +221,16 @@ function AdminOrdersView() {
   const range = useDateRange();
   const { from, to } = range;
   React.useEffect(() => setPage(1), [from, to]); // a new range starts at page 1
+  const [searchInput, setSearchInput] = React.useState("");
+  const [search, setSearch] = React.useState("");
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => { setSearch(searchInput.trim()); setPage(1); }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
 
   const query = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
   if (status !== "all") query.set("status", status);
+  if (search) query.set("q", search);
   const instants = dayRangeInstants({ from, to });
   if (instants.from) query.set("from", instants.from);
   if (instants.to) query.set("to", instants.to);
@@ -245,12 +252,16 @@ function AdminOrdersView() {
         Back to admin overview
       </Link>
 
-      <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
+      <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-h2 text-foreground">Orders</h1>
-          <p className="mt-1 text-body-sm text-muted-foreground">{total} order{total === 1 ? "" : "s"}{status !== "all" ? ` · ${status}` : ""} · click an order for full detail</p>
+          <p className="mt-1 text-body-sm text-muted-foreground">{total} order{total === 1 ? "" : "s"}{status !== "all" ? ` · ${status}` : ""}{search ? ` · matching “${search}”` : ""} · select an order to manage it</p>
         </div>
         <div className="flex flex-wrap items-end justify-end gap-3">
+          <div className="flex w-64 flex-col gap-1.5">
+            <span className="eyebrow">Search</span>
+            <SearchInput id="admin-order-search" placeholder="Order id, buyer or artwork…" ariaLabel="Search orders by id, buyer or artwork" defaultValue={searchInput} onChange={setSearchInput} />
+          </div>
           <DateRangeFilter {...range} />
           <FilterSelect
             capitalize
@@ -264,11 +275,11 @@ function AdminOrdersView() {
       </div>
       <DateRangeNote from={from} to={to} count={total} />
 
-      <div className="mt-8">
+      <div className="mt-5">
         {loading ? (
-          <div className="flex flex-col gap-3">
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-[72px] w-full rounded-lg" />
+          <div className="flex flex-col gap-1.5">
+            {Array.from({ length: 8 }, (_, i) => (
+              <Skeleton key={i} className="h-14 w-full rounded-md" />
             ))}
           </div>
         ) : error ? (
@@ -283,13 +294,13 @@ function AdminOrdersView() {
             }
           />
         ) : orders.length === 0 ? (
-          <EmptyState icon={Package} title={from || to ? "No orders in this date range" : "No orders"} description={from || to ? "Try a wider date range, or clear the dates." : "Orders placed across the platform will show up here."} />
+          <EmptyState icon={Package} title={search ? "No orders match this search" : from || to ? "No orders in this date range" : "No orders"} description={search ? "Try an order id, a buyer's name or an artwork title." : from || to ? "Try a wider date range, or clear the dates." : "Orders placed across the platform will show up here."} />
         ) : (
-          <div className="flex flex-col gap-3">
+          <ul className="flex flex-col gap-1.5">
             {orders.map((order) => (
               <OrderRow key={order.id} order={order} onOpen={(o, artwork) => setSelected({ order: o, artwork })} />
             ))}
-          </div>
+          </ul>
         )}
       </div>
 
@@ -312,6 +323,10 @@ function AdminOrdersView() {
         artwork={selected?.artwork}
         open={selected !== null}
         onOpenChange={(open) => { if (!open) setSelected(null); }}
+        onChanged={(outcome) => {
+          if (outcome === "removed") setSelected(null);
+          refresh();
+        }}
       />
     </>
   );

@@ -67,6 +67,18 @@ export async function listComplaints(): Promise<Complaint[]> {
   return rows.map(mapComplaint);
 }
 
+/** One complaint with the fields the list does not carry (when it was filed, the evidence link). */
+export async function findComplaint(id: string): Promise<(Complaint & { createdAt: string; evidenceUrl?: string }) | null> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
+  const rows = await query<ComplaintRow & { created_at: string; evidence_url: string | null }>(
+    `select id::text, order_id::text, artwork_id::text, reporter_id::text, reason, status, resolution_note, created_at::text, evidence_url
+     from admin.complaints where id = $1::uuid`,
+    [id],
+  );
+  const row = rows[0];
+  return row ? { ...mapComplaint(row), createdAt: row.created_at, ...(row.evidence_url ? { evidenceUrl: row.evidence_url } : {}) } : null;
+}
+
 export async function listComplaintsByReporter(reporterAuthId: string): Promise<Complaint[]> {
   const rows = await query<ComplaintRow>(
     `select id::text, order_id::text, artwork_id::text, reporter_id::text, reason, status, resolution_note
@@ -199,12 +211,19 @@ async function getComplaintStatusCounts(): Promise<Record<string, number>> {
  * proxies straight through to Commerce's own orders table instead of
  * duplicating it here.
  */
-export async function getAdminOrders(query_: { status?: string; from?: string; to?: string; page: number; limit: number }) {
+export async function getAdminOrders(query_: { status?: string; q?: string; artworkIds?: string[]; from?: string; to?: string; page: number; limit: number }) {
   const params = new URLSearchParams({ page: String(query_.page), limit: String(query_.limit) });
   if (query_.status) params.set("status", query_.status);
+  if (query_.q) params.set("q", query_.q);
+  if (query_.artworkIds?.length) params.set("artworkIds", query_.artworkIds.join(","));
   if (query_.from) params.set("from", query_.from);
   if (query_.to) params.set("to", query_.to);
   return requestInternalService<{ items: unknown[]; total: number }>("commerce", `/v1/commerce/orders/admin?${params.toString()}`);
+}
+
+/** An order that was deleted also leaves the admin's own copy of the order feed. */
+export async function dropOrderFeedRow(orderId: string): Promise<void> {
+  await query(`delete from admin.order_feed where order_id::text = $1`, [orderId]);
 }
 
 /** Artwork verification browser, paginated — proxies to Artist & Artwork, same shape as getAdminOrders above. */

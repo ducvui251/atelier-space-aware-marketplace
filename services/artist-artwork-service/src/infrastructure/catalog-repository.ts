@@ -104,6 +104,23 @@ export function publicArtistWhere(options: { includeAllStatuses?: boolean }): st
   return options.includeAllStatuses ? "" : "where verification_status = 'verified' and not suspended";
 }
 
+/**
+ * Hard delete for the admin. A pending or committed reservation means the artwork is being bought or was sold, so it is
+ * refused; finished (released / expired) reservations are removed first because their foreign key would block the delete.
+ * Images and tags go with the artwork (cascade).
+ */
+export async function deletePersistedArtwork(id: string): Promise<"deleted" | "not-found" | "reserved"> {
+  return transaction(async (client) => {
+    const found = await query<{ id: string }>(`select id::text from artist_artwork.artworks where id::text = $1 for update`, [id], client);
+    if (!found[0]) return "not-found" as const;
+    const live = await query<{ n: string }>(`select count(*)::text as n from artist_artwork.inventory_reservations where artwork_id::text = $1 and status in ('pending', 'committed')`, [id], client);
+    if (Number(live[0]?.n ?? 0) > 0) return "reserved" as const;
+    await query(`delete from artist_artwork.inventory_reservations where artwork_id::text = $1`, [id], client);
+    await query(`delete from artist_artwork.artworks where id::text = $1`, [id], client);
+    return "deleted" as const;
+  });
+}
+
 /** Mirrors an account suspension onto the artist profile owned by that account. Idempotent; false when the account has no artist profile. */
 export async function setArtistSuspendedByUser(userId: string, suspended: boolean): Promise<boolean> {
   const rows = await query<{ id: string }>(`update artist_artwork.artist_profiles set suspended = $2, updated_at = now() where user_id::text = $1 returning id::text`, [userId, suspended]);

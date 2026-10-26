@@ -11,7 +11,7 @@ import { health } from "./health.ts";
 import { FitzArtworkImportRequestSchema, PremadeArtworkImportRequestSchema } from "@atelier/contracts";
 import { importCuratedArtwork, listImportedArtworks } from "./infrastructure/curated-import-repository.ts";
 import { getPricingOverview, getSaleSettings, saveSaleSettings } from "./infrastructure/pricing-repository.ts";
-import { commitReservation, countArtworksByArtist, countVerificationStatuses, createPersistedArtwork, ensureArtistProfile, findPersistedArtist, findPersistedArtistByUserId, findPersistedArtwork, listPersistedArtistArtworkIds, listPersistedArtistArtworks, listPersistedArtists, listPersistedArtworks, listPersistedArtworksByIds, listPersistedArtworksForAdmin, releaseExpiredReservations, releaseReservation, reserveArtwork, resubmitPersistedArtist, setArtistSuspendedByUser, updatePersistedArtistProfile, updatePersistedArtistVerification, updatePersistedArtwork, updatePersistedArtworkVerification, updatePersistedAvailability } from "./infrastructure/catalog-repository.ts";
+import { commitReservation, countArtworksByArtist, countVerificationStatuses, createPersistedArtwork, ensureArtistProfile, findPersistedArtist, findPersistedArtistByUserId, findPersistedArtwork, listPersistedArtistArtworkIds, listPersistedArtistArtworks, listPersistedArtists, listPersistedArtworks, listPersistedArtworksByIds, listPersistedArtworksForAdmin, releaseExpiredReservations, releaseReservation, deletePersistedArtwork, reserveArtwork, resubmitPersistedArtist, setArtistSuspendedByUser, updatePersistedArtistProfile, updatePersistedArtistVerification, updatePersistedArtwork, updatePersistedArtworkVerification, updatePersistedAvailability } from "./infrastructure/catalog-repository.ts";
 
 function validationError(response: Parameters<ServiceRouteHandler>[0]["response"], correlationId: string, parsed: { code: "VALIDATION_ERROR"; message: string; field?: string }) {
   return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
@@ -151,6 +151,13 @@ const routes: Record<string, ServiceRouteHandler> = {
         : writeServiceError(response, 409, { code: "NOT_REJECTED", message: "Only a rejected profile can be resubmitted", correlationId, retryable: false });
     }
     return writeServiceJson(response, 200, result.artist, correlationId);
+  },
+  "DELETE /v1/artist-artwork/artworks/:id": async ({ url, response, correlationId }) => {
+    const outcome = await deletePersistedArtwork(url.pathname.split("/")[4] ?? "");
+    if (outcome === "deleted") return writeServiceJson(response, 200, { deleted: true }, correlationId);
+    return outcome === "not-found"
+      ? writeServiceError(response, 404, { code: "NOT_FOUND", message: "Artwork not found", correlationId, retryable: false })
+      : writeServiceError(response, 409, { code: "RESERVED", message: "The artwork is reserved or sold and cannot be deleted", correlationId, retryable: false });
   },
   "PATCH /v1/artist-artwork/artworks/:id/verification": async ({ request, url, response, correlationId }) => {
     const parsed = parseBody(ArtworkArtistVerificationRequestSchema, await readJson(request));
