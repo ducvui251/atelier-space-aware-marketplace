@@ -153,6 +153,11 @@ export const AccountUpdateRequestSchema = z.object({
   phone: z.string().trim().optional(),
 });
 
+// The admin lock/unlock flow mirrors an account's suspension onto the artist profile (hides the work from public listings).
+export const ArtistSuspensionRequestSchema = z.object({
+  suspended: z.boolean(),
+});
+
 // A rejected artist sends the profile back for review with a message to the admin.
 export const ArtistResubmitRequestSchema = z.object({
   message: z.string().trim().min(1).max(1000),
@@ -1046,6 +1051,7 @@ export type SuspensionReportStatus = z.infer<typeof SuspensionReportStatusSchema
 export type AccountUpdateRequest = z.infer<typeof AccountUpdateRequestSchema>;
 export type ArtistProfileUpdateRequest = z.infer<typeof ArtistProfileUpdateRequestSchema>;
 export type ArtistResubmitRequest = z.infer<typeof ArtistResubmitRequestSchema>;
+export type ArtistSuspensionRequest = z.infer<typeof ArtistSuspensionRequestSchema>;
 export type SignupRequest = z.infer<typeof SignupRequestSchema>;
 export type CollectionResponse = z.infer<typeof CollectionSchema>;
 export type EnsureArtistProfileRequest = z.infer<typeof EnsureArtistProfileRequestSchema>;

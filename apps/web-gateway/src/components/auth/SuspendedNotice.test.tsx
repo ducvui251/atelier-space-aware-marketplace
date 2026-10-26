@@ -6,7 +6,7 @@ import { SuspendedView, type ReportState } from "./SuspendedNotice";
 beforeEach(() => vi.stubGlobal("React", React));
 
 const idle: ReportState = { open: false, message: "", busy: false, error: null, sent: false, nextReportAt: null };
-const handlers = { onOpen: () => {}, onCancel: () => {}, onMessage: () => {}, onSend: () => {}, onSignOut: () => {} };
+const handlers = { onOpen: () => {}, onCancel: () => {}, onMessage: () => {}, onSend: () => {}, onSignOut: () => {}, onRecheck: () => {}, rechecking: false };
 const view = (props: Partial<React.ComponentProps<typeof SuspendedView>> = {}) =>
   renderToStaticMarkup(<SuspendedView reason="Counterfeit listing" canReport report={idle} {...handlers} {...props} />);
 
@@ -51,5 +51,10 @@ describe("SuspendedView", () => {
   it("confirms a sent report and shows an error when sending failed", () => {
     expect(view({ report: { ...idle, sent: true, nextReportAt: new Date(Date.now() + 3600_000).toISOString() } })).toContain("Report sent");
     expect(view({ report: { ...idle, open: true, message: "x", error: "Couldn't send your report right now. Please try again." } })).toContain("Couldn&#x27;t send your report right now");
+  });
+
+  it("lets the user check again whether the suspension was lifted, so no reload is needed", () => {
+    expect(view()).toContain(">Check again<");
+    expect(view({ rechecking: true })).toMatch(/<button[^>]*\sdisabled=""[^>]*>Checking…/);
   });
 });

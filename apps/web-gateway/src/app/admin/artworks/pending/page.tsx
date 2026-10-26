@@ -9,10 +9,10 @@ import { ArrowLeft, ImageOff, X } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ArtworkImage } from "@/components/artwork/ArtworkImage";
+import { ReviewActions } from "@/components/admin/ReviewActions";
 import { Field, ReasonBadge, WhatChanged } from "@/components/admin/ArtworkReviewFields";
 import { useApiResource } from "@/lib/client/hooks";
 import { apiFetch } from "@/lib/client/api";
@@ -33,12 +33,9 @@ function ArtworkRow({
 }: {
   artwork: Artwork;
   onOpen: () => void;
-  onApprove: () => void;
-  onReject: (reason: string) => void;
+  onApprove: () => Promise<void>;
+  onReject: (reason: string) => Promise<void>;
 }) {
-  const [rejecting, setRejecting] = React.useState(false);
-  const [reason, setReason] = React.useState("");
-
   return (
     <div className="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-surface p-4">
       <button
@@ -55,33 +52,7 @@ function ArtworkRow({
         </div>
         <ReasonBadge artwork={artwork} />
       </button>
-
-      {rejecting ? (
-        <div className="flex min-w-[260px] flex-1 flex-wrap items-center gap-2">
-          <Input
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="Rejection reason"
-            className="h-9 flex-1"
-            autoFocus
-          />
-          <Button size="sm" variant="outline" disabled={!reason.trim()} onClick={() => onReject(reason.trim())}>
-            Confirm reject
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => setRejecting(false)}>
-            Cancel
-          </Button>
-        </div>
-      ) : (
-        <div className="flex shrink-0 gap-2">
-          <Button size="sm" onClick={onApprove}>
-            Approve
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => setRejecting(true)}>
-            Reject
-          </Button>
-        </div>
-      )}
+      <ReviewActions onApprove={onApprove} onReject={onReject} />
     </div>
   );
 }
@@ -97,19 +68,9 @@ function ArtworkReviewModal({
   artwork: Artwork | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onApprove: () => void;
-  onReject: (reason: string) => void;
+  onApprove: () => Promise<void>;
+  onReject: (reason: string) => Promise<void>;
 }) {
-  const [rejecting, setRejecting] = React.useState(false);
-  const [reason, setReason] = React.useState("");
-
-  React.useEffect(() => {
-    if (!open) {
-      setRejecting(false);
-      setReason("");
-    }
-  }, [open]);
-
   if (!artwork) return null;
 
   return (
@@ -157,33 +118,15 @@ function ArtworkReviewModal({
           ) : null}
 
           <div className="mt-6 border-t border-border pt-5">
-            {rejecting ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <Input
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  placeholder="Rejection reason"
-                  className="h-9 min-w-[220px] flex-1"
-                  autoFocus
-                />
-                <Button size="sm" variant="outline" disabled={!reason.trim()} onClick={() => onReject(reason.trim())}>
-                  Confirm reject
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setRejecting(false)}>
-                  Cancel
-                </Button>
-              </div>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                <Button variant="secondary" asChild>
+            <ReviewActions
+              onApprove={onApprove}
+              onReject={onReject}
+              leading={
+                <Button size="sm" variant="secondary" asChild>
                   <Link href={`/admin/artworks/${encodeURIComponent(artwork.id)}/form`}>View in detail</Link>
                 </Button>
-                <Button onClick={onApprove}>Approve</Button>
-                <Button variant="outline" onClick={() => setRejecting(true)}>
-                  Reject
-                </Button>
-              </div>
-            )}
+              }
+            />
           </div>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
@@ -195,7 +138,9 @@ function PendingArtworksQueue() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { data, loading, error, refresh } = useApiResource<{ artists: unknown[]; artworks: Artwork[] }>("/api/admin/verification-queue");
-  const pendingArtworks = data?.artworks ?? [];
+  // A decided artwork leaves the list at once; the server already waited for the read model, this just covers a slow catch-up.
+  const [decided, setDecided] = React.useState<string[]>([]);
+  const pendingArtworks = (data?.artworks ?? []).filter((artwork) => !decided.includes(artwork.id));
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
 
   // Deep link from the notification bell (?artwork=<id>) opens straight to
@@ -217,6 +162,7 @@ function PendingArtworksQueue() {
 
   async function reviewArtwork(id: string, status: "verified" | "rejected", note?: string) {
     await apiFetch(`/api/admin/artworks/${encodeURIComponent(id)}/review`, { method: "POST", body: JSON.stringify({ status, note }) });
+    setDecided((current) => [...current, id]);
     closeModal();
     refresh();
   }
@@ -270,8 +216,8 @@ function PendingArtworksQueue() {
         artwork={selected}
         open={selected !== null}
         onOpenChange={(open) => (open ? null : closeModal())}
-        onApprove={() => selected && reviewArtwork(selected.id, "verified")}
-        onReject={(reason) => selected && reviewArtwork(selected.id, "rejected", reason)}
+        onApprove={async () => { if (selected) await reviewArtwork(selected.id, "verified"); }}
+        onReject={async (reason) => { if (selected) await reviewArtwork(selected.id, "rejected", reason); }}
       />
     </>
   );

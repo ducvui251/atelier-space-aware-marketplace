@@ -5,7 +5,7 @@ import { ReviewRow } from "./ReviewRow";
 
 beforeEach(() => vi.stubGlobal("React", React));
 
-const row = (note?: string) => renderToStaticMarkup(<ReviewRow title="Maria Wood" subtitle="Hue · Vietnam" imageUrl="/a.jpg" note={note} onApprove={() => {}} onReject={() => {}} />);
+const row = (note?: string) => renderToStaticMarkup(<ReviewRow title="Maria Wood" subtitle="Hue · Vietnam" imageUrl="/a.jpg" note={note} onApprove={async () => {}} onReject={async () => {}} />);
 
 describe("ReviewRow", () => {
   it("shows the note under the subtitle when there is one", () => {

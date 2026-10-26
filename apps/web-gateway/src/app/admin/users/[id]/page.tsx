@@ -25,7 +25,7 @@ type Detail = {
   actions: { action: "suspend" | "reactivate"; reason: string | null; actorName: string; createdAt: string }[];
   /** Messages the account filed from its lock screen (artists only), newest first. */
   reports?: { id: string; message: string; createdAt: string }[];
-  artist?: { id: string; displayName: string; verificationStatus: string; location?: string; nationality?: string; bio?: string; verificationNote?: string; resubmissionMessage?: string; resubmittedAt?: string } | null;
+  artist?: { id: string; displayName: string; verificationStatus: string; location?: string; nationality?: string; bio?: string; verificationNote?: string; resubmissionMessage?: string; resubmittedAt?: string; suspended?: boolean } | null;
   artworks?: { items: Artwork[]; total: number } | null;
   orders?: { items: DetailOrder[]; total: number } | null;
   earnings?: { received?: number; pendingPayment?: number; refunded?: number } | null;
@@ -63,9 +63,10 @@ function Actions({ detail, onChanged }: { detail: Detail; onChanged: () => void 
     setBusy(true);
     setError(null);
     try {
-      await apiFetch(path, { method: "POST", body: JSON.stringify(body) });
+      const result = await apiFetch<{ warning?: string } | null>(path, { method: "POST", body: JSON.stringify(body) });
       setMode("idle");
       setReason("");
+      if (result?.warning) setError(result.warning); // the lock worked, only hiding/restoring the artworks failed
       onChanged();
     } catch (e) {
       setError(e instanceof Error ? e.message : "That didn't work. Try again.");
@@ -160,7 +161,9 @@ function OrdersTab({ detail }: { detail: Detail }) {
   });
   return (
     <div>
-      <div className="flex justify-end">
+      {/* One bar as wide as the list below, so the filter lines up with the rows instead of floating over the corner. */}
+      <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-border bg-muted/30 px-4 py-3">
+        <p className="pb-2.5 text-body-sm text-muted-foreground">{all.length} order{all.length === 1 ? "" : "s"}</p>
         <DateRangeFilter {...range} />
       </div>
       <DateRangeNote from={from} to={to} count={all.length} />
@@ -283,6 +286,7 @@ function UserDetailView() {
           <p>
             Suspended on {when(user.suspendedAt!)}
             {user.suspensionReason ? ` — ${user.suspensionReason}` : ""}. This account can&apos;t use the site until it is reactivated.
+            {artist?.suspended ? " The artist's artworks are hidden from the public listings." : ""}
             {sinceSuspension > 0 ? (
               <>
                 {" "}

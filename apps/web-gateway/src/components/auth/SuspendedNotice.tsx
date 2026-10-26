@@ -7,6 +7,7 @@ import { apiFetch } from "@/lib/client/api";
 import { Button } from "@/components/ui/button";
 
 const MAX_MESSAGE = 1000;
+const RECHECK_MS = 10_000;
 
 export type ReportState = {
   open: boolean;
@@ -18,12 +19,12 @@ export type ReportState = {
   nextReportAt: string | null;
 };
 
-type Handlers = { onOpen: () => void; onCancel: () => void; onMessage: (value: string) => void; onSend: () => void; onSignOut: () => void };
+type Handlers = { onOpen: () => void; onCancel: () => void; onMessage: (value: string) => void; onSend: () => void; onSignOut: () => void; onRecheck: () => void };
 
 const whenText = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 /** The lock screen itself, without hooks so its markup can be tested. Only an artist (`canReport`) gets the report button. */
-export function SuspendedView({ reason, canReport, report, onOpen, onCancel, onMessage, onSend, onSignOut }: { reason: string; canReport: boolean; report: ReportState } & Handlers) {
+export function SuspendedView({ reason, canReport, report, rechecking, onOpen, onCancel, onMessage, onSend, onSignOut, onRecheck }: { reason: string; canReport: boolean; report: ReportState; rechecking: boolean } & Handlers) {
   const waiting = report.nextReportAt !== null && new Date(report.nextReportAt).getTime() > Date.now();
   return (
     <div role="alertdialog" aria-modal="true" aria-labelledby="suspended-title" className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-background p-6">
@@ -64,6 +65,9 @@ export function SuspendedView({ reason, canReport, report, onOpen, onCancel, onM
               ) : null}
               <Button variant="outline" onClick={onSignOut}>Sign out</Button>
             </div>
+            <button type="button" disabled={rechecking} onClick={onRecheck} className="focus-ring mt-4 text-caption text-muted-foreground underline underline-offset-2 hover:text-foreground disabled:no-underline">
+              {rechecking ? "Checking…" : "Check again"}
+            </button>
             {report.sent ? <p role="status" className="mt-4 text-body-sm text-foreground">Report sent. The ATELIER team will review it.</p> : null}
             {canReport && waiting ? <p className="mt-2 text-caption text-muted-foreground">You can file another report after {whenText(report.nextReportAt!)}.</p> : null}
           </>
@@ -75,7 +79,8 @@ export function SuspendedView({ reason, canReport, report, onOpen, onCancel, onM
 
 /** Covers the app for a suspended account: every API call already answers 401 for them, this says why. */
 export function SuspendedNotice() {
-  const { currentUser, logout } = useAuth();
+  const { currentUser, logout, refreshUser } = useAuth();
+  const [rechecking, setRechecking] = React.useState(false);
   const suspended = Boolean(currentUser?.suspension);
   const canReport = suspended && currentUser?.role === "artist";
   const [report, setReport] = React.useState<ReportState>({ open: false, message: "", busy: false, error: null, sent: false, nextReportAt: null });
@@ -93,6 +98,37 @@ export function SuspendedNotice() {
   React.useEffect(() => {
     if (canReport) void loadWait();
   }, [canReport, loadWait]);
+
+  // An admin can lift the suspension while this screen is up: look again every 10 s and when the tab regains focus,
+  // so the user is let back in without a reload.
+  // Only a lifted suspension refreshes the app state: a failed check (network hiccup) must not sign the user out.
+  const look = React.useCallback(async () => {
+    try {
+      const me = await apiFetch<{ user: { suspension?: unknown } | null }>("/api/account/me");
+      if (me.user && !me.user.suspension) await refreshUser();
+    } catch {
+      /* try again on the next tick */
+    }
+  }, [refreshUser]);
+  const recheck = React.useCallback(async () => {
+    setRechecking(true);
+    try {
+      await look();
+    } finally {
+      setRechecking(false);
+    }
+  }, [look]);
+
+  React.useEffect(() => {
+    if (!suspended) return;
+    const timer = window.setInterval(() => void look(), RECHECK_MS);
+    const onFocus = () => void look();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [suspended, look]);
 
   if (!currentUser?.suspension) return null;
 
@@ -112,6 +148,8 @@ export function SuspendedNotice() {
       reason={currentUser.suspension.reason}
       canReport={canReport}
       report={report}
+      rechecking={rechecking}
+      onRecheck={() => void recheck()}
       onOpen={() => patch({ open: true, sent: false, error: null })}
       onCancel={() => patch({ open: false, error: null })}
       onMessage={(message) => patch({ message })}
