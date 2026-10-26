@@ -4,6 +4,7 @@ import { createServiceServer, getPort, readJson, writeServiceError, writeService
 import { requestInternalService } from "@atelier/config/service-client";
 import { createLogger } from "@atelier/config/logger";
 import { ArtistIdQuerySchema, AccountUserIdsQuerySchema, applyLiveSale, isSaleActive, PricingSettingsUpdateSchema, AdminArtworksQuerySchema, ArtistProfileUpdateRequestSchema, ArtistResubmitRequestSchema, ArtistSuspensionRequestSchema, ArtworkArtistVerificationRequestSchema, ArtworkAvailabilityRequestSchema, ArtworkCreateRequestSchema, ArtworkUpdateRequestSchema, CreateReservationRequestSchema, EnsureArtistProfileRequestSchema, parseBody } from "@atelier/contracts";
+import { notifyAdmin } from "@atelier/config/admin-notify";
 import { ArtistVerifiedPayloadSchema, ArtworkVerifiedPayloadSchema } from "@atelier/contracts/events";
 import { consumeEvents, runOutboxPublisher, type ConsumedEvent } from "@atelier/events";
 import { ping, type PoolClient } from "@atelier/persistence";
@@ -124,7 +125,8 @@ const routes: Record<string, ServiceRouteHandler> = {
     const parsed = parseBody(EnsureArtistProfileRequestSchema, await readJson(request));
     if (!parsed.success) return validationError(response, correlationId, parsed);
     const userId = url.pathname.split("/").pop() ?? "";
-    const artist = await ensureArtistProfile(userId, parsed.data.displayName);
+    const { artist, created } = await ensureArtistProfile(userId, parsed.data.displayName);
+    if (created) void notifyAdmin({ type: "ArtistSignedUp", title: "New artist signed up", body: artist.displayName, link: "/admin/artists/pending" });
     return writeServiceJson(response, 200, artist, correlationId);
   },
   "GET /v1/artist-artwork/artists/:id": async ({ url, response, correlationId }) => {
@@ -150,6 +152,7 @@ const routes: Record<string, ServiceRouteHandler> = {
         ? writeServiceError(response, 404, { code: "NOT_FOUND", message: "Artist not found", correlationId, retryable: false })
         : writeServiceError(response, 409, { code: "NOT_REJECTED", message: "Only a rejected profile can be resubmitted", correlationId, retryable: false });
     }
+    void notifyAdmin({ type: "ArtistResubmitted", title: "Artist resubmitted their profile", body: `${result.artist.displayName}: ${result.artist.resubmissionMessage ?? ""}`.slice(0, 300), link: "/admin/artists/pending" });
     return writeServiceJson(response, 200, result.artist, correlationId);
   },
   "DELETE /v1/artist-artwork/artworks/:id": async ({ url, response, correlationId }) => {

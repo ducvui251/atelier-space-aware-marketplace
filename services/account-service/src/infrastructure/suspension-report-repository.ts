@@ -26,7 +26,7 @@ type Account = { id: string; role: string; suspended_at: string | null };
 const accountSql = `select id::text, role, suspended_at::text from account.users where auth_user_id = $1::uuid`;
 
 /** Files a report for the caller. Locks the user row so two simultaneous requests cannot both pass the 24 h check. */
-export async function fileSuspensionReport(authUserId: string, message: string): Promise<{ report: SuspensionReport } | { error: ReportError; nextReportAt?: string }> {
+export async function fileSuspensionReport(authUserId: string, message: string): Promise<{ report: SuspensionReport; userId: string } | { error: ReportError; nextReportAt?: string }> {
   return transaction(async (client: PoolClient) => {
     const rows = await query<Account>(`${accountSql} for update`, [authUserId], client);
     const account = rows[0];
@@ -41,7 +41,7 @@ export async function fileSuspensionReport(authUserId: string, message: string):
       [account.id, message],
       client,
     );
-    return { report: toReport(inserted[0]!) };
+    return { report: toReport(inserted[0]!), userId: account.id };
   });
 }
 

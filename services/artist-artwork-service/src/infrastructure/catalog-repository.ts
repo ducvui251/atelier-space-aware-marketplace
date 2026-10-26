@@ -364,15 +364,16 @@ export async function findPersistedArtwork(id: string, client?: PoolClient): Pro
  */
 const artistColumns = `id::text, user_id::text, display_name, location, nationality, bio, verification_status, image_url, portfolio_url, verification_note, reviewed_by::text, reviewed_at::text, resubmission_message, resubmitted_at::text, suspended, origin_postal_code, origin_country, origin_phone, origin_email, origin_state`;
 
-export async function ensureArtistProfile(userId: string, displayName: string): Promise<Artist> {
-  const rows = await query<ArtistRow>(
+/** `created` is true only for the call that made the profile (xmax is 0 on a fresh row), so the admin is told once per signup. */
+export async function ensureArtistProfile(userId: string, displayName: string): Promise<{ artist: Artist; created: boolean }> {
+  const rows = await query<ArtistRow & { inserted: boolean }>(
     `insert into artist_artwork.artist_profiles (user_id, display_name)
      values ($1::uuid, $2)
      on conflict (user_id) where user_id is not null do update set updated_at = now()
-     returning ${artistColumns}`,
+     returning ${artistColumns}, (xmax = 0) as inserted`,
     [userId, displayName],
   );
-  return mapArtist(rows[0]);
+  return { artist: mapArtist(rows[0]), created: rows[0].inserted };
 }
 
 export async function listPersistedArtists(options: { includeAllStatuses?: boolean } = {}): Promise<Artist[]> {

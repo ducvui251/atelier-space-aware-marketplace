@@ -1,6 +1,7 @@
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import { verifyPrincipal } from "@atelier/config/principal";
 import { AccountNamesQuerySchema, AccountNamesResponseSchema, AccountSyncRequestSchema, AccountUpdateRequestSchema, AccountUserIdsQuerySchema, AdminUsersQuerySchema, ReactivateUserRequestSchema, SuspendUserRequestSchema, SuspensionReportRequestSchema, parseBody } from "@atelier/contracts";
+import { notifyAdmin } from "@atelier/config/admin-notify";
 import { ping } from "@atelier/persistence";
 import { health } from "./health.ts";
 import { findByAuthUserId, findNames, syncAuthUser, updateProfile } from "./infrastructure/account-repository.ts";
@@ -52,7 +53,8 @@ const routes: Record<string, ServiceRouteHandler> = {
       if (result.nextReportAt) return writeServiceJson(response, failure.status, { error: failure.message, code: failure.code, correlationId, retryable: false, nextReportAt: result.nextReportAt }, correlationId);
       return writeServiceError(response, failure.status, { ...failure, correlationId, retryable: false });
     }
-    return writeServiceJson(response, 201, result, correlationId);
+    void notifyAdmin({ type: "SuspensionReport", title: "A suspended artist wrote to you", body: result.report.message.slice(0, 300), link: `/admin/users/${result.userId}` });
+    return writeServiceJson(response, 201, { report: result.report }, correlationId);
   },
   "GET /v1/account/me/suspension-report": async ({ request, response, correlationId }) => {
     const authUserId = requirePrincipal(request);

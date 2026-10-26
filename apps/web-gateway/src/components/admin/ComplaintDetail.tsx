@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ArtworkImage } from "@/components/artwork/ArtworkImage";
 import { Field } from "@/components/admin/ArtworkReviewFields";
+import { parseDbTime } from "@/components/admin/user-rows";
 import { useApiResource } from "@/lib/client/hooks";
 import { formatPrice } from "@/lib/utils";
 
@@ -24,7 +25,7 @@ export type ComplaintDetailData = {
   unavailable: string[];
 };
 
-const when = (value: string) => new Date(value.replace(" ", "T")).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+const when = (value: string) => parseDbTime(value).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
 
 function PartyCard({ title, person, fallback }: { title: string; person: Person | null; fallback?: string }) {
   return (

@@ -45,4 +45,10 @@ describe("ComplaintDetailBody", () => {
     expect(out).toContain("couldn&#x27;t be loaded");
     expect(out).not.toContain("Order ");
   });
+
+  it("reads Postgres-style timestamps as real dates", () => {
+    const out = html({ ...detail, complaint: { ...detail.complaint, createdAt: "2026-10-20 10:00:00.5+00" } });
+    expect(out).toContain("Oct 20, 2026");
+    expect(out).not.toContain("Invalid Date");
+  });
 });

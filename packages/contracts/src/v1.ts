@@ -153,6 +153,15 @@ export const AccountUpdateRequestSchema = z.object({
   phone: z.string().trim().optional(),
 });
 
+// A line for the admin's notification bell, posted by the service where it happened (internal, best effort).
+export const AdminNotificationCreateSchema = z.object({
+  type: z.string().trim().min(1).max(40),
+  title: z.string().trim().min(1).max(120),
+  body: z.string().trim().max(300).optional(),
+  // An in-site path only: never an external address.
+  link: z.string().trim().max(200).regex(/^\/(?!\/)/, "link must be a path on this site").optional(),
+});
+
 // The admin lock/unlock flow mirrors an account's suspension onto the artist profile (hides the work from public listings).
 export const ArtistSuspensionRequestSchema = z.object({
   suspended: z.boolean(),
@@ -1061,6 +1070,7 @@ export type AccountUpdateRequest = z.infer<typeof AccountUpdateRequestSchema>;
 export type ArtistProfileUpdateRequest = z.infer<typeof ArtistProfileUpdateRequestSchema>;
 export type ArtistResubmitRequest = z.infer<typeof ArtistResubmitRequestSchema>;
 export type ArtistSuspensionRequest = z.infer<typeof ArtistSuspensionRequestSchema>;
+export type AdminNotificationCreate = z.infer<typeof AdminNotificationCreateSchema>;
 export type SignupRequest = z.infer<typeof SignupRequestSchema>;
 export type CollectionResponse = z.infer<typeof CollectionSchema>;
 export type EnsureArtistProfileRequest = z.infer<typeof EnsureArtistProfileRequestSchema>;

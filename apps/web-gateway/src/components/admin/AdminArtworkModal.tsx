@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ArtworkImage } from "@/components/artwork/ArtworkImage";
 import { Field, ReasonBadge, WhatChanged } from "@/components/admin/ArtworkReviewFields";
 import { ReviewActions } from "@/components/admin/ReviewActions";
+import { parseDbTime } from "@/components/admin/user-rows";
 import { apiFetch } from "@/lib/client/api";
 import { formatPrice } from "@/lib/utils";
 import type { Artwork } from "@/types";
@@ -55,7 +56,7 @@ export function ArtworkDetailBody({ artwork }: { artwork: Artwork }) {
         <Field label="Dimensions">{artwork.widthCm} × {artwork.heightCm} cm</Field>
         <Field label="Year">{artwork.year || "—"}</Field>
         <Field label="Availability"><span className="capitalize">{artwork.availability}</span></Field>
-        <Field label="Submitted">{new Date(artwork.createdAt).toLocaleString("en-US")}</Field>
+        <Field label="Submitted">{parseDbTime(artwork.createdAt).toLocaleString("en-US")}</Field>
       </div>
 
       {artwork.description ? (

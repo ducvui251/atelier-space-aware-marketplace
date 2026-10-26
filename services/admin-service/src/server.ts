@@ -1,5 +1,5 @@
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
-import { OrderAddressUpdateRequestSchema, SiteBannerUpdateSchema, AdminArtistsQuerySchema, AdminArtworksQuerySchema, AdminOrdersQuerySchema, AdminUserListQuerySchema, ReactivateUserRequestSchema, SuspendUserRequestSchema, CreateComplaintRequestSchema, ComplaintsByReporterQuerySchema, ResolveComplaintRequestSchema, parseBody } from "@atelier/contracts";
+import { AdminNotificationCreateSchema, OrderAddressUpdateRequestSchema, SiteBannerUpdateSchema, AdminArtistsQuerySchema, AdminArtworksQuerySchema, AdminOrdersQuerySchema, AdminUserListQuerySchema, ReactivateUserRequestSchema, SuspendUserRequestSchema, CreateComplaintRequestSchema, ComplaintsByReporterQuerySchema, ResolveComplaintRequestSchema, parseBody } from "@atelier/contracts";
 import { ArtworkPublishedPayloadSchema, ArtworkResubmittedPayloadSchema, OrderCreatedPayloadSchema, OrderShippedPayloadSchema, PaymentFailedPayloadSchema, PaymentSucceededPayloadSchema } from "@atelier/contracts/events";
 import { consumeEvents, type ConsumedEvent } from "@atelier/events";
 import { ping, type PoolClient } from "@atelier/persistence";
@@ -164,6 +164,12 @@ const routes: Record<string, ServiceRouteHandler> = {
     const items = await listNotifications();
     return writeServiceJson(response, 200, { items }, correlationId);
   },
+  "POST /v1/admin/notifications": async ({ request, response, correlationId }) => {
+    const parsed = parseBody(AdminNotificationCreateSchema, await readJson(request));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    await insertNotification(parsed.data);
+    return writeServiceJson(response, 201, { ok: true }, correlationId);
+  },
   "POST /v1/admin/notifications/read-all": async ({ response, correlationId }) => {
     await markAllNotificationsRead();
     return writeServiceJson(response, 200, { ok: true }, correlationId);
@@ -208,7 +214,10 @@ async function handleAdminEvent(event: ConsumedEvent, client: PoolClient): Promi
   }
   if (event.type === "PaymentSucceeded") {
     const paid = PaymentSucceededPayloadSchema.safeParse(event.payload);
-    if (paid.success) await markOrderFeedPaid(paid.data, client);
+    if (paid.success) {
+      await markOrderFeedPaid(paid.data, client);
+      await insertNotification({ type: "OrderPaid", title: "New order paid", body: `${new Intl.NumberFormat("en-US", { style: "currency", currency: paid.data.currency }).format(paid.data.amount)} · order ${paid.data.orderId.slice(0, 8)}`, link: "/admin/orders" }, client);
+    }
     return;
   }
   if (event.type === "OrderShipped") {

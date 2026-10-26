@@ -288,6 +288,21 @@
   from { transform: scaleX(0); }
   to { transform: scaleX(1); }
 }
+/* The announcement bar's ticker: the track holds the text twice, so sliding it by half loops without a jump. */
+@keyframes banner-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.banner-marquee-track {
+  animation: banner-marquee var(--banner-duration, 20s) linear infinite;
+}
+.banner-marquee:hover .banner-marquee-track {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .banner-marquee-track { animation: none; }
+}
+
 @keyframes fade-in {
   from { opacity: 0; }
   to { opacity: 1; }

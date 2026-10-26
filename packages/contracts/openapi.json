@@ -10701,6 +10701,106 @@
         }
       }
     },
+    "/v1/admin/notifications": {
+      "post": {
+        "summary": "Add a line to the admin notification bell (internal, from the service where the event happened)",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "body": {
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "link": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "pattern": "^\\/(?!\\/)"
+                  }
+                },
+                "required": [
+                  "type",
+                  "title"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid x-service-token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "List the admin notification feed, newest first",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Missing or invalid x-service-token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/admin/users/{id}": {
       "get": {
         "summary": "One account: profile, suspension history, orders, complaints and (artists) artworks and earnings",
@@ -11058,34 +11158,6 @@
                 }
               }
             }
-          },
-          "401": {
-            "description": "Missing or invalid x-service-token",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServiceError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/admin/notifications": {
-      "get": {
-        "summary": "List the admin notification feed, newest first",
-        "tags": [
-          "admin"
-        ],
-        "security": [
-          {
-            "serviceToken": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success"
           },
           "401": {
             "description": "Missing or invalid x-service-token",
