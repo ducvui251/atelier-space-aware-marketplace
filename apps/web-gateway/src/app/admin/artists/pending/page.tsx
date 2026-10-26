@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ReviewRow } from "@/components/admin/ReviewRow";
 import { useApiResource } from "@/lib/client/hooks";
 import { apiFetch } from "@/lib/client/api";
+import { resubmissionNote } from "@/lib/artist-resubmission";
 import type { Artist } from "@/types";
 
 function PendingArtistsQueue() {
@@ -60,6 +61,7 @@ function PendingArtistsQueue() {
               title={artist.displayName}
               subtitle={`${artist.location} · ${artist.nationality}`}
               imageUrl={artist.imageUrl}
+              note={resubmissionNote(artist)}
               onApprove={() => reviewArtist(artist.id, "verified")}
               onReject={(reason) => reviewArtist(artist.id, "rejected", reason)}
             />

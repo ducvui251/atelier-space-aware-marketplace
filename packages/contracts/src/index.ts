@@ -62,6 +62,9 @@ export interface Artist {
   imageUrl: string;
   portfolioUrl?: string;
   verificationNote?: string;
+  /** What the artist wrote when sending a rejected profile back; cleared by the next review. */
+  resubmissionMessage?: string;
+  resubmittedAt?: string;
   reviewedBy?: string;
   reviewedAt?: string;
   originPostalCode?: string;

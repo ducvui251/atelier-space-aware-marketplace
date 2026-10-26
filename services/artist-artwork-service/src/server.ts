@@ -3,7 +3,7 @@ import { ArtistArtworkListQuerySchema, ArtworkIdsQuerySchema } from "@atelier/co
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import { requestInternalService } from "@atelier/config/service-client";
 import { createLogger } from "@atelier/config/logger";
-import { ArtistIdQuerySchema, AccountUserIdsQuerySchema, applyLiveSale, isSaleActive, PricingSettingsUpdateSchema, AdminArtworksQuerySchema, ArtistProfileUpdateRequestSchema, ArtworkArtistVerificationRequestSchema, ArtworkAvailabilityRequestSchema, ArtworkCreateRequestSchema, ArtworkUpdateRequestSchema, CreateReservationRequestSchema, EnsureArtistProfileRequestSchema, parseBody } from "@atelier/contracts";
+import { ArtistIdQuerySchema, AccountUserIdsQuerySchema, applyLiveSale, isSaleActive, PricingSettingsUpdateSchema, AdminArtworksQuerySchema, ArtistProfileUpdateRequestSchema, ArtistResubmitRequestSchema, ArtworkArtistVerificationRequestSchema, ArtworkAvailabilityRequestSchema, ArtworkCreateRequestSchema, ArtworkUpdateRequestSchema, CreateReservationRequestSchema, EnsureArtistProfileRequestSchema, parseBody } from "@atelier/contracts";
 import { ArtistVerifiedPayloadSchema, ArtworkVerifiedPayloadSchema } from "@atelier/contracts/events";
 import { consumeEvents, runOutboxPublisher, type ConsumedEvent } from "@atelier/events";
 import { ping, type PoolClient } from "@atelier/persistence";
@@ -11,7 +11,7 @@ import { health } from "./health.ts";
 import { FitzArtworkImportRequestSchema, PremadeArtworkImportRequestSchema } from "@atelier/contracts";
 import { importCuratedArtwork, listImportedArtworks } from "./infrastructure/curated-import-repository.ts";
 import { getPricingOverview, getSaleSettings, saveSaleSettings } from "./infrastructure/pricing-repository.ts";
-import { commitReservation, countArtworksByArtist, countVerificationStatuses, createPersistedArtwork, ensureArtistProfile, findPersistedArtist, findPersistedArtistByUserId, findPersistedArtwork, listPersistedArtistArtworkIds, listPersistedArtistArtworks, listPersistedArtists, listPersistedArtworks, listPersistedArtworksByIds, listPersistedArtworksForAdmin, releaseExpiredReservations, releaseReservation, reserveArtwork, updatePersistedArtistProfile, updatePersistedArtistVerification, updatePersistedArtwork, updatePersistedArtworkVerification, updatePersistedAvailability } from "./infrastructure/catalog-repository.ts";
+import { commitReservation, countArtworksByArtist, countVerificationStatuses, createPersistedArtwork, ensureArtistProfile, findPersistedArtist, findPersistedArtistByUserId, findPersistedArtwork, listPersistedArtistArtworkIds, listPersistedArtistArtworks, listPersistedArtists, listPersistedArtworks, listPersistedArtworksByIds, listPersistedArtworksForAdmin, releaseExpiredReservations, releaseReservation, reserveArtwork, resubmitPersistedArtist, updatePersistedArtistProfile, updatePersistedArtistVerification, updatePersistedArtwork, updatePersistedArtworkVerification, updatePersistedAvailability } from "./infrastructure/catalog-repository.ts";
 
 function validationError(response: Parameters<ServiceRouteHandler>[0]["response"], correlationId: string, parsed: { code: "VALIDATION_ERROR"; message: string; field?: string }) {
   return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
@@ -132,6 +132,19 @@ const routes: Record<string, ServiceRouteHandler> = {
     if (!authorizeArtist({ request, response, correlationId }, url.pathname.split("/").pop())) return;
     const artist = await updatePersistedArtistProfile(url.pathname.split("/").pop() ?? "", parsed.data, correlationId);
     return artist ? writeServiceJson(response, 200, artist, correlationId) : writeServiceError(response, 404, { code: "NOT_FOUND", message: "Artist not found", correlationId, retryable: false });
+  },
+  "POST /v1/artist-artwork/artists/:id/resubmit": async ({ request, url, response, correlationId }) => {
+    const id = url.pathname.split("/")[4] ?? "";
+    if (!authorizeArtist({ request, response, correlationId }, id)) return;
+    const parsed = parseBody(ArtistResubmitRequestSchema, await readJson(request));
+    if (!parsed.success) return validationError(response, correlationId, parsed);
+    const result = await resubmitPersistedArtist(id, parsed.data.message);
+    if ("error" in result) {
+      return result.error === "NOT_FOUND"
+        ? writeServiceError(response, 404, { code: "NOT_FOUND", message: "Artist not found", correlationId, retryable: false })
+        : writeServiceError(response, 409, { code: "NOT_REJECTED", message: "Only a rejected profile can be resubmitted", correlationId, retryable: false });
+    }
+    return writeServiceJson(response, 200, result.artist, correlationId);
   },
   "PATCH /v1/artist-artwork/artworks/:id/verification": async ({ request, url, response, correlationId }) => {
     const parsed = parseBody(ArtworkArtistVerificationRequestSchema, await readJson(request));

@@ -78,6 +78,10 @@ export async function updateArtwork(id: string, input: Record<string, unknown>, 
   return requestService<Artwork>("artist-artwork", `/v1/artist-artwork/artworks/${encodeURIComponent(id)}`, { actor, method: "PATCH", body: input });
 }
 
+export async function resubmitArtist(id: string, message: string, actor: Actor, options: { timeoutMs?: number } = {}) {
+  return requestService<Artist>("artist-artwork", `/v1/artist-artwork/artists/${encodeURIComponent(id)}/resubmit`, { actor, method: "POST", body: { message }, ...options });
+}
+
 export async function updateArtistProfile(id: string, input: Record<string, unknown>, actor: Actor, options: { timeoutMs?: number } = {}) {
   return requestService<Artist>("artist-artwork", `/v1/artist-artwork/artists/${encodeURIComponent(id)}`, { actor, method: "PATCH", body: input, ...options });
 }

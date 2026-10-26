@@ -22,6 +22,7 @@ type ArtistRow = {
   id: string; user_id: string | null; display_name: string; location: string | null; nationality: string | null;
   bio: string | null; verification_status: Artist["verificationStatus"]; image_url: string | null; portfolio_url: string | null;
   verification_note: string | null; reviewed_by: string | null; reviewed_at: string | null;
+  resubmission_message: string | null; resubmitted_at: string | null;
   origin_postal_code: string | null; origin_country: string | null; origin_phone: string | null; origin_email: string | null; origin_state: string | null;
 };
 
@@ -67,6 +68,8 @@ function mapArtist(row: ArtistRow): Artist {
     location: row.location ?? "", nationality: row.nationality ?? "", bio: row.bio ?? "",
     verificationStatus: row.verification_status, imageUrl: row.image_url ?? "", ...(row.portfolio_url ? { portfolioUrl: row.portfolio_url } : {}),
     ...(row.verification_note ? { verificationNote: row.verification_note } : {}),
+    ...(row.resubmission_message ? { resubmissionMessage: row.resubmission_message } : {}),
+    ...(row.resubmitted_at ? { resubmittedAt: row.resubmitted_at } : {}),
     ...(row.reviewed_by ? { reviewedBy: row.reviewed_by } : {}),
     ...(row.reviewed_at ? { reviewedAt: row.reviewed_at } : {}),
     ...(row.origin_postal_code ? { originPostalCode: row.origin_postal_code } : {}),
@@ -326,7 +329,7 @@ export async function findPersistedArtwork(id: string, client?: PoolClient): Pro
  * every subsequent login), so a repeat call for an already-provisioned
  * account must be a safe no-op rather than erroring or duplicating a row.
  */
-const artistColumns = `id::text, user_id::text, display_name, location, nationality, bio, verification_status, image_url, portfolio_url, verification_note, reviewed_by::text, reviewed_at::text, origin_postal_code, origin_country, origin_phone, origin_email, origin_state`;
+const artistColumns = `id::text, user_id::text, display_name, location, nationality, bio, verification_status, image_url, portfolio_url, verification_note, reviewed_by::text, reviewed_at::text, resubmission_message, resubmitted_at::text, origin_postal_code, origin_country, origin_phone, origin_email, origin_state`;
 
 export async function ensureArtistProfile(userId: string, displayName: string): Promise<Artist> {
   const rows = await query<ArtistRow>(
@@ -442,6 +445,24 @@ export async function updatePersistedArtworkVerification(
   return findPersistedArtwork(id, options.client);
 }
 
+/**
+ * A rejected artist sends the profile back for review: rejected -> pending with their message. The earlier rejection
+ * reason stays so the admin reads both together. Row lock, so two clicks make one transition; any other status is refused.
+ */
+export async function resubmitPersistedArtist(id: string, message: string): Promise<{ artist: Artist } | { error: "NOT_FOUND" | "NOT_REJECTED" }> {
+  return transaction(async (client) => {
+    const locked = await query<ArtistRow>(`select ${artistColumns} from artist_artwork.artist_profiles where id::text = $1 for update`, [id], client);
+    if (!locked[0]) return { error: "NOT_FOUND" as const };
+    if (locked[0].verification_status !== "rejected") return { error: "NOT_REJECTED" as const };
+    const updated = await query<ArtistRow>(
+      `update artist_artwork.artist_profiles set verification_status = 'pending', resubmission_message = $2, resubmitted_at = now(), updated_at = now() where id::text = $1 returning ${artistColumns}`,
+      [id, message],
+      client,
+    );
+    return { artist: mapArtist(updated[0]!) };
+  });
+}
+
 export async function updatePersistedArtistVerification(
   id: string,
   input: { status: Artist["verificationStatus"]; note?: string; reviewerId?: string },
@@ -452,7 +473,7 @@ export async function updatePersistedArtistVerification(
   const updated = await transaction(async (client) => {
     const rows = await client.query<{ id: string }>(
       `update artist_artwork.artist_profiles
-       set verification_status = $2, verification_note = $3, reviewed_by = $4::uuid, reviewed_at = now(), updated_at = now()
+       set verification_status = $2, verification_note = $3, reviewed_by = $4::uuid, reviewed_at = now(), resubmission_message = null, resubmitted_at = null, updated_at = now()
        where id::text = $1 returning id::text`,
       [id, input.status, input.note ?? null, input.reviewerId ?? null],
     );

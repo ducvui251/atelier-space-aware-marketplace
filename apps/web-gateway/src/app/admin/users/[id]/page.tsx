@@ -25,7 +25,7 @@ type Detail = {
   actions: { action: "suspend" | "reactivate"; reason: string | null; actorName: string; createdAt: string }[];
   /** Messages the account filed from its lock screen (artists only), newest first. */
   reports?: { id: string; message: string; createdAt: string }[];
-  artist?: { id: string; displayName: string; verificationStatus: string; location?: string; nationality?: string; bio?: string; verificationNote?: string } | null;
+  artist?: { id: string; displayName: string; verificationStatus: string; location?: string; nationality?: string; bio?: string; verificationNote?: string; resubmissionMessage?: string; resubmittedAt?: string } | null;
   artworks?: { items: Artwork[]; total: number } | null;
   orders?: { items: DetailOrder[]; total: number } | null;
   earnings?: { received?: number; pendingPayment?: number; refunded?: number } | null;
@@ -196,6 +196,14 @@ function Overview({ detail }: { detail: Detail }) {
               <Field label="Display name">{artist?.displayName ?? "—"}</Field>
               <Field label="Location">{artist ? `${artist.location || "—"}${artist.nationality ? ` · ${artist.nationality}` : ""}` : "—"}</Field>
               <Field label="Verification">{artist ? <Badge variant={userStatusVariant(artist.verificationStatus)} className="capitalize">{artist.verificationStatus}</Badge> : "—"}</Field>
+              {artist?.resubmissionMessage ? (
+                <Field label="Resubmitted">
+                  <span className="whitespace-pre-wrap break-words">{artist.resubmissionMessage}</span>
+                  {artist.resubmittedAt ? <span className="block text-caption text-muted-foreground">{when(artist.resubmittedAt)}</span> : null}
+                </Field>
+              ) : null}
+              {artist?.verificationStatus === "rejected" && artist.verificationNote ? <Field label="Rejected because">{artist.verificationNote}</Field> : null}
+              {artist?.resubmissionMessage && artist.verificationNote ? <Field label="Earlier reason">{artist.verificationNote}</Field> : null}
               <Field label="Artworks">{artworks ? artworks.total : "—"}</Field>
               <Field label="Earnings (90 days)">
                 {earnings ? `${formatPrice(earnings.received ?? 0, "USD")} received · ${formatPrice(earnings.pendingPayment ?? 0, "USD")} pending · ${formatPrice(earnings.refunded ?? 0, "USD")} refunded` : "—"}

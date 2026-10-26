@@ -9,12 +9,15 @@ export function ReviewRow({
   title,
   subtitle,
   imageUrl,
+  note,
   onApprove,
   onReject,
 }: {
   title: string;
   subtitle: string;
   imageUrl: string;
+  /** Extra context for the reviewer, e.g. what a resubmitting artist wrote. */
+  note?: string;
   onApprove: () => void;
   onReject: (reason: string) => void;
 }) {
@@ -29,6 +32,7 @@ export function ReviewRow({
       <div className="min-w-[180px] flex-1">
         <p className="text-body font-medium text-foreground">{title}</p>
         <p className="text-caption text-muted-foreground">{subtitle}</p>
+        {note ? <p className="mt-1 whitespace-pre-wrap break-words text-caption text-foreground">{note}</p> : null}
       </div>
       {rejecting ? (
         <div className="flex min-w-[260px] flex-1 flex-wrap items-center gap-2">

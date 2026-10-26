@@ -153,6 +153,11 @@ export const AccountUpdateRequestSchema = z.object({
   phone: z.string().trim().optional(),
 });
 
+// A rejected artist sends the profile back for review with a message to the admin.
+export const ArtistResubmitRequestSchema = z.object({
+  message: z.string().trim().min(1).max(1000),
+});
+
 export const ArtistProfileUpdateRequestSchema = z.object({
   displayName: z.string().trim().min(1).optional(),
   bio: z.string().trim().optional(),
@@ -1040,6 +1045,7 @@ export type SuspensionReport = z.infer<typeof SuspensionReportSchema>;
 export type SuspensionReportStatus = z.infer<typeof SuspensionReportStatusSchema>;
 export type AccountUpdateRequest = z.infer<typeof AccountUpdateRequestSchema>;
 export type ArtistProfileUpdateRequest = z.infer<typeof ArtistProfileUpdateRequestSchema>;
+export type ArtistResubmitRequest = z.infer<typeof ArtistResubmitRequestSchema>;
 export type SignupRequest = z.infer<typeof SignupRequestSchema>;
 export type CollectionResponse = z.infer<typeof CollectionSchema>;
 export type EnsureArtistProfileRequest = z.infer<typeof EnsureArtistProfileRequestSchema>;
