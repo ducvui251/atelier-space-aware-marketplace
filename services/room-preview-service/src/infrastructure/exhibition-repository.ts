@@ -378,7 +378,7 @@ export async function createExhibitionPlacement(
   const rows = await query<PlacementRow>(
     `insert into room_preview.exhibition_placements
        (exhibition_id, artwork_id, position_x, position_y, position_z, rotation_x, rotation_y, rotation_z, scale, wall_id, frame_style, placement_order)
-     values ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+     values ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
      returning ${PLACEMENT_COLUMNS}`,
     [
       exhibitionId,

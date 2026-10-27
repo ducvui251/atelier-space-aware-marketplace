@@ -17,13 +17,21 @@
 // price is assigned locally using the tiered logic documented in
 // scripts/artwork-price-tiers.txt (see pickPrice() below).
 //
-// Usage: node scripts/pull-met-artworks.mjs [count]
+// Usage: node scripts/pull-met-artworks.mjs [count | --all]
+// --all scans every painting search page, partitioned by department to stay
+// below the search API's 10,000-result window. Images are downloaded and
+// validated as JPEGs in the host gateway's public/img/met-import directory.
 // Requires: artist-artwork-service running and reachable (default
 // http://localhost:4103), and ATELIER_INTERNAL_SERVICE_TOKEN set (read
 // from .env if present).
 import { readFileSync, existsSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { mkdir, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import sharp from "sharp";
+import { parseEnv } from "node:util";
+import { signActor } from "../packages/config/src/principal.ts";
 
 // The Met API exposes subject keyword tags, not a computed palette or a
 // machine-generated style classification. Only exact, reviewed source terms
@@ -158,17 +166,20 @@ function loadExistingImageUrls() {
 
 function loadServiceToken() {
   if (process.env.ATELIER_INTERNAL_SERVICE_TOKEN) return process.env.ATELIER_INTERNAL_SERVICE_TOKEN;
-  const env = readFileSync(new URL("../.env", import.meta.url), "utf8");
-  const match = env.match(/^ATELIER_INTERNAL_SERVICE_TOKEN=(.+)$/m);
-  if (!match) throw new Error("ATELIER_INTERNAL_SERVICE_TOKEN not found in .env");
-  return match[1].trim();
+  for (const name of [".env.local", ".env"]) {
+    const file = new URL(`../${name}`, import.meta.url);
+    if (!existsSync(file)) continue;
+    const token = parseEnv(readFileSync(file, "utf8")).ATELIER_INTERNAL_SERVICE_TOKEN;
+    if (token) return token;
+  }
+  throw new Error("ATELIER_INTERNAL_SERVICE_TOKEN not found in local environment files");
 }
 
 function loadImporterConfig() {
   return {
     serviceUrl: process.env.ARTIST_ARTWORK_URL ?? "http://localhost:4103",
     serviceToken: loadServiceToken(),
-    targetCount: Number(process.argv[2] ?? 20),
+    targetCount: process.argv[2] === "--all" ? Infinity : Number(process.argv[2] ?? 20),
   };
 }
 
@@ -229,7 +240,7 @@ function extractDimensionsCm(measurements) {
 class BlockedError extends Error {}
 
 async function fetchJson(url) {
-  const res = await fetch(url);
+  const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
   if (res.status === 403 || res.status === 429) {
     throw new BlockedError(`Met API returned ${res.status} for ${url} — likely bot-blocked (Incapsula). Stop and retry later.`);
   }
@@ -238,8 +249,30 @@ async function fetchJson(url) {
 }
 
 async function searchObjectIds() {
-  const data = await fetchJson("https://collectionapi.metmuseum.org/public/collection/v1/search?medium=Paintings&hasImages=true&q=painting");
-  return data.objectIDs ?? [];
+  const ids = new Set();
+  const { departments } = await withRetry(() => fetchJson("https://collectionapi.metmuseum.org/public/collection/v1/departments"));
+  for (const department of departments) {
+  for (let offset = 0; ; offset += 500) {
+    const data = await withRetry(() => fetchJson(`https://collectionapi.metmuseum.org/public/collection/v1.1/search?medium=Paintings&hasImages=true&q=painting&departmentId=${department.departmentId}&offset=${offset}&limit=500`));
+    for (const id of data.objectIDs ?? []) ids.add(id);
+    console.log(`Search ${department.displayName}: page ${offset}, ${data.total} matches, ${ids.size} unique candidates overall`);
+    if (data.total > 10000) throw new Error(`Department exceeds search window: ${department.displayName}`);
+    if (offset + 500 >= data.total || !data.objectIDs?.length) break;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+  }
+  return [...ids];
+}
+
+async function saveLocalImage(url) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error(`Image download failed: ${response.status}`);
+  const bytes = await sharp(Buffer.from(await response.arrayBuffer())).rotate().resize({ width: 2048, height: 2048, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 88 }).toBuffer();
+  const filename = `${createHash("sha256").update(bytes).digest("hex")}.jpg`;
+  const directory = new URL("../apps/web-gateway/public/img/met-import/", import.meta.url);
+  await mkdir(directory, { recursive: true });
+  await writeFile(new URL(filename, directory), bytes);
+  return `/img/met-import/${filename}`;
 }
 
 // Bulk pulls (thousands of objects) hit occasional transient network
@@ -267,7 +300,7 @@ async function createArtwork(body, { serviceUrl, serviceToken }) {
   const res = await withRetry(() =>
     fetch(`${serviceUrl}/v1/artist-artwork/artworks`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-service-token": serviceToken },
+      headers: { "Content-Type": "application/json", "x-service-token": serviceToken, "x-actor": signActor({ id: importArtists.get(body.artistId), artistId: body.artistId, role: "artist" }) },
       body: JSON.stringify(body),
     }),
   );
@@ -287,7 +320,14 @@ async function verifyArtwork(id, { serviceUrl, serviceToken }) {
   return res.json();
 }
 
+const importArtists = new Map();
+
 async function main() {
+  const localEnv = parseEnv(readFileSync(new URL("../.env.local", import.meta.url), "utf8"));
+  process.env.ATELIER_PRINCIPAL_SIGNING_SECRET ??= localEnv.ATELIER_PRINCIPAL_SIGNING_SECRET;
+  const artistRows = execFileSync("docker", ["exec", process.env.POSTGRES_CONTAINER ?? "datn-postgres-1", "psql", "-U", "atelier", "-d", "atelier", "-t", "-A", "-F", "\t", "-c", `select id,user_id from artist_artwork.artist_profiles where verification_status='verified' and id in (${ARTIST_IDS.map(id => `'${id}'`).join(',')});`], { encoding: "utf8" });
+  for (const row of artistRows.trim().split("\n").filter(Boolean)) { const [id, userId] = row.trim().split("\t"); importArtists.set(id, userId); }
+  if (!importArtists.size) throw new Error("No verified seed artists available");
   const { serviceUrl, serviceToken, targetCount } = loadImporterConfig();
   const ids = await searchObjectIds();
   console.log(`Met search returned ${ids.length} candidate object IDs.`);
@@ -347,7 +387,7 @@ async function main() {
     const year = parseYear(obj.objectDate);
     const price = pickPrice(medium, Boolean(obj.isHighlight));
     const orientation = pickOrientation(dims.widthCm, dims.heightCm);
-    const artistId = ARTIST_IDS[artistCursor % ARTIST_IDS.length];
+    const artistId = [...importArtists.keys()][artistCursor % importArtists.size];
     artistCursor += 1;
     const mappedTags = mapMetArtworkTags(obj);
     if (mappedTags.unmappedTerms.length > 0) {
@@ -362,12 +402,13 @@ async function main() {
     // A single object's failure (after its own retries) must not kill a
     // run that's meant to process thousands of objects unattended.
     try {
+      const localImageUrl = await withRetry(() => saveLocalImage(imageUrl));
       const created = await createArtwork({
         artistId,
         title,
         description,
         medium,
-        imageUrl,
+        imageUrl: localImageUrl,
         price,
         widthCm: dims.widthCm,
         heightCm: dims.heightCm,

@@ -38,16 +38,16 @@ it("renders no Explore more without the prop", () => {
   expect(html()).not.toContain("Explore more");
 });
 
-it('renders a link named "Explore more" with href /exhibitions/<slug>?artwork=<id>', () => {
+it('renders an Explore more exhibition chooser', () => {
   const out = html({ slug: "spring show" });
   expect(out).toContain('aria-label="Explore more: Blue Hour"');
-  expect(out).toContain('href="/exhibitions/spring%20show?artwork=art-1"');
-  expect(out).toContain(">Explore more<");
+  expect(out).toContain('aria-haspopup="dialog"');
+  expect(out).toContain("Explore more");
 });
 
 it("never nests an anchor inside an anchor", () => {
   const anchors = html({ slug: "s" }).match(/<a [^>]*>[\s\S]*?<\/a>/g) ?? [];
-  expect(anchors).toHaveLength(2);
+  expect(anchors).toHaveLength(1);
   for (const a of anchors) expect(a.slice(2).match(/<a[\s>]/g) ?? []).toHaveLength(0);
 });
 
@@ -58,7 +58,7 @@ it("the card's own link still points to /artworks/<id>", () => {
 const classes = (out: string, re: RegExp) => (out.match(re)?.[1] ?? "").replaceAll("&amp;", "&").split(/\s+/);
 
 it("pins a compact primary Explore link on the meta row, without the old row spacing", () => {
-  const cls = classes(html({ slug: "s" }), /<a [^>]*aria-label="Explore more[^>]*class="([^"]*)"/);
+  const cls = classes(html({ slug: "s" }), /<button [^>]*aria-label="Explore more[^>]*class="([^"]*)"/);
   const primary = buttonVariants({ variant: "primary", size: "sm" }).split(/\s+/).filter((c) => c !== "h-9" && c !== "px-4");
   for (const c of ["absolute", "right-0", "-bottom-1.5", "h-7", "px-3", ...primary]) expect(cls).toContain(c);
   for (const c of ["bottom-0", "mt-3", "h-9", "px-4"]) expect(cls).not.toContain(c);

@@ -12,9 +12,10 @@ export function buildExploreStatus(
   published: PublishedExhibitionRef[],
 ): ExploreStatus[] {
   return ids.map((artworkId) => {
-    const best = published
+    const matches = published
       .filter((r) => r.artworkId === artworkId)
-      .sort((a, b) => b.updatedAtMs - a.updatedAtMs || a.slug.localeCompare(b.slug))[0];
-    return { artworkId, exhibition: best ? { slug: best.slug, title: best.title } : null };
+      .sort((a, b) => b.updatedAtMs - a.updatedAtMs || a.slug.localeCompare(b.slug));
+    const exhibitions = [...new Map(matches.map(({ slug, title }) => [slug, { slug, title }])).values()];
+    return { artworkId, exhibition: exhibitions[0] ?? null, exhibitions };
   });
 }

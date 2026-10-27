@@ -35,13 +35,22 @@ it("renders nothing when the lookup errors", () => {
   expect(render()).toBe("");
 });
 
-it('renders a role="switch" with aria-checked="false" and the text "Explore more" when it has an exhibition', () => {
+it('renders a aria-haspopup="dialog" with data-state="closed" and the text "Explore more" when it has an exhibition', () => {
   const out = render();
-  expect(out).toContain('role="switch"');
-  expect(out).toContain('aria-checked="false"');
+  expect(out).toContain('aria-haspopup="dialog"');
+  expect(out).toContain('data-state="closed"');
   expect(out).toContain("Explore more");
 });
 
 it("is rendered for a guest (no user needed)", () => {
-  expect(render()).toContain('role="switch"');
+  expect(render()).toContain('aria-haspopup="dialog"');
+});
+
+
+it("offers a chooser with the total number of containing exhibitions", () => {
+  state.result = { data: { items: [{ artworkId: "art-1", exhibition: { slug: "one", title: "One" }, exhibitions: [{ slug: "one", title: "One" }, { slug: "two", title: "Two" }] }] } };
+  const out = render();
+  expect(out).toContain('aria-haspopup="dialog"');
+  expect(out).toContain('(2)');
+  expect(out).not.toContain('role="switch"');
 });

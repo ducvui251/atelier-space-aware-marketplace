@@ -10,6 +10,7 @@ import { apiFetch } from "@/lib/client/api";
 import { useApiResource, useAuth } from "@/lib/client/hooks";
 import { Button } from "@/components/ui/button";
 import { ArtworkMesh } from "../spatial/ArtworkMesh";
+import { GalleryPanelGeometry } from "../spatial/GalleryPanelGeometry";
 import { ExhibitionLoading, SceneReady } from "../spatial/exhibition/ExhibitionLoading";
 import { deriveRoofLoops } from "../spatial/roof-geometry";
 import { FitzPaintingModeContext } from "../spatial/fitz-painting-mode";
@@ -119,7 +120,7 @@ export function ArtistContributionEditor({ exhibition }: { exhibition: Exhibitio
               const occupied = snapshot.placements.some(placement => placement.wallId === slot.id);
               if (occupied) return null;
               const t = gallerySlotTransform(slot);
-              return <mesh key={slot.id} position={[t.positionX, t.positionY + elevation(slot.id), t.positionZ]} rotation={[0, t.rotationY * Math.PI / 180, 0]} onClick={event => { if (event.button !== 0 || event.altKey || event.delta > 3) return; event.stopPropagation(); selectSlot(slot.id); }}><planeGeometry args={[slot.width, slot.height]} /><meshBasicMaterial color={draft?.slotId === slot.id ? "#88bde4" : "#c9c5bc"} /></mesh>;
+              return <mesh key={slot.id} position={[t.positionX, t.positionY + elevation(slot.id), t.positionZ]} rotation={[t.rotationX * Math.PI / 180, t.rotationY * Math.PI / 180, t.rotationZ * Math.PI / 180]} onClick={event => { if (event.button !== 0 || event.altKey || event.delta > 3) return; event.stopPropagation(); selectSlot(slot.id); }}><GalleryPanelGeometry width={slot.width} height={slot.height} outline={slot.outline} /><meshBasicMaterial color={draft?.slotId === slot.id ? "#88bde4" : "#c9c5bc"} /></mesh>;
             })}
             {snapshot.placedArtworks.filter(({ placement }) => !draft || placement.id !== placementId).map(({ placement, artwork: placed }) => <ArtworkMesh key={placement.id} wallId={placement.wallId} position={[placement.positionX, placement.positionY + elevation(placement.wallId), placement.positionZ]} rotationY={placement.rotationY * Math.PI / 180} widthMeters={placed.widthCm / 100 * placement.scale} heightMeters={placed.heightCm / 100 * placement.scale} imageUrl={placed.imageUrl} selected={placement.id === placementId} onSelect={placement.contributorId === currentUser?.artistId && editable ? () => selectOwned(placement) : undefined} />)}
             {draft && artwork && <ArtworkMesh wallId={draft.slotId} position={[draft.positionX, draft.positionY + elevation(draft.wallPlacement?.wallId ?? draft.slotId), draft.positionZ]} rotationY={draft.rotationY * Math.PI / 180} widthMeters={artwork.widthCm / 100 * draft.scale} heightMeters={artwork.heightCm / 100 * draft.scale} imageUrl={artwork.imageUrl} selected />}
