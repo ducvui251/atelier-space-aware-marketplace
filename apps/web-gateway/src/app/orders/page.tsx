@@ -19,6 +19,8 @@ import { ArtworkImage } from "@/components/artwork/ArtworkImage";
 import { complaintByOrder } from "@/lib/complaint-status";
 import { BUYER_STATUS, buyerOrderActions, buyerOrderCounts, filterBuyerOrders, normalizeBuyerOrders, type OrderFilter } from "@/lib/order-stage";
 import { ShipmentLine } from "@/components/orders/ShipmentLine";
+import { Pagination } from "@/components/ui/pagination";
+import { paginate } from "@/lib/paginate";
 import type { Artwork, Order, Shipment } from "@/types";
 
 type BuyerOrder = Order & { shipment: Shipment | null };
@@ -221,6 +223,8 @@ function OrderRow({ order, report, onReported }: { order: BuyerOrder; report?: R
   );
 }
 
+const ORDERS_PER_PAGE = 10;
+
 function OrdersView() {
   const { data, loading, error, refresh } = useApiResource<{ items: BuyerOrder[]; total: number }>("/api/orders");
   const searchParams = useSearchParams();
@@ -231,6 +235,9 @@ function OrdersView() {
   const reports = React.useMemo(() => complaintByOrder(complaints?.items ?? []), [complaints]);
   const reportedOrderIds = React.useMemo(() => new Set(reports.keys()), [reports]);
   const visible = filterBuyerOrders(orders, filter, reportedOrderIds);
+  // 10 orders a page; picking another filter starts again at page 1.
+  const [page, setPage] = React.useState(1);
+  const { items: pageOrders, page: currentPage, totalPages } = paginate(visible, page, ORDERS_PER_PAGE);
 
   return (
     <>
@@ -273,7 +280,7 @@ function OrdersView() {
         />
       ) : (
         <>
-          <OrderFilterBar counts={buyerOrderCounts(orders, reportedOrderIds)} value={filter} onChange={setFilter} />
+          <OrderFilterBar counts={buyerOrderCounts(orders, reportedOrderIds)} value={filter} onChange={(next) => { setFilter(next); setPage(1); }} />
           {visible.length === 0 ? (
             <EmptyState
               icon={PackageOpen}
@@ -286,9 +293,23 @@ function OrdersView() {
             />
           ) : (
             <div className="flex flex-col gap-4">
-              {visible.map((order) => (
+              {pageOrders.map((order) => (
                 <OrderRow key={order.id} order={order} report={reports.get(order.id)} onReported={refreshComplaints} />
               ))}
+              <div className="mt-2">
+                <p className="mb-3 text-center text-caption text-muted-foreground">
+                  Showing {(currentPage - 1) * ORDERS_PER_PAGE + 1}–{(currentPage - 1) * ORDERS_PER_PAGE + pageOrders.length} of {visible.length}
+                </p>
+                <Pagination
+                  currentPage={currentPage}
+                  totalPages={totalPages}
+                  label="Order pages"
+                  onPageChange={(next) => {
+                    setPage(next);
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                />
+              </div>
             </div>
           )}
         </>

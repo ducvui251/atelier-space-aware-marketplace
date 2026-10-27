@@ -20,6 +20,7 @@ import type { Artwork } from "@/types";
 import { FilterSelect } from "@/components/ui/filter-select";
 import { SearchInput } from "@/components/discovery/SearchInput";
 import { OrderActions } from "@/components/admin/OrderActions";
+import { Pagination } from "@/components/ui/pagination";
 import { DateRangeFilter, DateRangeNote, dayRangeInstants, useDateRange } from "@/components/ui/date-range-filter";
 
 type AdminOrder = Order & { shipment: Shipment | null };
@@ -305,16 +306,11 @@ function AdminOrdersView() {
       </div>
 
       {!loading && !error && totalPages > 1 ? (
-        <div className="mt-6 flex items-center justify-center gap-3">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-            Previous
-          </Button>
-          <span className="text-caption text-muted-foreground">
-            Page {page} of {totalPages}
-          </span>
-          <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
-            Next
-          </Button>
+        <div className="mt-6">
+          <p className="mb-3 text-center text-caption text-muted-foreground">
+            Showing {(page - 1) * PAGE_SIZE + 1}–{(page - 1) * PAGE_SIZE + orders.length} of {total}
+          </p>
+          <Pagination currentPage={page} totalPages={totalPages} label="Order pages" onPageChange={(next) => { setPage(next); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
         </div>
       ) : null}
 
