@@ -216,7 +216,10 @@ async function handleAdminEvent(event: ConsumedEvent, client: PoolClient): Promi
     const paid = PaymentSucceededPayloadSchema.safeParse(event.payload);
     if (paid.success) {
       await markOrderFeedPaid(paid.data, client);
-      await insertNotification({ type: "OrderPaid", title: "New order paid", body: `${new Intl.NumberFormat("en-US", { style: "currency", currency: paid.data.currency }).format(paid.data.amount)} · order ${paid.data.orderId.slice(0, 8)}`, link: "/admin/orders" }, client);
+      // A bad currency code must never stop the order feed from updating (the event would retry forever): fall back to plain text.
+      let amount = `${paid.data.amount} ${paid.data.currency}`;
+      try { amount = new Intl.NumberFormat("en-US", { style: "currency", currency: paid.data.currency }).format(paid.data.amount); } catch { /* keep the plain text */ }
+      await insertNotification({ type: "OrderPaid", title: "New order paid", body: `${amount} · order ${paid.data.orderId.slice(0, 8)}`, link: "/admin/orders" }, client);
     }
     return;
   }

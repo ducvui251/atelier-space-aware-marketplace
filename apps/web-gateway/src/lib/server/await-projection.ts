@@ -12,17 +12,17 @@ export async function awaitProjection<T>(
   options: Clock & { timeoutMs?: number; stepMs?: number } = {},
 ): Promise<boolean> {
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const now = options.now ?? Date.now;
   const stepMs = options.stepMs ?? 250;
   const timeoutMs = options.timeoutMs ?? 6000;
-  let waited = 0;
+  const started = now(); // a deadline on the clock, so slow reads count against it too
   for (;;) {
     try {
       if (done(await read())) return true;
     } catch {
       /* not yet */
     }
-    if (waited >= timeoutMs) return false;
+    if (now() - started >= timeoutMs) return false;
     await sleep(stepMs);
-    waited += stepMs;
   }
 }

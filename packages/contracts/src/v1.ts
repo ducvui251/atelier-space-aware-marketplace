@@ -159,7 +159,7 @@ export const AdminNotificationCreateSchema = z.object({
   title: z.string().trim().min(1).max(120),
   body: z.string().trim().max(300).optional(),
   // An in-site path only: never an external address.
-  link: z.string().trim().max(200).regex(/^\/(?!\/)/, "link must be a path on this site").optional(),
+  link: z.string().trim().max(200).regex(/^\/(?![\/\\])/, "link must be a path on this site").optional(),
 });
 
 // The admin lock/unlock flow mirrors an account's suspension onto the artist profile (hides the work from public listings).
@@ -998,7 +998,8 @@ export const CreateComplaintRequestSchema = z
     orderId: z.string().uuid().optional(),
     artworkId: z.string().uuid().optional(),
     reason: z.string().trim().min(1),
-    evidenceUrl: z.string().trim().optional(),
+    // A link the admin may open from the complaint popup: web addresses only.
+    evidenceUrl: z.string().trim().max(500).refine((value) => !value || /^https?:\/\//i.test(value), "evidenceUrl must be an http(s) address").optional(),
   })
   .refine((data) => data.orderId !== undefined || data.artworkId !== undefined, {
     message: "Either orderId or artworkId is required",

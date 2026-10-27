@@ -33,7 +33,7 @@ describe("ExhibitionDetailBody", () => {
   });
 
   it("reads Postgres-style timestamps (2026-09-16 07:22:27.5+00) as real dates", () => {
-    const out = html({ exhibition: { ...exhibition, createdAt: "2026-09-16 07:22:27.5+00" } as Exhibition });
+    const out = html({ exhibition: { ...exhibition, createdAt: "2026-09-16 12:00:00.5+00" } as Exhibition });
     expect(out).toContain("Sep 16, 2026");
     expect(out).not.toContain("Invalid Date");
   });

@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { ArtistResubmitRequestSchema } from "@atelier/contracts";
-import { resubmitArtist, updateArtistProfile } from "@/lib/gateway/clients/artwork.client";
+import { findArtist, resubmitArtist, updateArtistProfile } from "@/lib/gateway/clients/artwork.client";
 import { ServiceClientError } from "@/lib/gateway/http-client";
 import { getAuthUser, requireRole } from "@/lib/server/auth";
 import { json, errorResponse } from "@/lib/server/respond";
@@ -26,6 +26,9 @@ export async function POST(request: NextRequest) {
   if (typeof body.portfolioUrl === "string") profile.portfolioUrl = body.portfolioUrl;
 
   try {
+    // Checked here as well, before anything is saved: a profile that is not rejected must not be edited through this route.
+    const current = await findArtist(user.artistId);
+    if (current?.verificationStatus !== "rejected") return errorResponse("Only a rejected profile can be resubmitted", 409);
     if (Object.keys(profile).length > 0) await updateArtistProfile(user.artistId, profile, user, { timeoutMs: TIMEOUT_MS });
     return json(await resubmitArtist(user.artistId, parsed.data.message, user, { timeoutMs: TIMEOUT_MS }));
   } catch (error) {

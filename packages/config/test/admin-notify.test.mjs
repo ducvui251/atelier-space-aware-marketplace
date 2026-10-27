@@ -17,6 +17,7 @@ test("the notification schema keeps text bounded and links on this site", () => 
   assert.equal(AdminNotificationCreateSchema.safeParse({ type: "A", title: "t", link: "/admin/orders" }).success, true);
   assert.equal(AdminNotificationCreateSchema.safeParse({ type: "A", title: "t", link: "https://evil.example" }).success, false);
   assert.equal(AdminNotificationCreateSchema.safeParse({ type: "A", title: "t", link: "//evil.example" }).success, false);
+  assert.equal(AdminNotificationCreateSchema.safeParse({ type: "A", title: "t", link: "/\\evil.example" }).success, false); // browsers read /\ as //
   assert.equal(AdminNotificationCreateSchema.safeParse({ type: "A", title: "" }).success, false);
   assert.equal(AdminNotificationCreateSchema.safeParse({ type: "A", title: "x".repeat(121) }).success, false);
   assert.equal(AdminNotificationCreateSchema.safeParse({ type: "A", title: "t", body: "x".repeat(301) }).success, false);

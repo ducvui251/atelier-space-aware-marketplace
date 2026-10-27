@@ -1,9 +1,9 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const { auth, update, resubmit } = vi.hoisted(() => ({ auth: vi.fn(), update: vi.fn(), resubmit: vi.fn() }));
+const { auth, update, resubmit, find } = vi.hoisted(() => ({ auth: vi.fn(), update: vi.fn(), resubmit: vi.fn(), find: vi.fn() }));
 vi.mock("@/lib/server/auth", async (original) => ({ ...(await original<typeof import("@/lib/server/auth")>()), getAuthUser: auth }));
-vi.mock("@/lib/gateway/clients/artwork.client", () => ({ updateArtistProfile: update, resubmitArtist: resubmit }));
+vi.mock("@/lib/gateway/clients/artwork.client", () => ({ updateArtistProfile: update, resubmitArtist: resubmit, findArtist: find }));
 import { ServiceClientError } from "@/lib/gateway/http-client";
 import { POST } from "./route";
 
@@ -14,6 +14,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   auth.mockResolvedValue(artist);
   update.mockResolvedValue({});
+  find.mockResolvedValue({ verificationStatus: "rejected" });
   resubmit.mockResolvedValue({ id: artist.artistId, verificationStatus: "pending" });
 });
 
@@ -70,4 +71,15 @@ it("turns an upstream outage into a clear 502", async () => {
   const response = await post({ message: "hi" });
   expect(response.status).toBe(502);
   expect((await response.json()).error).toBe("Couldn't send your profile for review right now. Please try again.");
+});
+
+it("does not touch the profile of an artist who is not rejected (nothing is saved, then refused)", async () => {
+  for (const verificationStatus of ["verified", "pending"]) {
+    find.mockResolvedValue({ verificationStatus });
+    const response = await post({ message: "hi", bio: "sneaky edit" });
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toBe("Only a rejected profile can be resubmitted");
+  }
+  expect(update).not.toHaveBeenCalled();
+  expect(resubmit).not.toHaveBeenCalled();
 });

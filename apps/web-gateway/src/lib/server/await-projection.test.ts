@@ -27,8 +27,21 @@ describe("awaitProjection", () => {
     let reads = 0;
     const ok = await awaitProjection(async () => { reads += 1; return "pending"; }, (status) => status === "verified", { ...c, timeoutMs: 1000, stepMs: 250 });
     expect(ok).toBe(false);
-    expect(reads).toBeLessThanOrEqual(6);
-    expect(c.now()).toBeLessThanOrEqual(1250);
+    expect(reads).toBe(5); // at 0, 250, 500, 750 and 1000 ms, then it gives up
+    expect(c.now()).toBe(1000);
+  });
+
+  it("counts the time a slow read takes: the deadline is on the clock, not on the sleeps", async () => {
+    let now = 0;
+    let reads = 0;
+    const ok = await awaitProjection(
+      async () => { reads += 1; now += 2000; return "pending"; }, // every read takes 2 s
+      (status) => status === "verified",
+      { now: () => now, sleep: async (ms) => { now += ms; }, timeoutMs: 6000, stepMs: 250 },
+    );
+    expect(ok).toBe(false);
+    expect(reads).toBeLessThanOrEqual(3); // a sleep-only counter would have allowed about 24 reads (54 s)
+    expect(now).toBeLessThanOrEqual(6000 + 2000 + 250);
   });
 
   it("treats a failing read as not yet and keeps trying", async () => {

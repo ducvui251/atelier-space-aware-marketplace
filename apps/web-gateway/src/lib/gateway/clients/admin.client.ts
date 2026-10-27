@@ -51,5 +51,5 @@ export function getAdminUsers(params: { role: string; status?: string; q?: strin
   return requestService<{ items: unknown[]; total: number }>("admin", `/v1/admin/users?${query.toString()}`, { timeoutMs: 8000 });
 }
 export function getAdminUser(id: string) { return requestService<Record<string, unknown>>("admin", `/v1/admin/users/${encodeURIComponent(id)}`, { timeoutMs: 8000 }); }
-export function suspendAdminUser(id: string, input: { actorAuthUserId: string; reason: string }) { return requestService<unknown>("admin", `/v1/admin/users/${encodeURIComponent(id)}/suspend`, { method: "POST", body: input, timeoutMs: 8000 }); }
-export function reactivateAdminUser(id: string, input: { actorAuthUserId: string }) { return requestService<unknown>("admin", `/v1/admin/users/${encodeURIComponent(id)}/reactivate`, { method: "POST", body: input, timeoutMs: 8000 }); }
+export function suspendAdminUser(id: string, input: { actorAuthUserId: string; reason: string }) { return requestService<unknown>("admin", `/v1/admin/users/${encodeURIComponent(id)}/suspend`, { method: "POST", body: input, timeoutMs: 15000 }); }
+export function reactivateAdminUser(id: string, input: { actorAuthUserId: string }) { return requestService<unknown>("admin", `/v1/admin/users/${encodeURIComponent(id)}/reactivate`, { method: "POST", body: input, timeoutMs: 15000 }); }

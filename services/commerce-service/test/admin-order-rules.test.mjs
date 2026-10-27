@@ -3,7 +3,7 @@ import test from "node:test";
 import { checkAdminOrderAction } from "../src/domain/admin-order-rules.ts";
 
 const WINDOW = 35;
-const facts = (extra = {}) => ({ status: "cancelled", paid: false, ageMinutes: 600, ...extra });
+const facts = (extra = {}) => ({ status: "cancelled", paid: false, ageMinutes: 600, openCheckout: false, ...extra });
 
 test("a cancelled unpaid order can be deleted; cancelling it again is harmless", () => {
   assert.equal(checkAdminOrderAction(facts(), "delete", WINDOW), null);
@@ -40,4 +40,25 @@ test("paid, shipped and completed orders are not removable even if no payment ro
 test("the shipping address can be corrected until the order ships", () => {
   for (const status of ["pending", "confirmed", "paid"]) assert.equal(checkAdminOrderAction(facts({ status, paid: status === "paid" }), "edit-address", WINDOW), null);
   for (const status of ["shipped", "completed", "cancelled"]) assert.equal(checkAdminOrderAction(facts({ status }), "edit-address", WINDOW)?.code, "NOT_ALLOWED");
+});
+
+test("an order held by a checkout session that is still open is refused even after the window (Stripe may have charged it)", () => {
+  for (const action of ["cancel", "delete"]) {
+    for (const status of ["pending", "confirmed"]) {
+      assert.equal(checkAdminOrderAction(facts({ status, ageMinutes: 600, openCheckout: true }), action, WINDOW)?.code, "PAYMENT_PENDING");
+    }
+  }
+  // fixing the address is harmless either way
+  assert.equal(checkAdminOrderAction(facts({ status: "pending", openCheckout: true }), "edit-address", WINDOW), null);
+});
+
+test("the payment window boundary: still payable just before 35 minutes, free from exactly 35", () => {
+  assert.equal(checkAdminOrderAction(facts({ status: "pending", ageMinutes: 34.99 }), "cancel", WINDOW)?.code, "STILL_PAYABLE");
+  assert.equal(checkAdminOrderAction(facts({ status: "pending", ageMinutes: 35 }), "cancel", WINDOW), null);
+});
+
+test("a missing or broken age fails closed: the order is treated as still payable", () => {
+  for (const ageMinutes of [Number.NaN, undefined]) {
+    assert.equal(checkAdminOrderAction(facts({ status: "pending", ageMinutes }), "delete", WINDOW)?.code, "STILL_PAYABLE");
+  }
 });

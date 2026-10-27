@@ -62,7 +62,7 @@ function PendingArtworksQueue() {
   const { data, loading, error, refresh } = useApiResource<{ artists: unknown[]; artworks: Artwork[] }>("/api/admin/verification-queue");
   // A decided artwork leaves the list at once; the server already waited for the read model, this just covers a slow catch-up.
   const [decided, setDecided] = React.useState<string[]>([]);
-  const pendingArtworks = (data?.artworks ?? []).filter((artwork) => !decided.includes(artwork.id));
+  const pendingArtworks = React.useMemo(() => (data?.artworks ?? []).filter((artwork) => !decided.includes(artwork.id)), [data, decided]);
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
 
   // Deep link from the notification bell (?artwork=<id>) opens straight to

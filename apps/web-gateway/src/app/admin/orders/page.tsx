@@ -319,7 +319,7 @@ function AdminOrdersView() {
       ) : null}
 
       <OrderDetailModal
-        order={selected?.order ?? null}
+        order={selected ? orders.find((order) => order.id === selected.order.id) ?? selected.order : null}
         artwork={selected?.artwork}
         open={selected !== null}
         onOpenChange={(open) => { if (!open) setSelected(null); }}

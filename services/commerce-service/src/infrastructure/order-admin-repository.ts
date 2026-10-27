@@ -9,14 +9,15 @@ export type AdminOrderResult = { ok: true } | { error: "NOT_FOUND" } | { error: 
 
 /** Locks the order and reads the facts the rules decide on (status, age, whether a payment succeeded or was refunded). */
 async function lockFacts(client: PoolClient, id: string): Promise<OrderFacts | null> {
-  const rows = await query<{ status: OrderFacts["status"]; age_minutes: string; paid: boolean }>(
+  const rows = await query<{ status: OrderFacts["status"]; age_minutes: string; paid: boolean; open_checkout: boolean }>(
     `select o.status, (extract(epoch from (now() - o.created_at)) / 60)::text as age_minutes,
-            exists (select 1 from commerce.payments p where p.order_id = o.id and p.status in ('success', 'refunded')) as paid
+            exists (select 1 from commerce.payments p where p.order_id = o.id and p.status in ('success', 'refunded')) as paid,
+            exists (select 1 from commerce.checkout_sessions s where s.status = 'open' and s.order_ids ? o.id::text) as open_checkout
      from commerce.orders o where o.id::text = $1 for update of o`,
     [id],
     client,
   );
-  return rows[0] ? { status: rows[0].status, ageMinutes: Number(rows[0].age_minutes), paid: rows[0].paid } : null;
+  return rows[0] ? { status: rows[0].status, ageMinutes: Number(rows[0].age_minutes), paid: rows[0].paid, openCheckout: rows[0].open_checkout } : null;
 }
 
 async function guarded(id: string, action: AdminOrderAction, run: (client: PoolClient, facts: OrderFacts) => Promise<void>): Promise<AdminOrderResult> {
