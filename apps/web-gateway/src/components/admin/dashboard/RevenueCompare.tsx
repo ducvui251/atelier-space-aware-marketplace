@@ -82,23 +82,26 @@ export function RevenueCompareView({ current, previous, currency, active }: { cu
       <p role="status" aria-live="polite" className="sr-only">
         {point ? `${dateLabel(point.period)}: ${formatPrice(point.amount, currency)}${before ? `, before ${formatPrice(before.amount, currency)}` : ""}` : ""}
       </p>
-      <table className="sr-only">
-        <caption>{summary}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Date (UTC)</th>
-            <th scope="col">Revenue</th>
-          </tr>
-        </thead>
-        <tbody>
-          {current.map((p) => (
-            <tr key={p.period}>
-              <td>{p.period.slice(0, 10)}</td>
-              <td>{formatPrice(p.amount, currency)}</td>
+      {/* A table ignores overflow:hidden, so the screen-reader-only clipping has to sit on a div around it or the hidden rows still make the page scroll. */}
+      <div className="sr-only">
+        <table>
+          <caption>{summary}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Date (UTC)</th>
+              <th scope="col">Revenue</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {current.map((p) => (
+              <tr key={p.period}>
+                <td>{p.period.slice(0, 10)}</td>
+                <td>{formatPrice(p.amount, currency)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
