@@ -16,24 +16,25 @@ test("real checkout boundaries: caller authorization, idempotency, webhook retry
   const admin = new Pool({connectionString: process.env.TEST_ADMIN_DATABASE_URL});
   const artistProcess = fork(new URL("../../artist-artwork-service/src/server.ts", import.meta.url), {env: {...process.env, DATABASE_URL: process.env.ARTWORK_TEST_DATABASE_URL, ARTIST_ARTWORK_PORT: "4203", EVENT_BROKER_URL: "", OTEL_SERVICE_NAME: "artist-artwork", OTEL_METRICS_PORT: "9465"}, execArgv: ["--experimental-strip-types", "--import", "@atelier/config/instrumentation"], stdio: "inherit"});
   process.env.ARTIST_ARTWORK_SERVICE_URL = "http://127.0.0.1:4203";
+  // Registered before anything below can throw: a failed setup used to leave the forked service listening, and node --test then never exited.
+  let server, gatewayProcess;
+  t.after(async () => { await shutdownTelemetry(); if(gatewayProcess){gatewayProcess.kill(); await once(gatewayProcess,"exit");} if(server) await new Promise(resolve=>server.close(resolve)); if(artistProcess.exitCode===null&&artistProcess.signalCode===null){const exited=once(artistProcess,"exit"); artistProcess.kill(); await exited;} await admin.end(); await getPool().end(); });
   let failStripe = false, stripeCreates = 0, failRefund = false;
   const sessions = new Map();
   t.mock.module(new URL("../src/infrastructure/stripe-client.ts", import.meta.url).href, {exports: {
     createCheckoutSession: async input => { if (failStripe) throw new Error("Injected Stripe outage"); stripeCreates++; if(process.env.ATELIER_TEST_TELEMETRY === "true") await new Promise(r=>setTimeout(r,150)); const id = `cs_${randomUUID()}`; const session = {id, url:`https://checkout.example.invalid/${id}`, payment_status:"paid", metadata: {buyerId: input.buyerId}}; sessions.set(id, session); return session; },
     retrieveCheckoutSession: async id => sessions.get(id),
-    retrievePaymentIntent: async () => { if (failRefund) throw new Error("Injected Stripe lookup failure"); return {metadata: {orderIds: JSON.stringify(refundOrders)}}; },
+    closeCheckoutSession: async () => "unknown", retrievePaymentIntent: async () => { if (failRefund) throw new Error("Injected Stripe lookup failure"); return {metadata: {orderIds: JSON.stringify(refundOrders)}}; },
   }});
   let shippoCalls = 0, shippoUnavailable = false;
-  t.mock.module(new URL("../src/infrastructure/shippo-client.ts", import.meta.url).href, {exports: {getShippingRates: async () => {shippoCalls++; return shippoUnavailable ? [] : [{objectId:"fixture", provider:"fixture", serviceLevel:"fixture", amount:5, currency:"USD"}];}, purchaseLabel: async () => null, getTrackingStatus: async () => null}});
+  t.mock.module(new URL("../src/infrastructure/shippo-client.ts", import.meta.url).href, {exports: {getShippingRates: async () => {shippoCalls++; return shippoUnavailable ? [] : [{objectId:"fixture", provider:"fixture", serviceLevel:"fixture", amount:5, currency:"USD"}];}, purchaseLabel: async () => null, getTrackingStatus: async () => null, isShippoTestMode: () => false}});
   const {routes} = await import("../src/server.ts");
-  const server = createServiceServer({name:"commerce-integration", version:"test", health:()=>({status:"ok"}), routes, internalToken:process.env.ATELIER_INTERNAL_SERVICE_TOKEN});
+  server = createServiceServer({name:"commerce-integration", version:"test", health:()=>({status:"ok"}), routes, internalToken:process.env.ATELIER_INTERNAL_SERVICE_TOKEN});
   server.listen(0, "127.0.0.1"); await once(server,"listening");
-  let gatewayProcess;
   if (process.env.ATELIER_TEST_TELEMETRY === "true") {
     gatewayProcess = fork(new URL("./gateway-telemetry-worker.mjs", import.meta.url), {env:{...process.env,COMMERCE_SERVICE_URL:`http://127.0.0.1:${server.address().port}`,OTEL_SERVICE_NAME:"web-gateway",OTEL_METRICS_PORT:"9466"},execArgv:["--experimental-strip-types","--import","@atelier/config/instrumentation"],stdio:"inherit"});
     for(let i=0;i<100;i++) { if(await fetch("http://127.0.0.1:4200/health").then(r=>r.ok).catch(()=>false)) break; await new Promise(r=>setTimeout(r,100)); if(i===99) throw new Error("Gateway harness not ready"); }
   }
-  t.after(async () => { await shutdownTelemetry(); if(gatewayProcess){gatewayProcess.kill(); await once(gatewayProcess,"exit");} await new Promise(resolve=>server.close(resolve)); if(artistProcess.exitCode===null&&artistProcess.signalCode===null){const exited=once(artistProcess,"exit"); artistProcess.kill(); await exited;} await admin.end(); await getPool().end(); });
   for(let i=0;i<100;i++) { if(await fetch("http://127.0.0.1:4203/ready").then(r=>r.ok).catch(()=>false)) break; await new Promise(r=>setTimeout(r,100)); if(i===99) throw new Error("Artist service not ready"); }
   const call = (path, body, actor, key, token=true) => fetch(`http://127.0.0.1:${server.address().port}/v1/commerce${path}`, {method:"POST", headers:{"content-type":"application/json", ...(process.env.ATELIER_TEST_TELEMETRY === "true"?{"traceparent":"00-44444444444444444444444444444444-5555555555555555-01"}:{}), ...(token?{"x-service-token":process.env.ATELIER_INTERNAL_SERVICE_TOKEN}:{}), ...(actor?{"x-actor":signActor(actor)}:{}), ...(key?{"idempotency-key":key}:{})}, body:JSON.stringify(body)});
   const buyer = {id:randomUUID(),role:"buyer"}, other = {id:randomUUID(),role:"buyer"}, artist = {id:randomUUID(),role:"artist"};
