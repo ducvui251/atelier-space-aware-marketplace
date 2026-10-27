@@ -323,7 +323,7 @@ export default function OrdersPage() {
     <PageContainer className="py-10">
       <h1 className="font-display text-h1 text-foreground">Orders</h1>
       <div className="mt-8">
-        <RequireRole role={["buyer", "artist", "admin"]}>
+        <RequireRole role={["buyer", "artist"]}>
           <Suspense fallback={null}>
             <OrdersView />
           </Suspense>
