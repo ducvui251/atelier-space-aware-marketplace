@@ -42,3 +42,9 @@ test("an artist without a linked account cannot be addressed and is left out", (
   const rows = mergeArtistRows([artist(1), { ...artist(2), userId: undefined }, artist(3)], [account(1)], {}, query());
   assert.deepEqual(rows.items.map((r) => r.artistId), ["artist-1"]);
 });
+
+test("an artist who wrote to the admin during the suspension carries reportedAt into the list row", () => {
+  const rows = mergeArtistRows([artist(1), artist(2)], [account(1, { suspendedAt: "2026-10-01T00:00:00Z", reportedAt: "2026-10-02T00:00:00Z" }), account(2)], {}, query()).items;
+  assert.equal(rows.find((r) => r.artistId === "artist-1").reportedAt, "2026-10-02T00:00:00Z");
+  assert.equal("reportedAt" in rows.find((r) => r.artistId === "artist-2"), false);
+});

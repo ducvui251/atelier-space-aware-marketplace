@@ -11,6 +11,8 @@ jobs:
   validate:
     name: Type-check, lint, contract tests
     runs-on: ubuntu-latest
+    # Normally ~5 minutes; a stuck step must not hold the runner for the 6 hour default.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -105,6 +107,8 @@ jobs:
   integration:
     name: Isolated PostgreSQL and RabbitMQ integration tests
     runs-on: ubuntu-latest
+    # A test process that never exits (an open server or timer) hung this job for hours; fail it instead.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Run integration tests
@@ -119,6 +123,8 @@ jobs:
   observability:
     name: Isolated checkout telemetry and alert tests
     runs-on: ubuntu-latest
+    # Same hang risk as the integration job, plus the telemetry stack to start.
+    timeout-minutes: 25
     env:
       GRAFANA_ADMIN_PASSWORD: isolated-grafana-password
     steps:
@@ -141,6 +147,8 @@ jobs:
       actions: read
       packages: write
     runs-on: ubuntu-latest
+    # Builds every release image and starts the stacks; also waits on the jobs above, so only this job's own run time counts.
+    timeout-minutes: 45
     needs: [validate, integration, observability]
     env:
       # Shared by every step in this job — must match between the "Start

@@ -8,6 +8,7 @@ import {
   stageOf,
   treatExpiredAsCancelled,
   UNPAID_ORDER_WINDOW_MINUTES,
+  normalizeBuyerOrders,
   type OrderFilter,
 } from "./order-stage";
 import type { Order } from "@/types";
@@ -22,7 +23,7 @@ describe("buyer status mapping", () => {
     expect(BUYER_STATUS.pending).toEqual({ label: "Awaiting payment", variant: "warning" });
     expect(BUYER_STATUS.confirmed).toEqual({ label: "Awaiting payment", variant: "warning" });
     expect(BUYER_STATUS.paid).toEqual({ label: "To ship", variant: "warning" });
-    expect(BUYER_STATUS.shipped).toEqual({ label: "Shipped", variant: "accent" });
+    expect(BUYER_STATUS.shipped).toEqual({ label: "Completed", variant: "success" }); // shipping completes an order now; old rows read the same
     expect(BUYER_STATUS.completed).toEqual({ label: "Completed", variant: "success" });
     expect(BUYER_STATUS.cancelled).toEqual({ label: "Cancelled", variant: "neutral" });
   });
@@ -30,7 +31,7 @@ describe("buyer status mapping", () => {
     expect(orderFilterOf("pending")).toBe("awaiting");
     expect(orderFilterOf("confirmed")).toBe("awaiting");
     expect(orderFilterOf("paid")).toBe("toShip");
-    expect(orderFilterOf("shipped")).toBe("shipped");
+    expect(orderFilterOf("shipped")).toBe("completed");
     expect(orderFilterOf("completed")).toBe("completed");
     expect(orderFilterOf("cancelled")).toBe("cancelled");
   });
@@ -43,8 +44,7 @@ describe("filterBuyerOrders / buyerOrderCounts", () => {
     ["all", ["p", "c", "pd", "s", "d", "x"]],
     ["awaiting", ["p", "c"]],
     ["toShip", ["pd"]],
-    ["shipped", ["s"]],
-    ["completed", ["d"]],
+    ["completed", ["s", "d"]],
     ["cancelled", ["x"]],
     ["reported", ["s", "d"]],
   ];
@@ -52,7 +52,7 @@ describe("filterBuyerOrders / buyerOrderCounts", () => {
     expect(ids(filterBuyerOrders(list, f, reported))).toEqual(expected);
   });
   it("counts each filter", () => {
-    expect(buyerOrderCounts(list, reported)).toEqual({ all: 6, awaiting: 2, toShip: 1, shipped: 1, completed: 1, cancelled: 1, reported: 2 });
+    expect(buyerOrderCounts(list, reported)).toEqual({ all: 6, awaiting: 2, toShip: 1, completed: 2, cancelled: 1, reported: 2 });
   });
 });
 
@@ -87,17 +87,17 @@ describe("treatExpiredAsCancelled", () => {
   const minutesAgo = (m: number) => new Date(NOW - m * 60_000).toISOString();
   const order = (id: string, status: Order["status"], createdAt: string, paymentStatus: string | null = null) => ({ id, status, createdAt, paymentStatus });
 
-  it("uses the same 35-minute checkout window as the commerce service", () => {
-    expect(UNPAID_ORDER_WINDOW_MINUTES).toBe(35);
+  it("uses the same checkout window as the commerce service: 13 minutes, so the Stripe session is closed before the 15-minute artwork lease ends", () => {
+    expect(UNPAID_ORDER_WINDOW_MINUTES).toBe(13);
   });
 
   it("turns an unpaid pending or confirmed order past the window into a cancelled one", () => {
-    const out = treatExpiredAsCancelled([order("p", "pending", minutesAgo(36)), order("c", "confirmed", minutesAgo(60 * 24 * 40)), order("f", "pending", minutesAgo(90), "failed")], NOW);
+    const out = treatExpiredAsCancelled([order("p", "pending", minutesAgo(14)), order("c", "confirmed", minutesAgo(60 * 24 * 40)), order("f", "pending", minutesAgo(90), "failed")], NOW);
     expect(out.map((x) => x.status)).toEqual(["cancelled", "cancelled", "cancelled"]);
   });
 
   it("keeps an order still inside the window, and the one exactly on the edge", () => {
-    const out = treatExpiredAsCancelled([order("a", "pending", minutesAgo(34)), order("b", "pending", minutesAgo(35))], NOW);
+    const out = treatExpiredAsCancelled([order("a", "pending", minutesAgo(12)), order("b", "pending", minutesAgo(13))], NOW);
     expect(out.map((x) => x.status)).toEqual(["pending", "pending"]);
   });
 
@@ -118,5 +118,26 @@ describe("treatExpiredAsCancelled", () => {
     // the expired one becomes cancelled, so it no longer counts as Unpaid
     const mapped = treatExpiredAsCancelled([order("old", "pending", minutesAgo(500)), order("fresh", "pending", minutesAgo(5))], NOW);
     expect(mapped.map((x) => stageOf(x))).toEqual(["cancelled", "unpaid"]);
+  });
+});
+
+describe("normalizeBuyerOrders", () => {
+  const NOW = Date.parse("2026-10-27T12:00:00Z");
+  const ago = (m: number) => new Date(NOW - m * 60_000).toISOString();
+  const order = (id: string, status: Order["status"], createdAt: string, artworkId = id) => ({ id, status, createdAt, artworkId, buyerId: "b" });
+
+  it("trusts the server's status: an old pending order is NOT turned into a cancelled one (it may have been paid at Stripe; the sweeper settles it within a minute)", () => {
+    const out = normalizeBuyerOrders([order("stale", "pending", ago(60), "w2")]);
+    expect(out.map((x) => x.status)).toEqual(["pending"]);
+  });
+
+  it("still collapses repeated unpaid attempts to the newest one and keeps paid, shipped and completed orders", () => {
+    const out = normalizeBuyerOrders([order("old", "pending", ago(60), "w1"), order("new", "pending", ago(5), "w1"), order("a", "paid", ago(9999), "w2"), order("b", "shipped", ago(9999), "w3"), order("c", "completed", ago(9999), "w4")]);
+    expect(out.map((x) => x.id)).toEqual(["new", "a", "b", "c"]);
+  });
+
+  it("returns the orders unchanged otherwise (no helper field added)", () => {
+    const [first] = normalizeBuyerOrders([order("a", "pending", ago(1))]);
+    expect(Object.keys(first).sort()).toEqual(["artworkId", "buyerId", "createdAt", "id", "status"]);
   });
 });

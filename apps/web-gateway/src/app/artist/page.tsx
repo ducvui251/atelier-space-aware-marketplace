@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { AlertCircle, ImageOff, Lock } from "lucide-react";
+import { RejectedPanel } from "@/components/artist/RejectedPanel";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Grid } from "@/components/layout/Grid";
 import { RequireRole } from "@/components/auth/RequireRole";
@@ -177,7 +178,9 @@ function ArtistDashboard() {
         </div>
       </div>
 
-      {!isVerified ? (
+      {currentArtist.verificationStatus === "rejected" ? <RejectedPanel artist={currentArtist} /> : null}
+
+      {!isVerified && currentArtist.verificationStatus !== "rejected" ? (
         <p role="status" className="mt-6 rounded-md border border-border bg-muted/50 px-4 py-3 text-body-sm text-muted-foreground">
           Your artist profile is {verificationLabel(currentArtist.verificationStatus).toLowerCase()}. Until an admin verifies your
           profile, you can only update your account info — exhibitions, analytics, orders, and listing artwork stay locked.

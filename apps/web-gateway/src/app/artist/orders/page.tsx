@@ -16,6 +16,10 @@ import { formatPrice, latestUnpaidOnly } from "@/lib/utils";
 import { useApiResource } from "@/lib/client/hooks";
 import { apiFetch } from "@/lib/client/api";
 import { ArtworkImage } from "@/components/artwork/ArtworkImage";
+import { Pagination } from "@/components/ui/pagination";
+import { BulkShipBarView, type BulkShipState } from "@/components/orders/BulkShipBar";
+import { shipInSequence } from "@/lib/bulk-ship";
+import { paginate } from "@/lib/paginate";
 import { STAGES, stageOf, treatExpiredAsCancelled, type Stage } from "@/lib/order-stage";
 import { TrackingPanel } from "@/components/orders/TrackingPanel";
 import type { Artwork, Order, Shipment } from "@/types";
@@ -45,11 +49,21 @@ function ShipForm({ orderId, onShipped }: { orderId: string; onShipped: () => vo
   );
 }
 
-function ArtistOrderRow({ order, onChanged }: { order: ArtistOrder; onChanged: () => void }) {
+function ArtistOrderRow({ order, onChanged, selection }: { order: ArtistOrder; onChanged: () => void; selection?: { checked: boolean; disabled: boolean; onToggle: () => void } }) {
   const { data: artwork } = useApiResource<Artwork>(`/api/artworks/${encodeURIComponent(order.artworkId)}`);
 
   return (
     <div className="flex flex-wrap gap-4 rounded-lg border border-border bg-surface p-5 sm:flex-nowrap">
+      {selection ? (
+        <input
+          type="checkbox"
+          checked={selection.checked}
+          disabled={selection.disabled}
+          onChange={selection.onToggle}
+          aria-label={`Select order ${order.id.slice(0, 6).toUpperCase()}`}
+          className="mt-1 size-5 shrink-0 self-start"
+        />
+      ) : null}
       <div className="relative size-32 shrink-0 overflow-hidden rounded-md bg-muted">
         <ArtworkImage src={artwork?.imageUrl ?? ""} alt={artwork?.title ?? ""} fill sizes="128px" className="object-cover" />
       </div>
@@ -100,6 +114,8 @@ function isPaymentFilter(value: string | null): value is "received" | "pendingPa
   return value === "received" || value === "pendingPayment" || value === "refunded";
 }
 
+const ORDERS_PER_PAGE = 10;
+
 function ArtistOrdersView() {
   const searchParams = useSearchParams();
   const rawFilter = searchParams.get("paymentFilter");
@@ -117,7 +133,38 @@ function ArtistOrdersView() {
     return (!from || day >= from) && (!to || day <= to);
   });
   const count = (t: Stage | "all") => (t === "all" ? all.length : all.filter((o) => stageOf(o) === t).length);
-  const orders = tab === "all" ? all : all.filter((o) => stageOf(o) === tab);
+  const filtered = tab === "all" ? all : all.filter((o) => stageOf(o) === tab);
+  // 10 orders a page; a new tab, date range or payment filter starts again at page 1.
+  const [page, setPage] = React.useState(1);
+  const [selected, setSelected] = React.useState<string[]>([]);
+  const [bulk, setBulk] = React.useState<BulkShipState>({ confirming: null, progress: null, result: null });
+  React.useEffect(() => {
+    setPage(1);
+    setSelected([]);
+    setBulk((current) => (current.progress ? current : { confirming: null, progress: null, result: null }));
+  }, [tab, from, to, paymentFilter]);
+  const { items: orders, page: currentPage, totalPages } = paginate(filtered, page, ORDERS_PER_PAGE);
+
+  // Bulk shipping: only the To ship tab, only orders that are paid and waiting. "All" is every such order in the tab (all pages).
+  const toShipIds = tab === "toShip" ? filtered.filter((o) => o.status === "paid").map((o) => o.id) : [];
+  const chosen = selected.filter((id) => toShipIds.includes(id));
+  const pageIds = orders.filter((o) => o.status === "paid").map((o) => o.id);
+  const allOnPageSelected = pageIds.length > 0 && pageIds.every((id) => chosen.includes(id));
+  const toggle = (id: string) => setSelected((current) => (current.includes(id) ? current.filter((x) => x !== id) : [...current, id]));
+
+  async function runBulk() {
+    const ids = bulk.confirming === "all" ? toShipIds : chosen;
+    if (ids.length === 0) return;
+    setBulk({ confirming: null, progress: { done: 0, total: ids.length }, result: null });
+    const outcome = await shipInSequence(
+      ids,
+      (id) => apiFetch(`/api/artist/orders/${encodeURIComponent(id)}/ship`, { method: "POST", body: JSON.stringify({}) }),
+      (done, total) => setBulk((current) => ({ ...current, progress: { done, total } })),
+    );
+    setBulk({ confirming: null, progress: null, result: { shipped: outcome.shipped.length, failed: outcome.failed } });
+    setSelected([]);
+    refresh();
+  }
 
   return (
     <div>
@@ -140,7 +187,7 @@ function ArtistOrdersView() {
 
       <div className="mt-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div role="tablist" className="flex flex-wrap gap-2">
-          {(["all", "toShip", "shipped", "completed", "unpaid", "cancelled"] as const).map((t) => (
+          {(["all", "toShip", "completed", "unpaid", "cancelled"] as const).map((t) => (
             <button
               key={t}
               type="button"
@@ -186,9 +233,40 @@ function ArtistOrdersView() {
         </div>
       ) : (
         <div className="mt-10 flex flex-col gap-4">
+          {tab === "toShip" ? (
+            <BulkShipBarView
+              selected={chosen.length}
+              total={toShipIds.length}
+              allOnPageSelected={allOnPageSelected}
+              state={bulk}
+              onTogglePage={() => setSelected((current) => (allOnPageSelected ? current.filter((id) => !pageIds.includes(id)) : [...new Set([...current, ...pageIds])]))}
+              onAsk={(which) => setBulk({ confirming: which, progress: null, result: null })}
+              onCancel={() => setBulk((current) => ({ ...current, confirming: null }))}
+              onConfirm={() => void runBulk()}
+            />
+          ) : null}
           {orders.map((order) => (
-            <ArtistOrderRow key={order.id} order={order} onChanged={refresh} />
+            <ArtistOrderRow
+              key={order.id}
+              order={order}
+              onChanged={refresh}
+              selection={tab === "toShip" && order.status === "paid" ? { checked: chosen.includes(order.id), disabled: bulk.progress !== null, onToggle: () => toggle(order.id) } : undefined}
+            />
           ))}
+          <div className="mt-2">
+            <p className="mb-3 text-center text-caption text-muted-foreground">
+              Showing {(currentPage - 1) * ORDERS_PER_PAGE + 1}–{(currentPage - 1) * ORDERS_PER_PAGE + orders.length} of {filtered.length}
+            </p>
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              label="Order pages"
+              onPageChange={(next) => {
+                setPage(next);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+            />
+          </div>
         </div>
       )}
     </div>

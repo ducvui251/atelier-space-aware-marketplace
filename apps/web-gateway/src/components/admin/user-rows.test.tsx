@@ -34,6 +34,13 @@ describe("userKeyFigure", () => {
 });
 
 describe("UserRowCard", () => {
+  it("flags a suspended artist who has written to the admin, and nobody else", () => {
+    const suspended = { ...artist, status: "suspended", suspendedAt: "2026-10-01 00:00:00+00" };
+    expect(renderToStaticMarkup(<UserRowCard user={{ ...suspended, reportedAt: "2026-10-02 00:00:00+00" }} onSelect={() => {}} />)).toContain(">Reported<");
+    expect(renderToStaticMarkup(<UserRowCard user={suspended} onSelect={() => {}} />)).not.toContain("Reported");
+    expect(renderToStaticMarkup(<UserRowCard user={{ ...artist, reportedAt: "2026-10-02 00:00:00+00" }} onSelect={() => {}} />)).not.toContain("Reported");
+  });
+
   it("is a button (it opens the quick view) with name, email, key figure and status", () => {
     const html = renderToStaticMarkup(<UserRowCard user={customer} onSelect={() => {}} />);
     expect(html).toMatch(/^<button type="button"/);

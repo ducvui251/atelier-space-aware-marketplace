@@ -16,7 +16,9 @@ import { Button } from "@/components/ui/button";
 import { ArtworkImage } from "@/components/artwork/ArtworkImage";
 import { cn, formatPrice } from "@/lib/utils";
 import { PriceDisplay } from "@/components/artwork/PriceDisplay";
-import { useAuth, useCart } from "@/lib/client/hooks";
+import { useApiResource, useAuth, useCart } from "@/lib/client/hooks";
+import { AddressPickerView } from "@/components/checkout/AddressPicker";
+import { NEW_ADDRESS, initialSelection, isSavedAlready, toCheckoutValues, type SavedAddress } from "@/lib/address-book";
 import { apiFetch, ApiError } from "@/lib/client/api";
 import type { ShippingQuote } from "@/types";
 
@@ -51,6 +53,12 @@ function CheckoutView() {
   const [cancelledNotice, setCancelledNotice] = React.useState(false);
   const [shippingQuote, setShippingQuote] = React.useState<ShippingQuote | null>(null);
   const [quoteLoading, setQuoteLoading] = React.useState(false);
+  // Saved addresses (customers only): the default is preselected; "new address" shows the plain form.
+  const { data: saved } = useApiResource<{ items: SavedAddress[] }>(currentUser?.role === "buyer" ? "/api/account/addresses" : null);
+  const addresses = saved?.items ?? [];
+  const [selected, setSelected] = React.useState<string | null>(null);
+  const [saveNew, setSaveNew] = React.useState(true);
+  const savedThisVisit = React.useRef(false); // a retry after a failed payment attempt must not save the same address again
 
   React.useEffect(() => {
     const sessionId = searchParams.get("session_id");
@@ -69,6 +77,8 @@ function CheckoutView() {
     register,
     handleSubmit,
     watch,
+    setValue,
+    getValues,
     formState: { errors },
   } = useForm<CheckoutFormValues>({
     resolver: zodResolver(checkoutSchema),
@@ -84,6 +94,37 @@ function CheckoutView() {
     },
   });
 
+  // Once the saved addresses arrive, start on the default one (and fill the form from it).
+  React.useEffect(() => {
+    if (saved && selected === null) {
+      // If the customer already started typing a new address, theirs wins over the default.
+      const typing = (getValues("address") ?? "").trim() !== "";
+      const first = typing ? NEW_ADDRESS : initialSelection(saved.items);
+      setSelected(first);
+      const chosen = saved.items.find((a) => a.id === first);
+      if (chosen) fillFrom(chosen);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saved]);
+
+  function fillFrom(address: SavedAddress) {
+    for (const [key, value] of Object.entries(toCheckoutValues(address))) setValue(key as keyof CheckoutFormValues, value, { shouldValidate: true });
+  }
+
+  function choose(value: string) {
+    setSelected(value);
+    const chosen = addresses.find((a) => a.id === value);
+    if (chosen) {
+      fillFrom(chosen);
+      return;
+    }
+    // A new address starts empty (the name and phone of the account are a fair first guess).
+    for (const key of ["address", "city", "postalCode", "country", "state"] as const) setValue(key, "");
+    setValue("fullName", currentUser?.fullName ?? "");
+    setValue("phone", currentUser?.phone ?? "");
+  }
+
+  const usingSaved = addresses.length > 0 && selected !== null && selected !== NEW_ADDRESS;
   const postalCode = watch("postalCode");
   const country = watch("country");
   const itemIds = React.useMemo(() => items.map((item) => item.id).join(","), [items]);
@@ -136,6 +177,12 @@ function CheckoutView() {
     setCheckoutConflict(false);
     setSubmitting(true);
     try {
+      const typed = { fullName: values.fullName, address: values.address, city: values.city, postalCode: values.postalCode, country: values.country.toUpperCase(), state: values.state ?? "", phone: values.phone };
+      if (!usingSaved && saveNew && currentUser?.role === "buyer" && !savedThisVisit.current && !isSavedAlready(addresses, typed)) {
+        savedThisVisit.current = true;
+        // A courtesy: failing to save (limit reached, offline) must never stop the purchase.
+        await apiFetch("/api/account/addresses", { method: "POST", body: JSON.stringify(typed) }).catch(() => undefined);
+      }
       const result = await apiFetch<{ checkoutUrl?: string }>("/api/checkout", {
         method: "POST",
         body: JSON.stringify({
@@ -176,27 +223,38 @@ function CheckoutView() {
         ) : null}
 
         <p className="eyebrow">Shipping address</p>
-        <Field label="Full name" error={errors.fullName?.message}>
-          <Input {...register("fullName")} className={cn(errors.fullName && "border-destructive")} />
-        </Field>
-        <Field label="Address" error={errors.address?.message}>
-          <Input {...register("address")} className={cn(errors.address && "border-destructive")} />
-        </Field>
-        <Field label="City" error={errors.city?.message}>
-          <Input {...register("city")} className={cn(errors.city && "border-destructive")} />
-        </Field>
-        <Field label="Postal code" error={errors.postalCode?.message}>
-          <Input {...register("postalCode")} className={cn(errors.postalCode && "border-destructive")} />
-        </Field>
-        <Field label="Country (2-letter code, e.g. US)" error={errors.country?.message}>
-          <Input {...register("country")} maxLength={2} placeholder="US" className={cn(errors.country && "border-destructive")} />
-        </Field>
-        <Field label="State/province (if applicable)" error={errors.state?.message}>
-          <Input {...register("state")} placeholder="e.g. CA" className={cn(errors.state && "border-destructive")} />
-        </Field>
-        <Field label="Phone number" error={errors.phone?.message}>
-          <Input {...register("phone")} className={cn(errors.phone && "border-destructive")} />
-        </Field>
+        <AddressPickerView addresses={addresses} selected={selected ?? NEW_ADDRESS} onSelect={choose} />
+        {usingSaved ? null : (
+          <>
+          <Field label="Full name" error={errors.fullName?.message}>
+            <Input {...register("fullName")} className={cn(errors.fullName && "border-destructive")} />
+          </Field>
+          <Field label="Address" error={errors.address?.message}>
+            <Input {...register("address")} className={cn(errors.address && "border-destructive")} />
+          </Field>
+          <Field label="City" error={errors.city?.message}>
+            <Input {...register("city")} className={cn(errors.city && "border-destructive")} />
+          </Field>
+          <Field label="Postal code" error={errors.postalCode?.message}>
+            <Input {...register("postalCode")} className={cn(errors.postalCode && "border-destructive")} />
+          </Field>
+          <Field label="Country (2-letter code, e.g. US)" error={errors.country?.message}>
+            <Input {...register("country")} maxLength={2} placeholder="US" className={cn(errors.country && "border-destructive")} />
+          </Field>
+          <Field label="State/province (if applicable)" error={errors.state?.message}>
+            <Input {...register("state")} placeholder="e.g. CA" className={cn(errors.state && "border-destructive")} />
+          </Field>
+          <Field label="Phone number" error={errors.phone?.message}>
+            <Input {...register("phone")} className={cn(errors.phone && "border-destructive")} />
+          </Field>
+            {currentUser?.role === "buyer" ? (
+              <label className="flex items-center gap-2 text-body-sm text-foreground">
+                <input type="checkbox" checked={saveNew} onChange={(event) => setSaveNew(event.target.checked)} className="size-4" />
+                Save this address to my account
+              </label>
+            ) : null}
+          </>
+        )}
 
         <p className="eyebrow mt-4">Payment</p>
         <Field label="Method" error={errors.method?.message}>

@@ -12,7 +12,7 @@
  * below is the simulated fallback whenever Shippo isn't configured or
  * can't quote/label this route.
  */
-import { getShippingRates, purchaseLabel, type ShippoAddress } from "../infrastructure/shippo-client.ts";
+import { getShippingRates, isShippoTestMode, purchaseLabel, type ShippoAddress } from "../infrastructure/shippo-client.ts";
 import { derivePackageDimensionsCm, type ShippingDestination, type ShippingOrigin } from "./shipping-rate.ts";
 
 const SIMULATED_CARRIERS = ["GHN Express", "GHTK", "Viettel Post"] as const;
@@ -38,12 +38,19 @@ export function generateWaybill(orderId: string): Waybill {
   return { carrier, trackingNumber };
 }
 
+/** Under a Shippo test token: Shippo's own test carrier and a number its tracking endpoint answers for (status "in transit"). */
+export function shippoTestWaybill(): Waybill {
+  return { carrier: "shippo", trackingNumber: "SHIPPO_TRANSIT" };
+}
+
 export async function resolveWaybill(
   orderId: string,
   artwork: { widthCm: number; heightCm: number; packageWeightGrams?: number },
   origin: ShippingOrigin,
   destination: ShippingDestination,
 ): Promise<Waybill> {
+  // Test token: no label purchase (a USPS test label has a number nobody can track); the test waybill is trackable.
+  if (isShippoTestMode()) return shippoTestWaybill();
   if (origin.country && origin.postalCode) {
     const dims = derivePackageDimensionsCm(artwork.widthCm, artwork.heightCm);
     const from: ShippoAddress = { name: origin.name, street1: "N/A", city: origin.postalCode, state: origin.state ?? undefined, zip: origin.postalCode, country: origin.country, phone: origin.phone ?? undefined, email: origin.email ?? undefined };

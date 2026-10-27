@@ -23,7 +23,9 @@ type DetailOrder = Order & { paymentStatus?: string | null };
 type Detail = {
   user: { id: string; authUserId: string; fullName: string; email: string; role: "buyer" | "artist" | "admin"; createdAt: string; suspendedAt?: string; suspensionReason?: string };
   actions: { action: "suspend" | "reactivate"; reason: string | null; actorName: string; createdAt: string }[];
-  artist?: { id: string; displayName: string; verificationStatus: string; location?: string; nationality?: string; bio?: string; verificationNote?: string } | null;
+  /** Messages the account filed from its lock screen (artists only), newest first. */
+  reports?: { id: string; message: string; createdAt: string }[];
+  artist?: { id: string; displayName: string; verificationStatus: string; location?: string; nationality?: string; bio?: string; verificationNote?: string; resubmissionMessage?: string; resubmittedAt?: string; suspended?: boolean } | null;
   artworks?: { items: Artwork[]; total: number } | null;
   orders?: { items: DetailOrder[]; total: number } | null;
   earnings?: { received?: number; pendingPayment?: number; refunded?: number } | null;
@@ -32,7 +34,7 @@ type Detail = {
   unavailable: string[];
 };
 
-type TabKey = "overview" | "orders" | "complaints" | "activity" | "artworks";
+type TabKey = "overview" | "orders" | "complaints" | "activity" | "artworks" | "reports";
 
 const when = (value: string) => parseDbTime(value).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
 
@@ -61,9 +63,10 @@ function Actions({ detail, onChanged }: { detail: Detail; onChanged: () => void 
     setBusy(true);
     setError(null);
     try {
-      await apiFetch(path, { method: "POST", body: JSON.stringify(body) });
+      const result = await apiFetch<{ warning?: string } | null>(path, { method: "POST", body: JSON.stringify(body) });
       setMode("idle");
       setReason("");
+      if (result?.warning) setError(result.warning); // the lock worked, only hiding/restoring the artworks failed
       onChanged();
     } catch (e) {
       setError(e instanceof Error ? e.message : "That didn't work. Try again.");
@@ -158,7 +161,9 @@ function OrdersTab({ detail }: { detail: Detail }) {
   });
   return (
     <div>
-      <div className="flex justify-end">
+      {/* One bar as wide as the list below, so the filter lines up with the rows instead of floating over the corner. */}
+      <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-border bg-muted/30 px-4 py-3">
+        <p className="pb-2.5 text-body-sm text-muted-foreground">{all.length} order{all.length === 1 ? "" : "s"}</p>
         <DateRangeFilter {...range} />
       </div>
       <DateRangeNote from={from} to={to} count={all.length} />
@@ -194,6 +199,14 @@ function Overview({ detail }: { detail: Detail }) {
               <Field label="Display name">{artist?.displayName ?? "—"}</Field>
               <Field label="Location">{artist ? `${artist.location || "—"}${artist.nationality ? ` · ${artist.nationality}` : ""}` : "—"}</Field>
               <Field label="Verification">{artist ? <Badge variant={userStatusVariant(artist.verificationStatus)} className="capitalize">{artist.verificationStatus}</Badge> : "—"}</Field>
+              {artist?.resubmissionMessage ? (
+                <Field label="Resubmitted">
+                  <span className="whitespace-pre-wrap break-words">{artist.resubmissionMessage}</span>
+                  {artist.resubmittedAt ? <span className="block text-caption text-muted-foreground">{when(artist.resubmittedAt)}</span> : null}
+                </Field>
+              ) : null}
+              {artist?.verificationStatus === "rejected" && artist.verificationNote ? <Field label="Rejected because">{artist.verificationNote}</Field> : null}
+              {artist?.resubmissionMessage && artist.verificationNote ? <Field label="Earlier reason">{artist.verificationNote}</Field> : null}
               <Field label="Artworks">{artworks ? artworks.total : "—"}</Field>
               <Field label="Earnings (90 days)">
                 {earnings ? `${formatPrice(earnings.received ?? 0, "USD")} received · ${formatPrice(earnings.pendingPayment ?? 0, "USD")} pending · ${formatPrice(earnings.refunded ?? 0, "USD")} refunded` : "—"}
@@ -238,13 +251,15 @@ function UserDetailView() {
 
   const { user, artist } = data;
   const suspended = Boolean(user.suspendedAt);
+  const reports = data.reports ?? [];
+  const sinceSuspension = suspended ? reports.filter((r) => parseDbTime(r.createdAt) >= parseDbTime(user.suspendedAt!)).length : 0;
   const status = suspended ? "suspended" : user.role === "artist" ? artist?.verificationStatus ?? "active" : "active";
   const tabs: { key: TabKey; label: string }[] = [
     { key: "overview", label: "Overview" },
     { key: "orders", label: `Orders${data.orders ? ` ${data.orders.total}` : ""}` },
     { key: "complaints", label: `Complaints${data.complaints ? ` ${data.complaints.length}` : ""}` },
     { key: "activity", label: `Activity ${data.actions.length}` },
-    ...(user.role === "artist" ? [{ key: "artworks" as const, label: `Artworks${data.artworks ? ` ${data.artworks.total}` : ""}` }] : []),
+    ...(user.role === "artist" ? [{ key: "artworks" as const, label: `Artworks${data.artworks ? ` ${data.artworks.total}` : ""}` }, { key: "reports" as const, label: `Reports ${reports.length}` }] : []),
   ];
 
   return (
@@ -271,6 +286,15 @@ function UserDetailView() {
           <p>
             Suspended on {when(user.suspendedAt!)}
             {user.suspensionReason ? ` — ${user.suspensionReason}` : ""}. This account can&apos;t use the site until it is reactivated.
+            {artist?.suspended ? " The artist's artworks are hidden from the public listings." : ""}
+            {sinceSuspension > 0 ? (
+              <>
+                {" "}
+                <button type="button" className="focus-ring font-medium underline" onClick={() => setTab("reports")}>
+                  The artist has filed {sinceSuspension} report{sinceSuspension === 1 ? "" : "s"}.
+                </button>
+              </>
+            ) : null}
           </p>
         </div>
       ) : null}
@@ -322,6 +346,20 @@ function UserDetailView() {
                 <li key={i} className="rounded-lg border border-border bg-surface p-4 text-body-sm">
                   <span className="font-medium text-foreground">{a.action === "suspend" ? "Suspended" : "Reactivated"}</span> by {a.actorName} · {when(a.createdAt)}
                   {a.reason ? <p className="mt-1 text-muted-foreground">Reason: {a.reason}</p> : null}
+                </li>
+              ))}
+            </ol>
+          )
+        ) : null}
+        {tab === "reports" ? (
+          reports.length === 0 ? (
+            <EmptyState icon={PackageOpen} title="No reports" description="This artist hasn't written to the team from the suspension screen." />
+          ) : (
+            <ol className="flex flex-col gap-3">
+              {reports.map((r) => (
+                <li key={r.id} className="rounded-lg border border-border bg-surface p-4 text-body-sm">
+                  <p className="text-caption text-muted-foreground">{when(r.createdAt)}</p>
+                  <p className="mt-1 whitespace-pre-wrap break-words text-foreground">{r.message}</p>
                 </li>
               ))}
             </ol>

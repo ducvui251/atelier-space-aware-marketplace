@@ -23,8 +23,8 @@ export function SiteChrome({ header, footer, children }: { header: React.ReactNo
     <div className="flex min-h-screen flex-col" data-stage={landing || backdrop ? "sheet" : isStage ? mode : "off"} style={glassVars() as React.CSSProperties}>
       <Stage />
       {backdrop && <GlassBackdrop key={backdrop} photo={backdrop} />}
-      <SiteBanner />
       {header}
+      <SiteBanner />
       <StageMain>{children}</StageMain>
       {/* opaque paper off-stage; on a live stage the tokens turn it into glass over the photo (globals.css) */}
       <div className={`relative z-10 flow-root bg-background${isStage || landing || backdrop ? " stage-footer" : ""}`}>{footer}</div>

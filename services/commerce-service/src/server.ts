@@ -1,8 +1,9 @@
+import type { ServerResponse } from "node:http";
 import { traced } from "@atelier/config/telemetry";
 import { createHash } from "node:crypto";
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import { createLogger } from "@atelier/config/logger";
-import { AccountUserIdsQuerySchema, AdminOrdersQuerySchema, MAX_ANALYTICS_RANGE_DAYS, isRangeWithinDays, RevenueTrendQuerySchema, ArtistEarningsQuerySchema, ArtistTopArtworksQuerySchema, CartAddRequestSchema, CheckoutCancelRequestSchema, CheckoutConfirmRequestSchema, CheckoutRequestSchema, ConfirmReceivedRequestSchema, OrderReviewRequestSchema, ShipOrderRequestSchema, ShippingQuoteRequestSchema, StripeWebhookRelaySchema, parseBody, type Artwork } from "@atelier/contracts";
+import { AccountUserIdsQuerySchema, AdminOrdersQuerySchema, OrderAddressUpdateRequestSchema, MAX_ANALYTICS_RANGE_DAYS, isRangeWithinDays, RevenueTrendQuerySchema, ArtistEarningsQuerySchema, ArtistTopArtworksQuerySchema, CartAddRequestSchema, CheckoutCancelRequestSchema, CheckoutConfirmRequestSchema, CheckoutRequestSchema, ConfirmReceivedRequestSchema, OrderReviewRequestSchema, ShipOrderRequestSchema, ShippingQuoteRequestSchema, StripeWebhookRelaySchema, parseBody, type Artwork } from "@atelier/contracts";
 import { runOutboxPublisher } from "@atelier/events";
 import { verifyActor, type Actor } from "@atelier/config/principal";
 import { ping, transaction } from "@atelier/persistence";
@@ -14,9 +15,10 @@ import { sweepAbandonedCheckouts } from "./application/abandoned-checkouts.ts";
 import { health } from "./health.ts";
 import { addCartItem, listCart, removeCartItem } from "./infrastructure/cart-repository.ts";
 import { findStaleOpenCheckoutSessions, confirmCheckoutSession, findOpenCheckoutSessionByOrder, findOpenCheckoutSessionForBuyer, findPendingOrderArtworkIds, getCheckoutSession, getIdempotencyRecord, handleChargeRefunded, handlePaymentFailed, persistPendingCheckout, recordPaymentEvent, saveCheckoutSession, saveIdempotencyRecord } from "./infrastructure/commerce-repository.ts";
-import { CHECKOUT_WINDOW_MINUTES, getBuyerStats, getArtistEarnings, getArtistTopSellingArtworks, getCommerceStats, getRevenueTrend, listAllOrdersForAdmin, listOrders, listOrdersByIds } from "./infrastructure/order-repository.ts";
+import { CHECKOUT_WINDOW_MINUTES, getBuyerStats, getArtistEarnings, getArtistTopSellingArtworks, getArtworkOrderUsage, getCommerceStats, getRevenueTrend, listAllOrdersForAdmin, listOrders, listOrdersByIds } from "./infrastructure/order-repository.ts";
+import { cancelOrderAsAdmin, deleteOrderAsAdmin, updateOrderAddress, type AdminOrderResult } from "./infrastructure/order-admin-repository.ts";
 import { confirmReceived, getOrderTrackingStatus, listArtistOrders, saveReview, shipOrder } from "./infrastructure/order-actions-repository.ts";
-import { createCheckoutSession, retrieveCheckoutSession, retrievePaymentIntent } from "./infrastructure/stripe-client.ts";
+import { closeCheckoutSession, createCheckoutSession, retrieveCheckoutSession, retrievePaymentIntent } from "./infrastructure/stripe-client.ts";
 import { getArtistOrigin } from "./infrastructure/shipping-repository.ts";
 import { resolveShippingRate } from "./domain/shipping-rate.ts";
 
@@ -151,6 +153,13 @@ async function releaseReservationsBestEffort(reservationIds: string[], correlati
   if (failedReservationIds.length > 0) {
     logger.error("failed to release checkout reservations", { correlationId, reservationIds: failedReservationIds });
   }
+}
+
+/** 200 for a done admin order action, 404 for an unknown order, 409 (with the rule's code and reason) for a refusal. */
+function orderActionResponse(response: ServerResponse, correlationId: string, result: AdminOrderResult) {
+  if ("ok" in result) return writeServiceJson(response, 200, { ok: true }, correlationId);
+  if (result.error === "NOT_FOUND") return writeServiceError(response, 404, { code: "NOT_FOUND", message: "Order not found", correlationId, retryable: false });
+  return writeServiceError(response, 409, { code: result.error.code, message: result.error.message, correlationId, retryable: false });
 }
 
 function authorizeWrite(context: Pick<Parameters<ServiceRouteHandler>[0], "request" | "response" | "correlationId">, role: Actor["role"], ownerId?: string): Actor | null {
@@ -335,6 +344,9 @@ export const routes: Record<string, ServiceRouteHandler> = {
 
     const session = await findOpenCheckoutSessionForBuyer(sessionId, buyerId);
     if (!session) return writeServiceJson(response, 200, { cancelled: false }, correlationId);
+    // End the Stripe session first, or a later payment on it would revive an order we already cancelled. If it turns out
+    // to be paid (or Stripe cannot be asked) the orders stay and the sweeper settles them.
+    if ((await closeCheckoutSession(sessionId)) !== "closed") return writeServiceJson(response, 200, { cancelled: false }, correlationId);
 
     const result = await handlePaymentFailed(session.orderIds, correlationId);
     if (result) await releaseReservationsBestEffort(result.reservationIds, correlationId);
@@ -492,6 +504,20 @@ export const routes: Record<string, ServiceRouteHandler> = {
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
     return writeServiceJson(response, 200, { items: await getBuyerStats(parsed.data.ids) }, correlationId);
   },
+  "DELETE /v1/commerce/orders/:id": async ({ url, response, correlationId }) => orderActionResponse(response, correlationId, await deleteOrderAsAdmin(url.pathname.split("/")[4] ?? "")),
+  "POST /v1/commerce/orders/:id/admin-cancel": async ({ url, response, correlationId }) => orderActionResponse(response, correlationId, await cancelOrderAsAdmin(url.pathname.split("/")[4] ?? "", correlationId)),
+  "PATCH /v1/commerce/orders/:id/shipping-address": async ({ request, url, response, correlationId }) => {
+    const parsed = parseBody(OrderAddressUpdateRequestSchema, await readJson(request));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    return orderActionResponse(response, correlationId, await updateOrderAddress(url.pathname.split("/")[4] ?? "", parsed.data.shippingAddress));
+  },
+  "GET /v1/commerce/orders/:id": async ({ url, response, correlationId }) => {
+    const [order] = await listOrdersByIds([url.pathname.split("/")[4] ?? ""]);
+    return order ? writeServiceJson(response, 200, order, correlationId) : writeServiceError(response, 404, { code: "NOT_FOUND", message: "Order not found", correlationId, retryable: false });
+  },
+  "GET /v1/commerce/artworks/:id/order-usage": async ({ url, response, correlationId }) => {
+    return writeServiceJson(response, 200, await getArtworkOrderUsage(url.pathname.split("/")[4] ?? ""), correlationId);
+  },
   "GET /v1/commerce/orders/admin": async ({ url, response, correlationId }) => {
     const parsed = parseBody(AdminOrdersQuerySchema, Object.fromEntries(url.searchParams.entries()));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
@@ -586,11 +612,15 @@ export function startCommerceService() {
             return "unknown";
           }
         },
+        closeAtStripe: closeCheckoutSession,
+        confirmPaid: async (stripeSessionId, cid) => {
+          if (await confirmCheckoutSession(stripeSessionId, cid)) await synchronizeInventory(stripeSessionId, cid);
+        },
         expire: handlePaymentFailed,
         release: releaseReservationsBestEffort,
         log: (level, message, meta) => logger[level](message, { correlationId, ...meta }),
       }, CHECKOUT_WINDOW_MINUTES, correlationId);
-      if (result.expired > 0 || result.skipped > 0) logger.info("swept abandoned checkouts", { correlationId, ...result });
+      if (result.expired > 0 || result.skipped > 0 || result.confirmed > 0) logger.info("swept abandoned checkouts", { correlationId, ...result });
     } catch (error) {
       logger.error("abandoned checkout sweep failed", { correlationId, error: String(error) });
     }
@@ -604,5 +634,5 @@ export function startCommerceService() {
   setTimeout(runInventoryReconciliation, 1000);
   setInterval(runInventoryReconciliation, 30_000);
   setTimeout(runAbandonedCheckoutSweep, 15_000);
-  setInterval(runAbandonedCheckoutSweep, 5 * 60_000);
+  setInterval(runAbandonedCheckoutSweep, 60_000); // a minute, so an order is cancelled close to its 15-minute mark
 }

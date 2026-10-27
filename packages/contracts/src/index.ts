@@ -62,6 +62,11 @@ export interface Artist {
   imageUrl: string;
   portfolioUrl?: string;
   verificationNote?: string;
+  /** What the artist wrote when sending a rejected profile back; cleared by the next review. */
+  resubmissionMessage?: string;
+  resubmittedAt?: string;
+  /** Set (true) while the owner's account is suspended: the work is hidden from public listings. */
+  suspended?: boolean;
   reviewedBy?: string;
   reviewedAt?: string;
   originPostalCode?: string;

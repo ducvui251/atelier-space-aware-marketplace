@@ -239,7 +239,7 @@ function AdminOverview() {
 
       {!loading && data ? (
         <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatusBreakdown index={4} title="Orders" counts={data.orderStatusCounts} linkBase="/admin/orders" linkableStatuses={["pending", "paid", "shipped"]} />
+          <StatusBreakdown index={4} title="Orders" counts={data.orderStatusCounts} linkBase="/admin/orders" linkableStatuses={["pending", "paid", "completed"]} />
           <StatusBreakdown index={5} title="Artist verification" counts={data.verificationStatusCounts.artists} linkBase="/admin/artists" />
           <StatusBreakdown index={6} title="Artwork verification" counts={data.verificationStatusCounts.artworks} linkBase="/admin/artworks" />
           <StatusBreakdown index={7} title="Complaints" counts={data.complaintStatusCounts} linkBase="/admin/complaints" />

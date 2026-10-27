@@ -153,6 +153,45 @@ export const AccountUpdateRequestSchema = z.object({
   phone: z.string().trim().optional(),
 });
 
+// A customer's saved delivery address (picked at checkout). Phone and the contact e-mail are the recipient's, not the login.
+export const MAX_ADDRESSES = 10;
+
+export const AddressInputSchema = z.object({
+  label: z.string().trim().max(40).optional(),
+  fullName: z.string().trim().min(1).max(120),
+  phone: z.string().trim().min(1).max(40),
+  contactEmail: z.string().trim().max(200).email().optional().or(z.literal("")),
+  address: z.string().trim().min(1).max(300),
+  city: z.string().trim().min(1).max(120),
+  state: z.string().trim().max(120).optional(),
+  postalCode: z.string().trim().min(1).max(30),
+  country: z.string().trim().length(2, "Use a 2-letter country code, e.g. US").toUpperCase(),
+  isDefault: z.boolean().optional(),
+});
+
+export const AddressUpdateSchema = AddressInputSchema.partial().refine((value) => Object.keys(value).length > 0, "At least one field is required");
+
+export const AddressSchema = AddressInputSchema.omit({ isDefault: true }).extend({ id: z.string().uuid(), isDefault: z.boolean() });
+
+// A line for the admin's notification bell, posted by the service where it happened (internal, best effort).
+export const AdminNotificationCreateSchema = z.object({
+  type: z.string().trim().min(1).max(40),
+  title: z.string().trim().min(1).max(120),
+  body: z.string().trim().max(300).optional(),
+  // An in-site path only: never an external address.
+  link: z.string().trim().max(200).regex(/^\/(?![\/\\])/, "link must be a path on this site").optional(),
+});
+
+// The admin lock/unlock flow mirrors an account's suspension onto the artist profile (hides the work from public listings).
+export const ArtistSuspensionRequestSchema = z.object({
+  suspended: z.boolean(),
+});
+
+// A rejected artist sends the profile back for review with a message to the admin.
+export const ArtistResubmitRequestSchema = z.object({
+  message: z.string().trim().min(1).max(1000),
+});
+
 export const ArtistProfileUpdateRequestSchema = z.object({
   displayName: z.string().trim().min(1).optional(),
   bio: z.string().trim().optional(),
@@ -336,11 +375,20 @@ export const RevenueTrendQuerySchema = z.object({
 export const AdminOrdersQuerySchema = z.object({
   status: z.enum(["pending", "confirmed", "paid", "shipped", "completed", "cancelled"]).optional(),
   buyerId: z.string().uuid().optional(), // auth user id of the buyer
+  // Free text: the start of an order id or part of the buyer's name on the order. `artworkIds` are the artworks whose
+  // title matched the same text (the artwork titles live in another service, so the caller resolves them).
+  q: z.string().trim().min(1).max(100).optional(),
+  artworkIds: z.string().optional().transform((v) => (v ? v.split(",").filter(Boolean) : [])).pipe(z.array(z.string().uuid()).max(200)),
   // Orders created from `from` (inclusive) up to `to` (exclusive), as ISO instants.
   from: z.string().datetime({ offset: true }).optional(),
   to: z.string().datetime({ offset: true }).optional(),
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(100).default(25),
+});
+
+// An admin corrects where an order that has not shipped yet is going.
+export const OrderAddressUpdateRequestSchema = z.object({
+  shippingAddress: CheckoutClientRequestSchema.shape.shippingAddress,
 });
 
 export const AdminArtworksQuerySchema = z.object({
@@ -487,6 +535,24 @@ export const AccountUserLookupSchema = z.object({
   createdAt: z.string(),
   suspendedAt: z.string().optional(),
   suspensionReason: z.string().optional(),
+  // Latest report the artist wrote during the current suspension (absent when none, or not suspended).
+  reportedAt: z.string().optional(),
+});
+
+// A suspended artist writing to the admin. One per 24 hours, enforced by the account service.
+export const SuspensionReportRequestSchema = z.object({
+  message: z.string().trim().min(1).max(1000),
+});
+
+export const SuspensionReportSchema = z.object({
+  id: z.string().uuid(),
+  message: z.string(),
+  createdAt: z.string(),
+});
+
+export const SuspensionReportStatusSchema = z.object({
+  eligible: z.boolean(),
+  nextReportAt: z.string().nullable(),
 });
 
 export const AccountUserIdsQuerySchema = z.object({
@@ -952,7 +1018,8 @@ export const CreateComplaintRequestSchema = z
     orderId: z.string().uuid().optional(),
     artworkId: z.string().uuid().optional(),
     reason: z.string().trim().min(1),
-    evidenceUrl: z.string().trim().optional(),
+    // A link the admin may open from the complaint popup: web addresses only.
+    evidenceUrl: z.string().trim().max(500).refine((value) => !value || /^https?:\/\//i.test(value), "evidenceUrl must be an http(s) address").optional(),
   })
   .refine((data) => data.orderId !== undefined || data.artworkId !== undefined, {
     message: "Either orderId or artworkId is required",
@@ -1018,8 +1085,16 @@ export type AccountSyncRequest = z.infer<typeof AccountSyncRequestSchema>;
 export type AdminUsersQuery = z.infer<typeof AdminUsersQuerySchema>;
 export type AdminUserListQuery = z.infer<typeof AdminUserListQuerySchema>;
 export type AccountUserLookup = z.infer<typeof AccountUserLookupSchema>;
+export type SuspensionReport = z.infer<typeof SuspensionReportSchema>;
+export type SuspensionReportStatus = z.infer<typeof SuspensionReportStatusSchema>;
 export type AccountUpdateRequest = z.infer<typeof AccountUpdateRequestSchema>;
 export type ArtistProfileUpdateRequest = z.infer<typeof ArtistProfileUpdateRequestSchema>;
+export type ArtistResubmitRequest = z.infer<typeof ArtistResubmitRequestSchema>;
+export type ArtistSuspensionRequest = z.infer<typeof ArtistSuspensionRequestSchema>;
+export type AdminNotificationCreate = z.infer<typeof AdminNotificationCreateSchema>;
+export type AddressInput = z.infer<typeof AddressInputSchema>;
+export type AddressUpdate = z.infer<typeof AddressUpdateSchema>;
+export type Address = z.infer<typeof AddressSchema>;
 export type SignupRequest = z.infer<typeof SignupRequestSchema>;
 export type CollectionResponse = z.infer<typeof CollectionSchema>;
 export type EnsureArtistProfileRequest = z.infer<typeof EnsureArtistProfileRequestSchema>;
@@ -1040,6 +1115,7 @@ export type ArtistTopArtworksQuery = z.infer<typeof ArtistTopArtworksQuerySchema
 export type RevenueTrendQuery = z.infer<typeof RevenueTrendQuerySchema>;
 export type RevenueTrendPoint = { period: string; amount: number };
 export type AdminOrdersQuery = z.infer<typeof AdminOrdersQuerySchema>;
+export type OrderAddressUpdateRequest = z.infer<typeof OrderAddressUpdateRequestSchema>;
 export type AdminArtworksQuery = z.infer<typeof AdminArtworksQuerySchema>;
 export type AdminArtistsQuery = z.infer<typeof AdminArtistsQuerySchema>;
 export type ConfirmReceivedRequest = z.infer<typeof ConfirmReceivedRequestSchema>;

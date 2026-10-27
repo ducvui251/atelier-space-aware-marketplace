@@ -42,7 +42,7 @@ export const ADMIN_NAV_GROUPS: { title?: string; items: NavItem[] }[] = [
     title: "Catalog",
     items: [
       { label: "All artworks", href: "/admin/artworks", icon: Frame },
-      { label: "Exhibitions", href: "/exhibitions/manage", icon: GalleryVerticalEnd },
+      { label: "Exhibitions", href: "/admin/exhibitions", icon: GalleryVerticalEnd },
     ],
   },
   { title: "Sales", items: [{ label: "Orders", href: "/admin/orders", icon: Package }] },

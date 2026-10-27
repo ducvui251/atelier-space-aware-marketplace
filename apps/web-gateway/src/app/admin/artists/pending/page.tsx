@@ -1,5 +1,6 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
 import { ArrowLeft, UserCheck } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
@@ -10,14 +11,18 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ReviewRow } from "@/components/admin/ReviewRow";
 import { useApiResource } from "@/lib/client/hooks";
 import { apiFetch } from "@/lib/client/api";
+import { resubmissionNote } from "@/lib/artist-resubmission";
 import type { Artist } from "@/types";
 
 function PendingArtistsQueue() {
   const { data, loading, error, refresh } = useApiResource<{ artists: Artist[]; artworks: unknown[] }>("/api/admin/verification-queue");
-  const pendingArtists = data?.artists ?? [];
+  // A decided artist leaves the list at once; the server already waited for the read model, this just covers a slow catch-up.
+  const [decided, setDecided] = React.useState<string[]>([]);
+  const pendingArtists = (data?.artists ?? []).filter((artist) => !decided.includes(artist.id));
 
   async function reviewArtist(id: string, status: "verified" | "rejected", note?: string) {
     await apiFetch(`/api/admin/artists/${encodeURIComponent(id)}/review`, { method: "POST", body: JSON.stringify({ status, note }) });
+    setDecided((current) => [...current, id]);
     refresh();
   }
 
@@ -60,6 +65,7 @@ function PendingArtistsQueue() {
               title={artist.displayName}
               subtitle={`${artist.location} · ${artist.nationality}`}
               imageUrl={artist.imageUrl}
+              note={resubmissionNote(artist)}
               onApprove={() => reviewArtist(artist.id, "verified")}
               onReject={(reason) => reviewArtist(artist.id, "rejected", reason)}
             />
