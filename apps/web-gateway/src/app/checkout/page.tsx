@@ -58,6 +58,7 @@ function CheckoutView() {
   const addresses = saved?.items ?? [];
   const [selected, setSelected] = React.useState<string | null>(null);
   const [saveNew, setSaveNew] = React.useState(true);
+  const savedThisVisit = React.useRef(false); // a retry after a failed payment attempt must not save the same address again
 
   React.useEffect(() => {
     const sessionId = searchParams.get("session_id");
@@ -77,6 +78,7 @@ function CheckoutView() {
     handleSubmit,
     watch,
     setValue,
+    getValues,
     formState: { errors },
   } = useForm<CheckoutFormValues>({
     resolver: zodResolver(checkoutSchema),
@@ -95,7 +97,9 @@ function CheckoutView() {
   // Once the saved addresses arrive, start on the default one (and fill the form from it).
   React.useEffect(() => {
     if (saved && selected === null) {
-      const first = initialSelection(saved.items);
+      // If the customer already started typing a new address, theirs wins over the default.
+      const typing = (getValues("address") ?? "").trim() !== "";
+      const first = typing ? NEW_ADDRESS : initialSelection(saved.items);
       setSelected(first);
       const chosen = saved.items.find((a) => a.id === first);
       if (chosen) fillFrom(chosen);
@@ -174,7 +178,8 @@ function CheckoutView() {
     setSubmitting(true);
     try {
       const typed = { fullName: values.fullName, address: values.address, city: values.city, postalCode: values.postalCode, country: values.country.toUpperCase(), state: values.state ?? "", phone: values.phone };
-      if (!usingSaved && saveNew && currentUser?.role === "buyer" && !isSavedAlready(addresses, typed)) {
+      if (!usingSaved && saveNew && currentUser?.role === "buyer" && !savedThisVisit.current && !isSavedAlready(addresses, typed)) {
+        savedThisVisit.current = true;
         // A courtesy: failing to save (limit reached, offline) must never stop the purchase.
         await apiFetch("/api/account/addresses", { method: "POST", body: JSON.stringify(typed) }).catch(() => undefined);
       }

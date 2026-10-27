@@ -72,7 +72,7 @@ export function dedupeBuyerOrders<T extends { id: string; artworkId: string; buy
 }
 
 /** Mirrors CHECKOUT_WINDOW_MINUTES in the commerce service: an unpaid order older than this can no longer be paid. */
-export const UNPAID_ORDER_WINDOW_MINUTES = 15;
+export const UNPAID_ORDER_WINDOW_MINUTES = 13;
 
 /**
  * An order that was never paid and is older than the checkout window is dead (the buyer abandoned it), so it is
@@ -94,12 +94,11 @@ export function buyerOrderActions(status: Order["status"], reportOpen: boolean):
 }
 
 /**
- * What the buyer's Orders page shows: an awaiting-payment order older than the 15-minute hold is already cancelled (its
- * artwork is free again), and repeated checkout attempts collapse to the newest. Paid, shipped and completed orders stay.
+ * What the buyer's Orders page shows: repeated checkout attempts collapse to the newest one; paid, shipped and completed
+ * orders stay. The status comes from the server: an abandoned order is cancelled by the checkout sweeper (within a minute
+ * of the 13-minute hold), and one Stripe says was paid is confirmed by it - guessing "expired" from the age here could
+ * show a charged order as cancelled.
  */
-export function normalizeBuyerOrders<T extends { id: string; artworkId: string; buyerId: string; status: Order["status"]; createdAt: string }>(orders: T[], now: number = Date.now()): T[] {
-  const paidLike = new Set<Order["status"]>(["paid", "shipped", "completed"]);
-  const aged = treatExpiredAsCancelled(orders.map((o) => ({ ...o, paymentStatus: paidLike.has(o.status) ? "success" : null })), now);
-  const statusById = new Map(aged.map((o) => [o.id, o.status]));
-  return dedupeBuyerOrders(orders.map((o) => ({ ...o, status: (statusById.get(o.id) ?? o.status) as Order["status"] })));
+export function normalizeBuyerOrders<T extends { id: string; artworkId: string; buyerId: string; status: Order["status"]; createdAt: string }>(orders: T[]): T[] {
+  return dedupeBuyerOrders(orders);
 }

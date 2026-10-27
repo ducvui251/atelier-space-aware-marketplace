@@ -344,6 +344,9 @@ export const routes: Record<string, ServiceRouteHandler> = {
 
     const session = await findOpenCheckoutSessionForBuyer(sessionId, buyerId);
     if (!session) return writeServiceJson(response, 200, { cancelled: false }, correlationId);
+    // End the Stripe session first, or a later payment on it would revive an order we already cancelled. If it turns out
+    // to be paid (or Stripe cannot be asked) the orders stay and the sweeper settles them.
+    if ((await closeCheckoutSession(sessionId)) !== "closed") return writeServiceJson(response, 200, { cancelled: false }, correlationId);
 
     const result = await handlePaymentFailed(session.orderIds, correlationId);
     if (result) await releaseReservationsBestEffort(result.reservationIds, correlationId);
@@ -610,11 +613,14 @@ export function startCommerceService() {
           }
         },
         closeAtStripe: closeCheckoutSession,
+        confirmPaid: async (stripeSessionId, cid) => {
+          if (await confirmCheckoutSession(stripeSessionId, cid)) await synchronizeInventory(stripeSessionId, cid);
+        },
         expire: handlePaymentFailed,
         release: releaseReservationsBestEffort,
         log: (level, message, meta) => logger[level](message, { correlationId, ...meta }),
       }, CHECKOUT_WINDOW_MINUTES, correlationId);
-      if (result.expired > 0 || result.skipped > 0) logger.info("swept abandoned checkouts", { correlationId, ...result });
+      if (result.expired > 0 || result.skipped > 0 || result.confirmed > 0) logger.info("swept abandoned checkouts", { correlationId, ...result });
     } catch (error) {
       logger.error("abandoned checkout sweep failed", { correlationId, error: String(error) });
     }

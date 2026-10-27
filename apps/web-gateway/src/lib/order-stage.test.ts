@@ -87,17 +87,17 @@ describe("treatExpiredAsCancelled", () => {
   const minutesAgo = (m: number) => new Date(NOW - m * 60_000).toISOString();
   const order = (id: string, status: Order["status"], createdAt: string, paymentStatus: string | null = null) => ({ id, status, createdAt, paymentStatus });
 
-  it("uses the same 15-minute checkout window as the commerce service (the artwork is held 15 minutes, no longer)", () => {
-    expect(UNPAID_ORDER_WINDOW_MINUTES).toBe(15);
+  it("uses the same checkout window as the commerce service: 13 minutes, so the Stripe session is closed before the 15-minute artwork lease ends", () => {
+    expect(UNPAID_ORDER_WINDOW_MINUTES).toBe(13);
   });
 
   it("turns an unpaid pending or confirmed order past the window into a cancelled one", () => {
-    const out = treatExpiredAsCancelled([order("p", "pending", minutesAgo(16)), order("c", "confirmed", minutesAgo(60 * 24 * 40)), order("f", "pending", minutesAgo(90), "failed")], NOW);
+    const out = treatExpiredAsCancelled([order("p", "pending", minutesAgo(14)), order("c", "confirmed", minutesAgo(60 * 24 * 40)), order("f", "pending", minutesAgo(90), "failed")], NOW);
     expect(out.map((x) => x.status)).toEqual(["cancelled", "cancelled", "cancelled"]);
   });
 
   it("keeps an order still inside the window, and the one exactly on the edge", () => {
-    const out = treatExpiredAsCancelled([order("a", "pending", minutesAgo(14)), order("b", "pending", minutesAgo(15))], NOW);
+    const out = treatExpiredAsCancelled([order("a", "pending", minutesAgo(12)), order("b", "pending", minutesAgo(13))], NOW);
     expect(out.map((x) => x.status)).toEqual(["pending", "pending"]);
   });
 
@@ -126,27 +126,18 @@ describe("normalizeBuyerOrders", () => {
   const ago = (m: number) => new Date(NOW - m * 60_000).toISOString();
   const order = (id: string, status: Order["status"], createdAt: string, artworkId = id) => ({ id, status, createdAt, artworkId, buyerId: "b" });
 
-  it("keeps an awaiting-payment order only while it is inside the 15-minute hold", () => {
-    const out = normalizeBuyerOrders([order("fresh", "pending", ago(14), "w1"), order("stale", "pending", ago(16), "w2")], NOW);
-    expect(Object.fromEntries(out.map((x) => [x.id, x.status]))).toEqual({ fresh: "pending", stale: "cancelled" });
+  it("trusts the server's status: an old pending order is NOT turned into a cancelled one (it may have been paid at Stripe; the sweeper settles it within a minute)", () => {
+    const out = normalizeBuyerOrders([order("stale", "pending", ago(60), "w2")]);
+    expect(out.map((x) => x.status)).toEqual(["pending"]);
   });
 
-  it("never turns a paid, shipped or completed order into a cancelled one, however old", () => {
-    const out = normalizeBuyerOrders([order("a", "paid", ago(9999), "w1"), order("b", "shipped", ago(9999), "w2"), order("c", "completed", ago(9999), "w3")], NOW);
-    expect(out.map((x) => x.status)).toEqual(["paid", "shipped", "completed"]);
+  it("still collapses repeated unpaid attempts to the newest one and keeps paid, shipped and completed orders", () => {
+    const out = normalizeBuyerOrders([order("old", "pending", ago(60), "w1"), order("new", "pending", ago(5), "w1"), order("a", "paid", ago(9999), "w2"), order("b", "shipped", ago(9999), "w3"), order("c", "completed", ago(9999), "w4")]);
+    expect(out.map((x) => x.id)).toEqual(["new", "a", "b", "c"]);
   });
 
-  it("returns the orders without the helper field it adds while working", () => {
-    const [first] = normalizeBuyerOrders([order("a", "pending", ago(1))], NOW);
+  it("returns the orders unchanged otherwise (no helper field added)", () => {
+    const [first] = normalizeBuyerOrders([order("a", "pending", ago(1))]);
     expect(Object.keys(first).sort()).toEqual(["artworkId", "buyerId", "createdAt", "id", "status"]);
-  });
-});
-
-describe("stageOf (artist and admin lists)", () => {
-  it("reads a shipped order as completed: shipping completes the order, there is no separate Shipped stage in use", () => {
-    expect(stageOf({ status: "shipped", paymentStatus: "success" })).toBe("completed");
-    expect(stageOf({ status: "completed", paymentStatus: "success" })).toBe("completed");
-    expect(stageOf({ status: "paid", paymentStatus: "success" })).toBe("toShip");
-    expect(stageOf({ status: "completed", paymentStatus: "refunded" })).toBe("refunded");
   });
 });

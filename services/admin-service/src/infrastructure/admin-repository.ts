@@ -273,7 +273,7 @@ export async function getStats() {
   const commerceStats = commerceResult.status === "fulfilled" ? commerceResult.value : { totalOrders: 0, revenue: 0, paidOrders: 0, awaitingPayment: 0, statusCounts: {} as Record<string, number> };
   const revenueTrend = revenueTrendResult.status === "fulfilled" ? revenueTrendResult.value : null;
   // Same statuses the linked /admin/orders lists filter by, counted from the orders themselves (cancelled orders are not "work to do").
-  const orderStatusCounts = Object.fromEntries(["pending", "paid", "shipped", "completed"].map((status) => [status, commerceStats.statusCounts[status] ?? 0]));
+  const orderStatusCounts = Object.fromEntries(["pending", "paid", "completed"].map((status) => [status, commerceStats.statusCounts[status] ?? 0]));
   const complaintStatusCounts = complaintStatusResult.status === "fulfilled" ? complaintStatusResult.value : { open: 0, resolved: 0, rejected: 0 };
   return {
     pendingArtists: verificationStatusCounts.artists.pending ?? 0,

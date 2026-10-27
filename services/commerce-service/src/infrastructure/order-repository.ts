@@ -148,11 +148,11 @@ export async function listOrdersByIds(ids: string[], client?: PoolClient): Promi
 export const PAID_ORDER_SQL = `p.status = 'success' and o.status not in ('pending', 'confirmed')`;
 
 /**
- * How long an unpaid order holds its artwork: 15 minutes from the moment the buyer starts paying (the same as the
- * artwork reservation lease), so an abandoned checkout frees the piece for someone else. The sweeper ends the session at
- * Stripe and cancels the order once this has passed.
+ * How long an unpaid order holds its artwork. The artwork is reserved for 15 minutes (RESERVATION_LEASE_MS), so the
+ * Stripe session must be closed before that ends or a late payment would find the lease gone: 13 minutes plus the
+ * once-a-minute sweep leaves about a minute to spare. An abandoned checkout frees the piece within 15 minutes.
  */
-export const CHECKOUT_WINDOW_MINUTES = 15;
+export const CHECKOUT_WINDOW_MINUTES = 13;
 
 export async function getCommerceStats(): Promise<{ totalOrders: number; revenue: number; paidOrders: number; awaitingPayment: number; statusCounts: Record<string, number> }> {
   const rows = await query<{ total_orders: string; revenue: string | null; paid_orders: string; awaiting_payment: string | null }>(

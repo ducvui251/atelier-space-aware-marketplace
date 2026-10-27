@@ -84,6 +84,17 @@ export async function shipOrder(orderId: string, artistId: string, correlationId
   ).catch(() => null);
   if (!artwork || artwork.artistId !== artistId) return null;
 
+  // Already shipped (a double click, a retry, an order completed by shipping): hand back the shipment we made. Shipping
+  // twice must not buy a second label or change the tracking number the buyer was shown.
+  const existing = await query<{ id: string; carrier: string | null; tracking_number: string | null; tracking_url: string | null; label_url: string | null; status: Shipment["status"] }>(
+    `select id::text, carrier, tracking_number, tracking_url, label_url, status from commerce.shipments where order_id = $1::uuid`,
+    [orderId],
+  );
+  if (existing[0]) {
+    const found = existing[0];
+    return { id: found.id, orderId, carrier: found.carrier ?? undefined, trackingNumber: found.tracking_number ?? undefined, trackingUrl: found.tracking_url ?? undefined, labelUrl: found.label_url ?? undefined, status: found.status } as Shipment;
+  }
+
   const address = orders[0].shipping_address;
   const origin = await getArtistOrigin(artistId);
   const waybill = await resolveWaybill(
