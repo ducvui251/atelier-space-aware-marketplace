@@ -402,6 +402,11 @@ jobs:
             rm -f "$bundle_path"
             cd "$repo"
             : "${COMPOSE_PROJECT_NAME:?Set the existing production Compose project in the deployment shell}"
+            # The preflight needs 8 GiB free and never prunes itself. Old build cache and images no container uses pile up between
+            # deploys (a deploy once stopped at 7.4 GiB free), so clear them first. Images of running containers, volumes and the
+            # release just built (less than a day old) are untouched.
+            docker builder prune -af >/dev/null || true
+            docker image prune -af --filter "until=24h" >/dev/null || true
             node scripts/release.mjs deploy "/tmp/atelier-release-${target_sha}.json" .runtime-logs/releases "$COMPOSE_PROJECT_NAME" "$public_url"
           } </dev/null
           REMOTE
