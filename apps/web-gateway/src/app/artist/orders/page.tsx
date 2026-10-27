@@ -16,6 +16,8 @@ import { formatPrice, latestUnpaidOnly } from "@/lib/utils";
 import { useApiResource } from "@/lib/client/hooks";
 import { apiFetch } from "@/lib/client/api";
 import { ArtworkImage } from "@/components/artwork/ArtworkImage";
+import { Pagination } from "@/components/ui/pagination";
+import { paginate } from "@/lib/paginate";
 import { STAGES, stageOf, treatExpiredAsCancelled, type Stage } from "@/lib/order-stage";
 import { TrackingPanel } from "@/components/orders/TrackingPanel";
 import type { Artwork, Order, Shipment } from "@/types";
@@ -100,6 +102,8 @@ function isPaymentFilter(value: string | null): value is "received" | "pendingPa
   return value === "received" || value === "pendingPayment" || value === "refunded";
 }
 
+const ORDERS_PER_PAGE = 10;
+
 function ArtistOrdersView() {
   const searchParams = useSearchParams();
   const rawFilter = searchParams.get("paymentFilter");
@@ -117,7 +121,11 @@ function ArtistOrdersView() {
     return (!from || day >= from) && (!to || day <= to);
   });
   const count = (t: Stage | "all") => (t === "all" ? all.length : all.filter((o) => stageOf(o) === t).length);
-  const orders = tab === "all" ? all : all.filter((o) => stageOf(o) === tab);
+  const filtered = tab === "all" ? all : all.filter((o) => stageOf(o) === tab);
+  // 10 orders a page; a new tab, date range or payment filter starts again at page 1.
+  const [page, setPage] = React.useState(1);
+  React.useEffect(() => setPage(1), [tab, from, to, paymentFilter]);
+  const { items: orders, page: currentPage, totalPages } = paginate(filtered, page, ORDERS_PER_PAGE);
 
   return (
     <div>
@@ -189,6 +197,20 @@ function ArtistOrdersView() {
           {orders.map((order) => (
             <ArtistOrderRow key={order.id} order={order} onChanged={refresh} />
           ))}
+          <div className="mt-2">
+            <p className="mb-3 text-center text-caption text-muted-foreground">
+              Showing {(currentPage - 1) * ORDERS_PER_PAGE + 1}–{(currentPage - 1) * ORDERS_PER_PAGE + orders.length} of {filtered.length}
+            </p>
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              label="Order pages"
+              onPageChange={(next) => {
+                setPage(next);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+            />
+          </div>
         </div>
       )}
     </div>
