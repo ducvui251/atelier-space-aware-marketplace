@@ -18,7 +18,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { apiFetch, ApiError } from "@/lib/client/api";
-import { useApiResource } from "@/lib/client/hooks";
+import { useApiResource, useAuth } from "@/lib/client/hooks";
+import { exhibitionsHomePath } from "@/lib/exhibitions-home";
 import { ArtworkMesh } from "@/components/spatial/ArtworkMesh";
 import {
   createSceneFromExhibition,
@@ -207,6 +208,7 @@ function IntensityField({ label, value, max, onChange }: { label: string; value:
 
 export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
   const router = useRouter();
+  const { currentUser } = useAuth();
   const [state, dispatch] = useReducer(editorReducer, undefined, () => createInitialEditorState());
   const [savedScene, setSavedScene] = useState(state.scene);
   const [loading, setLoading] = useState(true);
@@ -597,7 +599,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
 
   async function leaveEditor() {
     if (busy || (dirty && !(await saveScene()))) return;
-    router.push("/exhibitions/manage");
+    router.push(exhibitionsHomePath(currentUser?.role)); // an admin goes back to the admin dashboard
   }
 
   function handleGroundPointerDown(point: [number, number]) {

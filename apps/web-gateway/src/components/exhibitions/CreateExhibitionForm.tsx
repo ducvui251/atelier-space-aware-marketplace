@@ -2,6 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { useAuth } from "@/lib/client/hooks";
+import { exhibitionsHomePath } from "@/lib/exhibitions-home";
 import type { Exhibition, ExhibitionRoomTemplateId, ExhibitionSceneDocument } from "@atelier/contracts";
 import { EXHIBITION_BUILDER_ROOM_TEMPLATE_ID } from "@atelier/contracts";
 import { apiFetch, ApiError } from "@/lib/client/api";
@@ -26,6 +28,7 @@ export function CreateExhibitionForm({
   hideRoomStyle?: boolean;
 }) {
   const router = useRouter();
+  const { currentUser } = useAuth();
   const customMode = startMode === "custom";
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
@@ -121,7 +124,7 @@ export function CreateExhibitionForm({
         {error ? <p role="alert" className="text-body-sm text-destructive-foreground">{error}</p> : null}
         <div className="flex flex-wrap gap-3">
           <Button type="submit" disabled={busy || !title.trim() || !slug.trim()}>{busy ? "Creating…" : customMode ? "Create draft & open custom editor" : "Create draft & open room"}</Button>
-          <Button type="button" variant="outline" onClick={() => router.push("/exhibitions/manage")}>Cancel</Button>
+          <Button type="button" variant="outline" onClick={() => router.push(exhibitionsHomePath(currentUser?.role))}>Cancel</Button>
         </div>
       </div>
     </form>
