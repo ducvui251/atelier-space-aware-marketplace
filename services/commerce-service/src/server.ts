@@ -3,7 +3,7 @@ import { traced } from "@atelier/config/telemetry";
 import { createHash } from "node:crypto";
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import { createLogger } from "@atelier/config/logger";
-import { AccountUserIdsQuerySchema, AdminOrdersQuerySchema, OrderAddressUpdateRequestSchema, MAX_ANALYTICS_RANGE_DAYS, isRangeWithinDays, RevenueTrendQuerySchema, ArtistEarningsQuerySchema, ArtistTopArtworksQuerySchema, CartAddRequestSchema, CheckoutCancelRequestSchema, CheckoutConfirmRequestSchema, CheckoutRequestSchema, ConfirmReceivedRequestSchema, OrderReviewRequestSchema, ShipOrderRequestSchema, ShippingQuoteRequestSchema, StripeWebhookRelaySchema, parseBody, type Artwork } from "@atelier/contracts";
+import { AccountUserIdsQuerySchema, AdminOrdersQuerySchema, OrderAddressUpdateRequestSchema, MAX_ANALYTICS_RANGE_DAYS, isRangeWithinDays, RevenueTrendQuerySchema, TopSellersQuerySchema, ArtistEarningsQuerySchema, ArtistTopArtworksQuerySchema, CartAddRequestSchema, CheckoutCancelRequestSchema, CheckoutConfirmRequestSchema, CheckoutRequestSchema, ConfirmReceivedRequestSchema, OrderReviewRequestSchema, ShipOrderRequestSchema, ShippingQuoteRequestSchema, StripeWebhookRelaySchema, parseBody, type Artwork } from "@atelier/contracts";
 import { runOutboxPublisher } from "@atelier/events";
 import { verifyActor, type Actor } from "@atelier/config/principal";
 import { ping, transaction } from "@atelier/persistence";
@@ -15,7 +15,7 @@ import { sweepAbandonedCheckouts } from "./application/abandoned-checkouts.ts";
 import { health } from "./health.ts";
 import { addCartItem, listCart, removeCartItem } from "./infrastructure/cart-repository.ts";
 import { findStaleOpenCheckoutSessions, confirmCheckoutSession, findOpenCheckoutSessionByOrder, findOpenCheckoutSessionForBuyer, findPendingOrderArtworkIds, getCheckoutSession, getIdempotencyRecord, handleChargeRefunded, handlePaymentFailed, persistPendingCheckout, recordPaymentEvent, saveCheckoutSession, saveIdempotencyRecord } from "./infrastructure/commerce-repository.ts";
-import { CHECKOUT_WINDOW_MINUTES, getBuyerStats, getArtistEarnings, getArtistTopSellingArtworks, getArtworkOrderUsage, getCommerceStats, getRevenueTrend, listAllOrdersForAdmin, listOrders, listOrdersByIds } from "./infrastructure/order-repository.ts";
+import { CHECKOUT_WINDOW_MINUTES, getBuyerStats, getArtistEarnings, getArtistTopSellingArtworks, getArtworkOrderUsage, getCommerceStats, getRevenueTrend, getTopSellingArtworks, listAllOrdersForAdmin, listOrders, listOrdersByIds } from "./infrastructure/order-repository.ts";
 import { cancelOrderAsAdmin, deleteOrderAsAdmin, updateOrderAddress, type AdminOrderResult } from "./infrastructure/order-admin-repository.ts";
 import { confirmReceived, getOrderTrackingStatus, listArtistOrders, saveReview, shipOrder } from "./infrastructure/order-actions-repository.ts";
 import { closeCheckoutSession, createCheckoutSession, retrieveCheckoutSession, retrievePaymentIntent } from "./infrastructure/stripe-client.ts";
@@ -448,7 +448,7 @@ export const routes: Record<string, ServiceRouteHandler> = {
     await Promise.all(effects.map(effect => effect()));
     return writeServiceJson(response, 200, { received: true, ...(!isNew ? { duplicate: true } : {}) }, correlationId);
   },
-  "GET /v1/commerce/stats": async ({ response, correlationId }) => writeServiceJson(response, 200, await getCommerceStats(), correlationId),
+  "GET /v1/commerce/stats": async ({ url, response, correlationId }) => writeServiceJson(response, 200, await getCommerceStats({ outcomes: url.searchParams.get("outcomes") === "1" }), correlationId),
   "GET /v1/commerce/orders": async ({ url, response, correlationId }) => {
     const buyerId = url.searchParams.get("buyerId");
     if (!buyerId) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "buyerId is required", correlationId, field: "buyerId", retryable: false });
@@ -470,6 +470,14 @@ export const routes: Record<string, ServiceRouteHandler> = {
       return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: `from must be on or before to, within ${MAX_ANALYTICS_RANGE_DAYS} days`, correlationId, field: "from", retryable: false });
     }
     return writeServiceJson(response, 200, { series: await getRevenueTrend(parsed.data) }, correlationId);
+  },
+  "GET /v1/commerce/top-sellers": async ({ url, response, correlationId }) => {
+    const parsed = parseBody(TopSellersQuerySchema, Object.fromEntries(url.searchParams.entries()));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    if (!isRangeWithinDays(parsed.data.from, parsed.data.to, MAX_ANALYTICS_RANGE_DAYS)) {
+      return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: `from must be on or before to, within ${MAX_ANALYTICS_RANGE_DAYS} days`, correlationId, field: "from", retryable: false });
+    }
+    return writeServiceJson(response, 200, { items: await getTopSellingArtworks(parsed.data) }, correlationId);
   },
   "GET /v1/commerce/artist-earnings": async ({ url, response, correlationId }) => {
     const artistId = url.searchParams.get("artistId");

@@ -47,7 +47,7 @@ const routes: Record<string, ServiceRouteHandler> = {
     await saveSiteBanner(parsed.data);
     return writeServiceJson(response, 200, await getSiteBanner(), correlationId);
   },
-  "GET /v1/admin/stats": async ({ response, correlationId }) => writeServiceJson(response, 200, await getStats(), correlationId),
+  "GET /v1/admin/stats": async ({ url, response, correlationId }) => writeServiceJson(response, 200, await getStats({ analytics: url.searchParams.get("include") === "analytics" }), correlationId),
   "GET /v1/admin/complaints": async ({ response, correlationId }) => { const items = await listComplaints(); return writeServiceJson(response, 200, { items, total: items.length }, correlationId); },
   "GET /v1/admin/complaints/by-reporter": async ({ url, response, correlationId }) => {
     const parsed = parseBody(ComplaintsByReporterQuerySchema, Object.fromEntries(url.searchParams.entries()));

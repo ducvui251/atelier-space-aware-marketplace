@@ -143,17 +143,25 @@ export async function listPersistedArtworksByIds(ids: string[], options: { inclu
  * concurrent load that fetch could miss its 3s internal timeout, silently
  * settling as "rejected" and reporting 0 for every artwork status.
  */
-export async function countVerificationStatuses(): Promise<{ artists: Record<string, number>; artworks: Record<string, number> }> {
-  const [artworkRows, artistRows] = await Promise.all([
+export async function countVerificationStatuses(): Promise<{ artists: Record<string, number>; artworks: Record<string, number>; oldestPendingAt: { artworks: string | null; artists: string | null } }> {
+  // ISO text built in SQL: Postgres' own "+00" text reads as "Invalid Date" in a browser.
+  const iso = (column: string) => `to_char(min(${column}) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
+  const [artworkRows, artistRows, oldestArtwork, oldestArtist] = await Promise.all([
     query<{ verification_status: string; count: string }>(`select verification_status, count(*)::text as count from artist_artwork.artworks group by verification_status`),
     query<{ verification_status: string; count: string }>(`select verification_status, count(*)::text as count from artist_artwork.artist_profiles group by verification_status`),
+    query<{ oldest: string | null }>(`select ${iso("updated_at")} as oldest from artist_artwork.artworks where verification_status = 'pending'`),
+    query<{ oldest: string | null }>(`select ${iso("coalesce(resubmitted_at, created_at)")} as oldest from artist_artwork.artist_profiles where verification_status = 'pending'`),
   ]);
   const toCounts = (rows: { verification_status: string; count: string }[]) => {
     const counts: Record<string, number> = { pending: 0, verified: 0, rejected: 0 };
     for (const row of rows) counts[row.verification_status] = Number(row.count);
     return counts;
   };
-  return { artworks: toCounts(artworkRows), artists: toCounts(artistRows) };
+  return {
+    artworks: toCounts(artworkRows),
+    artists: toCounts(artistRows),
+    oldestPendingAt: { artworks: oldestArtwork[0]?.oldest ?? null, artists: oldestArtist[0]?.oldest ?? null },
+  };
 }
 
 /**

@@ -2,7 +2,8 @@ import type { PricingOverview, AdminNotification, AdminStats, Artist, Artwork, C
 import { requestService } from "../http-client";
 
 export function getVerificationQueue() { return requestService<{ artists: unknown[]; artworks: unknown[] }>("admin", "/v1/admin/verification-queue"); }
-export function getAdminStats() { return requestService<AdminStats>("admin", "/v1/admin/stats", { timeoutMs: 5000 }); }
+/** `analytics` adds the dashboard-only blocks (trend, top sellers, outcomes); the sidebar badges ask without it. */
+export function getAdminStats(analytics = false) { return requestService<AdminStats>("admin", `/v1/admin/stats${analytics ? "?include=analytics" : ""}`, { timeoutMs: 5000 }); }
 export function getComplaints() { return requestService<{ items: Complaint[]; total: number }>("admin", "/v1/admin/complaints"); }
 export function getComplaintsByReporter(reporterId: string) { return requestService<{ items: Complaint[] }>("admin", `/v1/admin/complaints/by-reporter?reporterId=${encodeURIComponent(reporterId)}`); }
 export function getComplaintDetail(id: string) { return requestService<Record<string, unknown>>("admin", `/v1/admin/complaints/${encodeURIComponent(id)}`, { timeoutMs: 8000 }); }

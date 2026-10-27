@@ -1,6 +1,7 @@
-import type { AdminNotification, Complaint } from "@atelier/contracts";
+import type { AdminNotification, AdminStats, Artwork, Complaint, TrendPoint } from "@atelier/contracts";
 import { query, type PoolClient } from "@atelier/persistence";
 import { requestInternalService } from "@atelier/config/service-client";
+import { rankTopSellers, splitTrend } from "../domain/dashboard-stats.ts";
 
 type ComplaintRow = { id: string; order_id: string | null; artwork_id: string | null; reporter_id: string; reason: string; status: Complaint["status"]; resolution_note: string | null };
 
@@ -178,13 +179,38 @@ export async function markOrderFeedFailed(input: { orderId: string; buyerId: str
  * excluded). Revenue no longer does: the card and the trend both come from
  * Commerce, so they share one definition and always agree.
  */
-/** Paid revenue per UTC day for the last `periodDays` days, every day present, from the same source as the revenue card. */
-async function getRevenueTrend(periodDays: number): Promise<{ period: "day"; from: string; to: string; timezone: "UTC"; currency: string; series: { period: string; amount: number }[] }> {
-  const day = (offset: number) => new Date(Date.now() - offset * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const from = day(periodDays - 1);
-  const to = day(0);
-  const { series } = await requestInternalService<{ series: { period: string; amount: number }[] }>("commerce", `/v1/commerce/revenue-trend?from=${from}&to=${to}&period=day`);
-  return { period: "day", from, to, timezone: "UTC", currency: "USD", series };
+const dayOffset = (offset: number) => new Date(Date.now() - offset * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+/** Paid revenue per UTC day for the last `periodDays` days and the `periodDays` before them, every day present, from the same source as the revenue card. */
+async function getRevenueTrend(periodDays: number): Promise<NonNullable<AdminStats["revenueTrend"]>> {
+  const from = dayOffset(periodDays - 1);
+  const to = dayOffset(0);
+  const { series } = await requestInternalService<{ series: TrendPoint[] }>("commerce", `/v1/commerce/revenue-trend?from=${dayOffset(periodDays * 2 - 1)}&to=${to}&period=day`);
+  const { previous, current } = splitTrend(series, periodDays);
+  return { period: "day", from, to, timezone: "UTC", currency: "USD", series: current, previousSeries: previous };
+}
+
+const TOP_SELLERS_STEP_TIMEOUT_MS = 2000;
+
+/** The best-selling artworks and artists (paid revenue) over the last `periodDays` days. */
+async function getTopSellers(periodDays: number): Promise<NonNullable<AdminStats["topSellers"]>> {
+  const from = dayOffset(periodDays - 1);
+  const to = dayOffset(0);
+  // Two calls in a row must finish inside the gateway's 5 s for this endpoint, so each gets 2 s: a slow chain becomes `topSellers: null`, not a failed dashboard.
+  const { items } = await requestInternalService<{ items: { artworkId: string; revenue: number; orders: number }[] }>("commerce", `/v1/commerce/top-sellers?from=${from}&to=${to}`, { timeoutMs: TOP_SELLERS_STEP_TIMEOUT_MS });
+  const found = items.length
+    ? await requestInternalService<{ items: Pick<Artwork, "id" | "title" | "artistId" | "artist">[] }>("artist-artwork", `/v1/artist-artwork/artworks?ids=${items.map((item) => item.artworkId).join(",")}&status=all`, { timeoutMs: TOP_SELLERS_STEP_TIMEOUT_MS })
+    : { items: [] };
+  const info = new Map(found.items.map((artwork) => [artwork.id, { title: artwork.title, artistId: artwork.artistId, artist: artwork.artist }]));
+  return { currency: "USD", from, to, ...rankTopSellers(items, info) };
+}
+
+/** Open complaints and when the oldest one was filed (ISO text, so a browser can read it). */
+async function getComplaintQueue(): Promise<{ pending: number; oldestAt: string | null }> {
+  const rows = await query<{ count: string; oldest: string | null }>(
+    `select count(*)::text as count, to_char(min(created_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as oldest from admin.complaints where status = 'open'`,
+  );
+  return { pending: Number(rows[0]?.count ?? 0), oldestAt: rows[0]?.oldest ?? null };
 }
 
 /**
@@ -258,27 +284,31 @@ export async function getAdminArtists(query_: { status?: string }) {
   return { items, total: items.length };
 }
 
-export async function getStats() {
+/** `analytics` is what only the dashboard page needs (trend, top sellers, outcomes); the sidebar's badge refresh asks without it. */
+export async function getStats(options: { analytics?: boolean } = {}): Promise<AdminStats> {
+  const analytics = options.analytics === true;
   const results = await Promise.allSettled([
-    requestInternalService<{ artists: Record<string, number>; artworks: Record<string, number> }>("artist-artwork", "/v1/artist-artwork/verification-counts"),
-    query<{ count: string }>(`select count(*)::text as count from admin.complaints where status = 'open'`),
-    requestInternalService<{ totalOrders: number; revenue: number; paidOrders: number; awaitingPayment: number; statusCounts: Record<string, number> }>("commerce", "/v1/commerce/stats"),
-    getRevenueTrend(30),
+    requestInternalService<{ artists: Record<string, number>; artworks: Record<string, number>; oldestPendingAt?: { artworks: string | null; artists: string | null } }>("artist-artwork", "/v1/artist-artwork/verification-counts"),
+    getComplaintQueue(),
+    requestInternalService<{ totalOrders: number; revenue: number; paidOrders: number; awaitingPayment: number; statusCounts: Record<string, number>; orderOutcomes?: AdminStats["orderOutcomes"] }>("commerce", analytics ? "/v1/commerce/stats?outcomes=1" : "/v1/commerce/stats"),
+    analytics ? getRevenueTrend(30) : Promise.resolve(null),
     getComplaintStatusCounts(),
+    analytics ? getTopSellers(30) : Promise.resolve(null),
   ]);
-  const [verificationResult, complaintsResult, commerceResult, revenueTrendResult, complaintStatusResult] = results;
+  const [verificationResult, complaintsResult, commerceResult, revenueTrendResult, complaintStatusResult, topSellersResult] = results;
   const emptyStatusCounts = { pending: 0, verified: 0, rejected: 0 };
   const verificationStatusCounts = verificationResult.status === "fulfilled" ? verificationResult.value : { artists: emptyStatusCounts, artworks: emptyStatusCounts };
-  const complaints = complaintsResult.status === "fulfilled" ? complaintsResult.value : [];
+  const complaintQueue = complaintsResult.status === "fulfilled" ? complaintsResult.value : { pending: 0, oldestAt: null };
   const commerceStats = commerceResult.status === "fulfilled" ? commerceResult.value : { totalOrders: 0, revenue: 0, paidOrders: 0, awaitingPayment: 0, statusCounts: {} as Record<string, number> };
   const revenueTrend = revenueTrendResult.status === "fulfilled" ? revenueTrendResult.value : null;
   // Same statuses the linked /admin/orders lists filter by, counted from the orders themselves (cancelled orders are not "work to do").
   const orderStatusCounts = Object.fromEntries(["pending", "paid", "completed"].map((status) => [status, commerceStats.statusCounts[status] ?? 0]));
   const complaintStatusCounts = complaintStatusResult.status === "fulfilled" ? complaintStatusResult.value : { open: 0, resolved: 0, rejected: 0 };
+  const oldest = verificationResult.status === "fulfilled" ? verificationResult.value.oldestPendingAt : undefined;
   return {
     pendingArtists: verificationStatusCounts.artists.pending ?? 0,
     pendingArtworks: verificationStatusCounts.artworks.pending ?? 0,
-    openComplaints: Number(complaints[0]?.count ?? 0),
+    openComplaints: complaintQueue.pending,
     totalOrders: commerceStats.totalOrders,
     revenue: commerceStats.revenue,
     paidOrders: commerceStats.paidOrders,
@@ -287,5 +317,14 @@ export async function getStats() {
     orderStatusCounts,
     verificationStatusCounts,
     complaintStatusCounts,
+    orderOutcomes: ("orderOutcomes" in commerceStats ? commerceStats.orderOutcomes : null) ?? null,
+    queues: verificationResult.status === "fulfilled"
+      ? {
+          artworks: { pending: verificationStatusCounts.artworks.pending ?? 0, oldestAt: oldest?.artworks ?? null },
+          artists: { pending: verificationStatusCounts.artists.pending ?? 0, oldestAt: oldest?.artists ?? null },
+          complaints: complaintQueue,
+        }
+      : null,
+    topSellers: topSellersResult.status === "fulfilled" ? topSellersResult.value : null,
   };
 }

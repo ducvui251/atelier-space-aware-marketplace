@@ -372,6 +372,13 @@ export const RevenueTrendQuerySchema = z.object({
   period: z.enum(["day", "week", "month"]).default("day"),
 });
 
+/** Admin dashboard Top sellers: best-selling artworks by paid revenue in a date range (capped at the 100 ids one artwork lookup accepts). */
+export const TopSellersQuerySchema = z.object({
+  from: z.string().date(),
+  to: z.string().date(),
+  limit: z.coerce.number().int().positive().max(100).default(100),
+});
+
 export const AdminOrdersQuerySchema = z.object({
   status: z.enum(["pending", "confirmed", "paid", "shipped", "completed", "cancelled"]).optional(),
   buyerId: z.string().uuid().optional(), // auth user id of the buyer
