@@ -18,7 +18,7 @@ import { findStaleOpenCheckoutSessions, confirmCheckoutSession, findOpenCheckout
 import { CHECKOUT_WINDOW_MINUTES, getBuyerStats, getArtistEarnings, getArtistTopSellingArtworks, getArtworkOrderUsage, getCommerceStats, getRevenueTrend, listAllOrdersForAdmin, listOrders, listOrdersByIds } from "./infrastructure/order-repository.ts";
 import { cancelOrderAsAdmin, deleteOrderAsAdmin, updateOrderAddress, type AdminOrderResult } from "./infrastructure/order-admin-repository.ts";
 import { confirmReceived, getOrderTrackingStatus, listArtistOrders, saveReview, shipOrder } from "./infrastructure/order-actions-repository.ts";
-import { createCheckoutSession, retrieveCheckoutSession, retrievePaymentIntent } from "./infrastructure/stripe-client.ts";
+import { closeCheckoutSession, createCheckoutSession, retrieveCheckoutSession, retrievePaymentIntent } from "./infrastructure/stripe-client.ts";
 import { getArtistOrigin } from "./infrastructure/shipping-repository.ts";
 import { resolveShippingRate } from "./domain/shipping-rate.ts";
 
@@ -609,6 +609,7 @@ export function startCommerceService() {
             return "unknown";
           }
         },
+        closeAtStripe: closeCheckoutSession,
         expire: handlePaymentFailed,
         release: releaseReservationsBestEffort,
         log: (level, message, meta) => logger[level](message, { correlationId, ...meta }),
@@ -627,5 +628,5 @@ export function startCommerceService() {
   setTimeout(runInventoryReconciliation, 1000);
   setInterval(runInventoryReconciliation, 30_000);
   setTimeout(runAbandonedCheckoutSweep, 15_000);
-  setInterval(runAbandonedCheckoutSweep, 5 * 60_000);
+  setInterval(runAbandonedCheckoutSweep, 60_000); // a minute, so an order is cancelled close to its 15-minute mark
 }

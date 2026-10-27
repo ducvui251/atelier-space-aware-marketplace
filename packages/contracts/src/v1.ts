@@ -153,6 +153,26 @@ export const AccountUpdateRequestSchema = z.object({
   phone: z.string().trim().optional(),
 });
 
+// A customer's saved delivery address (picked at checkout). Phone and the contact e-mail are the recipient's, not the login.
+export const MAX_ADDRESSES = 10;
+
+export const AddressInputSchema = z.object({
+  label: z.string().trim().max(40).optional(),
+  fullName: z.string().trim().min(1).max(120),
+  phone: z.string().trim().min(1).max(40),
+  contactEmail: z.string().trim().max(200).email().optional().or(z.literal("")),
+  address: z.string().trim().min(1).max(300),
+  city: z.string().trim().min(1).max(120),
+  state: z.string().trim().max(120).optional(),
+  postalCode: z.string().trim().min(1).max(30),
+  country: z.string().trim().length(2, "Use a 2-letter country code, e.g. US").toUpperCase(),
+  isDefault: z.boolean().optional(),
+});
+
+export const AddressUpdateSchema = AddressInputSchema.partial().refine((value) => Object.keys(value).length > 0, "At least one field is required");
+
+export const AddressSchema = AddressInputSchema.omit({ isDefault: true }).extend({ id: z.string().uuid(), isDefault: z.boolean() });
+
 // A line for the admin's notification bell, posted by the service where it happened (internal, best effort).
 export const AdminNotificationCreateSchema = z.object({
   type: z.string().trim().min(1).max(40),
@@ -1072,6 +1092,9 @@ export type ArtistProfileUpdateRequest = z.infer<typeof ArtistProfileUpdateReque
 export type ArtistResubmitRequest = z.infer<typeof ArtistResubmitRequestSchema>;
 export type ArtistSuspensionRequest = z.infer<typeof ArtistSuspensionRequestSchema>;
 export type AdminNotificationCreate = z.infer<typeof AdminNotificationCreateSchema>;
+export type AddressInput = z.infer<typeof AddressInputSchema>;
+export type AddressUpdate = z.infer<typeof AddressUpdateSchema>;
+export type Address = z.infer<typeof AddressSchema>;
 export type SignupRequest = z.infer<typeof SignupRequestSchema>;
 export type CollectionResponse = z.infer<typeof CollectionSchema>;
 export type EnsureArtistProfileRequest = z.infer<typeof EnsureArtistProfileRequestSchema>;

@@ -24,7 +24,7 @@ import { DateRangeFilter, DateRangeNote, dayRangeInstants, useDateRange } from "
 
 type AdminOrder = Order & { shipment: Shipment | null };
 
-const STATUS_OPTIONS = ["all", "pending", "confirmed", "paid", "shipped", "completed", "cancelled"] as const;
+const STATUS_OPTIONS = ["all", "pending", "confirmed", "paid", "completed", "cancelled"] as const; // shipping completes an order, so there is no separate shipped list
 const PAGE_SIZE = 25;
 
 function statusVariant(status: Order["status"]): "outline" | "warning" | "success" | "destructive" {

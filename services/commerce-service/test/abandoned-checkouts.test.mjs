@@ -3,12 +3,13 @@ import test from "node:test";
 import { sweepAbandonedCheckouts } from "../src/application/abandoned-checkouts.ts";
 
 function deps(overrides = {}) {
-  const calls = { expire: [], release: [], logs: [] };
+  const calls = { expire: [], release: [], logs: [], closed: [] };
   return {
     calls,
     deps: {
       findStale: async () => [],
       stripeStatus: async () => "unpaid",
+      closeAtStripe: async (id) => { calls.closed.push(id); return "closed"; },
       expire: async (orderIds) => { calls.expire.push(orderIds); return { reservationIds: [`r-${orderIds[0]}`] }; },
       release: async (ids) => { calls.release.push(ids); },
       log: (level, message) => calls.logs.push([level, message]),
@@ -62,4 +63,28 @@ test("asks for sessions older than the given number of minutes", async () => {
   const { deps: d } = deps({ findStale: async (minutes) => { asked = minutes; return []; } });
   await sweepAbandonedCheckouts(d, 35, "c");
   assert.equal(asked, 35);
+});
+
+test("closes the session at Stripe before cancelling the orders, so the buyer cannot pay it any more", async () => {
+  const order = [];
+  const { deps: d } = deps({
+    findStale: async () => [sessions[0]],
+    closeAtStripe: async (id) => { order.push(`close ${id}`); return "closed"; },
+    expire: async (orderIds) => { order.push(`expire ${orderIds[0]}`); return { reservationIds: [] }; },
+  });
+  await sweepAbandonedCheckouts(d, 15, "c");
+  assert.deepEqual(order, ["close s1", "expire o1"]);
+});
+
+test("a buyer who paid in the last moment keeps the order: Stripe refuses to close a completed session", async () => {
+  const { deps: d, calls } = deps({ findStale: async () => [sessions[0]], closeAtStripe: async () => "paid" });
+  assert.deepEqual(await sweepAbandonedCheckouts(d, 15, "c"), { expired: 0, skipped: 1 });
+  assert.deepEqual(calls.expire, []);
+  assert.deepEqual(calls.logs, [["warn", "checkout paid at Stripe but still open locally, needs confirmation"]]);
+});
+
+test("when Stripe cannot be asked to close the session the orders stay (never cancel what might still be paid)", async () => {
+  const { deps: d, calls } = deps({ findStale: async () => [sessions[0]], closeAtStripe: async () => "unknown" });
+  assert.deepEqual(await sweepAbandonedCheckouts(d, 15, "c"), { expired: 0, skipped: 1 });
+  assert.deepEqual(calls.expire, []);
 });

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { AccountForm } from "@/components/account/AccountForm";
+import { AddressBook } from "@/components/account/AddressBook";
 
 export const metadata: Metadata = {
   title: "Account",
@@ -13,6 +14,7 @@ export default function AccountPage() {
     <PageContainer className="py-16">
       <RequireRole role={["buyer", "artist", "admin"]}>
         <AccountForm />
+        <AddressBook />
       </RequireRole>
     </PageContainer>
   );

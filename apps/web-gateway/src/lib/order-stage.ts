@@ -19,7 +19,7 @@ export function stageOf(o: Pick<Order, "status"> & { paymentStatus: string | nul
   if (o.paymentStatus === "refunded") return "refunded";
   if (o.status === "cancelled") return "cancelled";
   if (o.status === "paid") return "toShip";
-  if (o.status === "shipped") return "shipped";
+  if (o.status === "shipped") return "completed"; // shipping completes an order; rows still in the old status read the same
   if (o.status === "completed") return "completed";
   return o.paymentStatus === "success" ? "pendingPayment" : "unpaid";
 }
@@ -29,16 +29,17 @@ export const BUYER_STATUS: Record<Order["status"], { label: string; variant: "wa
   pending: { label: "Awaiting payment", variant: "warning" },
   confirmed: { label: "Awaiting payment", variant: "warning" },
   paid: { label: "To ship", variant: "warning" },
-  shipped: { label: "Shipped", variant: "accent" },
+  shipped: { label: "Completed", variant: "success" }, // shipping completes an order; rows still in the old status read the same
   completed: { label: "Completed", variant: "success" },
   cancelled: { label: "Cancelled", variant: "neutral" },
 };
 
-export type OrderFilter = "all" | "awaiting" | "toShip" | "shipped" | "completed" | "cancelled" | "reported";
+export type OrderFilter = "all" | "awaiting" | "toShip" | "completed" | "cancelled" | "reported";
 
 export function orderFilterOf(status: Order["status"]): Exclude<OrderFilter, "all" | "reported"> {
   if (status === "pending" || status === "confirmed") return "awaiting";
-  return status === "paid" ? "toShip" : status;
+  if (status === "paid") return "toShip";
+  return status === "shipped" ? "completed" : status;
 }
 
 export function filterBuyerOrders<T extends { id: string; status: Order["status"] }>(
@@ -55,7 +56,7 @@ export function buyerOrderCounts<T extends { id: string; status: Order["status"]
   orders: T[],
   reportedOrderIds: ReadonlySet<string>,
 ): Record<OrderFilter, number> {
-  const counts: Record<OrderFilter, number> = { all: 0, awaiting: 0, toShip: 0, shipped: 0, completed: 0, cancelled: 0, reported: 0 };
+  const counts: Record<OrderFilter, number> = { all: 0, awaiting: 0, toShip: 0, completed: 0, cancelled: 0, reported: 0 };
   for (const f of Object.keys(counts) as OrderFilter[]) counts[f] = filterBuyerOrders(orders, f, reportedOrderIds).length;
   return counts;
 }
@@ -71,7 +72,7 @@ export function dedupeBuyerOrders<T extends { id: string; artworkId: string; buy
 }
 
 /** Mirrors CHECKOUT_WINDOW_MINUTES in the commerce service: an unpaid order older than this can no longer be paid. */
-export const UNPAID_ORDER_WINDOW_MINUTES = 35;
+export const UNPAID_ORDER_WINDOW_MINUTES = 15;
 
 /**
  * An order that was never paid and is older than the checkout window is dead (the buyer abandoned it), so it is
@@ -84,4 +85,21 @@ export function treatExpiredAsCancelled<T extends { status: string; createdAt: s
     const created = Date.parse(o.createdAt);
     return Number.isNaN(created) || now - created <= UNPAID_ORDER_WINDOW_MINUTES * 60_000 ? o : { ...o, status: "cancelled" };
   });
+}
+
+/** What the buyer can still do with an order, by status. Shipping completes an order, so review and report open at once. */
+export function buyerOrderActions(status: Order["status"], reportOpen: boolean): { continueCheckout: boolean; review: boolean; report: boolean } {
+  const done = status === "completed" || status === "shipped";
+  return { continueCheckout: status === "pending", review: done, report: done && !reportOpen };
+}
+
+/**
+ * What the buyer's Orders page shows: an awaiting-payment order older than the 15-minute hold is already cancelled (its
+ * artwork is free again), and repeated checkout attempts collapse to the newest. Paid, shipped and completed orders stay.
+ */
+export function normalizeBuyerOrders<T extends { id: string; artworkId: string; buyerId: string; status: Order["status"]; createdAt: string }>(orders: T[], now: number = Date.now()): T[] {
+  const paidLike = new Set<Order["status"]>(["paid", "shipped", "completed"]);
+  const aged = treatExpiredAsCancelled(orders.map((o) => ({ ...o, paymentStatus: paidLike.has(o.status) ? "success" : null })), now);
+  const statusById = new Map(aged.map((o) => [o.id, o.status]));
+  return dedupeBuyerOrders(orders.map((o) => ({ ...o, status: (statusById.get(o.id) ?? o.status) as Order["status"] })));
 }

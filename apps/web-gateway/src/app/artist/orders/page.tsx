@@ -140,7 +140,7 @@ function ArtistOrdersView() {
 
       <div className="mt-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div role="tablist" className="flex flex-wrap gap-2">
-          {(["all", "toShip", "shipped", "completed", "unpaid", "cancelled"] as const).map((t) => (
+          {(["all", "toShip", "completed", "unpaid", "cancelled"] as const).map((t) => (
             <button
               key={t}
               type="button"

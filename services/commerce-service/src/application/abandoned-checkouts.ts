@@ -2,6 +2,11 @@ export interface SweepDeps {
   findStale: (olderThanMinutes: number) => Promise<{ stripeSessionId: string; orderIds: string[] }[]>;
   /** What Stripe says about the session; "unknown" when it cannot be asked. */
   stripeStatus: (stripeSessionId: string) => Promise<"paid" | "unpaid" | "unknown">;
+  /**
+   * Ends the Stripe session so it can no longer be paid: Stripe keeps a session open for 30 minutes at least, but an
+   * order is only held for 15. "paid" means the buyer completed it in the meantime; "unknown" means Stripe could not be asked.
+   */
+  closeAtStripe: (stripeSessionId: string) => Promise<"closed" | "paid" | "unknown">;
   /** The same transition the Stripe expiry webhook performs (cancel orders, fail payments, close the session). */
   expire: (orderIds: string[], correlationId: string) => Promise<{ reservationIds: string[] } | null>;
   release: (reservationIds: string[], correlationId: string) => Promise<void>;
@@ -24,6 +29,12 @@ export async function sweepAbandonedCheckouts(deps: SweepDeps, olderThanMinutes:
       if (status !== "unpaid") {
         skipped += 1;
         if (status === "paid") paidButOpen.push(...session.orderIds);
+        continue;
+      }
+      const closed = await deps.closeAtStripe(session.stripeSessionId);
+      if (closed !== "closed") {
+        skipped += 1;
+        if (closed === "paid") paidButOpen.push(...session.orderIds);
         continue;
       }
       const result = await deps.expire(session.orderIds, correlationId);

@@ -1,10 +1,11 @@
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import { verifyPrincipal } from "@atelier/config/principal";
-import { AccountNamesQuerySchema, AccountNamesResponseSchema, AccountSyncRequestSchema, AccountUpdateRequestSchema, AccountUserIdsQuerySchema, AdminUsersQuerySchema, ReactivateUserRequestSchema, SuspendUserRequestSchema, SuspensionReportRequestSchema, parseBody } from "@atelier/contracts";
+import { AddressInputSchema, AddressUpdateSchema, MAX_ADDRESSES, AccountNamesQuerySchema, AccountNamesResponseSchema, AccountSyncRequestSchema, AccountUpdateRequestSchema, AccountUserIdsQuerySchema, AdminUsersQuerySchema, ReactivateUserRequestSchema, SuspendUserRequestSchema, SuspensionReportRequestSchema, parseBody } from "@atelier/contracts";
 import { notifyAdmin } from "@atelier/config/admin-notify";
 import { ping } from "@atelier/persistence";
 import { health } from "./health.ts";
 import { findByAuthUserId, findNames, syncAuthUser, updateProfile } from "./infrastructure/account-repository.ts";
+import { createAddress, deleteAddress, listAddresses, updateAddress, type AddressError } from "./infrastructure/address-repository.ts";
 import { fileSuspensionReport, getReportStatus, listSuspensionReports, type ReportError } from "./infrastructure/suspension-report-repository.ts";
 import { findUserById, findUsersByAuthIds, findUsersByIds, listAdminActions, listUsers, setSuspension, type SuspensionError } from "./infrastructure/user-admin-repository.ts";
 
@@ -32,6 +33,12 @@ const REPORT_ERRORS: Record<ReportError, { status: number; code: string; message
   NOT_ARTIST: { status: 403, code: "NOT_ARTIST", message: "Only an artist account can file a report" },
   TOO_SOON: { status: 429, code: "TOO_SOON", message: "You can file one report every 24 hours" },
 };
+
+function addressError(response: Parameters<ServiceRouteHandler>[0]["response"], correlationId: string, error: AddressError) {
+  return error === "TOO_MANY"
+    ? writeServiceError(response, 409, { code: "TOO_MANY_ADDRESSES", message: `You can save up to ${MAX_ADDRESSES} addresses. Delete one first.`, correlationId, retryable: false })
+    : writeServiceError(response, 404, { code: "NOT_FOUND", message: "Address not found", correlationId, retryable: false });
+}
 
 const routes: Record<string, ServiceRouteHandler> = {
   "GET /v1/account/me": async ({ request, response, correlationId }) => {
@@ -62,6 +69,33 @@ const routes: Record<string, ServiceRouteHandler> = {
     const status = await getReportStatus(authUserId);
     if (!status) return writeServiceError(response, 404, { code: "NOT_FOUND", message: "Account not found", correlationId, retryable: false });
     return writeServiceJson(response, 200, status, correlationId);
+  },
+  "GET /v1/account/me/addresses": async ({ request, response, correlationId }) => {
+    const authUserId = requirePrincipal(request);
+    if (!authUserId) return writeServiceError(response, 401, { code: "UNAUTHORIZED", message: "A valid signed principal is required", correlationId, retryable: false });
+    return writeServiceJson(response, 200, { items: await listAddresses(authUserId) }, correlationId);
+  },
+  "POST /v1/account/me/addresses": async ({ request, response, correlationId }) => {
+    const authUserId = requirePrincipal(request);
+    if (!authUserId) return writeServiceError(response, 401, { code: "UNAUTHORIZED", message: "A valid signed principal is required", correlationId, retryable: false });
+    const parsed = parseBody(AddressInputSchema, await readJson(request));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    const result = await createAddress(authUserId, parsed.data);
+    return "error" in result ? addressError(response, correlationId, result.error) : writeServiceJson(response, 201, result, correlationId);
+  },
+  "PATCH /v1/account/me/addresses/:id": async ({ request, url, response, correlationId }) => {
+    const authUserId = requirePrincipal(request);
+    if (!authUserId) return writeServiceError(response, 401, { code: "UNAUTHORIZED", message: "A valid signed principal is required", correlationId, retryable: false });
+    const parsed = parseBody(AddressUpdateSchema, await readJson(request));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    const result = await updateAddress(authUserId, url.pathname.split("/")[5] ?? "", parsed.data);
+    return "error" in result ? addressError(response, correlationId, result.error) : writeServiceJson(response, 200, result, correlationId);
+  },
+  "DELETE /v1/account/me/addresses/:id": async ({ request, url, response, correlationId }) => {
+    const authUserId = requirePrincipal(request);
+    if (!authUserId) return writeServiceError(response, 401, { code: "UNAUTHORIZED", message: "A valid signed principal is required", correlationId, retryable: false });
+    const result = await deleteAddress(authUserId, url.pathname.split("/")[5] ?? "");
+    return "error" in result ? addressError(response, correlationId, result.error) : writeServiceJson(response, 200, result, correlationId);
   },
   "POST /v1/account/users/sync": async ({ request, response, correlationId }) => {
     const parsed = parseBody(AccountSyncRequestSchema, await readJson(request));
