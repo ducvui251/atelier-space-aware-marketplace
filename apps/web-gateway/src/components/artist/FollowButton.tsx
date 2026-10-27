@@ -6,6 +6,7 @@ import { Heart, HeartHandshake } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAppState } from "@/lib/client/hooks";
 import { loginHref } from "@/lib/utils";
+import { isOwnArtistProfile } from "@/lib/follow";
 
 export function FollowButton({ artistId }: { artistId: string }) {
   const router = useRouter();
@@ -29,6 +30,8 @@ export function FollowButton({ artistId }: { artistId: string }) {
       setBusy(false);
     }
   }
+
+  if (isOwnArtistProfile(currentUser, artistId)) return null;
 
   return (
     <Button

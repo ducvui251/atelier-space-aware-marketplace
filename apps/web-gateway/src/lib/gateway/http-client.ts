@@ -6,17 +6,21 @@ export class ServiceClientError extends Error {
   readonly service: ServiceName;
   readonly status: number;
   readonly correlationId: string;
+  /** The service's JSON error body, for the rare caller that needs a field beyond the message (e.g. `nextReportAt`). */
+  readonly body?: Record<string, unknown>;
   constructor(
     message: string,
     service: ServiceName,
     status: number,
     correlationId: string,
+    body?: Record<string, unknown>,
   ) {
     super(message);
     this.name = "ServiceClientError";
     this.service = service;
     this.status = status;
     this.correlationId = correlationId;
+    this.body = body;
   }
 }
 
@@ -55,7 +59,7 @@ export async function requestService<T>(service: ServiceName, path: string, opti
     const body = await response.json().catch(() => null);
     if (!response.ok) {
       const message = typeof body?.error === "string" ? body.error : `Service request failed with status ${response.status}`;
-      throw new ServiceClientError(message, service, response.status, response.headers.get("x-correlation-id") ?? correlationId);
+      throw new ServiceClientError(message, service, response.status, response.headers.get("x-correlation-id") ?? correlationId, body && typeof body === "object" ? body : undefined);
     }
     return body as T;
   } catch (error) {

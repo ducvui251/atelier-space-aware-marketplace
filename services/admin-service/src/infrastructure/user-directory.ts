@@ -1,5 +1,5 @@
 import type { AccountUserLookup, AdminUserListQuery } from "@atelier/contracts";
-import { requestInternalService } from "@atelier/config/service-client";
+import { InternalServiceError, requestInternalService } from "@atelier/config/service-client";
 
 /** One row of the admin Users list. `id` is the internal account id; the detail page and the actions address a user by it. */
 export type UserRow = {
@@ -10,6 +10,8 @@ export type UserRow = {
   role: "buyer" | "artist";
   createdAt: string;
   suspendedAt?: string;
+  /** Latest report the artist filed during the current suspension. */
+  reportedAt?: string;
   /** `suspended` wins over everything; else `active` (customers) or the artist's verification status. */
   status: string;
   orderCount?: number;
@@ -56,6 +58,7 @@ export function mergeArtistRows(artists: ArtistLite[], accounts: AccountUserLook
       role: "artist",
       createdAt: account.createdAt,
       ...(account.suspendedAt ? { suspendedAt: account.suspendedAt } : {}),
+      ...(account.reportedAt ? { reportedAt: account.reportedAt } : {}),
       status,
       artistId: artist.id,
       verificationStatus: artist.verificationStatus,
@@ -123,13 +126,15 @@ async function section<T>(name: string, unavailable: string[], load: () => Promi
 }
 
 export async function buildUserDetail(id: string, loadComplaints: (reporterAuthId: string) => Promise<unknown[]>) {
-  const found = await requestInternalService<{ user: AccountUserLookup; actions: unknown[] }>("account", `/v1/account/users/${encodeURIComponent(id)}`);
+  const found = await requestInternalService<{ user: AccountUserLookup; actions: unknown[]; reports: unknown[] }>("account", `/v1/account/users/${encodeURIComponent(id)}`);
   const { user } = found;
   const unavailable: string[] = [];
   const complaints = await section("complaints", unavailable, () => loadComplaints(user.authUserId));
 
   if (user.role === "artist") {
-    const artist = await section("artist", unavailable, () => requestInternalService<{ id: string; displayName: string; verificationStatus: string; location?: string; nationality?: string; bio?: string; imageUrl?: string; verificationNote?: string }>("artist-artwork", `/v1/artist-artwork/artists/by-user/${encodeURIComponent(user.id)}`));
+    const artist = await section("artist", unavailable, () => requestInternalService<{ id: string; displayName: string; verificationStatus: string; location?: string; nationality?: string; bio?: string; imageUrl?: string; verificationNote?: string; suspended?: boolean }>("artist-artwork", `/v1/artist-artwork/artists/by-user/${encodeURIComponent(user.id)}`));
+    // Self-heal: the mirror on the artist profile should always follow the account (a failed sync is repaired when the admin looks).
+    if (artist && Boolean(artist.suspended) !== Boolean(user.suspendedAt) && (await syncArtistSuspension(user.id, Boolean(user.suspendedAt))) === "ok") artist.suspended = Boolean(user.suspendedAt) || undefined;
     const artistId = artist?.id;
     const [artworks, orders, earnings] = artistId
       ? await Promise.all([
@@ -148,10 +153,29 @@ export async function buildUserDetail(id: string, loadComplaints: (reporterAuthI
   return { ...found, orders, stats, complaints, unavailable };
 }
 
+/**
+ * Mirrors an account's suspension onto its artist profile (the artist service hides a suspended artist's work from the
+ * public listings). The lock itself already happened, so a failure never throws: it retries once and reports "failed".
+ */
+export async function syncArtistSuspension(userId: string, suspended: boolean, request: typeof requestInternalService = requestInternalService): Promise<"ok" | "no-profile" | "failed"> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      await request("artist-artwork", `/v1/artist-artwork/artists/by-user/${encodeURIComponent(userId)}/suspension`, { method: "PATCH", body: { suspended } });
+      return "ok";
+    } catch (error) {
+      if (error instanceof InternalServiceError && error.status === 404) return "no-profile"; // a customer has no artist profile
+    }
+  }
+  return "failed";
+}
+
 /** Suspend (`reason` set) or reactivate (`reason` null) through the account service, which owns the flag and the history. */
 export async function changeSuspension(id: string, actorAuthUserId: string, reason: string | null) {
-  return requestInternalService<{ user: AccountUserLookup }>("account", `/v1/account/users/${encodeURIComponent(id)}/${reason === null ? "reactivate" : "suspend"}`, {
+  const result = await requestInternalService<{ user: AccountUserLookup }>("account", `/v1/account/users/${encodeURIComponent(id)}/${reason === null ? "reactivate" : "suspend"}`, {
     method: "POST",
     body: reason === null ? { actorAuthUserId } : { actorAuthUserId, reason },
   });
+  // Derived from the resulting account state, so repeating a lock/unlock also repairs a mirror that failed earlier.
+  const mirrored = await syncArtistSuspension(id, Boolean(result.user.suspendedAt));
+  return mirrored === "failed" ? { ...result, warning: "The account was updated, but the artist's artworks could not be hidden or restored just now. Lock and unlock again to retry." } : result;
 }

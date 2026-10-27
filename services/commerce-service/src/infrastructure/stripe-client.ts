@@ -71,6 +71,22 @@ export async function createCheckoutSession(input: {
   });
 }
 
+/** Ends an open session so it can no longer be paid. A session that is already complete cannot be expired: that is "paid". */
+export async function closeCheckoutSession(sessionId: string): Promise<"closed" | "paid" | "unknown"> {
+  try {
+    await getClient().checkout.sessions.expire(sessionId);
+    return "closed";
+  } catch {
+    try {
+      const session = await getClient().checkout.sessions.retrieve(sessionId);
+      if (session.payment_status === "paid") return "paid";
+      return session.status === "expired" ? "closed" : "unknown";
+    } catch {
+      return "unknown";
+    }
+  }
+}
+
 export async function retrieveCheckoutSession(sessionId: string): Promise<Stripe.Checkout.Session> {
   return getClient().checkout.sessions.retrieve(sessionId);
 }

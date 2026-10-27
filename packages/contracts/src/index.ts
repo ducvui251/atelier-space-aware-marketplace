@@ -62,6 +62,11 @@ export interface Artist {
   imageUrl: string;
   portfolioUrl?: string;
   verificationNote?: string;
+  /** What the artist wrote when sending a rejected profile back; cleared by the next review. */
+  resubmissionMessage?: string;
+  resubmittedAt?: string;
+  /** Set (true) while the owner's account is suspended: the work is hidden from public listings. */
+  suspended?: boolean;
   reviewedBy?: string;
   reviewedAt?: string;
   originPostalCode?: string;
@@ -342,8 +347,8 @@ export interface ArtistAudience {
 }
 
 export interface ArtworkSaveCount { artworkId: string; saves: number; }
-export interface ArtworkViewCount { artworkId: string; views: number; }
-export interface ArtistArtworkViews { artistId: string; from: string; to: string; items: ArtworkViewCount[]; totalViews: number; }
+export interface ArtworkViewCount { artworkId: string; views: number; lastViewedAt?: string; }
+export interface ArtistArtworkViews { artistId: string; from: string; to: string; items: ArtworkViewCount[]; totalViews: number; viewedArtworks: number; }
 
 /**
  * Top-selling artwork (§4.7's Artwork performance metric). "Sold" is

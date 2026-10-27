@@ -71,7 +71,7 @@ export async function listArtistOrders(artistId: string, paymentFilter?: "receiv
 export async function shipOrder(orderId: string, artistId: string, correlationId: string): Promise<Shipment | null> {
   const orders = await query<{ id: string; artwork_id: string; shipping_address: Order["shippingAddress"] }>(
     `select o.id::text, o.artwork_id::text, o.shipping_address from commerce.orders o
-     where o.id::text = $1 and o.status in ('paid', 'shipped')
+     where o.id::text = $1 and o.status in ('paid', 'shipped', 'completed')
        and exists (select 1 from commerce.payments p where p.order_id=o.id and p.status='success')
        and not exists (select 1 from commerce.checkout_sessions cs where cs.order_ids ? o.id::text
          and (cs.status <> 'completed' or cs.inventory_synced_at is null))`, [orderId],
@@ -83,6 +83,17 @@ export async function shipOrder(orderId: string, artistId: string, correlationId
     `/v1/artist-artwork/artworks/${encodeURIComponent(orders[0].artwork_id)}`,
   ).catch(() => null);
   if (!artwork || artwork.artistId !== artistId) return null;
+
+  // Already shipped (a double click, a retry, an order completed by shipping): hand back the shipment we made. Shipping
+  // twice must not buy a second label or change the tracking number the buyer was shown.
+  const existing = await query<{ id: string; carrier: string | null; tracking_number: string | null; tracking_url: string | null; label_url: string | null; status: Shipment["status"] }>(
+    `select id::text, carrier, tracking_number, tracking_url, label_url, status from commerce.shipments where order_id = $1::uuid`,
+    [orderId],
+  );
+  if (existing[0]) {
+    const found = existing[0];
+    return { id: found.id, orderId, carrier: found.carrier ?? undefined, trackingNumber: found.tracking_number ?? undefined, trackingUrl: found.tracking_url ?? undefined, labelUrl: found.label_url ?? undefined, status: found.status } as Shipment;
+  }
 
   const address = orders[0].shipping_address;
   const origin = await getArtistOrigin(artistId);
@@ -100,7 +111,8 @@ export async function shipOrder(orderId: string, artistId: string, correlationId
       [orderId, waybill.carrier, waybill.trackingNumber, waybill.trackingUrl ?? null, waybill.labelUrl ?? null],
     );
     if (!shipment.rows[0]) return null;
-    await client.query(`update commerce.orders set status = 'shipped', updated_at = now() where id::text = $1`, [orderId]);
+    // Shipping completes the order: there is no "mark as received" step any more (the buyer can review and report straight away).
+    await client.query(`update commerce.orders set status = 'completed', updated_at = now() where id::text = $1`, [orderId]);
     // Re-shipping (updated tracking info) legitimately re-emits — Admin's
     // update is a plain overwrite, so a repeat event is harmless.
     await writeOutboxEvent(client, SCHEMA, {

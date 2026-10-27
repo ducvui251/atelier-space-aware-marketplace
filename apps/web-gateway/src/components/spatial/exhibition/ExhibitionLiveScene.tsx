@@ -9,7 +9,7 @@ import { ROOM_DEPTH, ROOM_WIDTH, RoomEnvironment } from "../RoomEnvironment";
 import { ArtworkMesh } from "../ArtworkMesh";
 import { Player } from "./Player";
 import { ViewerInputController } from "./ViewerInputController";
-import { availabilityLabel, canSelectWork, initialYaw, resolveWalkTarget, walkBoundsFromSurfaces, type WalkRequest } from "./viewer-input";
+import { availabilityLabel, canSelectWork, initialYaw, resolveWalkTarget, surfaceWalls, walkBoundsFromSurfaces, type WalkRequest } from "./viewer-input";
 import { GuidedTourCamera } from "./GuidedTourCamera";
 import { collisionWallsForDoors } from "../door-geometry";
 import { getExhibitionRoomOption } from "../../exhibitions/exhibition-room-options";
@@ -123,11 +123,14 @@ export function ExhibitionLiveScene({
     minZ: -(resolvedRoomDepth / 2 - VIEWER_RADIUS),
     maxZ: resolvedRoomDepth / 2 - VIEWER_RADIUS,
   }, [resolvedRoomDepth, resolvedRoomWidth, roomTemplateId]);
+  // A pre-made model's walls are not scene walls; its wall faces block the visitor on the first level, where the model sits.
+  const modelWalls = useMemo(() => { const room = getExhibitionRoomOption(roomTemplateId); return room?.modelFile ? surfaceWalls(room.placementSurfaces) : []; }, [roomTemplateId]);
+  const onModelLevel = !scene || visitorLevelId === scene.levels[0]?.id;
   const limits = useMemo(() => ({
     bounds: walkBounds,
     radius: VIEWER_RADIUS,
-    walls: (collisionWalls ?? []).map((wall) => ({ start: wall.start, end: wall.end, thickness: wall.thickness })),
-  }), [collisionWalls, walkBounds]);
+    walls: [...(collisionWalls ?? []).map((wall) => ({ start: wall.start, end: wall.end, thickness: wall.thickness })), ...onModelLevel ? modelWalls : []],
+  }), [collisionWalls, walkBounds, modelWalls, onModelLevel]);
 
   const { camera: sceneCamera } = useThree();
   useEffect(() => {
@@ -163,7 +166,7 @@ export function ExhibitionLiveScene({
 
       <GuidedTourCamera target={cameraTarget} elevation={levelElevation} onArrive={workTarget ? () => { setWorkTarget(null); workTarget.onArrive?.(); } : undefined} />
 
-      <Player scene={scene} onLevelChange={setVisitorLevelId} spawn={viewerSpawn} paused={!ready || paused || Boolean(cameraTarget)} elevation={levelElevation} roomWidth={resolvedRoomWidth} roomDepth={resolvedRoomDepth} wallSegments={visitorWalls} doors={visitorDoors} openDoorIds={openDoorIds} walk={walk} firstFrameYaw={firstFrameYaw} bounds={walkBounds} />
+      <Player scene={scene} onLevelChange={setVisitorLevelId} spawn={viewerSpawn} paused={!ready || paused || Boolean(cameraTarget)} elevation={levelElevation} roomWidth={resolvedRoomWidth} roomDepth={resolvedRoomDepth} wallSegments={visitorWalls} doors={visitorDoors} openDoorIds={openDoorIds} modelWalls={modelWalls} walk={walk} firstFrameYaw={firstFrameYaw} bounds={walkBounds} />
       <ViewerInputController enabled={ready && !paused && !cameraTarget && !immersive} elevation={visitorElevation} walk={walk} limits={limits} />
 
       <RoomEnvironment

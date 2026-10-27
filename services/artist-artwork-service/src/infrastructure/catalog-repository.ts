@@ -22,6 +22,7 @@ type ArtistRow = {
   id: string; user_id: string | null; display_name: string; location: string | null; nationality: string | null;
   bio: string | null; verification_status: Artist["verificationStatus"]; image_url: string | null; portfolio_url: string | null;
   verification_note: string | null; reviewed_by: string | null; reviewed_at: string | null;
+  resubmission_message: string | null; resubmitted_at: string | null; suspended: boolean;
   origin_postal_code: string | null; origin_country: string | null; origin_phone: string | null; origin_email: string | null; origin_state: string | null;
 };
 
@@ -67,6 +68,9 @@ function mapArtist(row: ArtistRow): Artist {
     location: row.location ?? "", nationality: row.nationality ?? "", bio: row.bio ?? "",
     verificationStatus: row.verification_status, imageUrl: row.image_url ?? "", ...(row.portfolio_url ? { portfolioUrl: row.portfolio_url } : {}),
     ...(row.verification_note ? { verificationNote: row.verification_note } : {}),
+    ...(row.resubmission_message ? { resubmissionMessage: row.resubmission_message } : {}),
+    ...(row.resubmitted_at ? { resubmittedAt: row.resubmitted_at } : {}),
+    ...(row.suspended ? { suspended: true } : {}),
     ...(row.reviewed_by ? { reviewedBy: row.reviewed_by } : {}),
     ...(row.reviewed_at ? { reviewedAt: row.reviewed_at } : {}),
     ...(row.origin_postal_code ? { originPostalCode: row.origin_postal_code } : {}),
@@ -87,8 +91,47 @@ function mapArtist(row: ArtistRow): Artist {
  * listPersistedArtistArtworks below instead.
  */
 export async function listPersistedArtworks(options: { includeAllStatuses?: boolean } = {}): Promise<Artwork[]> {
-  const where = options.includeAllStatuses ? "" : "where a.verification_status = 'verified'";
-  return (await query<ArtworkRow>(`${artworkSql} ${where}`)).map(mapArtwork);
+  return (await query<ArtworkRow>(`${artworkSql} ${publicArtworkWhere(options)}`)).map(mapArtwork);
+}
+
+/** Public listings: verified work of artists who are not suspended. The admin view (all statuses) sees everything. */
+export function publicArtworkWhere(options: { includeAllStatuses?: boolean }): string {
+  return options.includeAllStatuses ? "" : "where a.verification_status = 'verified' and not ap.suspended";
+}
+
+/** Public artist list: verified artists who are not suspended. */
+export function publicArtistWhere(options: { includeAllStatuses?: boolean }): string {
+  return options.includeAllStatuses ? "" : "where verification_status = 'verified' and not suspended";
+}
+
+/**
+ * Hard delete for the admin. A pending or committed reservation means the artwork is being bought or was sold, so it is
+ * refused; finished (released / expired) reservations are removed first because their foreign key would block the delete.
+ * Images and tags go with the artwork (cascade).
+ */
+export async function deletePersistedArtwork(id: string): Promise<"deleted" | "not-found" | "reserved"> {
+  return transaction(async (client) => {
+    const found = await query<{ id: string }>(`select id::text from artist_artwork.artworks where id::text = $1 for update`, [id], client);
+    if (!found[0]) return "not-found" as const;
+    const live = await query<{ n: string }>(`select count(*)::text as n from artist_artwork.inventory_reservations where artwork_id::text = $1 and status in ('pending', 'committed')`, [id], client);
+    if (Number(live[0]?.n ?? 0) > 0) return "reserved" as const;
+    await query(`delete from artist_artwork.inventory_reservations where artwork_id::text = $1`, [id], client);
+    await query(`delete from artist_artwork.artworks where id::text = $1`, [id], client);
+    return "deleted" as const;
+  });
+}
+
+/** Mirrors an account suspension onto the artist profile owned by that account. Idempotent; false when the account has no artist profile. */
+export async function setArtistSuspendedByUser(userId: string, suspended: boolean): Promise<boolean> {
+  const rows = await query<{ id: string }>(`update artist_artwork.artist_profiles set suspended = $2, updated_at = now() where user_id::text = $1 returning id::text`, [userId, suspended]);
+  return rows.length > 0;
+}
+
+/** Just the given artworks (checkout / shipping quote), same visibility rules as listPersistedArtworks. */
+export async function listPersistedArtworksByIds(ids: string[], options: { includeAllStatuses?: boolean } = {}): Promise<Artwork[]> {
+  if (ids.length === 0) return [];
+  const verified = options.includeAllStatuses ? "" : " and a.verification_status = 'verified'";
+  return (await query<ArtworkRow>(`${artworkSql} where a.id = any($1::uuid[])${verified}`, [ids])).map(mapArtwork);
 }
 
 /**
@@ -152,7 +195,14 @@ export async function listPersistedArtworksForAdmin(options: { status?: Artwork[
  * artworks after the Met/Cleveland imports. `q` (also optional) narrows to
  * a title substring match so an artist can find one listing among hundreds.
  */
-export async function listPersistedArtistArtworks(artistId: string, options: { page?: number; limit?: number; q?: string } = {}): Promise<{ items: Artwork[]; total: number } & Partial<ArtistArtworkPaginationMetadata>> {
+/** Only the ids of an artist's artworks: cheap, for services that aggregate over them and must not load the artworks. */
+export async function listPersistedArtistArtworkIds(artistId: string): Promise<string[]> {
+  const rows = await query<{ id: string }>(`select id::text from artist_artwork.artworks where artist_id = $1::uuid`, [artistId]);
+  return rows.map((r) => r.id);
+}
+
+/** The artist-scoped WHERE shared by the count and the rows; the artist scope is always `$1`. */
+export function buildArtistArtworkWhere(artistId: string, options: { q?: string; status?: "pending" | "verified" | "rejected" }): { where: string; params: unknown[] } {
   const q = options.q?.trim();
   const params: unknown[] = [artistId];
   let where = `a.artist_id = $1::uuid`;
@@ -160,6 +210,15 @@ export async function listPersistedArtistArtworks(artistId: string, options: { p
     params.push(`%${q}%`);
     where += ` and a.title ilike $${params.length}`;
   }
+  if (options.status) {
+    params.push(options.status);
+    where += ` and a.verification_status = $${params.length}`;
+  }
+  return { where, params };
+}
+
+export async function listPersistedArtistArtworks(artistId: string, options: { page?: number; limit?: number; q?: string; status?: "pending" | "verified" | "rejected" } = {}): Promise<{ items: Artwork[]; total: number } & Partial<ArtistArtworkPaginationMetadata>> {
+  const { where, params } = buildArtistArtworkWhere(artistId, options);
 
   const countRows = await query<{ count: string }>(`select count(*)::text as count from artist_artwork.artworks a where ${where}`, params);
   const total = Number(countRows[0]?.count ?? 0);
@@ -303,22 +362,22 @@ export async function findPersistedArtwork(id: string, client?: PoolClient): Pro
  * every subsequent login), so a repeat call for an already-provisioned
  * account must be a safe no-op rather than erroring or duplicating a row.
  */
-const artistColumns = `id::text, user_id::text, display_name, location, nationality, bio, verification_status, image_url, portfolio_url, verification_note, reviewed_by::text, reviewed_at::text, origin_postal_code, origin_country, origin_phone, origin_email, origin_state`;
+const artistColumns = `id::text, user_id::text, display_name, location, nationality, bio, verification_status, image_url, portfolio_url, verification_note, reviewed_by::text, reviewed_at::text, resubmission_message, resubmitted_at::text, suspended, origin_postal_code, origin_country, origin_phone, origin_email, origin_state`;
 
-export async function ensureArtistProfile(userId: string, displayName: string): Promise<Artist> {
-  const rows = await query<ArtistRow>(
+/** `created` is true only for the call that made the profile (xmax is 0 on a fresh row), so the admin is told once per signup. */
+export async function ensureArtistProfile(userId: string, displayName: string): Promise<{ artist: Artist; created: boolean }> {
+  const rows = await query<ArtistRow & { inserted: boolean }>(
     `insert into artist_artwork.artist_profiles (user_id, display_name)
      values ($1::uuid, $2)
      on conflict (user_id) where user_id is not null do update set updated_at = now()
-     returning ${artistColumns}`,
+     returning ${artistColumns}, (xmax = 0) as inserted`,
     [userId, displayName],
   );
-  return mapArtist(rows[0]);
+  return { artist: mapArtist(rows[0]), created: rows[0].inserted };
 }
 
 export async function listPersistedArtists(options: { includeAllStatuses?: boolean } = {}): Promise<Artist[]> {
-  const where = options.includeAllStatuses ? "" : "where verification_status = 'verified'";
-  return (await query<ArtistRow>(`select ${artistColumns} from artist_artwork.artist_profiles ${where}`)).map(mapArtist);
+  return (await query<ArtistRow>(`select ${artistColumns} from artist_artwork.artist_profiles ${publicArtistWhere(options)}`)).map(mapArtist);
 }
 
 export async function findPersistedArtist(id: string, client?: PoolClient): Promise<Artist | null> {
@@ -419,6 +478,24 @@ export async function updatePersistedArtworkVerification(
   return findPersistedArtwork(id, options.client);
 }
 
+/**
+ * A rejected artist sends the profile back for review: rejected -> pending with their message. The earlier rejection
+ * reason stays so the admin reads both together. Row lock, so two clicks make one transition; any other status is refused.
+ */
+export async function resubmitPersistedArtist(id: string, message: string): Promise<{ artist: Artist } | { error: "NOT_FOUND" | "NOT_REJECTED" }> {
+  return transaction(async (client) => {
+    const locked = await query<ArtistRow>(`select ${artistColumns} from artist_artwork.artist_profiles where id::text = $1 for update`, [id], client);
+    if (!locked[0]) return { error: "NOT_FOUND" as const };
+    if (locked[0].verification_status !== "rejected") return { error: "NOT_REJECTED" as const };
+    const updated = await query<ArtistRow>(
+      `update artist_artwork.artist_profiles set verification_status = 'pending', resubmission_message = $2, resubmitted_at = now(), updated_at = now() where id::text = $1 returning ${artistColumns}`,
+      [id, message],
+      client,
+    );
+    return { artist: mapArtist(updated[0]!) };
+  });
+}
+
 export async function updatePersistedArtistVerification(
   id: string,
   input: { status: Artist["verificationStatus"]; note?: string; reviewerId?: string },
@@ -429,7 +506,7 @@ export async function updatePersistedArtistVerification(
   const updated = await transaction(async (client) => {
     const rows = await client.query<{ id: string }>(
       `update artist_artwork.artist_profiles
-       set verification_status = $2, verification_note = $3, reviewed_by = $4::uuid, reviewed_at = now(), updated_at = now()
+       set verification_status = $2, verification_note = $3, reviewed_by = $4::uuid, reviewed_at = now(), resubmission_message = null, resubmitted_at = null, updated_at = now()
        where id::text = $1 returning id::text`,
       [id, input.status, input.note ?? null, input.reviewerId ?? null],
     );

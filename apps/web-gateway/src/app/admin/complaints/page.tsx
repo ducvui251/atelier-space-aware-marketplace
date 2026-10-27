@@ -3,7 +3,6 @@
 import * as React from "react";
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import Link from "next/link";
 import { AlertTriangle, Flag } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { RequireRole } from "@/components/auth/RequireRole";
@@ -16,6 +15,7 @@ import { useApiResource } from "@/lib/client/hooks";
 import { apiFetch } from "@/lib/client/api";
 import type { Complaint } from "@/types";
 import { FilterSelect } from "@/components/ui/filter-select";
+import { ComplaintDetailModal } from "@/components/admin/ComplaintDetail";
 
 const STATUS_OPTIONS = ["all", "open", "resolved", "rejected"] as const;
 type StatusOption = (typeof STATUS_OPTIONS)[number];
@@ -24,62 +24,73 @@ function isStatusOption(value: string | null): value is StatusOption {
   return value !== null && (STATUS_OPTIONS as readonly string[]).includes(value);
 }
 
-function ComplaintRow({ complaint, onChanged }: { complaint: Complaint; onChanged: () => void }) {
+/** Resolution note + Resolve / Reject for an open complaint; used by the row and by the details popup. */
+function ComplaintActions({ complaint, onChanged }: { complaint: Complaint; onChanged: () => void }) {
   const [note, setNote] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
 
   async function resolve(status: "resolved" | "rejected") {
     setSubmitting(true);
+    setError(null);
     try {
       await apiFetch(`/api/admin/complaints/${encodeURIComponent(complaint.id)}/resolve`, {
         method: "POST",
         body: JSON.stringify({ status, note: note.trim() || undefined }),
       });
       onChanged();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "That didn't work. Try again.");
     } finally {
       setSubmitting(false);
     }
   }
 
+  if (complaint.status !== "open") return null;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Resolution note" className="h-9 max-w-xs flex-1" />
+        <Button size="sm" disabled={submitting} onClick={() => resolve("resolved")}>
+          {submitting ? "Saving…" : "Mark resolved"}
+        </Button>
+        <Button size="sm" variant="outline" disabled={submitting} onClick={() => resolve("rejected")}>
+          Reject
+        </Button>
+      </div>
+      {error ? <p role="alert" className="text-caption text-destructive-foreground">{error}</p> : null}
+    </div>
+  );
+}
+
+function ComplaintRow({ complaint, onChanged, onOpen }: { complaint: Complaint; onChanged: () => void; onOpen: () => void }) {
   return (
     <div className="rounded-lg border border-border bg-surface p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          {complaint.orderId ? (
-            <p className="text-body font-medium text-foreground">Order {complaint.orderId}</p>
-          ) : (
-            <p className="flex items-center gap-1.5 text-body font-medium text-foreground">
-              <Flag className="size-4 text-warning-foreground" />
-              Reported artwork —{" "}
-              <Link href={`/artworks/${complaint.artworkId}`} target="_blank" className="underline underline-offset-2 hover:text-foreground">
-                view listing
-              </Link>
-            </p>
-          )}
+      <button type="button" onClick={onOpen} className="focus-ring block w-full rounded-md text-left" aria-label="Open complaint details">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            {complaint.orderId ? (
+              <p className="text-body font-medium text-foreground">Order {complaint.orderId}</p>
+            ) : (
+              <p className="flex items-center gap-1.5 text-body font-medium text-foreground">
+                <Flag className="size-4 text-warning-foreground" />
+                Reported artwork
+              </p>
+            )}
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="text-caption text-muted-foreground underline underline-offset-2">Details</span>
+            <Badge variant={complaint.status === "open" ? "warning" : complaint.status === "resolved" ? "success" : "destructive"} className="capitalize">
+              {complaint.status}
+            </Badge>
+          </div>
         </div>
-        <Badge variant={complaint.status === "open" ? "warning" : complaint.status === "resolved" ? "success" : "destructive"} className="capitalize">
-          {complaint.status}
-        </Badge>
-      </div>
-      <p className="mt-3 text-body-sm text-foreground">{complaint.reason}</p>
-      {complaint.resolutionNote ? (
-        <p className="mt-2 text-caption text-muted-foreground">Resolution note: {complaint.resolutionNote}</p>
-      ) : null}
-
+        <p className="mt-3 line-clamp-3 text-body-sm text-foreground">{complaint.reason}</p>
+        {complaint.resolutionNote ? <p className="mt-2 text-caption text-muted-foreground">Resolution note: {complaint.resolutionNote}</p> : null}
+      </button>
       {complaint.status === "open" ? (
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <Input
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Resolution note"
-            className="h-9 max-w-xs flex-1"
-          />
-          <Button size="sm" disabled={submitting} onClick={() => resolve("resolved")}>
-            Mark resolved
-          </Button>
-          <Button size="sm" variant="outline" disabled={submitting} onClick={() => resolve("rejected")}>
-            Reject
-          </Button>
+        <div className="mt-4">
+          <ComplaintActions complaint={complaint} onChanged={onChanged} />
         </div>
       ) : null}
     </div>
@@ -93,6 +104,8 @@ function ComplaintsQueue() {
 
   const { data, loading, error, refresh } = useApiResource<{ items: Complaint[]; total: number }>("/api/admin/complaints");
   const complaints = (data?.items ?? []).filter((complaint) => status === "all" || complaint.status === status);
+  const [openId, setOpenId] = React.useState<string | null>(null);
+  const open = (data?.items ?? []).find((complaint) => complaint.id === openId) ?? null;
 
   return (
     <>
@@ -133,11 +146,17 @@ function ComplaintsQueue() {
         ) : (
           <div className="flex flex-col gap-4">
             {complaints.map((complaint) => (
-              <ComplaintRow key={complaint.id} complaint={complaint} onChanged={refresh} />
+              <ComplaintRow key={complaint.id} complaint={complaint} onChanged={refresh} onOpen={() => setOpenId(complaint.id)} />
             ))}
           </div>
         )}
       </div>
+
+      <ComplaintDetailModal
+        complaintId={openId}
+        onClose={() => setOpenId(null)}
+        actions={open && open.status === "open" ? <ComplaintActions complaint={open} onChanged={() => { setOpenId(null); refresh(); }} /> : undefined}
+      />
     </>
   );
 }

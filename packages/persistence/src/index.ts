@@ -9,7 +9,8 @@ export function getPool(): Pool {
   if (!pool) {
     const connectionString = process.env.DATABASE_URL;
     if (!connectionString) throw new Error("DATABASE_URL is required for durable persistence");
-    pool = new Pool({ connectionString, max: Number(process.env.DB_POOL_MAX ?? 10), idleTimeoutMillis: 30_000 });
+    // 5 per service: nine services x 10 would fill Postgres' default max_connections=100
+    pool = new Pool({ connectionString, max: Number(process.env.DB_POOL_MAX ?? 5), idleTimeoutMillis: 30_000 });
     dbPool.addCallback((result) => {
       if (!pool) return;
       result.observe(pool.totalCount, { state: "total" });

@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { AlertCircle, ImageOff, Lock } from "lucide-react";
+import { RejectedPanel } from "@/components/artist/RejectedPanel";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Grid } from "@/components/layout/Grid";
 import { RequireRole } from "@/components/auth/RequireRole";
@@ -12,6 +13,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Pagination } from "@/components/ui/pagination";
 import { SearchInput } from "@/components/discovery/SearchInput";
+import { FilterSelect } from "@/components/ui/filter-select";
+import { LISTING_STATUS_OPTIONS, listingStatusQuery, type ListingStatusFilter } from "@/lib/artist-listing-status";
 import { ArtworkImage } from "@/components/artwork/ArtworkImage";
 import { artworkAspect } from "@/lib/artwork-aspect";
 import { formatPrice } from "@/lib/utils";
@@ -102,6 +105,7 @@ function ArtistDashboard() {
   const [page, setPage] = React.useState(1);
   const [searchInput, setSearchInput] = React.useState("");
   const [search, setSearch] = React.useState("");
+  const [status, setStatus] = React.useState<ListingStatusFilter>("all");
 
   React.useEffect(() => {
     const timeout = setTimeout(() => {
@@ -113,6 +117,8 @@ function ArtistDashboard() {
 
   const query = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
   if (search) query.set("q", search);
+  const statusQuery = listingStatusQuery(status);
+  if (statusQuery) query.set("status", statusQuery);
   const { data, loading, error, refresh } = useApiResource<{ items: Artwork[]; total: number; page?: number }>(`/api/artist/artworks?${query.toString()}`);
   React.useEffect(() => {
     if (!loading && data?.page !== undefined) setPage(data.page);
@@ -172,7 +178,9 @@ function ArtistDashboard() {
         </div>
       </div>
 
-      {!isVerified ? (
+      {currentArtist.verificationStatus === "rejected" ? <RejectedPanel artist={currentArtist} /> : null}
+
+      {!isVerified && currentArtist.verificationStatus !== "rejected" ? (
         <p role="status" className="mt-6 rounded-md border border-border bg-muted/50 px-4 py-3 text-body-sm text-muted-foreground">
           Your artist profile is {verificationLabel(currentArtist.verificationStatus).toLowerCase()}. Until an admin verifies your
           profile, you can only update your account info — exhibitions, analytics, orders, and listing artwork stay locked.
@@ -180,13 +188,25 @@ function ArtistDashboard() {
       ) : null}
 
       {isVerified ? (
-        <div className="mt-8 max-w-xl">
-          <SearchInput
-            id="artist-artwork-search"
-            placeholder="Search your listings by title…"
-            ariaLabel="Search your listings"
-            defaultValue={searchInput}
-            onChange={setSearchInput}
+        <div className="mt-8 flex flex-wrap items-end gap-4">
+          <div className="min-w-[260px] max-w-xl flex-1">
+            <SearchInput
+              id="artist-artwork-search"
+              placeholder="Search your listings by title…"
+              ariaLabel="Search your listings"
+              defaultValue={searchInput}
+              onChange={setSearchInput}
+            />
+          </div>
+          <FilterSelect
+            label="Status"
+            eyebrow
+            value={status}
+            options={LISTING_STATUS_OPTIONS}
+            onChange={(next) => {
+              setStatus(next);
+              setPage(1);
+            }}
           />
         </div>
       ) : null}
@@ -204,11 +224,11 @@ function ArtistDashboard() {
         </div>
       ) : listings.length === 0 ? (
         <div className="mt-10">
-          {search ? (
+          {search || statusQuery ? (
             <EmptyState
               icon={ImageOff}
-              title="No listings match your search"
-              description={`Nothing found for "${search}". Clear the search box above and try a different title.`}
+              title="No listings match"
+              description="Nothing matches this search or status. Clear the search box or set the status back to All statuses."
             />
           ) : (
             <EmptyState

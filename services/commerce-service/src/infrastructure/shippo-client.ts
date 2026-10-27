@@ -61,6 +61,14 @@ function isConfigured(): boolean {
   return Boolean(process.env.SHIPPO_API_TOKEN);
 }
 
+/**
+ * A Shippo test token: Shippo's tracking lookup in test mode only answers for its own test carrier ("shippo") and
+ * special numbers such as SHIPPO_TRANSIT, so waybills made under a test token must use those to be trackable at all.
+ */
+export function isShippoTestMode(): boolean {
+  return (process.env.SHIPPO_API_TOKEN ?? "").startsWith("shippo_test_");
+}
+
 async function shippoRequest(method: "GET" | "POST", path: string, body?: unknown): Promise<unknown> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8000);

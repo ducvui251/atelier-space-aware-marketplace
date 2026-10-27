@@ -31,3 +31,11 @@ describe("activeNavHref", () => {
     expect(activeNavHref("/admin/artworks/pending", null)).toBe("/admin/artworks/pending");
   });
 });
+
+describe("Exhibitions in the admin area", () => {
+  it("the sidebar opens the in-shell exhibitions page and highlights it, instead of leaving for the storefront manager", () => {
+    const item = ADMIN_NAV_GROUPS.flatMap((g) => g.items).find((i) => i.label === "Exhibitions");
+    expect(item?.href).toBe("/admin/exhibitions");
+    expect(activeNavHref("/admin/exhibitions", null)).toBe("/admin/exhibitions");
+  });
+});

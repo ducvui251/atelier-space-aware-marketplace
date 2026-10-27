@@ -39,7 +39,37 @@ export async function listOrders(buyerId: string): Promise<(Order & { shipment: 
  * proxies here (see admin-service's getAdminOrders) the same way it already
  * proxies to /v1/commerce/stats for the overview numbers.
  */
-export async function listAllOrdersForAdmin(options: { status?: Order["status"]; buyerId?: string; from?: string; to?: string; page: number; limit: number }): Promise<{ items: (Order & { shipment: Shipment | null })[]; total: number }> {
+/**
+ * How an artwork is tied to orders, for the admin's delete check: `blocking` counts orders that are live or were paid
+ * (anything not cancelled, or with a successful/refunded payment); cancelled unpaid leftovers do not block.
+ */
+/**
+ * The admin's order search: the start of the order id, or any part of the buyer's name on the order, or an artwork whose
+ * title matched. `%` and `_` are searched literally. `used` is how many parameters the caller already holds, so the
+ * placeholders continue from there; the matching `params` are returned to append.
+ */
+export function orderSearchCondition(q: string, artworkIds: string[], used: number): { sql: string; params: unknown[] } {
+  const text = `$${used + 1}`;
+  const parts = [`o.id::text ilike ${text} || '%' escape '\\'`, `o.shipping_address->>'fullName' ilike '%' || ${text} || '%' escape '\\'`];
+  const params: unknown[] = [q.replace(/[\\%_]/g, (c) => `\\${c}`)];
+  if (artworkIds.length > 0) {
+    params.push(artworkIds);
+    parts.push(`o.artwork_id = any($${used + 2}::uuid[])`);
+  }
+  return { sql: `(${parts.join(" or ")})`, params };
+}
+
+export async function getArtworkOrderUsage(artworkId: string): Promise<{ blocking: number; total: number }> {
+  const rows = await query<{ blocking: string; total: string }>(
+    `select count(*) filter (where o.status <> 'cancelled' or exists (select 1 from commerce.payments p where p.order_id = o.id and p.status in ('success', 'refunded')))::text as blocking,
+            count(*)::text as total
+     from commerce.orders o where o.artwork_id::text = $1`,
+    [artworkId],
+  );
+  return { blocking: Number(rows[0]?.blocking ?? 0), total: Number(rows[0]?.total ?? 0) };
+}
+
+export async function listAllOrdersForAdmin(options: { status?: Order["status"]; buyerId?: string; q?: string; artworkIds?: string[]; from?: string; to?: string; page: number; limit: number }): Promise<{ items: (Order & { shipment: Shipment | null })[]; total: number }> {
   const offset = (options.page - 1) * options.limit;
 
   // One WHERE shared by the count and the rows, with placeholders numbered as the params are added.
@@ -63,6 +93,11 @@ export async function listAllOrdersForAdmin(options: { status?: Order["status"];
   };
   if (options.status) add("o.status = ?", options.status);
   if (options.buyerId) add("o.buyer_id = ?::uuid", options.buyerId);
+  if (options.q) {
+    const search = orderSearchCondition(options.q, options.artworkIds ?? [], params.length);
+    params.push(...search.params);
+    where.push(search.sql);
+  }
   if (options.from) add("o.created_at >= ?", options.from);
   if (options.to) add("o.created_at < ?", options.to);
   const from = `from commerce.orders o left join commerce.payments p on p.order_id = o.id where ${where.join(" and ")}`;
@@ -112,8 +147,12 @@ export async function listOrdersByIds(ids: string[], client?: PoolClient): Promi
  */
 export const PAID_ORDER_SQL = `p.status = 'success' and o.status not in ('pending', 'confirmed')`;
 
-/** Checkout sessions live 30 minutes at Stripe; the sweeper waits 5 more. */
-export const CHECKOUT_WINDOW_MINUTES = 35;
+/**
+ * How long an unpaid order holds its artwork. The artwork is reserved for 15 minutes (RESERVATION_LEASE_MS), so the
+ * Stripe session must be closed before that ends or a late payment would find the lease gone: 13 minutes plus the
+ * once-a-minute sweep leaves about a minute to spare. An abandoned checkout frees the piece within 15 minutes.
+ */
+export const CHECKOUT_WINDOW_MINUTES = 13;
 
 export async function getCommerceStats(): Promise<{ totalOrders: number; revenue: number; paidOrders: number; awaitingPayment: number; statusCounts: Record<string, number> }> {
   const rows = await query<{ total_orders: string; revenue: string | null; paid_orders: string; awaiting_payment: string | null }>(

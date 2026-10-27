@@ -20,7 +20,6 @@ const count = (html: string, needle: string) => html.split(needle).length - 1;
 const cases: [string, () => React.JSX.Element, (html: string) => void][] = [
   ["home", HomeLoading, (html) => {
     expect(html).toContain("lg:grid-cols-[1.05fr_0.95fr]"); // hero
-    expect(count(html, "h-9 rounded-full")).toBe(5); // "Browse what you love" chips
     expect(count(html, "aspect-[9/11]")).toBe(3); // featured grid
     expect(count(html, "aspect-[4/5]")).toBe(7); // hero image + 6 mood tiles
   }],

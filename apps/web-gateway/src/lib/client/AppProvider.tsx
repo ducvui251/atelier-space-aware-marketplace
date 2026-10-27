@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import type { AccountProfile, Artist, Artwork } from "@/types";
+import { useRouter } from "next/navigation";
 import { apiFetch, ApiError } from "./api";
+import { signOut } from "./sign-out";
 
 type ActionResult = { success: true; role?: string } | { error: string };
 
@@ -30,6 +32,7 @@ export interface AppContextValue {
   toggleSaved(artworkId: string): Promise<void>;
 
   followedArtistIds: string[];
+  followsLoaded: boolean;
   isFollowing(artistId: string): boolean;
   toggleFollow(artistId: string): Promise<void>;
 }
@@ -48,6 +51,7 @@ interface MeResponse {
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const [ready, setReady] = React.useState(false);
   const [currentUser, setCurrentUser] = React.useState<AccountProfile | null>(null);
   const [currentArtist, setCurrentArtist] = React.useState<Artist | null>(null);
@@ -57,6 +61,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [savedItems, setSavedItems] = React.useState<Artwork[]>([]);
   const [savedLoading, setSavedLoading] = React.useState(false);
   const [followedArtistIds, setFollowedArtistIds] = React.useState<string[]>([]);
+  const [followsLoaded, setFollowsLoaded] = React.useState(false);
 
   const refreshUser = React.useCallback(async () => {
     try {
@@ -104,6 +109,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setFollowedArtistIds(result.artistIds);
     } catch {
       setFollowedArtistIds([]);
+    } finally {
+      setFollowsLoaded(true);
     }
   }, []);
 
@@ -117,6 +124,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setCartItems([]);
       setSavedItems([]);
       setFollowedArtistIds([]);
+      setFollowsLoaded(false);
       return;
     }
     refreshCart();
@@ -139,14 +147,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [refreshUser],
   );
 
-  const logout = React.useCallback(async () => {
-    await apiFetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
-    setCurrentUser(null);
-    setCurrentArtist(null);
-    setCartItems([]);
-    setSavedItems([]);
-    setFollowedArtistIds([]);
-  }, []);
+  const logout = React.useCallback(
+    () =>
+      signOut(() => apiFetch("/api/auth/logout", { method: "POST" }), (href) => router.replace(href)).then(() => {
+        setCurrentUser(null);
+        setCurrentArtist(null);
+        setCartItems([]);
+        setSavedItems([]);
+        setFollowedArtistIds([]);
+        setFollowsLoaded(false);
+      }),
+    [router],
+  );
 
   const updateProfile = React.useCallback(
     async (input: { fullName: string; phone?: string; bio?: string; portfolioUrl?: string; imageUrl?: string; originPostalCode?: string; originCountry?: string; originPhone?: string; originEmail?: string; originState?: string }): Promise<ActionResult> => {
@@ -230,6 +242,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     isSaved,
     toggleSaved,
     followedArtistIds,
+    followsLoaded,
     isFollowing,
     toggleFollow,
   };

@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./http": "./src/http.ts",
     "./service-client": "./src/service-client.ts",
+    "./admin-notify": "./src/admin-notify.ts",
     "./logger": "./src/logger.ts",
     "./principal": "./src/principal.ts",
     "./telemetry": "./src/telemetry.ts",

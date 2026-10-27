@@ -53,8 +53,8 @@ describe("shouldAutoplay", () => {
     expect(shouldAutoplay({ ...running, ...change })).toBe(false);
   });
 
-  it("changes slides every second", () => {
-    expect(AUTOPLAY_MS).toBe(1000);
+  it("changes slides every 2 seconds", () => {
+    expect(AUTOPLAY_MS).toBe(2000);
   });
 });
 

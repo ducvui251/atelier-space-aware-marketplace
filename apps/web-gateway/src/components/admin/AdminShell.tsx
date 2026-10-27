@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { ChevronDown, ExternalLink, LogOut, Menu } from "lucide-react";
 import type { AdminStats } from "@atelier/contracts";
 import { cn } from "@/lib/utils";
@@ -14,7 +14,6 @@ import { ADMIN_NAV_GROUPS, activeNavHref } from "./admin-nav";
 
 function SidebarBody({ stats, onNavigate }: { stats: AdminStats | null; onNavigate?: () => void }) {
   const pathname = usePathname();
-  const router = useRouter();
   const { currentUser, logout } = useAuth();
   const role = useSearchParams().get("role");
   const current = activeNavHref(pathname, role);
@@ -153,10 +152,7 @@ function SidebarBody({ stats, onNavigate }: { stats: AdminStats | null; onNaviga
           </Link>
           <button
             type="button"
-            onClick={async () => {
-              await logout();
-              router.push("/login");
-            }}
+            onClick={() => void logout()}
             className="focus-ring flex h-10 items-center gap-3 rounded-md px-3 text-left text-body-sm text-muted-foreground transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-destructive-soft hover:text-destructive-foreground active:scale-[0.98]"
           >
             <LogOut className="size-[18px]" aria-hidden />

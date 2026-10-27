@@ -2,11 +2,12 @@ import { createServiceServer, getPort, readJson, writeServiceError, writeService
 import { requestInternalService } from "@atelier/config/service-client";
 import { consumeEvents } from "@atelier/events";
 import { query } from "@atelier/persistence";
-import { ArtistArtworkViewsQuerySchema, ArtistArtworkViewsResponseSchema, ArtworkViewLogQuerySchema, ArtworkViewLogResponseSchema, TopViewedQuerySchema, TopViewedResponseSchema, ArtistFollowersQuerySchema, ArtistFollowersResponseSchema, ArtworkPublishedNotifyRequestSchema, NotificationListResponseSchema, NotificationReadRequestSchema, NotificationRecipientSchema, ArtistAudienceQuerySchema, ArtworkViewRequestSchema, RecordArtworkViewResponseSchema, ToggleFollowRequestSchema, ToggleSavedRequestSchema, parseBody, type Artwork } from "@atelier/contracts";
+import { ArtistArtworkViewsQuerySchema, ArtistArtworkViewsResponseSchema, ArtworkViewLogQuerySchema, ArtworkViewLogResponseSchema, TopViewedQuerySchema, TopViewedResponseSchema, ArtistFollowersQuerySchema, ArtistFollowersResponseSchema, ArtworkPublishedNotifyRequestSchema, ComplaintResolvedNotifyRequestSchema, NotificationListResponseSchema, NotificationReadRequestSchema, NotificationRecipientSchema, ArtistAudienceQuerySchema, ArtworkViewRequestSchema, RecordArtworkViewResponseSchema, ToggleFollowRequestSchema, ToggleSavedRequestSchema, parseBody, type Artwork } from "@atelier/contracts";
 import { ping } from "@atelier/persistence";
 import { health } from "./health.ts";
+import { ARTIST_VIEWS_LIMIT, buildArtistViewsResponse } from "./artist-views.ts";
 import { getRecommendations } from "./application/recommendations.ts";
-import { getArtistArtworkSaves, getArtistArtworkViews, getArtworkViewLog, getTopViewedArtworks, getArtistFollowers, listNotifications, markNotificationsRead, notifyFollowersOfArtwork, getArtistAudience, getSignals, listFollowedArtistIds, listSavedArtworkIds, recordArtworkView, toggleFollow, toggleSaved } from "./infrastructure/recommendation-repository.ts";
+import { getArtistArtworkSaves, getRecentlyViewedArtworks, getArtworkViewTotals, getArtworkViewLog, getTopViewedArtworks, getArtistFollowers, listNotifications, markNotificationsRead, notifyFollowersOfArtwork, notifyComplaintResolved, getArtistAudience, getSignals, listFollowedArtistIds, listSavedArtworkIds, recordArtworkView, toggleFollow, toggleSaved } from "./infrastructure/recommendation-repository.ts";
 
 async function sourceArtworks(): Promise<Artwork[]> {
   const baseUrl = process.env.ARTIST_ARTWORK_SERVICE_URL ?? "http://localhost:4103";
@@ -75,15 +76,10 @@ const routes: Record<string, ServiceRouteHandler> = {
     const parsed = parseBody(ArtistArtworkViewsQuerySchema, Object.fromEntries(url.searchParams.entries()));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
     const { artistId, from, to } = parsed.data;
-    const { items: artworks } = await requestInternalService<{ items: { id: string }[] }>(
-      "artist-artwork",
-      `/v1/artist-artwork/artist/artworks?artistId=${encodeURIComponent(artistId)}`,
-      { correlationId },
-    );
-    const counts = await getArtistArtworkViews(artworks.map((artwork) => artwork.id), from, to);
-    const viewsByArtwork = new Map(counts.map((count) => [count.artworkId, count.views]));
-    const items = artworks.map((artwork) => ({ artworkId: artwork.id, views: viewsByArtwork.get(artwork.id) ?? 0 }));
-    const result = ArtistArtworkViewsResponseSchema.parse({ artistId, from, to, items, totalViews: items.reduce((total, item) => total + item.views, 0) });
+    // Ids only: loading every artwork of a 900-artwork artist just to count views is what filled the VPS memory.
+    const { ids } = await requestInternalService<{ ids: string[] }>("artist-artwork", `/v1/artist-artwork/artist/artwork-ids?artistId=${encodeURIComponent(artistId)}`, { correlationId });
+    const [recent, totals] = await Promise.all([getRecentlyViewedArtworks(ids, from, to, ARTIST_VIEWS_LIMIT), getArtworkViewTotals(ids, from, to)]);
+    const result = buildArtistViewsResponse({ artistId, from, to, recent, ...totals });
     return writeServiceJson(response, 200, result, correlationId);
   },
   "GET /v1/recommendation/top-viewed": async ({ url, response, correlationId }) => {
@@ -108,6 +104,11 @@ const routes: Record<string, ServiceRouteHandler> = {
     const parsed = parseBody(ArtworkPublishedNotifyRequestSchema, await readJson(request));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
     return writeServiceJson(response, 200, { notified: await notifyFollowersOfArtwork(parsed.data) }, correlationId);
+  },
+  "POST /v1/recommendation/notifications/complaint-resolved": async ({ request, response, correlationId }) => {
+    const parsed = parseBody(ComplaintResolvedNotifyRequestSchema, await readJson(request));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    return writeServiceJson(response, 200, { notified: await notifyComplaintResolved(parsed.data) }, correlationId);
   },
   "GET /v1/recommendation/artist-followers": async ({ url, response, correlationId }) => {
     const parsed = parseBody(ArtistFollowersQuerySchema, Object.fromEntries(url.searchParams.entries()));

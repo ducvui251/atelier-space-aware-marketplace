@@ -52,6 +52,10 @@ export async function GET(request: NextRequest) {
     if (n.type === "new_artwork") {
       return { ...base, title: `New artwork by ${String(n.data.artistName)}`, body: `"${String(n.data.title)}"`, link: `/artworks/${String(n.data.artworkId)}` };
     }
+    if (n.type === "complaint_resolved") {
+      const note = n.data.note ? String(n.data.note) : undefined;
+      return { ...base, title: n.data.status === "rejected" ? "Your report was rejected" : "Your report was resolved", ...(note ? { body: note } : {}), ...(n.data.orderId ? { link: "/orders" } : {}) }; // no order (artwork report): the bell falls back to its default link
+    }
     return { ...base, title: "Notification" };
   });
   return json({ items });

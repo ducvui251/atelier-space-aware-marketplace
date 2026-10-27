@@ -22,8 +22,8 @@ export function useSaved() {
 }
 
 export function useFollows() {
-  const { followedArtistIds, isFollowing, toggleFollow } = useAppState();
-  return { followedArtistIds, isFollowing, toggleFollow };
+  const { followedArtistIds, followsLoaded, isFollowing, toggleFollow } = useAppState();
+  return { followedArtistIds, followsLoaded, isFollowing, toggleFollow };
 }
 
 interface ApiResourceState<T> {

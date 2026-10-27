@@ -1,0 +1,203 @@
+"use client";
+
+import * as React from "react";
+import { MapPin } from "lucide-react";
+import { AddressInputSchema, MAX_ADDRESSES } from "@atelier/contracts";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { apiFetch } from "@/lib/client/api";
+import { useApiResource, useAuth } from "@/lib/client/hooks";
+import { describeAddress, type SavedAddress } from "@/lib/address-book";
+
+export type AddressFormValues = { label: string; fullName: string; phone: string; contactEmail: string; address: string; city: string; state: string; postalCode: string; country: string; isDefault: boolean };
+export const emptyAddressForm = (): AddressFormValues => ({ label: "", fullName: "", phone: "", contactEmail: "", address: "", city: "", state: "", postalCode: "", country: "", isDefault: false });
+const fromSaved = (a: SavedAddress): AddressFormValues => ({ label: a.label ?? "", fullName: a.fullName, phone: a.phone, contactEmail: a.contactEmail ?? "", address: a.address, city: a.city, state: a.state ?? "", postalCode: a.postalCode, country: a.country, isDefault: a.isDefault });
+
+type FieldKey = Exclude<keyof AddressFormValues, "isDefault">;
+const FIELDS: { key: FieldKey; label: string; wide?: boolean; maxLength?: number; placeholder?: string }[] = [
+  { key: "label", label: "Label", placeholder: "Home, Office…" },
+  { key: "fullName", label: "Full name" },
+  { key: "phone", label: "Phone number" },
+  { key: "contactEmail", label: "E-mail for delivery updates" },
+  { key: "address", label: "Address", wide: true },
+  { key: "city", label: "City" },
+  { key: "state", label: "State / province (if applicable)" },
+  { key: "postalCode", label: "Postal code" },
+  { key: "country", label: "Country (2-letter code)", maxLength: 2, placeholder: "VN" },
+];
+
+export function AddressListView({ addresses, busyId, error, onAdd, onEdit, onDelete, onMakeDefault }: {
+  addresses: SavedAddress[];
+  busyId: string | null;
+  error: string | null;
+  onAdd: () => void;
+  onEdit: (address: SavedAddress) => void;
+  onDelete: (address: SavedAddress) => void;
+  onMakeDefault: (address: SavedAddress) => void;
+}) {
+  const full = addresses.length >= MAX_ADDRESSES;
+  return (
+    <div>
+      {addresses.length === 0 ? (
+        <p className="rounded-md border border-border bg-muted/40 px-4 py-3 text-body-sm text-muted-foreground">No saved addresses yet. Save one here and pick it at checkout instead of typing it again.</p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {addresses.map((address) => (
+            <li key={address.id} className="rounded-lg border border-border bg-surface p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <MapPin className="size-4 text-muted-foreground" aria-hidden />
+                <span className="text-body-sm font-medium text-foreground">{address.label || "Address"}</span>
+                {address.isDefault ? <Badge variant="success">Default</Badge> : null}
+              </div>
+              <p className="mt-2 text-body-sm text-foreground">{address.fullName} · {address.phone}</p>
+              {address.contactEmail ? <p className="text-caption text-muted-foreground">{address.contactEmail}</p> : null}
+              <p className="mt-0.5 text-body-sm text-muted-foreground">{describeAddress(address)}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" disabled={busyId === address.id} onClick={() => onEdit(address)}>Edit</Button>
+                {!address.isDefault ? <Button size="sm" variant="ghost" disabled={busyId === address.id} onClick={() => onMakeDefault(address)}>Set as default</Button> : null}
+                <Button size="sm" variant="ghost" className="text-destructive-foreground" disabled={busyId === address.id} onClick={() => onDelete(address)}>Delete</Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error ? <p role="alert" className="mt-3 text-body-sm text-destructive-foreground">{error}</p> : null}
+      <div className="mt-4">
+        {full ? (
+          <p className="text-caption text-muted-foreground">You can save up to {MAX_ADDRESSES} addresses. Delete one to add another.</p>
+        ) : (
+          <Button size="sm" onClick={onAdd}>Add an address</Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function AddressFormView({ values, errors, busy, editing, onChange, onSubmit, onCancel }: {
+  values: AddressFormValues;
+  errors: Partial<Record<FieldKey, string>>;
+  busy: boolean;
+  editing: boolean;
+  onChange: (key: keyof AddressFormValues, value: string | boolean) => void;
+  onSubmit: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <form
+      onSubmit={(event) => { event.preventDefault(); onSubmit(); }}
+      className="rounded-lg border border-border bg-surface p-4"
+    >
+      <p className="eyebrow">{editing ? "Edit address" : "New address"}</p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        {FIELDS.map((field) => (
+          <label key={field.key} className={`flex flex-col gap-1 ${field.wide ? "sm:col-span-2" : ""}`}>
+            <span className="text-caption font-medium text-muted-foreground">{field.label}</span>
+            <Input value={values[field.key]} maxLength={field.maxLength} placeholder={field.placeholder} onChange={(event) => onChange(field.key, event.target.value)} className="h-10" />
+            {errors[field.key] ? <span className="text-caption text-destructive-foreground">{errors[field.key]}</span> : null}
+          </label>
+        ))}
+      </div>
+      <label className="mt-3 flex items-center gap-2 text-body-sm text-foreground">
+        <input type="checkbox" checked={values.isDefault} onChange={(event) => onChange("isDefault", event.target.checked)} className="size-4" />
+        Make this my default address
+      </label>
+      <div className="mt-4 flex gap-2">
+        <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Save address"}</Button>
+        <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>Cancel</Button>
+      </div>
+    </form>
+  );
+}
+
+/** First error per field from the shared schema, so the form says what the server would. */
+function validate(values: AddressFormValues): Partial<Record<FieldKey, string>> {
+  const parsed = AddressInputSchema.safeParse(values);
+  if (parsed.success) return {};
+  const errors: Partial<Record<FieldKey, string>> = {};
+  for (const issue of parsed.error.issues) {
+    const key = issue.path[0] as FieldKey;
+    if (key && !errors[key]) errors[key] = key !== "country" && (issue.message.includes("received") || issue.code === "too_small") ? "Required" : issue.message;
+  }
+  return errors;
+}
+
+/** The customer's saved addresses on the account page: add, edit, delete, choose the default. Customers only. */
+export function AddressBook() {
+  const { currentUser } = useAuth();
+  const { data, loading, error, refresh } = useApiResource<{ items: SavedAddress[] }>(currentUser?.role === "buyer" ? "/api/account/addresses" : null);
+  const [editing, setEditing] = React.useState<SavedAddress | "new" | null>(null);
+  const [values, setValues] = React.useState<AddressFormValues>(emptyAddressForm());
+  const [errors, setErrors] = React.useState<Partial<Record<FieldKey, string>>>({});
+  const [busy, setBusy] = React.useState(false);
+  const [busyId, setBusyId] = React.useState<string | null>(null);
+  const [failure, setFailure] = React.useState<string | null>(null);
+
+  if (currentUser?.role !== "buyer") return null;
+
+  function open(target: SavedAddress | "new") {
+    setEditing(target);
+    setValues(target === "new" ? emptyAddressForm() : fromSaved(target));
+    setErrors({});
+    setFailure(null);
+  }
+
+  async function save() {
+    const found = validate(values);
+    setErrors(found);
+    if (Object.keys(found).length > 0) return;
+    setBusy(true);
+    setFailure(null);
+    try {
+      const body = JSON.stringify(values);
+      if (editing && editing !== "new") await apiFetch(`/api/account/addresses/${encodeURIComponent(editing.id)}`, { method: "PATCH", body });
+      else await apiFetch("/api/account/addresses", { method: "POST", body });
+      setEditing(null);
+      refresh();
+    } catch (caught) {
+      setFailure(caught instanceof Error ? caught.message : "Couldn't save the address. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function change(address: SavedAddress, request: () => Promise<unknown>) {
+    setBusyId(address.id);
+    setFailure(null);
+    try {
+      await request();
+      refresh();
+    } catch (caught) {
+      setFailure(caught instanceof Error ? caught.message : "That didn't work. Try again.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <section aria-labelledby="addresses-title" className="mt-12">
+      <h2 id="addresses-title" className="font-display text-h2 text-foreground">Delivery addresses</h2>
+      <p className="mt-1 mb-4 text-body-sm text-muted-foreground">Saved addresses are offered at checkout, so you do not retype them.</p>
+      {loading ? (
+        <p className="text-body-sm text-muted-foreground">Loading your addresses…</p>
+      ) : error ? (
+        <p role="alert" className="text-body-sm text-destructive-foreground">Couldn&apos;t load your addresses: {error}</p>
+      ) : editing ? (
+        <>
+          <AddressFormView values={values} errors={errors} busy={busy} editing={editing !== "new"} onChange={(key, value) => setValues((current) => ({ ...current, [key]: value }))} onSubmit={() => void save()} onCancel={() => setEditing(null)} />
+          {failure ? <p role="alert" className="mt-3 text-body-sm text-destructive-foreground">{failure}</p> : null}
+        </>
+      ) : (
+        <AddressListView
+          addresses={data?.items ?? []}
+          busyId={busyId}
+          error={failure}
+          onAdd={() => open("new")}
+          onEdit={open}
+          onDelete={(address) => void change(address, () => apiFetch(`/api/account/addresses/${encodeURIComponent(address.id)}`, { method: "DELETE" }))}
+          onMakeDefault={(address) => void change(address, () => apiFetch(`/api/account/addresses/${encodeURIComponent(address.id)}`, { method: "PATCH", body: JSON.stringify({ isDefault: true }) }))}
+        />
+      )}
+    </section>
+  );
+}

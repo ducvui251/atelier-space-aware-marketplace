@@ -1,12 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import type { Artwork } from "@/types";
-import { cn, loginHref } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { artworkAspect } from "@/lib/artwork-aspect";
-import { useAppState, useSaved } from "@/lib/client/hooks";
+import { useSaved } from "@/lib/client/hooks";
 import { buttonVariants } from "@/components/ui/button";
 import { ArtworkImage } from "./ArtworkImage";
 import { PriceDisplay } from "./PriceDisplay";
@@ -22,20 +21,10 @@ interface ArtworkCardProps {
 }
 
 export function ArtworkCard({ artwork, priority, className, explore }: ArtworkCardProps) {
-  const router = useRouter();
-  const { currentUser } = useAppState();
   const { isSaved, toggleSaved } = useSaved();
   const live = artwork;
   const verified = live.verificationStatus === "verified";
   const unavailable = live.availability !== "available";
-
-  function handleSaveToggle() {
-    if (!currentUser) {
-      router.push(loginHref(location.pathname + location.search));
-      return;
-    }
-    toggleSaved(live.id);
-  }
 
   return (
     <div className={explore ? cn("relative self-start", className) : className}>
@@ -60,7 +49,7 @@ export function ArtworkCard({ artwork, priority, className, explore }: ArtworkCa
           )}
           priority={priority}
         />
-        <SaveButton saved={isSaved(live.id)} onToggle={handleSaveToggle} />
+        <SaveButton saved={isSaved(live.id)} onToggle={() => toggleSaved(live.id)} />
         {unavailable ? (
           <span className="absolute left-3 top-3 rounded-full bg-foreground/85 px-2.5 py-1 text-metadata font-medium capitalize text-inverse">
             {live.availability}

@@ -84,6 +84,20 @@ export function walkBoundsFromSurfaces(surfaces: readonly { center: readonly [nu
   return bounds.minX < bounds.maxX && bounds.minZ < bounds.maxZ ? bounds : null;
 }
 
+/**
+ * A pre-made model's walls are not scene walls, so its wall faces (placementSurfaces, the same
+ * segments the editor snaps art to) are what keeps visitors from walking through them.
+ * ponytail: only faces that hold art are known; walls without placement surfaces still need mesh collision.
+ */
+export function surfaceWalls(surfaces: readonly { center: readonly [number, number]; width: number; axis: "x" | "z"; angleRadians?: number }[] | undefined): WallSegment[] {
+  return (surfaces ?? []).map(({ center, width, axis, angleRadians }) => {
+    const angle = angleRadians ?? (axis === "x" ? 0 : Math.PI / 2);
+    const dx = (width / 2) * Math.cos(angle);
+    const dz = (width / 2) * Math.sin(angle);
+    return { start: [center[0] - dx, center[1] - dz], end: [center[0] + dx, center[1] + dz], thickness: 0 };
+  });
+}
+
 function distanceToWall(point: XZ, wall: WallSegment): number {
   const wx = wall.end[0] - wall.start[0];
   const wz = wall.end[1] - wall.start[1];
@@ -95,10 +109,12 @@ function distanceToWall(point: XZ, wall: WallSegment): number {
 /**
  * One frame of walking with walls: x and z are tried separately so the visitor slides along a wall
  * instead of stopping dead. A step is refused when it ends inside a wall's clearance (radius plus half
- * its thickness) and is closer than before, so someone already too close can still step away.
+ * its thickness) and is closer than before, so someone already too close can still step away. A step
+ * that crosses a wall is refused too: a slow frame's long step could otherwise land beyond it.
  */
 export function moveWithWalls(pos: XZ, step: { dx: number; dz: number }, walls: WallSegment[], radius: number): XZ {
   const blocked = (next: XZ, from: XZ) => walls.some((wall) => {
+    if ((crossing(from, next, wall) ?? 0) > 0) return true; // 0: starting on the wall line, may still step off
     const distance = distanceToWall(next, wall);
     return distance < radius + (wall.thickness ?? 0) / 2 && distance < distanceToWall(from, wall);
   });
