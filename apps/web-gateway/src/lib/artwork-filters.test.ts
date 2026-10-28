@@ -105,6 +105,12 @@ describe("activeFilterChips", () => {
     expect(chips.find((chip) => chip.label === "From $300")?.remove).toEqual({ priceMin: undefined, priceMax: undefined });
   });
 
+  it("has a chip for the exhibition filter that removes just itself", () => {
+    const chip = activeFilterChips({ exhibition: "yes", size: "small" }).find((entry) => entry.label === "In an exhibition");
+    expect(chip?.remove).toEqual({ exhibition: undefined });
+    expect(activeFilterChips({ exhibition: "no" })).toEqual([]);
+  });
+
   it("has no chips when nothing is chosen, and the page number is not a filter", () => {
     expect(activeFilterChips({})).toEqual([]);
     expect(activeFilterChips({ page: "3" })).toEqual([]);

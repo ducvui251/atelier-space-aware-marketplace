@@ -43,7 +43,8 @@ export function useReveal(sheet: React.RefObject<HTMLElement | null>, route: str
       frame = 0;
       if (root.hasAttribute("data-reveal-skip")) return;
       const vh = innerHeight;
-      const fresh = revealTargets(root).filter(({ el }) => !seen.has(el));
+      // [data-no-reveal]: results swapped by a filter click arrive in place, they do not play the entrance again
+      const fresh = revealTargets(root).filter(({ el }) => !seen.has(el) && !el.closest("[data-no-reveal]"));
       for (const { el } of fresh) seen.add(el);
       const hide = fresh.filter(({ el }) => !onScreen(el.getBoundingClientRect(), vh)); // every read before any write: one layout
       for (const { el, delay } of hide) {

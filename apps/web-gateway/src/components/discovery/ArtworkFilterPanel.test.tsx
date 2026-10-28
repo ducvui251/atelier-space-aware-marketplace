@@ -15,10 +15,10 @@ const panel = (query: ArtworkFilterQuery = {}, props: Partial<React.ComponentPro
 describe("ArtworkFilterPanel", () => {
   it("lists every filter group as an open section with tick boxes instead of drop-downs", () => {
     const html = panel();
-    for (const title of ["Style", "Colour", "Orientation", "Size", "Price", "Edition", "Availability"]) expect(html).toContain(`>${title}`);
+    for (const title of ["Style", "Colour", "Orientation", "Size", "Price", "Edition", "Availability", "Exhibition"]) expect(html).toContain(`>${title}`);
     expect(html).not.toContain("<select");
     expect(html).toContain('type="checkbox"');
-    expect((html.match(/<details/g) ?? []).length).toBe(7);
+    expect((html.match(/<details/g) ?? []).length).toBe(8);
     expect(html).toContain("<details open");
   });
 
@@ -41,6 +41,12 @@ describe("ArtworkFilterPanel", () => {
     for (const value of ["Style 2", "Blue", "portrait", "small", "under-250", "original", "sold"]) {
       expect(html).toMatch(new RegExp(`value="${value}"[^>]*checked=""|checked=""[^>]*value="${value}"`));
     }
+  });
+
+  it("offers works in an exhibition (the ones with Explore more) as one box, ticked from the query", () => {
+    expect(panel()).toContain("In an exhibition");
+    expect(panel({ exhibition: "yes" })).toMatch(/value="yes"[^>]*checked=""|checked=""[^>]*value="yes"/);
+    expect(panel()).not.toMatch(/value="yes"[^>]*checked=""|checked=""[^>]*value="yes"/);
   });
 
   it("names each colour swatch and gives it a hit area of at least 44px", () => {

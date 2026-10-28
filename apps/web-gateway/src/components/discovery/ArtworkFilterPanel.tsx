@@ -228,6 +228,10 @@ export function ArtworkFilterPanel({ query, styleOptions, colorOptions, disabled
       <Group title="Availability" chosen={picked("availability").length}>
         <TickList options={AVAILABILITY_OPTIONS} selected={picked("availability")} disabled={disabled} onToggle={toggle("availability")} />
       </Group>
+      <Group title="Exhibition" chosen={query.exhibition === "yes" ? 1 : 0}>
+        <TickBox value="yes" label="In an exhibition" checked={query.exhibition === "yes"} disabled={disabled} onToggle={() => onChange({ exhibition: query.exhibition === "yes" ? undefined : "yes" })} />
+        <p className="px-1 pt-1 text-caption text-muted-foreground">Works with an “Explore more” button.</p>
+      </Group>
     </div>
   );
 }

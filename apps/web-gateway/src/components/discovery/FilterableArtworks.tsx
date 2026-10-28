@@ -5,7 +5,7 @@ import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { ChevronLeft, ChevronRight, SearchX, SlidersHorizontal, WifiOff } from "lucide-react";
 import type { Artwork, ArtworkOrientation } from "@/types";
 import { SearchInput } from "@/components/discovery/SearchInput";
-import { ArtworkGrid, ArtworkGridSkeleton } from "@/components/artwork/ArtworkGrid";
+import { ArtworkGrid } from "@/components/artwork/ArtworkGrid";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -49,6 +49,7 @@ export function FilterableArtworks({ results, styleOptions, colorOptions, query,
   const searchParams = useSearchParams();
   const [isPending, startTransition] = React.useTransition();
   const explore = useExploreLinks(results.map((a) => a.id));
+  const touched = React.useRef(false); // set once the reader has used a filter or a page button
 
   function updateQuery(patch: Partial<ArtworkFilterQuery>, options: { resetPage?: boolean } = {}) {
     const params = new URLSearchParams(searchParams.toString());
@@ -61,6 +62,7 @@ export function FilterableArtworks({ results, styleOptions, colorOptions, query,
     // out-of-range) slice — reset to page 1 whenever something other than
     // the page itself changes.
     if (options.resetPage ?? true) params.delete("page");
+    touched.current = true;
     startTransition(() => {
       router.push(`${pathname}?${params.toString()}`, { scroll: false });
     });
@@ -76,6 +78,7 @@ export function FilterableArtworks({ results, styleOptions, colorOptions, query,
   const filterCount = activeFilterChips(query).filter((chip) => chip.key !== "q").length;
 
   function clearAll() {
+    touched.current = true;
     startTransition(() => {
       router.push(pathname, { scroll: false });
     });
@@ -109,7 +112,7 @@ export function FilterableArtworks({ results, styleOptions, colorOptions, query,
       <div className="grid gap-8 lg:grid-cols-[16.5rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)]">
         <aside aria-label="Filters" className="hidden lg:block">
           <div className="sticky top-24 max-h-[calc(100dvh-7rem)] overflow-y-auto overscroll-contain pr-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <ArtworkFilterPanel query={query} styleOptions={styleOptions} colorOptions={colorOptions} disabled={isPending} onChange={(patch) => updateQuery(patch)} />
+            <ArtworkFilterPanel query={query} styleOptions={styleOptions} colorOptions={colorOptions} onChange={(patch) => updateQuery(patch)} />
           </div>
         </aside>
 
@@ -127,7 +130,7 @@ export function FilterableArtworks({ results, styleOptions, colorOptions, query,
                   <SheetTitle>Filters</SheetTitle>
                 </div>
                 <div className="flex-1 overflow-y-auto px-5">
-                  <ArtworkFilterPanel query={query} styleOptions={styleOptions} colorOptions={colorOptions} disabled={isPending} onChange={(patch) => updateQuery(patch)} />
+                  <ArtworkFilterPanel query={query} styleOptions={styleOptions} colorOptions={colorOptions} onChange={(patch) => updateQuery(patch)} />
                 </div>
                 <div className="flex items-center gap-3 border-t border-border bg-background px-5 py-4">
                   {active ? (
@@ -143,7 +146,7 @@ export function FilterableArtworks({ results, styleOptions, colorOptions, query,
             </Sheet>
           </div>
 
-          <ActiveFilterChips query={query} onChange={(patch) => updateQuery(patch)} onClear={clearAll} disabled={isPending} />
+          <ActiveFilterChips query={query} onChange={(patch) => updateQuery(patch)} onClear={clearAll} />
 
           <div className="flex items-center justify-between border-t border-border pt-4 text-caption text-muted-foreground">
             <span>
@@ -152,10 +155,9 @@ export function FilterableArtworks({ results, styleOptions, colorOptions, query,
             </span>
           </div>
 
-      <div className={cn(isPending && "opacity-60 transition-opacity")} aria-busy={isPending}>
-        {isPending ? (
-          <ArtworkGridSkeleton />
-        ) : results.length > 0 ? (
+      {/* the old results stay (dimmed) until the new ones arrive: no skeleton, so the page keeps its height and the sidebar its place */}
+      <div className={cn(isPending && "opacity-60 transition-opacity")} aria-busy={isPending} data-no-reveal={touched.current ? "" : undefined}>
+        {results.length > 0 ? (
           <ArtworkGrid artworks={results} columns={3} explore={explore} />
         ) : (
           <EmptyState

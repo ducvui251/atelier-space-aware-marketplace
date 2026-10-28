@@ -64,6 +64,8 @@ export const ArtworkSearchQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(10_000).optional(),
   limit: z.coerce.number().int().min(1).max(60).optional(),
   exploreFirst: z.enum(["true"]).optional(),
+  // Only artworks that hang in a published exhibition (the ones with "Explore more").
+  inExhibition: z.enum(["true"]).optional(),
 });
 
 // Checkout and shipping quote ask for just the cart's artworks instead of the whole

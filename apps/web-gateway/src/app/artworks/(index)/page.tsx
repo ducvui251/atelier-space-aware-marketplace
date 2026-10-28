@@ -36,6 +36,7 @@ function toQuery(searchParams: Record<string, string | string[] | undefined>): A
     price: firstValue(searchParams.price),
     priceMin: firstValue(searchParams.priceMin),
     priceMax: firstValue(searchParams.priceMax),
+    exhibition: firstValue(searchParams.exhibition),
     page: firstValue(searchParams.page),
   };
 }
@@ -69,6 +70,7 @@ export default async function ArtworksPage({ searchParams }: ArtworksPageProps) 
       page,
       limit: ARTWORKS_PAGE_SIZE,
       exploreFirst: "true",
+      inExhibition: query.exhibition === "yes" ? "true" : undefined,
     }),
   ]);
 

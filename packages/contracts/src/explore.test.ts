@@ -46,3 +46,11 @@ describe("ArtworkSearchQuerySchema exploreFirst", () => {
     expect(ArtworkSearchQuerySchema.safeParse({}).success).toBe(true);
   });
 });
+
+describe("ArtworkSearchQuerySchema inExhibition", () => {
+  it('accepts "true" and rejects "false" and "1"', () => {
+    expect(ArtworkSearchQuerySchema.safeParse({ inExhibition: "true" }).success).toBe(true);
+    expect(ArtworkSearchQuerySchema.safeParse({ inExhibition: "false" }).success).toBe(false);
+    expect(ArtworkSearchQuerySchema.safeParse({ inExhibition: "1" }).success).toBe(false);
+  });
+});

@@ -93,9 +93,11 @@ const routes: Record<string, ServiceRouteHandler> = {
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
     // Explore: exhibition artworks first (stable), applied before slicing so pages stay exact.
     // The featured lookup runs in parallel with the read model so a slow room-preview adds no extra wait.
-    const featured = parsed.data.exploreFirst ? getFeaturedArtworkIds() : undefined;
+    const featured = parsed.data.exploreFirst || parsed.data.inExhibition ? getFeaturedArtworkIds() : undefined;
     const found = searchArtworks(await readModelWithSale(), parsed.data);
-    const matched = featured ? pinFirst(found, await featured) : found;
+    // inExhibition keeps only those works (an unreachable room-preview answers none, so the list is empty, not wrong).
+    const featuredIds = featured ? await featured : undefined;
+    const matched = !featuredIds ? found : parsed.data.inExhibition ? found.filter((artwork) => featuredIds.has(artwork.id)) : pinFirst(found, featuredIds);
     const { page, limit } = parsed.data;
     // page/limit are both optional with no default (see ArtworkSearchQuerySchema)
     // specifically so a caller that omits them still gets the full matched

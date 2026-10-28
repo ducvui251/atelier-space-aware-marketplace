@@ -12,6 +12,8 @@ export interface ArtworkFilterQuery {
   /** A custom price range in dollars; either end may be missing. */
   priceMin?: string;
   priceMax?: string;
+  /** "yes" = only works that hang in an exhibition (they have Explore more). */
+  exhibition?: string;
   page?: string;
 }
 
@@ -154,5 +156,6 @@ export function activeFilterChips(query: ArtworkFilterQuery): FilterChipItem[] {
   }
   group("edition", labelFrom(EDITION_OPTIONS));
   group("availability", labelFrom(AVAILABILITY_OPTIONS));
+  if (query.exhibition === "yes") chips.push({ key: "exhibition", label: "In an exhibition", remove: { exhibition: undefined } });
   return chips;
 }
