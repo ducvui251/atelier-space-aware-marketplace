@@ -4,7 +4,7 @@ import { DualViewToggle } from "@/components/discovery/DualViewToggle";
 import { FilterableArtworks } from "@/components/discovery/FilterableArtworks";
 import { loadArtworkFilterOptions } from "@/lib/artwork-filter-options";
 import { searchCatalogArtworks } from "@/lib/gateway/clients/artwork.client";
-import { ARTWORKS_PAGE_SIZE, priceRangesParam, type ArtworkFilterQuery } from "@/lib/artwork-filters";
+import { catalogSearchFor, queryFromParams, searchString, toPageNumber } from "@/lib/artwork-filters";
 
 export const dynamic = "force-dynamic";
 
@@ -24,31 +24,9 @@ function firstValue(value: string | string[] | undefined): string | undefined {
   return trimmed ? trimmed : undefined;
 }
 
-function toQuery(searchParams: Record<string, string | string[] | undefined>): ArtworkFilterQuery {
-  return {
-    q: firstValue(searchParams.q),
-    style: firstValue(searchParams.style),
-    color: firstValue(searchParams.color),
-    orientation: firstValue(searchParams.orientation),
-    edition: firstValue(searchParams.edition),
-    availability: firstValue(searchParams.availability),
-    size: firstValue(searchParams.size),
-    price: firstValue(searchParams.price),
-    priceMin: firstValue(searchParams.priceMin),
-    priceMax: firstValue(searchParams.priceMax),
-    exhibition: firstValue(searchParams.exhibition),
-    page: firstValue(searchParams.page),
-  };
-}
-
-function toPageNumber(value: string | undefined): number {
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
-}
-
 export default async function ArtworksPage({ searchParams }: ArtworksPageProps) {
   const params = await searchParams;
-  const query = toQuery(params);
+  const query = queryFromParams((name) => firstValue(params[name]));
   const page = toPageNumber(query.page);
 
   let unavailable = false;
@@ -58,20 +36,7 @@ export default async function ArtworksPage({ searchParams }: ArtworksPageProps) 
     // NOT paginated: it needs every distinct style/color across the whole
     // catalog. Cached for a few minutes, see loadArtworkFilterOptions.
     loadArtworkFilterOptions(async () => (await searchCatalogArtworks()).items),
-    searchCatalogArtworks({
-      q: query.q,
-      style: query.style,
-      color: query.color,
-      orientation: query.orientation,
-      edition: query.edition,
-      availability: query.availability,
-      size: query.size,
-      priceRanges: priceRangesParam(query),
-      page,
-      limit: ARTWORKS_PAGE_SIZE,
-      exploreFirst: "true",
-      inExhibition: query.exhibition === "yes" ? "true" : undefined,
-    }),
+    searchCatalogArtworks(catalogSearchFor(query, page)),
   ]);
 
   const filterOptions = allResult.status === "fulfilled" ? allResult.value : { styleOptions: [], colorOptions: [] };
@@ -99,7 +64,9 @@ export default async function ArtworksPage({ searchParams }: ArtworksPageProps) 
       </div>
 
       <div className="mt-8">
+        {/* a real navigation (link, reload, shared URL) remounts the grid with what the server just searched; filter clicks never get here */}
         <FilterableArtworks
+          key={`${searchString(query)}|${unavailable}`}
           results={filtered}
           styleOptions={filterOptions.styleOptions}
           colorOptions={filterOptions.colorOptions}
