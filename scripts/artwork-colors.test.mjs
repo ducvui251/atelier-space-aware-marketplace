@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { LEGACY, PALETTE, dominantColors, nearestColor } from "./artwork-colors.mjs";
+import { LEGACY, PALETTE, dominantColors, mapLegacy, nearestColor } from "./artwork-colors.mjs";
 
 const solid = (rgb, n) => Array.from({ length: n }, () => rgb);
 
@@ -28,4 +28,11 @@ test("a picture with no single large colour still gets its largest one", () => {
 test("every old catalog colour name maps onto a palette name", () => {
   const names = new Set(PALETTE.map(([name]) => name));
   for (const [old, mapped] of Object.entries(LEGACY)) assert.equal(names.has(mapped), true, `${old} -> ${mapped}`);
+});
+
+test("old names become palette names, in any letter case, each once; names that cannot be mapped are reported and dropped", () => {
+  assert.deepEqual(mapLegacy(["Ivory", "Cream", "sand", "Weird"]), { colors: ["Beige"], unmapped: ["Weird"] });
+  assert.deepEqual(mapLegacy(["Brown", "Black"]), { colors: ["Brown", "Black"], unmapped: [] });
+  assert.deepEqual(mapLegacy(["Weird"]), { colors: [], unmapped: ["Weird"] });
+  assert.deepEqual(mapLegacy([]), { colors: [], unmapped: [] });
 });
