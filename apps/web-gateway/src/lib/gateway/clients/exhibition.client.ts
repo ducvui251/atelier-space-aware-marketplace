@@ -2,12 +2,14 @@ import type {
   CreateExhibitionBuilderRequest,
   CreateExhibitionPlacementRequest,
   Exhibition,
+  ExhibitionMember,
   ExhibitionPlacement,
   UpdateExhibitionBuilderRequest,
   UpdateExhibitionPlacementRequest,
 } from "@atelier/contracts";
 import { requestService, ServiceClientError } from "../http-client";
-import { listPremadeArtworks } from "./artwork.client";
+import { findArtist, listPremadeArtworks } from "./artwork.client";
+import { withVisibleHosts } from "@/lib/exhibition-visibility";
 import { premadeExhibitionPreview, PREMADE_MODEL_ARTWORKS } from "@/components/exhibitions/premade-model-artworks";
 
 async function withModelArtworkPreviews(exhibitions: Exhibition[]): Promise<Exhibition[]> {
@@ -61,7 +63,8 @@ export async function listPublishedExhibitions(): Promise<Exhibition[]> {
     "room-preview",
     "/v1/room-preview/exhibitions?status=published",
   );
-  return withModelArtworkPreviews(result.items);
+  // A suspended host's private room is not shown to the public.
+  return withModelArtworkPreviews(await withVisibleHosts(result.items, hostId => findArtist(hostId).then(artist => artist?.suspended === true)));
 }
 
 export async function listExhibitionPlacements(exhibitionId: string): Promise<ExhibitionPlacement[]> {
@@ -72,12 +75,46 @@ export async function listExhibitionPlacements(exhibitionId: string): Promise<Ex
   return result.items;
 }
 
+const roomPath = (id: string) => `/v1/room-preview/exhibitions/${encodeURIComponent(id)}`;
+const asActor = (actor: ExhibitionActor) => `requesterId=${encodeURIComponent(actor.id)}&requesterRole=${actor.role}`;
+
+/** Private rooms this artist has joined (accepted). */
+export async function listMemberExhibitions(artistId: string): Promise<Exhibition[]> {
+  return (await requestService<ListResponse<Exhibition>>("room-preview", `/v1/room-preview/exhibitions?memberId=${encodeURIComponent(artistId)}`)).items;
+}
+
+/** Private rooms this artist has been invited to and has not answered yet. */
+export async function listInvitedExhibitions(artistId: string): Promise<Exhibition[]> {
+  return (await requestService<ListResponse<Exhibition>>("room-preview", `/v1/room-preview/exhibitions?inviteeId=${encodeURIComponent(artistId)}`)).items;
+}
+
+export async function listExhibitionMembers(id: string, actor: ExhibitionActor): Promise<ExhibitionMember[]> {
+  return (await requestService<ListResponse<ExhibitionMember>>("room-preview", `${roomPath(id)}/members?${asActor(actor)}`)).items;
+}
+
+export async function inviteExhibitionMember(id: string, actor: ExhibitionActor, artistId: string): Promise<ExhibitionMember> {
+  return requestService<ExhibitionMember>("room-preview", `${roomPath(id)}/members?${asActor(actor)}`, { method: "POST", body: { artistId } });
+}
+
+export async function respondToExhibitionInvite(id: string, actor: ExhibitionActor, accept: boolean): Promise<ExhibitionMember> {
+  return requestService<ExhibitionMember>("room-preview", `${roomPath(id)}/members/respond?${asActor(actor)}`, { method: "POST", body: { accept } });
+}
+
+export async function removeExhibitionMember(id: string, actor: ExhibitionActor, artistId: string): Promise<{ removed: boolean }> {
+  return requestService<{ removed: boolean }>("room-preview", `${roomPath(id)}/members/${encodeURIComponent(artistId)}?${asActor(actor)}`, { method: "DELETE" });
+}
+
 export async function listManageableExhibitions(actor: ExhibitionActor): Promise<Exhibition[]> {
   const query = actor.role === "artist" ? `?creatorId=${encodeURIComponent(actor.id)}` : "";
   const owned = (await requestService<ListResponse<Exhibition>>("room-preview", `/v1/room-preview/exhibitions${query}`)).items;
   if (actor.role !== "artist") return owned;
-  const joined = (await requestService<ListResponse<Exhibition>>("room-preview", `/v1/room-preview/exhibitions?participantId=${encodeURIComponent(actor.id)}`)).items;
-  return [...owned, ...joined.filter(exhibition => exhibition.status === "artists" || exhibition.status === "published")];
+  const [joined, member] = await Promise.all([
+    requestService<ListResponse<Exhibition>>("room-preview", `/v1/room-preview/exhibitions?participantId=${encodeURIComponent(actor.id)}`),
+    listMemberExhibitions(actor.id),
+  ]);
+  // A member sees the group once the host has opened it for members; a draft stays the host's.
+  const all = [...owned, ...joined.items.filter(exhibition => exhibition.status === "artists" || exhibition.status === "published"), ...member.filter(exhibition => exhibition.status !== "draft")];
+  return all.filter((exhibition, index) => all.findIndex(other => other.id === exhibition.id) === index);
 }
 
 export async function createManagedExhibition(actor: ExhibitionActor, input: CreateExhibitionBuilderRequest): Promise<Exhibition> {

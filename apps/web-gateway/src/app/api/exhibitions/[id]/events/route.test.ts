@@ -2,7 +2,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 const mocks = vi.hoisted(() => ({ audience: vi.fn(), exhibition: vi.fn(), fetch: vi.fn() }));
 vi.mock("@atelier/config", () => ({ getServiceConfig: () => ({ baseUrl: "http://room-preview:4107" }) }));
-vi.mock("@/lib/server/exhibition-access", () => ({ getExhibitionAudience: mocks.audience }));
+vi.mock("@/lib/server/exhibition-access", () => ({
+  getExhibitionViewer: async (request?: Request) => ({ audience: await mocks.audience(request) }),
+  exhibitionLookups: { isAcceptedMember: async () => false, isHostSuspended: async () => false },
+}));
 vi.mock("@/lib/gateway/clients/exhibition.client", () => ({ findExhibitionById: mocks.exhibition }));
 import { GET } from "./route";
 const context = { params: Promise.resolve({ id: "gallery" }) };

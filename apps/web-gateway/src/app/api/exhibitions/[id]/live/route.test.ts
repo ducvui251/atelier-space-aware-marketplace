@@ -1,7 +1,10 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 const mocks = vi.hoisted(() => ({ audience: vi.fn(), exhibition: vi.fn(), placements: vi.fn(), artwork: vi.fn() }));
-vi.mock("@/lib/server/exhibition-access", () => ({ getExhibitionAudience: mocks.audience }));
+vi.mock("@/lib/server/exhibition-access", () => ({
+  getExhibitionViewer: async (request?: Request) => ({ audience: await mocks.audience(request) }),
+  exhibitionLookups: { isAcceptedMember: async () => false, isHostSuspended: async () => false },
+}));
 vi.mock("@/lib/gateway/clients/exhibition.client", () => ({ findExhibitionById: mocks.exhibition, listExhibitionPlacements: mocks.placements }));
 vi.mock("@/lib/gateway/clients/artwork.client", () => ({ findArtwork: mocks.artwork }));
 import { GET } from "./route";

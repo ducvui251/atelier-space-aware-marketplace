@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
-import type { Exhibition, ExhibitionPlacement } from "@atelier/contracts";
+import { isGroupExhibition, type Exhibition, type ExhibitionPlacement } from "@atelier/contracts";
 import { getExhibitionRoomOption, getExhibitionViewerSpawn } from "./exhibition-room-options";
 import { useAuth } from "@/lib/client/hooks";
 import { resolveFocusSpawn, shouldAutoEnter } from "./explore-spawn";
@@ -27,7 +27,7 @@ interface ExhibitionLandingClientProps {
 }
 
 export function ExhibitionLandingClient({ exhibition: initialExhibition, placements: initialPlacements, creatorName, placedArtworks: initialArtworks, focusArtworkId, enter }: ExhibitionLandingClientProps) {
-  const { snapshot, connection } = useLiveExhibition(initialExhibition.id, initialExhibition.type === "public", {
+  const { snapshot, connection } = useLiveExhibition(initialExhibition.id, isGroupExhibition(initialExhibition.type), {
     status: initialExhibition.status, placements: initialPlacements ?? initialArtworks.map(work => work.placement), placedArtworks: initialArtworks,
   });
   const exhibition = { ...initialExhibition, status: snapshot.status };
@@ -65,7 +65,7 @@ export function ExhibitionLandingClient({ exhibition: initialExhibition, placeme
   const roomWidth = activeLevel?.floor.width ?? exhibition.roomWidth;
   const roomDepth = activeLevel?.floor.depth ?? exhibition.roomDepth;
 
-  if (initialExhibition.type === "public" && connection === "unavailable") return <PageContainer className="py-12"><p role="alert">This exhibition is no longer available to your account. Return to the exhibitions page to explore other galleries.</p></PageContainer>;
+  if (isGroupExhibition(initialExhibition.type) && connection === "unavailable") return <PageContainer className="py-12"><p role="alert">This exhibition is no longer available to your account. Return to the exhibitions page to explore other galleries.</p></PageContainer>;
 
   if (entered) {
     // Portalled out of the page: inside the glass sheet (its own stacking context) the footer would paint over the viewer.
@@ -73,9 +73,9 @@ export function ExhibitionLandingClient({ exhibition: initialExhibition, placeme
     if (!mounted) return null;
     return createPortal(
       <div className="fixed inset-0 z-[45]">
-        {exhibition.type === "public" && <p role="status" className="pointer-events-none absolute bottom-4 left-1/2 z-10 -translate-x-1/2 rounded-full bg-black/65 px-3 py-1 text-xs text-white">{connection === "reconnecting" ? "Reconnecting — gallery updates paused" : "Live gallery · updates automatically"}</p>}
+        {isGroupExhibition(exhibition.type) && <p role="status" className="pointer-events-none absolute bottom-4 left-1/2 z-10 -translate-x-1/2 rounded-full bg-black/65 px-3 py-1 text-xs text-white">{connection === "reconnecting" ? "Reconnecting — gallery updates paused" : "Live gallery · updates automatically"}</p>}
         <ExhibitionViewerLoader
-          publicExhibition={exhibition.type === "public"}
+          publicExhibition={isGroupExhibition(exhibition.type)}
           scene={exhibition.scene}
           title={exhibition.title}
           roomTemplateId={exhibition.roomTemplateId}
@@ -111,7 +111,7 @@ export function ExhibitionLandingClient({ exhibition: initialExhibition, placeme
       <Link href="/exhibitions" className="focus-ring relative mb-4 self-start rounded-md text-body-sm text-muted-foreground transition-colors hover:text-foreground">← Exhibitions</Link>
       <div className="grid w-full gap-8 md:grid-cols-2 md:items-stretch">
         <div className="landing-rise bg-surface flex flex-col justify-center rounded-xl p-8 md:p-10" style={{ "--landing-delay": "150ms" } as React.CSSProperties}>
-          <p className="eyebrow">{exhibition.type === "public" ? "Group Exhibition · Hosted by" : "Curated by"} {creatorName}</p>
+          <p className="eyebrow">{exhibition.type === "private" ? "Private group · Hosted by" : exhibition.type === "public" ? "Group Exhibition · Hosted by" : "Curated by"} {creatorName}</p>
           <h1 className="mt-2 font-display text-h1 text-foreground">{exhibition.title}</h1>
           {exhibition.description ? (
             <p className="mt-3 max-w-xl text-body text-muted-foreground">{exhibition.description}</p>
@@ -122,8 +122,8 @@ export function ExhibitionLandingClient({ exhibition: initialExhibition, placeme
           <Button size="lg" className="mt-6" onClick={() => setEntered(true)}>
             Enter Exhibition
           </Button>
-          {exhibition.type === "public" && <div className="mt-6 border-t border-border pt-5">
-            <p className="text-body-sm font-medium">Theme: {exhibition.themeStyle}</p>
+          {isGroupExhibition(exhibition.type) && <div className="mt-6 border-t border-border pt-5">
+            {exhibition.themeStyle?.trim() ? <p className="text-body-sm font-medium">Theme: {exhibition.themeStyle}</p> : null}
             <p className="mt-1 text-body-sm text-muted-foreground">{exhibition.status === "artists" ? `${Math.max(0, (exhibition.totalSlots ?? 0) - (placements?.length ?? artworkCount))} positions available · Open for verified artists` : "Open to everyone · Artist contributions closed"}</p>
             {exhibition.status === "artists" && currentUser?.role === "artist" && <Button asChild variant="outline" className="mt-4"><Link href={`/exhibitions/contribute/${exhibition.id}`}>Edit</Link></Button>}
             {currentUser?.role === "admin" && <details className="group mt-4 rounded-lg border border-border bg-surface p-4">

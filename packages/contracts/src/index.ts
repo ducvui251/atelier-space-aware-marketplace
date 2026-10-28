@@ -250,10 +250,21 @@ export interface ExhibitionRoomTemplate {
   environmentUrl?: string;
 }
 
+export type ExhibitionType = "individual" | "public" | "private";
+
+/** One artist's seat in a private group exhibition. */
+export interface ExhibitionMember {
+  artistId: string;
+  displayName?: string;
+  status: "invited" | "accepted" | "declined" | "removed" | "left";
+  invitedAt: string;
+  respondedAt?: string;
+}
+
 export interface Exhibition {
   /** Track played on this exhibition's page; none = the homepage track. */
   musicTrackId?: string;
-  type?: "individual" | "public";
+  type?: ExhibitionType;
   themeStyle?: string;
   totalSlots?: number;
   usedSlots?: number;
@@ -478,5 +489,6 @@ export * from "./group-exhibition-slots.ts";
 export * from "./exhibition-stairs.ts";
 
 export * from "./exhibition-lifecycle.ts";
+export * from "./private-group.ts";
 
 export * from "./contribution-wall-placement.ts";

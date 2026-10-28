@@ -40,7 +40,7 @@ export function ArtistContributionEditor({ exhibition }: { exhibition: Exhibitio
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
-  const eligible = (ownArtworks.data?.items ?? []).filter(artwork => artwork.artistId === currentUser?.artistId && artwork.verificationStatus === "verified" && artwork.style.some(style => normalize(style) === normalize(exhibition.themeStyle ?? "")));
+  const eligible = (ownArtworks.data?.items ?? []).filter(artwork => artwork.artistId === currentUser?.artistId && artwork.verificationStatus === "verified" && (!exhibition.themeStyle?.trim() || artwork.style.some(style => normalize(style) === normalize(exhibition.themeStyle ?? ""))));
   const artwork = eligible.find(artwork => artwork.id === artworkId);
   const placedArtworkIds = new Set(snapshot.placements.filter(placement => placement.contributorId === currentUser?.artistId).map(placement => placement.artworkId));
   const editable = snapshot.status === "artists" && connection === "live";
@@ -126,7 +126,7 @@ export function ArtistContributionEditor({ exhibition }: { exhibition: Exhibitio
             {draft && artwork && <ArtworkMesh wallId={draft.slotId} position={[draft.positionX, draft.positionY + elevation(draft.wallPlacement?.wallId ?? draft.slotId), draft.positionZ]} rotationY={draft.rotationY * Math.PI / 180} widthMeters={artwork.widthCm / 100 * draft.scale} heightMeters={artwork.heightCm / 100 * draft.scale} imageUrl={artwork.imageUrl} selected />}
           </>} />}>
         <div className="flex h-full min-h-0 flex-col gap-3 p-4">
-          <div><h2 className="font-medium text-slate-900">Your contribution</h2><p className="mt-1 text-xs font-medium text-sky-700">Theme: {exhibition.themeStyle}</p><p className="mt-2 text-xs leading-relaxed text-slate-500">Choose a verified artwork, then {fixedFrames ? "click an empty frame" : "click a wall position"}. You can select and move your own contributions. Other artists’ works are protected.</p></div>
+          <div><h2 className="font-medium text-slate-900">Your contribution</h2><p className="mt-1 text-xs font-medium text-sky-700">{exhibition.themeStyle?.trim() ? `Theme: ${exhibition.themeStyle}` : "Open theme: any of your verified artworks"}</p><p className="mt-2 text-xs leading-relaxed text-slate-500">Choose a verified artwork, then {fixedFrames ? "click an empty frame" : "click a wall position"}. You can select and move your own contributions. Other artists’ works are protected.</p></div>
           {!editable && <p role="status" className="rounded border p-3 text-sm">{snapshot.status !== "artists" ? "Artist contributions are closed." : "Wait for the live connection before editing."}</p>}
           {message && <p role="status" className="rounded-md bg-sky-50 px-3 py-2 text-xs text-sky-900">{message}</p>}
           <label className="flex items-center justify-between gap-3 text-xs text-slate-500">Floor<select className="h-8 min-w-0 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700" value={level.id} onChange={event => { camera.current = contributionCameraPose(scene, exhibition.roomTemplateId, event.target.value); setLevelId(event.target.value); }}>{scene.levels.map(level => <option key={level.id} value={level.id}>{level.name}</option>)}</select></label>

@@ -1,3 +1,4 @@
+import { exhibitionNotice } from "@/lib/exhibition-notice";
 import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 import type { AdminNotification } from "@atelier/contracts";
@@ -46,6 +47,8 @@ export async function GET(request: NextRequest) {
       const reason = n.data.reasonCode === "UNSUITABLE_POSITION" ? "Vị trí không phù hợp" : "Tranh không phù hợp";
       return { ...base, title: `Tranh đã được gỡ: ${String(n.data.artworkTitle)}`, body: `${String(n.data.exhibitionTitle)} · ${String(n.data.slotId)} · ${reason}. ${n.data.note ? String(n.data.note) + ". " : ""}${String(n.data.guidance)}`, link: `/exhibitions/manage/${String(n.data.exhibitionId)}` };
     }
+    const exhibition = exhibitionNotice(n.type, n.data);
+    if (exhibition) return { ...base, ...exhibition };
     if (n.type === "new_follower") {
       return { ...base, title: `${nameById.get(String(n.data.buyerId)) ?? "Someone"} started following you`, link: "/artist/analytics" };
     }

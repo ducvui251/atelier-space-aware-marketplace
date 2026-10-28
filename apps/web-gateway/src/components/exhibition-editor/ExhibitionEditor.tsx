@@ -2,8 +2,10 @@
 
 import { FitzPaintingModeContext } from "../spatial/fitz-painting-mode";
 import { GroupExhibitionSettings } from "../exhibitions/GroupExhibitionSettings";
+import { PrivateGroupSettings } from "../exhibitions/PrivateGroupSettings";
+import { publishOptions, exhibitionStatusLabel } from "@/lib/private-group-ui";
 import { useLiveExhibition } from "../exhibitions/use-live-exhibition";
-import { groupSlotWallId, GALLERY_ARTWORK_SLOTS } from "@atelier/contracts";
+import { groupSlotWallId, GALLERY_ARTWORK_SLOTS, isGroupExhibition } from "@atelier/contracts";
 
 import Link from "next/link";
 import Image from "next/image";
@@ -244,14 +246,14 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
   const [guidedHeightPreview, setGuidedHeightPreview] = useState<{ pointId: string; height: number } | null>(null);
   const cameraPoseRef = useRef<EditorCameraPose | null>(null);
   const sharedPlacementsResource = useApiResource<{ items: ExhibitionPlacement[]; total: number }>(
-    activeStep === 2 && exhibition?.type !== "public" ? null : `/api/exhibitions/${encodeURIComponent(id)}/placements`,
+    activeStep === 2 && !isGroupExhibition(exhibition?.type) ? null : `/api/exhibitions/${encodeURIComponent(id)}/placements`,
   );
-  const sharedArtworksResource = useApiResource<{ items: Artwork[]; total: number }>(activeStep === 2 && exhibition?.type !== "public" ? null : "/api/exhibitions/artworks");
-  const { snapshot: liveSnapshot } = useLiveExhibition(id, exhibition?.type === "public", {
+  const sharedArtworksResource = useApiResource<{ items: Artwork[]; total: number }>(activeStep === 2 && !isGroupExhibition(exhibition?.type) ? null : "/api/exhibitions/artworks");
+  const { snapshot: liveSnapshot } = useLiveExhibition(id, isGroupExhibition(exhibition?.type), {
     status: exhibition?.status ?? "draft", placements: sharedPlacementsResource.data?.items ?? [], placedArtworks: [],
   });
   useEffect(() => {
-    if (exhibition?.type !== "public") return;
+    if (!isGroupExhibition(exhibition?.type)) return;
     sharedPlacementsResource.refresh();
     sharedArtworksResource.refresh();
     // Refresh the viewport resources only when the live server revision changes.
@@ -273,7 +275,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
         setSavedScene(scene);
         setExhibitionTitle(loaded.title);
         setExhibition(loaded);
-        if (loaded.type === "public" && loaded.firstPublishedAt) setActiveStep(4);
+        if (isGroupExhibition(loaded.type) && loaded.firstPublishedAt) setActiveStep(4);
         setDefineSpaceMode(getExhibitionRoomOption(loaded.roomTemplateId)?.modelFile ? "premade" : "custom");
       })
       .catch((loadError: unknown) => {
@@ -484,7 +486,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
   }
 
   const saveScene = useCallback(async (sceneOverride = state.scene): Promise<boolean> => {
-    if (exhibition?.type === "public" && exhibition.firstPublishedAt) return true;
+    if (isGroupExhibition(exhibition?.type) && exhibition.firstPublishedAt) return true;
     setBusy(true);
     setError(null);
     setSavedMessage(null);
@@ -590,7 +592,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
 
   async function selectWorkflowStep(step: number) {
     if (step === activeStep || busy) return;
-    if (exhibition?.type === "public" && exhibition.firstPublishedAt && step !== 2 && step !== 4) { setError("Group exhibition layout is locked after opening for artists. You can manage contributions and publishing."); return; }
+    if (isGroupExhibition(exhibition?.type) && exhibition.firstPublishedAt && step !== 2 && step !== 4) { setError("Group exhibition layout is locked after opening for artists. You can manage contributions and publishing."); return; }
     if (dirty && !(await saveScene())) return;
     setSelectedStructure(null);
     setSpawnSelected(false);
@@ -806,7 +808,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
         </div>
       </header>
 
-      <FitzPaintingModeContext.Provider value={exhibition?.type === "public" || !state.scene.builtinArtworks}>
+      <FitzPaintingModeContext.Provider value={isGroupExhibition(exhibition?.type) || !state.scene.builtinArtworks}>
       <SharedEditorLayout previewMode={previewMode} onExitPreview={() => setPreviewMode(false)}>
       {activeStep === 0 ? (
         <ExhibitionEditorStepLayout
@@ -882,7 +884,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
             {defineSpaceMode === "premade" ? (
               <div className="mt-4 grid gap-3">
                 <p className="text-caption text-muted-foreground">Choose a local room model to preview it in the editor and exhibition.</p>
-                {["gallery-3-fitz-favourites", "the-picture-gallery", "sbhs-art-gallery"].includes(exhibition?.roomTemplateId ?? "") && exhibition?.type !== "public" && (
+                {["gallery-3-fitz-favourites", "the-picture-gallery", "sbhs-art-gallery"].includes(exhibition?.roomTemplateId ?? "") && !isGroupExhibition(exhibition?.type) && (
                   <label className="flex items-center gap-2 text-body-sm">
                     <input type="checkbox" checked={Boolean(state.scene.builtinArtworks)} onChange={event => dispatch({ type: "set-builtin-artworks", enabled: event.target.checked })} />
                     Include original gallery artworks
@@ -1074,7 +1076,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
           />
         ) : null
       ) : activeStep === 2 ? (
-        exhibition?.type === "public" && activeLevel ? (
+        isGroupExhibition(exhibition?.type) && activeLevel ? (
           <ExhibitionEditorStepLayout
             workflowNavigation={<WorkflowNavigation activeStep={activeStep} busy={busy} onSelect={(step) => void selectWorkflowStep(step)} />}
             canvas={null}
@@ -1101,7 +1103,9 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
               onMoveWallEndpoint={() => undefined}
               onEndWallEndpointDrag={() => undefined}
             />}>
-            <GroupExhibitionSettings key={exhibition.id} exhibition={exhibition} onChanged={setExhibition} onContributionsChanged={sharedPlacementsResource.refresh} />
+            {exhibition.type === "private"
+              ? <PrivateGroupSettings key={exhibition.id} exhibition={exhibition} />
+              : <GroupExhibitionSettings key={exhibition.id} exhibition={exhibition} onChanged={setExhibition} onContributionsChanged={sharedPlacementsResource.refresh} />}
           </ExhibitionEditorStepLayout>
         ) : activeLevel ? (
           <AddContentStep
@@ -1545,7 +1549,7 @@ function PublishStep({ spawnError, exhibition, artworkCount, onPublished }: { sp
           <h2 className="font-medium text-foreground">Publish & Share</h2>
           <p className="mt-1 text-caption text-muted-foreground">{roomName} room · {artworkCount} artwork{artworkCount === 1 ? "" : "s"}</p>
         </div>
-        <Badge variant="outline" className="capitalize">{exhibition.status === "artists" ? "Open for Artists" : exhibition.status}</Badge>
+        <Badge variant="outline" className="capitalize">{exhibitionStatusLabel(exhibition)}</Badge>
       </div>
 
       <label className="grid gap-1.5 text-caption font-medium text-foreground">
@@ -1587,15 +1591,15 @@ function PublishStep({ spawnError, exhibition, artworkCount, onPublished }: { sp
         >
           Save details
         </Button>
-        {exhibition.type === "public" ? (
+        {isGroupExhibition(exhibition.type) ? (
           <PublishMenu.Root>
             <PublishMenu.Trigger asChild>
               <Button disabled={busy || !title.trim() || !slug}>{busy ? "Publishing…" : "Publish"}</Button>
             </PublishMenu.Trigger>
             <PublishMenu.Portal>
               <PublishMenu.Content side="top" align="end" sideOffset={8} collisionPadding={12} aria-label="Publish audience" className="z-[150] min-w-48 rounded-lg border border-border bg-surface p-1.5 text-foreground shadow-xl">
-                {([{ status: "artists", label: "Open for Artists" }, { status: "published", label: "Open for Everyone" }] as const).map(option => (
-                  <PublishMenu.Item key={option.status} disabled={busy || exhibition.status === option.status} onSelect={() => void save({ title: title.trim(), slug, description, status: option.status }, option.status === "artists" ? "Exhibition opened for artists." : "Exhibition opened for everyone.")} className="cursor-pointer rounded-md px-3 py-2 text-sm outline-none data-[highlighted]:bg-muted data-[disabled]:cursor-default data-[disabled]:opacity-50">
+                {publishOptions(exhibition.type!).map(option => (
+                  <PublishMenu.Item key={option.status} disabled={busy || exhibition.status === option.status} onSelect={() => void save({ title: title.trim(), slug, description, status: option.status }, option.message)} className="cursor-pointer rounded-md px-3 py-2 text-sm outline-none data-[highlighted]:bg-muted data-[disabled]:cursor-default data-[disabled]:opacity-50">
                     {option.label}{exhibition.status === option.status ? " ✓" : ""}
                   </PublishMenu.Item>
                 ))}

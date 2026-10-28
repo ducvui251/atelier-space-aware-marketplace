@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Route-registry parity check (MICROSERVICE_100_PLAN.md Phase 4): every
-# route actually implemented in a service's server.ts must have a matching
+# route actually implemented in a service's server.ts (or a *-routes.ts beside it) must have a matching
 # entry in packages/contracts/src/routes.ts, and vice versa. Without this,
 # routes.ts (and the OpenAPI doc generated from it) silently drift out of
 # sync with what's actually running — exactly what happened with
 # checkout/confirm and all three reservation routes before this script
 # existed.
 set -euo pipefail
+shopt -s nullglob
 
 cd "$(dirname "$0")/.."
 
@@ -17,7 +18,7 @@ registered=$(mktemp)
 trap 'rm -f "$implemented" "$registered"' EXIT
 
 for svc in "${SERVICES[@]}"; do
-  grep -ohE '"(GET|POST|PATCH|DELETE) /v1/[a-zA-Z0-9/:_-]+"' "services/$svc-service/src/server.ts" 2>/dev/null \
+  grep -ohE '"(GET|POST|PATCH|DELETE) /v1/[a-zA-Z0-9/:_-]+"' "services/$svc-service/src/server.ts" services/$svc-service/src/infrastructure/*-routes.ts 2>/dev/null \
     | tr -d '"' \
     | sed -E 's#/:([a-zA-Z0-9_]+)#/{\1}#g'
 done | sort -u > "$implemented"

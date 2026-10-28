@@ -1,0 +1,57 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const requestService = vi.fn();
+vi.mock("../http-client", () => ({ requestService: (...args: unknown[]) => requestService(...args), ServiceClientError: class extends Error { status = 0; } }));
+const findArtist = vi.fn(async (id: string) => ({ id, suspended: id === "suspended" }));
+vi.mock("./artwork.client", () => ({ listPremadeArtworks: async () => [], findArtist: (id: string) => findArtist(id) }));
+
+import { inviteExhibitionMember, listManageableExhibitions, listPublishedExhibitions, listArtistOpenExhibitions, listInvitedExhibitions, listMemberExhibitions, removeExhibitionMember, respondToExhibitionInvite } from "./exhibition.client";
+
+beforeEach(() => requestService.mockReset());
+
+describe("exhibition client", () => {
+  it("open-for-artists lists only admin group rooms, never private ones", async () => {
+    requestService.mockResolvedValue({ items: [{ id: "a", type: "public" }, { id: "b", type: "private" }, { id: "c", type: "individual" }] });
+    expect((await listArtistOpenExhibitions()).map(item => item.id)).toEqual(["a"]);
+  });
+
+  it("member and invitation lists are asked for by artist id", async () => {
+    requestService.mockResolvedValue({ items: [] });
+    await listMemberExhibitions("a/b");
+    await listInvitedExhibitions("a/b");
+    expect(requestService.mock.calls[0][1]).toBe("/v1/room-preview/exhibitions?memberId=a%2Fb");
+    expect(requestService.mock.calls[1][1]).toBe("/v1/room-preview/exhibitions?inviteeId=a%2Fb");
+  });
+
+  it("an artist's list has their own rooms, joined group rooms and member rooms once each, but not a draft they are only a member of", async () => {
+    const row = (id: string, status: string) => ({ id, status });
+    requestService.mockImplementation(async (_service: string, path: string) => {
+      if (!path) return { items: [] };
+      if (path.includes("creatorId")) return { items: [row("mine", "draft")] };
+      if (path.includes("participantId")) return { items: [row("public", "artists"), row("public-draft", "draft")] };
+      return { items: [row("mine", "draft"), row("theirs", "artists"), row("theirs-draft", "draft")] };
+    });
+    const ids = (await listManageableExhibitions({ id: "a", role: "artist" })).map(item => item.id);
+    expect(ids).toEqual(["mine", "public", "theirs"]);
+  });
+
+  it("the public list leaves out a private room whose host is suspended", async () => {
+    requestService.mockResolvedValue({ items: [{ id: "ok", type: "private", creatorId: "host" }, { id: "hidden", type: "private", creatorId: "suspended" }, { id: "admin", type: "public", creatorId: "x" }] });
+    expect((await listPublishedExhibitions()).map(item => item.id)).toEqual(["ok", "admin"]);
+  });
+
+  it("invite, answer and remove carry the signed-in actor to the service", async () => {
+    requestService.mockResolvedValue({});
+    const actor = { id: "host", role: "artist" as const };
+    await inviteExhibitionMember("e1", actor, "guest");
+    await respondToExhibitionInvite("e1", actor, true);
+    await removeExhibitionMember("e1", actor, "guest");
+    const [invite, respond, remove] = requestService.mock.calls;
+    expect(invite[1]).toBe("/v1/room-preview/exhibitions/e1/members?requesterId=host&requesterRole=artist");
+    expect(invite[2]).toMatchObject({ method: "POST", body: { artistId: "guest" } });
+    expect(respond[1]).toContain("/members/respond?requesterId=host");
+    expect(respond[2]).toMatchObject({ method: "POST", body: { accept: true } });
+    expect(remove[1]).toBe("/v1/room-preview/exhibitions/e1/members/guest?requesterId=host&requesterRole=artist");
+    expect(remove[2]).toMatchObject({ method: "DELETE" });
+  });
+});

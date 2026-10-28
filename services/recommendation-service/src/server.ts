@@ -5,6 +5,7 @@ import { query } from "@atelier/persistence";
 import { ArtistArtworkViewsQuerySchema, ArtistArtworkViewsResponseSchema, ArtworkViewLogQuerySchema, ArtworkViewLogResponseSchema, TopViewedQuerySchema, TopViewedResponseSchema, ArtistFollowersQuerySchema, ArtistFollowersResponseSchema, ArtworkPublishedNotifyRequestSchema, ComplaintResolvedNotifyRequestSchema, NotificationListResponseSchema, NotificationReadRequestSchema, NotificationRecipientSchema, ArtistAudienceQuerySchema, ArtworkViewRequestSchema, RecordArtworkViewResponseSchema, ToggleFollowRequestSchema, ToggleSavedRequestSchema, parseBody, type Artwork } from "@atelier/contracts";
 import { ping } from "@atelier/persistence";
 import { health } from "./health.ts";
+import { exhibitionNotificationFor } from "./exhibition-notifications.ts";
 import { ARTIST_VIEWS_LIMIT, buildArtistViewsResponse } from "./artist-views.ts";
 import { getRecommendations } from "./application/recommendations.ts";
 import { getArtistArtworkSaves, getRecentlyViewedArtworks, getArtworkViewTotals, getArtworkViewLog, getTopViewedArtworks, getArtistFollowers, listNotifications, markNotificationsRead, notifyFollowersOfArtwork, notifyComplaintResolved, getArtistAudience, getSignals, listFollowedArtistIds, listSavedArtworkIds, recordArtworkView, toggleFollow, toggleSaved } from "./infrastructure/recommendation-repository.ts";
@@ -142,11 +143,11 @@ if (process.env.EVENT_BROKER_URL) consumeEvents({
   brokerUrl: process.env.EVENT_BROKER_URL,
   exchange: process.env.EVENT_EXCHANGE ?? "atelier.events.v1",
   queue: "atelier.recommendation.exhibitions.v1",
-  routingKeys: ["exhibition.artwork.removed"],
+  routingKeys: ["exhibition.artwork.removed", "exhibition.invited", "exhibition.invite.responded", "exhibition.member.removed", "exhibition.filled"],
   dedupSchema: "recommendation",
   handler: async (event, client) => {
-    if (event.type !== "ExhibitionArtworkRemoved") return;
-    const data = event.payload as { artistId: string };
-    await query(`insert into recommendation.notifications(recipient_kind,recipient_id,type,data,dedupe_key) values('artist',$1::uuid,'exhibition_artwork_removed',$2::jsonb,$3) on conflict do nothing`, [data.artistId,JSON.stringify(event.payload),event.id],client);
+    const notification = exhibitionNotificationFor(event);
+    if (!notification) return;
+    await query(`insert into recommendation.notifications(recipient_kind,recipient_id,type,data,dedupe_key) values('artist',$1::uuid,$2,$3::jsonb,$4) on conflict do nothing`, [notification.recipientId, notification.type, JSON.stringify(event.payload), event.id], client);
   },
 }).catch(() => undefined);

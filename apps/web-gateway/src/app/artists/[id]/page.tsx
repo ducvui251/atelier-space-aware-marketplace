@@ -55,7 +55,8 @@ export default async function ArtistProfilePage({
     listArtistArtworks(artist.id),
     // Exhibitions are a secondary section — a room-preview outage must not
     // take down the whole artist profile.
-    listPublishedExhibitionsByCreator(artist.id).catch(() => []),
+    // A suspended host's private group rooms are not shown to the public.
+    listPublishedExhibitionsByCreator(artist.id).then(items => items.filter(item => item.type !== "private" || !artist.suspended)).catch(() => []),
   ]);
   const verifiedWorks = artistArtworks.items.filter((a) => a.verificationStatus === "verified");
   const totalPages = Math.max(1, Math.ceil(verifiedWorks.length / WORKS_PER_PAGE));

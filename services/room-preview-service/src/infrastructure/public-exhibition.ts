@@ -1,4 +1,4 @@
-import { resolveContributionWallPlacement, groupSlotWallId, GALLERY_ARTWORK_SLOTS, type ContributionWallPlacement, gallerySlotTransform, getGroupExhibitionSlots, type ExhibitionSceneDocument, type Artwork, type Artist } from "@atelier/contracts";
+import { isGroupExhibition, resolveContributionWallPlacement, groupSlotWallId, GALLERY_ARTWORK_SLOTS, type ContributionWallPlacement, gallerySlotTransform, getGroupExhibitionSlots, type ExhibitionSceneDocument, type Artwork, type Artist } from "@atelier/contracts";
 import { query, transaction } from "@atelier/persistence";
 import { requestInternalService } from "@atelier/config/service-client";
 import type { Actor } from "./exhibition-repository.ts";
@@ -16,10 +16,11 @@ export type Contribution = { action: "place"; slotId: string; artworkId: string;
 export async function mutateContribution(id: string, actor: Actor, input: Contribution, correlationId: string, dependencies = { query, transaction, requestInternalService }) {
   const { query: execute, transaction: atomic, requestInternalService: request } = dependencies;
   return atomic(async client => {
-    const [exhibition] = await execute<{ title: string; exhibition_type: string; room_template_id: string; theme_style: string; status: string; total_slots: number; scene_document?: ExhibitionSceneDocument | string | null }>(
+    const [exhibition] = await execute<{ title: string; exhibition_type: "individual" | "public" | "private"; creator_id?: string; room_template_id: string; theme_style: string; status: string; total_slots: number; scene_document?: ExhibitionSceneDocument | string | null }>(
       `select * from room_preview.exhibitions where id::text = $1 for update`, [id], client);
     if (!exhibition) throw new ContributionError(404, "Exhibition not found");
-    if (exhibition.exhibition_type !== "public") throw new ContributionError(400, "Public exhibition required");
+    if (!isGroupExhibition(exhibition.exhibition_type)) throw new ContributionError(400, "Group exhibition required");
+    const isPrivate = exhibition.exhibition_type === "private";
     const event = async (type: string, payload: unknown) => {
       await execute(`insert into room_preview.event_outbox(event_type, aggregate_id, correlation_id, payload) values ($1,$2::uuid,$3::uuid,$4::jsonb)`,
         [type, id, correlationId, JSON.stringify(payload)], client);
@@ -28,7 +29,7 @@ export async function mutateContribution(id: string, actor: Actor, input: Contri
       `select * from room_preview.exhibition_placements where exhibition_id::text=$1 and id::text=$2`, [id, input.placementId], client))[0] : undefined;
     if ("placementId" in input && input.placementId && !current) throw new ContributionError(404, "Placement not found");
     if (input.action === "remove") {
-      if (actor.role !== "admin") throw new ContributionError(403, "Admin required");
+      if (actor.role !== "admin" && !(isPrivate && actor.id === exhibition.creator_id)) throw new ContributionError(403, isPrivate ? "Only the host can remove artworks" : "Admin required");
       if (!current?.contributor_id) throw new ContributionError(400, "Contribution required");
       const artwork = await request<Artwork>("artist-artwork", `/v1/artist-artwork/artworks/${current.artwork_id}`, { correlationId });
       await execute(`insert into room_preview.exhibition_removals(exhibition_id,slot_id,artwork_id,artist_id,admin_id,reason_code,note) values($1::uuid,$2,$3::uuid,$4::uuid,$5::uuid,$6,$7)`,
@@ -38,6 +39,11 @@ export async function mutateContribution(id: string, actor: Actor, input: Contri
     } else {
       if (exhibition.status !== "artists") throw new ContributionError(409, "Artist contributions are closed");
       if (actor.role !== "artist" || (current && current.contributor_id !== actor.id)) throw new ContributionError(403, "Only your own contributions can be changed");
+      // A private room is only for its host and the artists who accepted the invitation.
+      if (isPrivate && actor.id !== exhibition.creator_id) {
+        const member = await execute(`select 1 from room_preview.exhibition_members where exhibition_id::text = $1 and artist_id::text = $2 and status = 'accepted'`, [id, actor.id], client);
+        if (!member.length) throw new ContributionError(403, "Only members of this group can add artworks");
+      }
     }
     if (input.action !== "place") {
       await execute(`delete from room_preview.exhibition_placements where id::text=$1`, [current!.id],client);
@@ -50,7 +56,7 @@ export async function mutateContribution(id: string, actor: Actor, input: Contri
     const artist = await request<Artist>("artist-artwork", `/v1/artist-artwork/artists/${actor.id}`, { correlationId });
     const artwork = await request<Artwork>("artist-artwork", `/v1/artist-artwork/artworks/${input.artworkId}`, { correlationId });
     if (artist.verificationStatus !== "verified" || artwork.artistId !== actor.id || artwork.verificationStatus !== "verified") throw new ContributionError(403, "Verified artist and own verified artwork required");
-    if (!artwork.style.some(style => normalizeStyle(style) === normalizeStyle(exhibition.theme_style))) throw new ContributionError(400, "Artwork does not match exhibition style");
+    if (exhibition.theme_style?.trim() && !artwork.style.some(style => normalizeStyle(style) === normalizeStyle(exhibition.theme_style))) throw new ContributionError(400, "Artwork does not match exhibition style");
     let free: ReturnType<typeof resolveContributionWallPlacement> | undefined;
     if (input.wallPlacement) {
       if (GALLERY_ARTWORK_SLOTS[exhibition.room_template_id] || !scene) throw new ContributionError(400, "Choose an existing frame in this gallery");
@@ -76,7 +82,7 @@ export async function mutateContribution(id: string, actor: Actor, input: Contri
     if (!free && slot!.wallId) t.scale = Math.min(1, slot!.width * 100 / artwork.widthCm, slot!.height * 100 / artwork.heightCm);
     const [placement] = await execute(`insert into room_preview.exhibition_placements(exhibition_id,artwork_id,contributor_id,wall_id,position_x,position_y,position_z,rotation_x,rotation_y,rotation_z,scale) values($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10,$11) returning id::text`,
       [id,input.artworkId,actor.id,input.slotId,t.positionX,t.positionY,t.positionZ,t.rotationX,t.rotationY,t.rotationZ,t.scale],client);
-    if (!current && before.count + 1 === exhibition.total_slots) await event("ExhibitionFilled", { exhibitionId: id, title: exhibition.title });
+    if (!current && before.count + 1 === exhibition.total_slots) await event("ExhibitionFilled", { exhibitionId: id, title: exhibition.title, ...(isPrivate ? { hostId: exhibition.creator_id } : {}) });
     return placement;
   });
 }

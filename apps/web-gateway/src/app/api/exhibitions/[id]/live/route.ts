@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
-import { canViewExhibition } from "@atelier/contracts";
-import { getExhibitionAudience } from "@/lib/server/exhibition-access";
+import { isGroupExhibition } from "@atelier/contracts";
+import { canViewForViewer } from "@/lib/exhibition-visibility";
+import { exhibitionLookups, getExhibitionViewer } from "@/lib/server/exhibition-access";
 import { findExhibitionById, listExhibitionPlacements } from "@/lib/gateway/clients/exhibition.client";
 import { findArtwork } from "@/lib/gateway/clients/artwork.client";
 
@@ -12,7 +13,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   try {
     const { id } = await params;
     const exhibition = await findExhibitionById(id);
-    if (!exhibition || exhibition.type !== "public" || !canViewExhibition(exhibition, await getExhibitionAudience(request))) {
+    if (!exhibition || !isGroupExhibition(exhibition.type) || !(await canViewForViewer(exhibition, await getExhibitionViewer(request), exhibitionLookups))) {
       return Response.json({ error: "Exhibition unavailable" }, { status: 404, headers });
     }
     const placements = await listExhibitionPlacements(id);

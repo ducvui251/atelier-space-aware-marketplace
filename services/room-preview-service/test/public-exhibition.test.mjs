@@ -4,6 +4,7 @@ import { mutateContribution } from '../src/infrastructure/public-exhibition.ts';
 
 function fixture() {
   let state = { placements: [], removals: [], events: [] };
+  const members = new Set();
   const exhibition = { title: 'Shared', exhibition_type: 'public', room_template_id: 'the-picture-gallery', theme_style: 'Oil Painting', status: 'artists', total_slots: 2 };
   const artworks = { a: { title: 'A', artistId: 'artist', verificationStatus: 'verified', style: [' oil   painting '] }, b: { title: 'B', artistId: 'other', verificationStatus: 'verified', style: ['Oil Painting'] } };
   let next = 0;
@@ -12,6 +13,7 @@ function fixture() {
     transaction: async work => { const snapshot = structuredClone(state); try { return await work({}); } catch (error) { state = snapshot; throw error; } },
     requestInternalService: async (_, path) => path.includes('/artists/') ? { verificationStatus: 'verified' } : artworks[path.split('/').at(-1)],
     query: async (sql, p) => {
+      if (sql.includes('room_preview.exhibition_members')) return members.has(p[1]) ? [{ one: 1 }] : [];
       if (sql.includes('from room_preview.exhibitions')) { assert.match(sql, /for update/); return [exhibition]; }
       if (sql.includes('insert into room_preview.event_outbox')) { if (failEvent) throw Error('Outbox unavailable'); state.events.push({ type: p[0], data: JSON.parse(p[3]) }); return []; }
       if (sql.includes('insert into room_preview.exhibition_removals')) { state.removals.push({ exhibition: p[0], slot: p[1], artwork: p[2], reason: p[5] }); return []; }
@@ -27,7 +29,7 @@ function fixture() {
   const actor = { id: 'artist', role: 'artist' };
   const mutate = (input, who = actor, exhibitionId = 'exhibition') => mutateContribution(exhibitionId, who, input, 'correlation', dependencies);
   const place = (slot = 0, artworkId = 'a', placementId) => ({ action: 'place', slotId: `premade-the-picture-gallery-${slot}`, artworkId, placementId });
-  return { mutate, place, state: () => state, exhibition, artworks, failEvent: () => { failEvent = true; } };
+  return { mutate, place, members, state: () => state, exhibition, artworks, failEvent: () => { failEvent = true; } };
 }
 
 test('free custom placement rejects overlaps and protects contributions owned by other artists', async () => {
@@ -133,4 +135,67 @@ test('ownership, verification and canonical slot membership apply to direct call
   f.artworks.a.verificationStatus = 'verified';
   await assert.rejects(f.mutate({ ...f.place(), slotId: 'premade-sbhs-art-gallery-0' }), { status: 400 });
   await assert.rejects(f.mutate(f.place(), { id: 'admin', role: 'admin' }), { status: 403 });
+});
+
+function privateRoom() {
+  const f = fixture();
+  Object.assign(f.exhibition, { exhibition_type: 'private', creator_id: 'host', theme_style: null });
+  f.members.add('artist'); f.members.add('other');
+  return f;
+}
+
+test('private room: an accepted member places and withdraws their own artwork', async () => {
+  const f = privateRoom();
+  const placed = await f.mutate(f.place(0, 'a'));
+  assert.equal(f.state().placements.length, 1);
+  await f.mutate({ action: 'withdraw', placementId: placed.id });
+  assert.equal(f.state().placements.length, 0);
+});
+
+test('private room: an artist who has not accepted, or is not in the group, cannot place', async () => {
+  const f = privateRoom();
+  f.members.delete('artist');
+  await assert.rejects(f.mutate(f.place(0, 'a')), { status: 403, message: /members of this group/ });
+});
+
+test('private room: the host places without a member row', async () => {
+  const f = privateRoom();
+  f.artworks.a.artistId = 'host';
+  await f.mutate(f.place(0, 'a'), { id: 'host', role: 'artist' });
+  assert.equal(f.state().placements.length, 1);
+});
+
+test('private room: members cannot remove each other, the host can and the block applies', async () => {
+  const f = privateRoom();
+  const other = { id: 'other', role: 'artist' };
+  const theirs = await f.mutate(f.place(1, 'b'), other);
+  await assert.rejects(f.mutate({ action: 'remove', placementId: theirs.id, reasonCode: 'UNSUITABLE_ARTWORK' }), { status: 403 });
+  await f.mutate({ action: 'remove', placementId: theirs.id, reasonCode: 'UNSUITABLE_ARTWORK', note: 'Off topic' }, { id: 'host', role: 'artist' });
+  assert.equal(f.state().placements.length, 0);
+  assert.equal(f.state().events.at(-1).type, 'ExhibitionArtworkRemoved');
+  await assert.rejects(f.mutate(f.place(1, 'b'), other), { status: 403, message: /blocked/ });
+});
+
+test('private room: a theme is optional, and enforced when the host sets one', async () => {
+  const f = privateRoom();
+  f.artworks.a.style = ['Watercolour'];
+  await f.mutate(f.place(0, 'a'));
+  const g = privateRoom();
+  g.exhibition.theme_style = 'Oil Painting';
+  g.artworks.a.style = ['Watercolour'];
+  await assert.rejects(g.mutate(g.place(0, 'a')), { status: 400, message: /style/ });
+});
+
+test('private room: members cannot change anything once the host publishes it', async () => {
+  const f = privateRoom();
+  f.exhibition.status = 'published';
+  await assert.rejects(f.mutate(f.place(0, 'a')), { status: 409 });
+});
+
+test('private room: filling the last frame tells the host', async () => {
+  const f = privateRoom();
+  f.exhibition.total_slots = 1;
+  await f.mutate(f.place(0, 'a'));
+  assert.equal(f.state().events.at(-1).type, 'ExhibitionFilled');
+  assert.equal(f.state().events.at(-1).data.hostId, 'host');
 });

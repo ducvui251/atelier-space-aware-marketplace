@@ -62,6 +62,8 @@ import {
   CreateExhibitionPlacementRequestSchema,
   CreateExhibitionRequestSchema,
   ExhibitionContributionRequestSchema,
+  InviteMemberRequestSchema,
+  RespondInviteRequestSchema,
   CreatePlacementRequestSchema,
   CreateReservationRequestSchema,
   EnsureArtistProfileRequestSchema,
@@ -225,6 +227,10 @@ export const ROUTES: RouteDefinition[] = [
 
   // admin
   { method: "POST", path: "/v1/room-preview/exhibitions/{id}/contributions", service: "room-preview", summary: "Place, replace, withdraw or remove a public contribution; requesterId and requesterRole are internal query parameters", auth: "internal", requestSchema: ExhibitionContributionRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401, 403, 404, 409] },
+  { method: "GET", path: "/v1/room-preview/exhibitions/{id}/members", service: "room-preview", summary: "List the members of a private group exhibition; requesterId and requesterRole are internal query parameters", auth: "internal", successStatus: 200, errorStatuses: [400, 403, 404] },
+  { method: "POST", path: "/v1/room-preview/exhibitions/{id}/members", service: "room-preview", summary: "Invite an artist to a private group exhibition (host or admin)", auth: "internal", requestSchema: InviteMemberRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 403, 404, 409] },
+  { method: "POST", path: "/v1/room-preview/exhibitions/{id}/members/respond", service: "room-preview", summary: "Accept or decline an invitation to a private group exhibition (the invited artist)", auth: "internal", requestSchema: RespondInviteRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 403, 404, 409] },
+  { method: "DELETE", path: "/v1/room-preview/exhibitions/{id}/members/{artistId}", service: "room-preview", summary: "Revoke an invitation or remove a member (host or admin), or leave the group (the member)", auth: "internal", successStatus: 200, errorStatuses: [400, 403, 404, 409] },
   { method: "GET", path: "/v1/admin/verification-queue", service: "admin", summary: "List artists/artworks pending verification", auth: "internal", successStatus: 200, errorStatuses: [401] },
   { method: "GET", path: "/v1/admin/stats", service: "admin", summary: "Aggregate operational stats across services", auth: "internal", successStatus: 200, errorStatuses: [401] },
   { method: "GET", path: "/v1/admin/site-banner", service: "admin", summary: "The storefront announcement bar text and whether it is enabled", auth: "internal", successStatus: 200, errorStatuses: [401] },

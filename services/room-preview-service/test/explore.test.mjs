@@ -42,3 +42,16 @@ test("returns every containing exhibition once in newest-first order", () => {
   const [status] = buildExploreStatus(["a"], [ref("a", "old", 1), ref("a", "new", 9), ref("a", "old", 1), ref("b", "other", 99)]);
   assert.deepEqual(status.exhibitions, [{ slug: "new", title: "T-new" }, { slug: "old", title: "T-old" }]);
 });
+
+import { getPool } from "@atelier/persistence";
+import { findFeaturedArtworkIds, findPublishedExhibitionsFor } from "../src/infrastructure/explore-repository.ts";
+
+test("a private group room is left out of Explore, so a suspended host's room cannot be reached through an artwork page", async (t) => {
+  process.env.DATABASE_URL = "postgres://unit:unit@localhost/unit";
+  const queries = [];
+  t.mock.method(getPool(), "query", async (sql) => { queries.push(sql); return { rows: [] }; });
+  await findPublishedExhibitionsFor(["00000000-0000-4000-8000-000000000001"]);
+  await findFeaturedArtworkIds();
+  assert.equal(queries.length, 2);
+  for (const sql of queries) assert.match(sql, /e\.exhibition_type <> 'private'/);
+});

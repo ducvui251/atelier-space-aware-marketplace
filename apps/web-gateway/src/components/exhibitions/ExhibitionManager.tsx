@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRef, useState } from "react";
 import { createDefaultScene } from "../exhibition-editor/editor-state";
+import { exhibitionEditHref, exhibitionStatusLabel, exhibitionTypeLabel, exhibitionTypeOptions } from "@/lib/private-group-ui";
 
 function statusClass(status: Exhibition["status"]) {
   if (status === "published") return "border-success/30 bg-success-soft text-success-foreground";
@@ -27,7 +28,7 @@ export function ExhibitionManager() {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
-  async function createDraft(type: "individual" | "public" = "individual") {
+  async function createDraft(type: "individual" | "public" | "private" = "individual") {
     if (creatingRef.current) return;
     creatingRef.current = true;
     setCreating(true);
@@ -35,7 +36,7 @@ export function ExhibitionManager() {
     try {
       const exhibition = await apiFetch<Exhibition>("/api/exhibitions", {
         method: "POST",
-        body: JSON.stringify({ type, title: type === "public" ? "Untitled group exhibition" : "Untitled exhibition", slug: `draft-${crypto.randomUUID()}`, roomTemplateId: EXHIBITION_BUILDER_ROOM_TEMPLATE_ID, scene: createDefaultScene() }),
+        body: JSON.stringify({ type, title: type === "public" ? "Untitled group exhibition" : type === "private" ? "Untitled private group" : "Untitled exhibition", slug: `draft-${crypto.randomUUID()}`, roomTemplateId: EXHIBITION_BUILDER_ROOM_TEMPLATE_ID, scene: createDefaultScene() }),
       });
       router.push(`/exhibitions/manage/${encodeURIComponent(exhibition.id)}`);
     } catch (error) {
@@ -64,13 +65,30 @@ export function ExhibitionManager() {
     }
   }
 
+  async function leaveGroup(exhibition: Exhibition) {
+    if (!currentUser?.artistId || !window.confirm(`Leave “${exhibition.title}”? Your artworks in this exhibition will be taken down.`)) return;
+    setDeletingId(exhibition.id);
+    setDeleteError(null);
+    try {
+      await apiFetch(`/api/exhibitions/${encodeURIComponent(exhibition.id)}/members/${encodeURIComponent(currentUser.artistId)}`, { method: "DELETE" });
+      refresh();
+    } catch (error) {
+      setDeleteError(error instanceof ApiError ? error.message : "Couldn’t leave this group.");
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   return (
     <>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="font-display text-h2 text-foreground">Your exhibitions</h1>
         </div>
-        <Button disabled={creating} onClick={() => currentUser?.role === "admin" ? setChoosingType(true) : void createDraft()}><Plus className="size-4" /> {creating ? "Creating?" : "New exhibition"}</Button>
+        <div className="flex flex-wrap gap-2">
+          {currentUser?.role === "artist" ? <Button asChild variant="outline" className="min-h-11"><Link href="/exhibitions/invitations">Invitations</Link></Button> : null}
+          <Button disabled={creating} onClick={() => setChoosingType(true)}><Plus className="size-4" /> {creating ? "Creating?" : "New exhibition"}</Button>
+        </div>
       </div>
 
       {error ? (
@@ -94,27 +112,33 @@ export function ExhibitionManager() {
                   <p className="mt-1 truncate text-caption text-muted-foreground">/exhibitions/{exhibition.slug}</p>
                 </div>
                 <span className={`shrink-0 rounded-full border px-2.5 py-1 text-caption capitalize ${statusClass(exhibition.status)}`}>
-                  {exhibition.status === "artists" ? "Open for Artists" : exhibition.status}
+                  {exhibitionStatusLabel(exhibition)}
                 </span>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-                <p className="text-caption text-muted-foreground">{exhibition.type === "public" ? "Group Exhibition" : "Curated Exhibition"} · {exhibition.artworkCount} {exhibition.artworkCount === 1 ? "artwork" : "artworks"}</p>
+                <p className="text-caption text-muted-foreground">{exhibitionTypeLabel(exhibition.type)} · {exhibition.artworkCount} {exhibition.artworkCount === 1 ? "artwork" : "artworks"}</p>
                 <div className="flex gap-2">
                   {["artists", "published"].includes(exhibition.status) ? (
                     <Button asChild size="sm" variant="outline">
                       <Link href={`/exhibitions/${exhibition.slug}`} target="_blank"><ArrowUpRight className="size-3.5" /> View</Link>
                     </Button>
                   ) : null}
-                  <Button asChild size="sm" variant="outline"><Link href={currentUser?.role === "artist" && exhibition.type === "public" ? `/exhibitions/contribute/${exhibition.id}` : `/exhibitions/manage/${exhibition.id}`}>Edit</Link></Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="border-destructive/40 text-destructive hover:bg-destructive-soft"
-                    disabled={deletingId !== null}
-                    onClick={() => deleteExhibition(exhibition)}
-                  >
-                    <Trash2 className="size-3.5" /> {deletingId === exhibition.id ? "Deleting…" : "Delete"}
-                  </Button>
+                  <Button asChild size="sm" variant="outline"><Link href={exhibitionEditHref(exhibition, { role: currentUser?.role, artistId: currentUser?.artistId })}>Edit</Link></Button>
+                  {currentUser?.role === "admin" || exhibition.creatorId === currentUser?.artistId ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="border-destructive/40 text-destructive hover:bg-destructive-soft"
+                      disabled={deletingId !== null}
+                      onClick={() => deleteExhibition(exhibition)}
+                    >
+                      <Trash2 className="size-3.5" /> {deletingId === exhibition.id ? "Deleting…" : "Delete"}
+                    </Button>
+                  ) : exhibition.type === "private" ? (
+                    <Button size="sm" variant="outline" className="min-h-11" disabled={deletingId !== null} onClick={() => leaveGroup(exhibition)}>
+                      {deletingId === exhibition.id ? "Leaving…" : "Leave group"}
+                    </Button>
+                  ) : null}
                 </div>
               </div>
             </article>
@@ -125,7 +149,7 @@ export function ExhibitionManager() {
           <EmptyState
             title="No exhibitions yet"
             description="Create one, add your artwork, and arrange it in the gallery."
-            action={<Button disabled={creating} onClick={() => currentUser?.role === "admin" ? setChoosingType(true) : void createDraft()}><Plus className="size-4" /> {creating ? "Creating?" : "Create an exhibition"}</Button>}
+            action={<Button disabled={creating} onClick={() => setChoosingType(true)}><Plus className="size-4" /> {creating ? "Creating?" : "Create an exhibition"}</Button>}
           />
         </div>
       ) : null}
@@ -137,7 +161,7 @@ export function ExhibitionManager() {
           <Dialog.Title className="font-display text-h3">Create an exhibition</Dialog.Title>
           <Dialog.Description className="mt-2 text-body-sm text-muted-foreground">Choose how the exhibition will be filled.</Dialog.Description>
           <div className="mt-6 grid gap-4 sm:grid-cols-2">
-            {([{ type: "individual", title: "Curated Exhibition", description: "Choose your images and arrange the gallery yourself." }, { type: "public", title: "Group Exhibition", description: "Design a themed gallery where verified artists contribute their artworks." }] as const).map(option => <button key={option.type} disabled={creating} onClick={() => void createDraft(option.type)} className="rounded-lg border border-border p-5 text-left transition hover:border-primary hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"><span className="block font-medium">{option.title}</span><span className="mt-2 block text-body-sm text-muted-foreground">{option.description}</span></button>)}
+            {exhibitionTypeOptions(currentUser?.role === "admin" ? "admin" : "artist").map(option => <button key={option.type} disabled={creating} onClick={() => void createDraft(option.type)} className="rounded-lg border border-border p-5 text-left transition hover:border-primary hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"><span className="block font-medium">{option.title}</span><span className="mt-2 block text-body-sm text-muted-foreground">{option.description}</span></button>)}
           </div>
           {createError && <p role="alert" className="mt-4 text-destructive">{createError}</p>}
           <Dialog.Close asChild><Button variant="outline" disabled={creating} className="mt-6">Cancel</Button></Dialog.Close>
