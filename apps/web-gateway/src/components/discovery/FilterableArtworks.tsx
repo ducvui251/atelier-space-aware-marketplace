@@ -2,35 +2,19 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
-import { ChevronLeft, ChevronRight, SearchX, WifiOff } from "lucide-react";
+import { ChevronLeft, ChevronRight, SearchX, SlidersHorizontal, WifiOff } from "lucide-react";
 import type { Artwork, ArtworkOrientation } from "@/types";
 import { SearchInput } from "@/components/discovery/SearchInput";
 import { ArtworkGrid, ArtworkGridSkeleton } from "@/components/artwork/ArtworkGrid";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
-import { FilterSelect as RoundedSelect } from "@/components/ui/filter-select";
+import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { ActiveFilterChips, ArtworkFilterPanel } from "@/components/discovery/ArtworkFilterPanel";
 import { cn } from "@/lib/utils";
 import { useExploreLinks } from "@/lib/client/explore";
-import { PRICE_BUCKETS, type ArtworkFilterQuery, type FilterOption } from "@/lib/artwork-filters";
+import { ORIENTATION_OPTIONS, activeFilterChips, type ArtworkFilterQuery, type FilterOption } from "@/lib/artwork-filters";
 
 export type { ArtworkFilterQuery };
-
-const ORIENTATION_OPTIONS: { value: string; label: string }[] = [
-  { value: "portrait", label: "Portrait" },
-  { value: "landscape", label: "Landscape" },
-  { value: "square", label: "Square" },
-];
-
-const EDITION_OPTIONS: { value: string; label: string }[] = [
-  { value: "original", label: "Original" },
-  { value: "limited-edition", label: "Limited edition" },
-];
-
-const AVAILABILITY_OPTIONS: { value: string; label: string }[] = [
-  { value: "available", label: "Available" },
-  { value: "reserved", label: "Reserved" },
-  { value: "sold", label: "Sold" },
-];
 
 const ELLIPSIS = "…" as const;
 type PageToken = number | typeof ELLIPSIS;
@@ -46,28 +30,6 @@ function getPageWindow(current: number, total: number): PageToken[] {
   if (end < total - 1) tokens.push(ELLIPSIS);
   tokens.push(total);
   return tokens;
-}
-
-interface FilterSelectProps {
-  label: string;
-  value: string;
-  options: { value: string; label: string }[];
-  onChange: (value: string) => void;
-  disabled?: boolean;
-}
-
-function FilterSelect({ label, value, options, onChange, disabled }: FilterSelectProps) {
-  return (
-    <RoundedSelect
-      eyebrow
-      compact
-      label={label}
-      value={value}
-      disabled={disabled}
-      onChange={onChange}
-      options={[{ value: "", label: `Any ${label.toLowerCase()}` }, ...options]}
-    />
-  );
 }
 
 interface FilterableArtworksProps {
@@ -111,6 +73,7 @@ export function FilterableArtworks({ results, styleOptions, colorOptions, query,
   // page is a position in the results, not a filter — being on page 2 alone
   // shouldn't surface "Clear all" when no actual filter is set.
   const active = Object.entries(query).some(([key, value]) => key !== "page" && Boolean(value));
+  const filterCount = activeFilterChips(query).filter((chip) => chip.key !== "q").length;
 
   function clearAll() {
     startTransition(() => {
@@ -143,26 +106,51 @@ export function FilterableArtworks({ results, styleOptions, colorOptions, query,
         onChange={(value) => updateQuery({ q: value })}
       />
 
-      <div className="flex flex-wrap items-end gap-4">
-        <FilterSelect label="Style" value={query.style ?? ""} options={styleOptions} onChange={(value) => updateQuery({ style: value })} disabled={isPending} />
-        <FilterSelect label="Color" value={query.color ?? ""} options={colorOptions} onChange={(value) => updateQuery({ color: value })} disabled={isPending} />
-        <FilterSelect label="Orientation" value={query.orientation ?? ""} options={ORIENTATION_OPTIONS} onChange={(value) => updateQuery({ orientation: value })} disabled={isPending} />
-        <FilterSelect label="Edition" value={query.edition ?? ""} options={EDITION_OPTIONS} onChange={(value) => updateQuery({ edition: value })} disabled={isPending} />
-        <FilterSelect label="Availability" value={query.availability ?? ""} options={AVAILABILITY_OPTIONS} onChange={(value) => updateQuery({ availability: value })} disabled={isPending} />
-        <FilterSelect label="Price" value={query.price ?? ""} options={PRICE_BUCKETS} onChange={(value) => updateQuery({ price: value })} disabled={isPending} />
-      </div>
+      <div className="grid gap-8 lg:grid-cols-[16.5rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)]">
+        <aside aria-label="Filters" className="hidden lg:block">
+          <div className="sticky top-24 max-h-[calc(100dvh-7rem)] overflow-y-auto overscroll-contain pr-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <ArtworkFilterPanel query={query} styleOptions={styleOptions} colorOptions={colorOptions} disabled={isPending} onChange={(patch) => updateQuery(patch)} />
+          </div>
+        </aside>
 
-      <div className="flex items-center justify-between border-t border-border pt-4 text-caption text-muted-foreground">
-        <span>
-          {totalResults ?? results.length} {(totalResults ?? results.length) === 1 ? "work" : "works"}
-          {totalPages > 1 ? ` · page ${currentPage} of ${totalPages}` : ""}
-        </span>
-        {active ? (
-          <Button variant="ghost" size="sm" onClick={clearAll} disabled={isPending}>
-            Clear all
-          </Button>
-        ) : null}
-      </div>
+        <div className="flex min-w-0 flex-col gap-6">
+          <div className="lg:hidden">
+            <Sheet>
+              <SheetTrigger asChild>
+                <Button variant="outline" className="min-h-11 rounded-full">
+                  <SlidersHorizontal aria-hidden className="size-4" />
+                  Filters{filterCount > 0 ? ` (${filterCount})` : ""}
+                </Button>
+              </SheetTrigger>
+              <SheetContent side="left" className="w-[min(92vw,22rem)] gap-0 overflow-y-auto p-0">
+                <div className="flex h-[76px] shrink-0 items-center justify-between border-b border-border px-5">
+                  <SheetTitle>Filters</SheetTitle>
+                </div>
+                <div className="flex-1 overflow-y-auto px-5">
+                  <ArtworkFilterPanel query={query} styleOptions={styleOptions} colorOptions={colorOptions} disabled={isPending} onChange={(patch) => updateQuery(patch)} />
+                </div>
+                <div className="flex items-center gap-3 border-t border-border bg-background px-5 py-4">
+                  {active ? (
+                    <Button variant="ghost" className="min-h-11" onClick={clearAll} disabled={isPending}>
+                      Clear all
+                    </Button>
+                  ) : null}
+                  <SheetClose asChild>
+                    <Button className="min-h-11 flex-1">Show {totalResults ?? results.length} {(totalResults ?? results.length) === 1 ? "work" : "works"}</Button>
+                  </SheetClose>
+                </div>
+              </SheetContent>
+            </Sheet>
+          </div>
+
+          <ActiveFilterChips query={query} onChange={(patch) => updateQuery(patch)} onClear={clearAll} disabled={isPending} />
+
+          <div className="flex items-center justify-between border-t border-border pt-4 text-caption text-muted-foreground">
+            <span>
+              {totalResults ?? results.length} {(totalResults ?? results.length) === 1 ? "work" : "works"}
+              {totalPages > 1 ? ` · page ${currentPage} of ${totalPages}` : ""}
+            </span>
+          </div>
 
       <div className={cn(isPending && "opacity-60 transition-opacity")} aria-busy={isPending}>
         {isPending ? (
@@ -231,6 +219,8 @@ export function FilterableArtworks({ results, styleOptions, colorOptions, query,
           </Button>
         </nav>
       ) : null}
+        </div>
+      </div>
     </div>
   );
 }

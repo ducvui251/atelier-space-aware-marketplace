@@ -52,6 +52,9 @@ export const ArtworkSearchQuerySchema = z.object({
   orientation: z.string().trim().optional(),
   edition: z.string().trim().optional(),
   availability: z.string().trim().optional(),
+  // Comma-separated alternatives (see catalog-discovery ArtworkSearchFilters): size = small|medium|large|xl, priceRanges = "min-max,min-".
+  size: z.string().trim().optional(),
+  priceRanges: z.string().trim().optional(),
   minPrice: z.coerce.number().finite().nonnegative().optional(),
   maxPrice: z.coerce.number().finite().nonnegative().optional(),
   // Both left optional (no default): a caller that omits them gets the full
@@ -1068,6 +1071,8 @@ export const IMAGE_UPLOAD_MAX_BYTES = 5_000_000; // 5MB — a single artwork pho
 
 export const ImageUploadResponseSchema = z.object({
   url: z.string().url(),
+  /** Catalog colour names found in the image itself; empty when the image could not be read. */
+  dominantColors: z.array(z.string()).optional(),
 });
 
 // --- Gateway -> Commerce: Stripe webhook relay (Phase 6, G-04) --------------

@@ -1,5 +1,5 @@
 import type { Artwork } from "@/types";
-import { deriveOptions, type FilterOption } from "./artwork-filters";
+import { deriveCountedOptions, type FilterOption } from "./artwork-filters";
 
 export interface ArtworkFilterOptions {
   styleOptions: FilterOption[];
@@ -16,7 +16,7 @@ export async function loadArtworkFilterOptions(
 ): Promise<ArtworkFilterOptions> {
   if (cached && now - cached.at < TTL_MS) return cached.options;
   const artworks = await fetchAll(); // a failure throws and is not cached, so the next request retries
-  const options = { styleOptions: deriveOptions(artworks, (a) => a.style), colorOptions: deriveOptions(artworks, (a) => a.dominantColors) };
+  const options = { styleOptions: deriveCountedOptions(artworks, (a) => a.style), colorOptions: deriveCountedOptions(artworks, (a) => a.dominantColors) };
   cached = { at: now, options };
   return options;
 }

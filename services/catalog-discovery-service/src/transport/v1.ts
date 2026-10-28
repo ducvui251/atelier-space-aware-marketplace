@@ -1,3 +1,9 @@
+/** style, color, orientation, edition, availability and size each take one value or several separated by commas (any of them matches). */
 export interface ArtworkSearchFilters {
-  q?: string; style?: string; color?: string; orientation?: string; edition?: string; availability?: string; minPrice?: number; maxPrice?: number;
+  q?: string; style?: string; color?: string; orientation?: string; edition?: string; availability?: string;
+  /** small, medium, large, xl: by a work's longest side. */
+  size?: string;
+  /** "min-max" pairs separated by commas, either end may be empty (open). Alternatives of each other. */
+  priceRanges?: string;
+  minPrice?: number; maxPrice?: number;
 }

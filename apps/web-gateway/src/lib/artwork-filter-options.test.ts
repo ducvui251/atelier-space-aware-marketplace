@@ -11,7 +11,7 @@ it("fetches the catalog once within the TTL and again after it", async () => {
   const first = await loadArtworkFilterOptions(fetchAll, 0);
   await loadArtworkFilterOptions(fetchAll, 60_000);
   expect(fetchAll).toHaveBeenCalledTimes(1);
-  expect(first.styleOptions).toEqual([{ value: "Modern", label: "Modern" }]);
+  expect(first.styleOptions).toEqual([{ value: "Modern", label: "Modern", count: 1 }]);
   await loadArtworkFilterOptions(fetchAll, 5 * 60_000);
   expect(fetchAll).toHaveBeenCalledTimes(2);
 });

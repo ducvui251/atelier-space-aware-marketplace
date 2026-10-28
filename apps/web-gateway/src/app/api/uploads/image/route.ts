@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { IMAGE_UPLOAD_ALLOWED_MIME_TYPES, IMAGE_UPLOAD_MAX_BYTES, ImageUploadResponseSchema } from "@atelier/contracts";
 import { getAuthUser, requireRole } from "@/lib/server/auth";
 import { createClient } from "@/lib/supabase/server";
+import { colorsOfImage } from "@/lib/artwork-colors";
 import { json, errorResponse } from "@/lib/server/respond";
 
 const EXTENSION_BY_MIME: Record<string, string> = {
@@ -100,7 +101,8 @@ export async function POST(request: NextRequest) {
   }
 
   const { data } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(path);
-  const validated = ImageUploadResponseSchema.safeParse({ url: data.publicUrl });
+  // The colours come from the picture itself, so the catalog's colour filter has real data for every new artwork.
+  const validated = ImageUploadResponseSchema.safeParse({ url: data.publicUrl, dominantColors: await colorsOfImage(bytes) });
   if (!validated.success) return errorResponse("Upload succeeded but returned an invalid URL", 500);
   return json(validated.data, duplicate ? 200 : 201);
 }
