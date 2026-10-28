@@ -12,7 +12,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRef, useState } from "react";
 import { createDefaultScene } from "../exhibition-editor/editor-state";
-import { exhibitionEditHref, exhibitionStatusLabel, exhibitionTypeLabel, exhibitionTypeOptions } from "@/lib/private-group-ui";
+import { ExhibitionMusicButton } from "@/components/admin/ExhibitionMusicButton";
+import { canSetMusic, exhibitionEditHref, exhibitionStatusLabel, exhibitionTypeLabel, exhibitionTypeOptions } from "@/lib/private-group-ui";
 
 function statusClass(status: Exhibition["status"]) {
   if (status === "published") return "border-success/30 bg-success-soft text-success-foreground";
@@ -123,6 +124,7 @@ export function ExhibitionManager() {
                       <Link href={`/exhibitions/${exhibition.slug}`} target="_blank"><ArrowUpRight className="size-3.5" /> View</Link>
                     </Button>
                   ) : null}
+                  {canSetMusic(exhibition, { role: currentUser?.role, artistId: currentUser?.artistId }) ? <ExhibitionMusicButton exhibition={exhibition} variant="outline" onChanged={refresh} /> : null}
                   <Button asChild size="sm" variant="outline"><Link href={exhibitionEditHref(exhibition, { role: currentUser?.role, artistId: currentUser?.artistId })}>Edit</Link></Button>
                   {currentUser?.role === "admin" || exhibition.creatorId === currentUser?.artistId ? (
                     <Button
