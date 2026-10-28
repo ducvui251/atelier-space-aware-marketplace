@@ -1,4 +1,4 @@
-import { resolveViewerSpawn, type ExhibitionSceneDocument, type ExhibitionRoomTemplateId } from "@atelier/contracts";
+import { NEW_PREMADE_GALLERY_MODELS, resolveViewerSpawn, type ExhibitionSceneDocument, type ExhibitionRoomTemplateId } from "@atelier/contracts";
 
 /** A free-standing prop (public/pre-made-models/decor/<file>) placed on the floor, in the room's centered frame. */
 export interface DecorItem {
@@ -17,7 +17,10 @@ interface ExhibitionRoomOption {
   modelScale?: number;
   modelOrigin?: readonly [number, number, number];
   preserveModelContent?: boolean;
+  hiddenModelNodes?: readonly string[];
+  unlitModelMaterials?: readonly string[];
   viewerSpawnPosition?: readonly [number, number];
+  viewerSpawnYaw?: number;
   decor?: readonly DecorItem[];
   thumbnailFile?: string;
   dimensionsMeters?: readonly [number, number, number];
@@ -130,6 +133,11 @@ const VR_MODERN_SURFACES = [
 ] as const satisfies readonly PlacementSurface[];
 
 const NEW_GALLERY_OPTIONS: ExhibitionRoomOption[] = [
+  ...NEW_PREMADE_GALLERY_MODELS.map((model): ExhibitionRoomOption => ({
+    ...model,
+    preserveModelContent: true,
+    swatches: ["bg-amber-900", "bg-stone-200", "bg-rose-950"],
+  })),
   { id: "gallery-3-fitz-favourites", name: "Gallery 3 - Fitz Favourites", description: "The Fitzwilliam Museum gallery. Blank artwork slots by default; enable the original collection for a curated exhibition. Fitzwilliam Museum, CC BY 4.0.", swatches: ["bg-rose-950", "bg-amber-600", "bg-amber-100"], modelFile: "gallery-3-fitz-favourites.glb", thumbnailFile: "gallery-3-fitz-favourites.png", modelScale: 0.0254, preserveModelContent: true, dimensionsMeters: [21.26, 6.67, 12.34], viewerSpawnPosition: [0, 2.5] },
   { id: "the-picture-gallery", name: "The Picture Gallery", description: "The Hallwyl Museum picture gallery. Blank artwork slots by default; enable the original collection for a curated exhibition. Hallwyl Museum, CC BY 4.0.", swatches: ["bg-amber-800", "bg-amber-200", "bg-stone-700"], modelFile: "the-picture-gallery.glb", thumbnailFile: "the-picture-gallery.png", modelScale: 20, modelOrigin: [0.081597193, 0.347876598, -0.305398758], preserveModelContent: true, dimensionsMeters: [7.4, 4.52, 15.78], viewerSpawnPosition: [1.5, 2.5] },
   { id: "vr-gallery-house-baked", name: "VR Gallery House - Baked", description: "A baked-lit gallery house with fourteen fixed painting slots. Elin, CC BY 4.0.", swatches: ["bg-amber-100", "bg-orange-900", "bg-stone-200"], modelFile: "vr-gallery-house-baked.glb", thumbnailFile: "vr-gallery-house-baked.png", modelOrigin: [-0.79666, -0.45, -4.15988], preserveModelContent: true, dimensionsMeters: [13.76, 4.93, 16.88], viewerSpawnPosition: [0.8, 4.5] },
@@ -335,9 +343,10 @@ export function getExhibitionRoomOption(templateId?: string) {
 }
 
 export function getExhibitionViewerSpawn(scene: ExhibitionSceneDocument, templateId?: string) {
-  const position = getExhibitionRoomOption(templateId)?.viewerSpawnPosition;
+  const option = getExhibitionRoomOption(templateId);
+  const position = option?.viewerSpawnPosition;
   return resolveViewerSpawn(!scene.viewerSpawn && position ? {
     ...scene,
-    viewerSpawn: { levelId: scene.activeLevelId, position: [...position] as [number, number] },
+    viewerSpawn: { levelId: scene.activeLevelId, position: [...position] as [number, number], ...(option?.viewerSpawnYaw !== undefined ? { cameraYaw: option.viewerSpawnYaw } : {}) },
   } : scene);
 }

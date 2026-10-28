@@ -3,7 +3,7 @@ import { GALLERY_ARTWORK_SLOTS, gallerySlotPlacementError, gallerySlotTransform,
 import { CreateExhibitionPlacementRequestSchema } from "./v1";
 
 it("snaps gallery artworks to their own unoccupied slot and rejects free placement", () => {
-  expect(Object.keys(GALLERY_ARTWORK_SLOTS)).toHaveLength(4);
+  expect(Object.keys(GALLERY_ARTWORK_SLOTS)).toHaveLength(10);
   for (const [templateId, slots] of Object.entries(GALLERY_ARTWORK_SLOTS)) {
     expect(slots.length).toBeGreaterThan(0);
     slots.forEach((slot, index) => {

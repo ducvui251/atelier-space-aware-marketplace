@@ -14,6 +14,7 @@ import { GuidedTourCamera } from "./GuidedTourCamera";
 import { collisionWallsForDoors } from "../door-geometry";
 import { getExhibitionRoomOption } from "../../exhibitions/exhibition-room-options";
 import { getGalleryArtworkSlot, gallerySlotTransform } from "@atelier/contracts";
+import { GalleryPanelGeometry } from "../GalleryPanelGeometry";
 import { isClickDelta } from "./viewer-input";
 
 const METERS_PER_CM = 0.01;
@@ -193,8 +194,8 @@ export function ExhibitionLiveScene({
         const wallId = slot.id;
         if (placedArtworks.some(work => work.placement.wallId === wallId)) return null;
         const t = gallerySlotTransform(slot);
-        return <mesh key={wallId} position={[t.positionX, artworkElevation(wallId) + t.positionY, t.positionZ]} rotation={[0, t.rotationY * DEGREES_TO_RADIANS, 0]}>
-          <planeGeometry args={[slot.width, slot.height]} />
+        return <mesh key={wallId} position={[t.positionX, artworkElevation(wallId) + t.positionY, t.positionZ]} rotation={[t.rotationX * DEGREES_TO_RADIANS, t.rotationY * DEGREES_TO_RADIANS, t.rotationZ * DEGREES_TO_RADIANS]}>
+          <GalleryPanelGeometry width={slot.width} height={slot.height} outline={slot.outline} />
           <meshBasicMaterial color="#c9c5bc" />
         </mesh>;
       })}

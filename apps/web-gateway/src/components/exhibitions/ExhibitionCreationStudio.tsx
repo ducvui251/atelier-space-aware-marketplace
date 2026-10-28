@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useReducer, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import Image from "next/image";
 import type { ThreeEvent } from "@react-three/fiber";
 import { Eye, EyeOff, Plus, Trash2 } from "lucide-react";
@@ -13,11 +13,13 @@ import {
   createDefaultScene,
   createInitialEditorState,
   createSceneFromExhibition,
+  initialEditorCameraPose,
   clampPointToWorkspace,
   editorReducer,
   snapPoint,
   type EditorTool,
   type WallEndpoint,
+  type EditorCameraPose,
 } from "@/components/exhibition-editor/editor-state";
 import { deriveRoofLoops } from "@/components/spatial/roof-geometry";
 import { CreateExhibitionForm } from "./CreateExhibitionForm";
@@ -64,6 +66,7 @@ function NumberField({ label, value, onChange }: { label: string; value: number;
 export function ExhibitionCreationStudio({ mode }: { mode: "premade" | "custom" }) {
   const [state, dispatch] = useReducer(editorReducer, undefined, () => createInitialEditorState(createDefaultScene()));
   const [roomTemplateId, setRoomTemplateId] = useState<ExhibitionRoomTemplateId>(DEFAULT_TEMPLATE);
+  const cameraPoseRef = useRef<EditorCameraPose | null>(null);
   const activeLevel = state.scene.levels.find((level) => level.id === state.scene.activeLevelId) ?? state.scene.levels[0];
   const activeWalls = useMemo(
     () => state.scene.walls.filter((wall) => wall.levelId === activeLevel?.id),
@@ -80,6 +83,7 @@ export function ExhibitionCreationStudio({ mode }: { mode: "premade" | "custom" 
   const [doorType, setDoorType] = useState<ExhibitionDoorType>("single");
 
   useEffect(() => {
+    cameraPoseRef.current = null;
     dispatch({ type: "load", scene: mode === "custom" ? createDefaultScene() : defaultPremadeScene() });
     dispatch({ type: "set-tool", tool: mode === "custom" ? "wall" : "select" });
   }, [mode]);
@@ -105,8 +109,10 @@ export function ExhibitionCreationStudio({ mode }: { mode: "premade" | "custom" 
   }, []);
 
   function choosePremade(templateId: ExhibitionRoomTemplateId) {
+    const scene = defaultPremadeScene(templateId);
+    cameraPoseRef.current = initialEditorCameraPose(scene, templateId);
     setRoomTemplateId(templateId);
-    dispatch({ type: "load", scene: defaultPremadeScene(templateId) });
+    dispatch({ type: "load", scene });
     dispatch({ type: "set-tool", tool: "select" });
   }
 
@@ -177,6 +183,7 @@ export function ExhibitionCreationStudio({ mode }: { mode: "premade" | "custom" 
               roofLoops={mode === "custom" ? allRoofLoops : roofLoops}
               showCeilings={showCeilings}
               roomTemplateId={roomTemplateId}
+              cameraPoseRef={mode === "premade" ? cameraPoseRef : undefined}
               tool={state.tool}
               selectedWallId={state.selectedWallId}
               onSelectWall={(wallId) => dispatch({ type: "select-wall", wallId })}

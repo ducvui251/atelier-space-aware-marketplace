@@ -1,12 +1,18 @@
+import { NEW_GALLERY_ARTWORK_SLOTS } from "./new-gallery-artwork-slots.ts";
+
 export interface GalleryArtworkSlot {
   center: readonly [number, number, number];
   width: number;
   height: number;
   normal: readonly [number, number];
+  rotation?: readonly [number, number, number];
+  /** Convex canvas boundary in normalized local coordinates, preserving shaped frames. */
+  outline?: readonly (readonly [number, number])[];
 }
 
 // Measured in the same normalized model coordinates used by the room renderer.
 export const GALLERY_ARTWORK_SLOTS: Record<string, readonly GalleryArtworkSlot[]> = {
+  ...NEW_GALLERY_ARTWORK_SLOTS,
   // Hallwyl photogrammetry: painting rectangles measured from four orthographic wall views.
   "the-picture-gallery": [
     {"center":[-2.78,2.10408,6.84],"width":0.5,"height":0.56,"normal":[1,0]},
@@ -281,9 +287,9 @@ export function gallerySlotTransform(slot: GalleryArtworkSlot) {
     positionX: slot.center[0] + slot.normal[0] * 0.015,
     positionY: slot.center[1],
     positionZ: slot.center[2] + slot.normal[1] * 0.015,
-    rotationX: 0,
-    rotationY: Math.atan2(slot.normal[0], slot.normal[1]) * 180 / Math.PI,
-    rotationZ: 0,
+    rotationX: slot.rotation?.[0] ?? 0,
+    rotationY: slot.rotation?.[1] ?? Math.atan2(slot.normal[0], slot.normal[1]) * 180 / Math.PI,
+    rotationZ: slot.rotation?.[2] ?? 0,
     scale: 1,
   };
 }

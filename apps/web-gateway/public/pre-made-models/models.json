@@ -151,5 +151,85 @@
         "notes": "Higher-resolution download: seven 2048 x 2048 textures and fourteen 512 x 512 textures retained. KTX2 ETC1S quality 128 with mipmaps; Draco position 16 bits, normal and UV 14 bits. Geometry and artwork-slot alignment unchanged."
       }
     ]
-  }
+  },
+  "preparedModels": [
+    {
+      "id": "vr-gallery-round-baked",
+      "title": "Round Gallery",
+      "file": "vr_gallery_round_baked.glb",
+      "thumbnailFile": "vr-gallery-round-baked.png",
+      "dimensionsMeters": [
+        17.18,
+        7.8,
+        17.2
+      ],
+      "artworkSlots": 12,
+      "notes": "Blank artwork canvases; original furniture and frames retained. KTX2 ETC1S quality 128 with mipmaps; Draco position 16 bits, normal and UV 14 bits."
+    },
+    {
+      "id": "abandoned-vr-gallery",
+      "title": "Abandoned Gallery",
+      "file": "abandoned_vr_gallery.glb",
+      "thumbnailFile": "abandoned-vr-gallery.png",
+      "dimensionsMeters": [
+        9.8628,
+        5.024,
+        15.1015
+      ],
+      "artworkSlots": 10,
+      "notes": "Blank artwork canvases; original furniture and frames retained. KTX2 ETC1S quality 128 with mipmaps; Draco position 16 bits, normal and UV 14 bits."
+    },
+    {
+      "id": "hallwyl-museum-first-floor",
+      "title": "Hallwyl Museum - First Floor",
+      "file": "the_hallwyl_museum_1st_floor_combined.glb",
+      "thumbnailFile": "hallwyl-museum-first-floor.png",
+      "dimensionsMeters": [
+        25.303,
+        5.962,
+        31.115
+      ],
+      "artworkSlots": 106,
+      "notes": "Blank artwork canvases; original furniture and frames retained. KTX2 ETC1S quality 128 with mipmaps; Draco position 16 bits, normal and UV 14 bits."
+    },
+    {
+      "id": "the-morning-room",
+      "title": "The Morning Room",
+      "file": "the_morning_room.glb",
+      "thumbnailFile": "the-morning-room.png",
+      "dimensionsMeters": [
+        9.493,
+        5.091,
+        8.847
+      ],
+      "artworkSlots": 20,
+      "notes": "Blank artwork canvases; original furniture and frames retained. KTX2 ETC1S quality 128 with mipmaps; Draco position 16 bits, normal and UV 14 bits."
+    },
+    {
+      "id": "the-smoking-room",
+      "title": "The Smoking Room",
+      "file": "the_smoking_room.glb",
+      "thumbnailFile": "the-smoking-room.png",
+      "dimensionsMeters": [
+        7.092,
+        4.709,
+        4.892
+      ],
+      "artworkSlots": 27,
+      "notes": "Blank artwork canvases; original furniture and frames retained. KTX2 ETC1S quality 128 with mipmaps; Draco position 16 bits, normal and UV 14 bits."
+    },
+    {
+      "id": "vr-gallery-04-underground",
+      "title": "Underground Gallery",
+      "file": "vr-gallery-04-underground.glb",
+      "thumbnailFile": "vr-gallery-04-underground.png",
+      "dimensionsMeters": [
+        7.5,
+        5.1,
+        10
+      ],
+      "artworkSlots": 2,
+      "notes": "Blank artwork canvases; original furniture and frames retained. KTX2 ETC1S quality 128 with mipmaps; Draco position 16 bits, normal and UV 14 bits."
+    }
+  ]
 }

@@ -38,7 +38,9 @@ export async function requestService<T>(service: ServiceName, path: string, opti
 
   const correlationId = options.correlationId ?? crypto.randomUUID();
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 3000);
+  // Local Next compilation and Docker Desktop can briefly contend for CPU.
+  const timeoutMs = options.timeoutMs ?? (process.env.NODE_ENV === "development" ? 15000 : 3000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const response = await fetch(`${baseUrl}${path.startsWith("/") ? path : `/${path}`}`, {
@@ -62,7 +64,9 @@ export async function requestService<T>(service: ServiceName, path: string, opti
     return body as T;
   } catch (error) {
     if (error instanceof ServiceClientError) throw error;
-    const message = error instanceof Error ? error.message : "Service request failed";
+    const message = controller.signal.aborted
+      ? `Service ${service} request timed out after ${timeoutMs}ms`
+      : error instanceof Error ? error.message : "Service request failed";
     throw new ServiceClientError(message, service, 503, correlationId);
   } finally {
     clearTimeout(timeout);

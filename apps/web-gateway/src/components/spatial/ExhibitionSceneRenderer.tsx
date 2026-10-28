@@ -26,6 +26,7 @@ import { FitzPaintingModeContext } from "./fitz-painting-mode";
 import { neutralizeFitzPaintings } from "./fitz-neutral-paintings";
 import { neutralizeAtlasPaintings } from "./premade-neutral-paintings";
 import paintingMaskFiles from "./premade-painting-masks.json";
+import { preserveBakedModelMaterials } from "./premade-baked-materials";
 
 const PREMADE_ROOM_NONSTRUCTURAL_NODES = /^(ambientlight.*|board|logo.*|sign|exit_sign|start|occupancy_.*|splash_.*|bench.*|fixtures_ovg_.*|lightfixtures|artistpanels.*|rails|inlay|props_ceiling|extinguisher|radiators|sun_.*|t_daylight_glow|daylight_ovg_glow|f_.*|cube)$/i;
 
@@ -55,7 +56,7 @@ function LoadedPremadeRoomModel({ path, elevation, templateId, neutralPaintings 
     copy.scale.multiplyScalar(option?.modelScale ?? 1);
     const remove: Object3D[] = [];
     copy.traverse((node) => {
-      if (!option?.preserveModelContent && PREMADE_ROOM_NONSTRUCTURAL_NODES.test(node.name)) remove.push(node);
+      if (option?.hiddenModelNodes?.includes(node.name.replaceAll(" ", "_")) || !option?.preserveModelContent && PREMADE_ROOM_NONSTRUCTURAL_NODES.test(node.name)) remove.push(node);
     });
     remove.forEach((node) => node.parent?.remove(node));
     copy.updateMatrixWorld(true);
@@ -67,7 +68,8 @@ function LoadedPremadeRoomModel({ path, elevation, templateId, neutralPaintings 
     copy.position.y -= origin[1];
     copy.position.z -= origin[2];
     const disposeMaterials = paintingMasks ? neutralizeAtlasPaintings(copy, paintingMasks) : neutralPaintings && templateId === "gallery-3-fitz-favourites" ? neutralizeFitzPaintings(copy) : () => undefined;
-    return { object: copy, disposeMaterials };
+    const disposeBakedMaterials = preserveBakedModelMaterials(copy, option?.unlitModelMaterials);
+    return { object: copy, disposeMaterials: () => { disposeMaterials(); disposeBakedMaterials(); } };
   }, [scene, templateId, neutralPaintings, paintingMasks]);
   useEffect(() => () => model.disposeMaterials(), [model]);
 

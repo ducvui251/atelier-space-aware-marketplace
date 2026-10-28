@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { Artwork, Exhibition } from "@atelier/contracts";
 import { PREMADE_MODEL_ARTWORKS } from "@/components/exhibitions/premade-model-artworks";
+import { getExhibitionRoomOption } from "@/components/exhibitions/exhibition-room-options";
 
 vi.mock("../http-client", () => ({ requestService: vi.fn() }));
 vi.mock("./artwork.client", () => ({ listPremadeArtworks: vi.fn() }));
@@ -60,6 +61,29 @@ it("preserves saved links when model enrichment fails", async () => {
   saved = [{ artworkId: "saved", exhibition: { slug: "existing", title: "Existing" } }];
   vi.mocked(listPremadeArtworks).mockRejectedValue(new Error("offline"));
   expect(await getExploreStatus(["saved", catalog[0].artwork.id])).toEqual(saved);
+});
+
+it("combines saved exhibitions with every matching built-in gallery without duplicates", async () => {
+  const artworkId = catalog[0].artwork.id;
+  saved = [{ artworkId, exhibition: { slug: galleries[0].slug, title: galleries[0].title } }];
+  const extra = { ...galleries[0], id: "second-gallery", slug: "second-gallery", title: "Second gallery" };
+  vi.mocked(requestService).mockImplementation(async (_service, path) => ({
+    items: path.includes("explore?") ? saved : path.endsWith("/placements") ? [] : [...galleries, extra],
+  }));
+  const [status] = await getExploreStatus([artworkId]);
+  expect(status.exhibitions).toEqual([
+    { slug: galleries[0].slug, title: galleries[0].title, thumbnailUrl: `/pre-made-models/${getExhibitionRoomOption(galleries[0].roomTemplateId)?.thumbnailFile}` },
+    { slug: extra.slug, title: extra.title, thumbnailUrl: `/pre-made-models/${getExhibitionRoomOption(extra.roomTemplateId)?.thumbnailFile}` },
+  ]);
+});
+
+it("adds a saved exhibition's scene thumbnail even for artworks outside the built-in catalog", async () => {
+  saved = [{ artworkId: "saved", exhibition: { slug: "custom", title: "Custom" } }];
+  vi.mocked(requestService).mockImplementation(async (_service, path) => ({
+    items: path.includes("explore?") ? saved : [{ ...galleries[0], slug: "custom", scene: { imagePlacements: [{ imageUrl: "/img/exhibition-cover.jpg" }] } }],
+  }));
+  const [status] = await getExploreStatus(["saved"]);
+  expect(status.exhibitions?.[0].thumbnailUrl).toBe("/img/exhibition-cover.jpg");
 });
 
 it("does not link original artworks to any default placeholder template", async () => {

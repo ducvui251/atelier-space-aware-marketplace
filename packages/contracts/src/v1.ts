@@ -690,6 +690,12 @@ export const EXHIBITION_ROOM_TEMPLATE_IDS = [
   "vr-gallery-house-baked",
   "art-gallery",
   "sbhs-art-gallery",
+  "vr-gallery-round-baked",
+  "abandoned-vr-gallery",
+  "hallwyl-museum-first-floor",
+  "the-morning-room",
+  "the-smoking-room",
+  "vr-gallery-04-underground",
 ] as const;
 export const ExhibitionRoomTemplateIdSchema = z.enum(EXHIBITION_ROOM_TEMPLATE_IDS);
 export type ExhibitionRoomTemplateId = z.infer<typeof ExhibitionRoomTemplateIdSchema>;

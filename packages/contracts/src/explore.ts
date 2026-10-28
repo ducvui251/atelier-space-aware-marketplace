@@ -12,6 +12,7 @@ export const ExploreQuerySchema = z.object({
 export const ExploreStatusSchema = z.object({
   artworkId: z.string().uuid(),
   exhibition: z.object({ slug: z.string(), title: z.string() }).nullable(),
+  exhibitions: z.array(z.object({ slug: z.string(), title: z.string(), thumbnailUrl: z.string().optional() })).optional(),
 });
 export type ExploreStatus = z.infer<typeof ExploreStatusSchema>;
 

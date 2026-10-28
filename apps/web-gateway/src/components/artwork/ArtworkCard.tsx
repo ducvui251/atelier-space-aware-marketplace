@@ -9,6 +9,7 @@ import { useSaved } from "@/lib/client/hooks";
 import { buttonVariants } from "@/components/ui/button";
 import { ArtworkImage } from "./ArtworkImage";
 import { PriceDisplay } from "./PriceDisplay";
+import { ExhibitionChooser } from "./ExploreSwitch";
 import { SaveButton } from "./SaveButton";
 import { displayableImageUrl } from "@/lib/image-hosts";
 
@@ -16,7 +17,7 @@ interface ArtworkCardProps {
   artwork: Artwork;
   priority?: boolean;
   className?: string;
-  explore?: { slug: string };
+  explore?: { slug: string; exhibitions?: { slug: string; title: string; thumbnailUrl?: string }[] };
 }
 
 export function ArtworkCard({ artwork, priority, className, explore }: ArtworkCardProps) {
@@ -83,13 +84,11 @@ export function ArtworkCard({ artwork, priority, className, explore }: ArtworkCa
       </div>
     </Link>
     {explore ? (
-      <Link
-        href={`/exhibitions/${encodeURIComponent(explore.slug)}?artwork=${live.id}`}
-        aria-label={`Explore more: ${live.title}`}
+      <ExhibitionChooser
+        artwork={live}
+        exhibitions={explore.exhibitions ?? [{ slug: explore.slug, title: "View exhibition" }]}
         className={cn(buttonVariants({ variant: "primary", size: "sm" }), "absolute -bottom-1.5 right-0 h-7 px-3")}
-      >
-        Explore more
-      </Link>
+      />
     ) : null}
     </div>
   );

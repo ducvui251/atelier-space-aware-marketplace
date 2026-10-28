@@ -1,6 +1,7 @@
 "use client";
 
-import { getGalleryArtworkSlot } from "@atelier/contracts";
+import { getGalleryArtworkSlot, type GalleryArtworkSlot } from "@atelier/contracts";
+import { GalleryPanelGeometry } from "./GalleryPanelGeometry";
 import { useEffect, useRef, useState } from "react";
 import { Html } from "@react-three/drei";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
@@ -37,14 +38,16 @@ function ColorPanel({
   widthMeters,
   heightMeters,
   color,
+  outline,
 }: {
   widthMeters: number;
   heightMeters: number;
   color: string;
+  outline?: GalleryArtworkSlot["outline"];
 }) {
   return (
     <mesh position={[0, 0, FRAME_DEPTH / 2 + 0.001]}>
-      <planeGeometry args={[widthMeters, heightMeters]} />
+      <GalleryPanelGeometry width={widthMeters} height={heightMeters} outline={outline} />
       <meshStandardMaterial color={color} />
     </mesh>
   );
@@ -57,12 +60,14 @@ function TexturedPanel({
   color,
   onAspect,
   cover = false,
+  outline,
 }: {
   widthMeters: number;
   heightMeters: number;
   textureUrl: string;
   cover?: boolean;
   color: string;
+  outline?: GalleryArtworkSlot["outline"];
   /** Called once with the photo's real width / height so the parent can size the frame to it. */
   onAspect?: (aspect: number) => void;
 }) {
@@ -106,8 +111,8 @@ function TexturedPanel({
     };
   }, [anisotropy, renderer, textureUrl, cover, widthMeters, heightMeters]);
 
-  if (!texture) return <ColorPanel widthMeters={widthMeters} heightMeters={heightMeters} color={color} />;
-  return <mesh position={[0, 0, FRAME_DEPTH / 2 + 0.001]}><planeGeometry args={[widthMeters, heightMeters]} /><meshStandardMaterial map={texture} /></mesh>;
+  if (!texture) return <ColorPanel widthMeters={widthMeters} heightMeters={heightMeters} color={color} outline={outline} />;
+  return <mesh position={[0, 0, FRAME_DEPTH / 2 + 0.001]}><GalleryPanelGeometry width={widthMeters} height={heightMeters} outline={outline} /><meshStandardMaterial map={texture} /></mesh>;
 }
 
 /**
@@ -145,7 +150,7 @@ export function ArtworkMesh({
   // The photo's own shape wins over the catalog size (cm), which often includes mounts and would stretch it.
   const aspect = measured && measured.url === textureUrl ? measured.aspect : null;
   const shown = aspect && !slot ? fitWithin({ w: widthMeters, h: heightMeters }, aspect) : { w: widthMeters, h: heightMeters };
-  const placeholder = <ColorPanel widthMeters={widthMeters} heightMeters={heightMeters} color={color} />;
+  const placeholder = <ColorPanel widthMeters={widthMeters} heightMeters={heightMeters} color={color} outline={slot?.outline} />;
 
   const handlePointerOver = (event: ThreeEvent<PointerEvent>) => {
     event.stopPropagation();
@@ -168,14 +173,14 @@ export function ArtworkMesh({
   return (
     <group
       position={position}
-      rotation={rotation ?? [0, rotationY, 0]}
+      rotation={slot?.rotation ? [...slot.rotation.map(value => value * Math.PI / 180)] as [number, number, number] : rotation ?? [0, rotationY, 0]}
       onPointerOver={interactive ? handlePointerOver : undefined}
       onPointerOut={interactive ? handlePointerOut : undefined}
       onPointerMove={onPointerMove}
       onClick={interactive || onPlace ? handleClick : undefined}
     >
       <mesh>
-        <boxGeometry args={[shown.w + (slot ? 0 : FRAME_BORDER), shown.h + (slot ? 0 : FRAME_BORDER), FRAME_DEPTH]} />
+        {slot?.outline ? <GalleryPanelGeometry width={shown.w} height={shown.h} outline={slot.outline} /> : <boxGeometry args={[shown.w + (slot ? 0 : FRAME_BORDER), shown.h + (slot ? 0 : FRAME_BORDER), FRAME_DEPTH]} />}
         <meshStandardMaterial
           color={highlighted ? HOVER_COLOR : frameColor}
           emissive={highlighted ? HOVER_COLOR : "#000000"}
@@ -183,7 +188,7 @@ export function ArtworkMesh({
         />
       </mesh>
       {textureUrl ? (
-        <TexturedPanel cover={Boolean(slot)} key={textureUrl} widthMeters={shown.w} heightMeters={shown.h} textureUrl={textureUrl} color={color} onAspect={(next) => setMeasured({ url: textureUrl, aspect: next })} />
+        <TexturedPanel cover={Boolean(slot)} key={textureUrl} widthMeters={shown.w} heightMeters={shown.h} textureUrl={textureUrl} color={color} outline={slot?.outline} onAspect={(next) => setMeasured({ url: textureUrl, aspect: next })} />
       ) : (
         placeholder
       )}

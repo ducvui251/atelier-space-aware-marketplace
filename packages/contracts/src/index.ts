@@ -455,6 +455,7 @@ export * from "./exhibition-spawn.ts";
 export * from "./explore.ts";
 
 export * from "./gallery-artwork-slots.ts";
+export * from "./new-premade-gallery-models.ts";
 export * from "./group-exhibition-slots.ts";
 
 export * from "./exhibition-stairs.ts";

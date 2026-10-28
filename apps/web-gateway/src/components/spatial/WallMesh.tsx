@@ -8,6 +8,7 @@ import type { GalleryWindow } from "./gallery-window";
 import { isClickDelta } from "./exhibition/viewer-input";
 import { getWallTextureMaps } from "./concrete-texture";
 import type { Texture } from "three";
+import { GalleryPanelGeometry } from "./GalleryPanelGeometry";
 
 interface WallMeshProps {
   wall: SceneWall;
@@ -116,10 +117,10 @@ export function WallMesh({ wall, placementOnly = false, wallColor, wallpaperMap,
   const slot = placementOnly ? getGalleryArtworkSlot(wall.id) : undefined;
   if (slot) {
     const transform = gallerySlotTransform(slot);
-    return <mesh position={[transform.positionX, baseY + transform.positionY, transform.positionZ]} rotation={[0, transform.rotationY * Math.PI / 180, 0]}
+    return <mesh position={[transform.positionX, baseY + transform.positionY, transform.positionZ]} rotation={[transform.rotationX * Math.PI / 180, transform.rotationY * Math.PI / 180, transform.rotationZ * Math.PI / 180]}
       onPointerMove={onWallPointerMove ? (event) => { event.stopPropagation(); onWallPointerMove(event, wall); } : undefined}
       onPointerDown={onWallPointerDown ? (event) => { event.stopPropagation(); onWallPointerDown(event, wall); } : undefined}>
-      <planeGeometry args={[slot.width, slot.height]} />
+      <GalleryPanelGeometry width={slot.width} height={slot.height} outline={slot.outline} />
       <meshBasicMaterial transparent opacity={0} depthWrite={false} side={2} />
     </mesh>;
   }
