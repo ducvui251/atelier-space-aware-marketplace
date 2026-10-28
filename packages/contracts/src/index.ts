@@ -251,6 +251,8 @@ export interface ExhibitionRoomTemplate {
 }
 
 export interface Exhibition {
+  /** Track played on this exhibition's page; none = the homepage track. */
+  musicTrackId?: string;
   type?: "individual" | "public";
   themeStyle?: string;
   totalSlots?: number;
@@ -464,6 +466,7 @@ export interface DomainEvent<TPayload = unknown> {
 export interface ApiError { code: string; message: string; correlationId: string; }
 export * from "./v1.ts";
 export * from "./pricing.ts";
+export * from "./music.ts";
 export * from "./ranges.ts";
 export * from "./exhibition-spawn.ts";
 export * from "./explore.ts";

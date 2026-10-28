@@ -8,6 +8,7 @@ import type { Exhibition } from "@atelier/contracts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/admin/ArtworkReviewFields";
+import { ExhibitionMusicButton } from "@/components/admin/ExhibitionMusicButton";
 import { parseDbTime } from "@/components/admin/user-rows";
 import { apiFetch } from "@/lib/client/api";
 import { useApiResource } from "@/lib/client/hooks";
@@ -103,6 +104,7 @@ export function ExhibitionModal({ exhibition, onClose, onChanged }: { exhibition
                       <Link href={`/exhibitions/${exhibition.slug}`} target="_blank"><ArrowUpRight className="size-3.5" /> View live</Link>
                     </Button>
                   ) : null}
+                  <ExhibitionMusicButton exhibition={exhibition} onChanged={onChanged} />
                   <Button size="sm" variant="secondary" asChild>
                     <Link href={`/exhibitions/manage/${exhibition.id}`} target="_blank"><Pencil className="size-3.5" /> Open editor</Link>
                   </Button>

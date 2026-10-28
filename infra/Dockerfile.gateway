@@ -1,6 +1,8 @@
 FROM node:24-bookworm-slim
 
 WORKDIR /app
+# ffmpeg turns the audio an admin uploads (FLAC, WAV, OGG, MP3) into a small MP3: apps/web-gateway/src/lib/music/ffmpeg.ts.
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/* && mkdir -p /app/data/music
 RUN npm install --global pnpm@10.34.5
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./

@@ -1,4 +1,4 @@
-import type { PricingOverview, AdminNotification, AdminStats, Artist, Artwork, Complaint, Order, Shipment } from "@atelier/contracts";
+import type { MusicTrack, MusicTrackCreate, PricingOverview, AdminNotification, AdminStats, Artist, Artwork, Complaint, Order, Shipment } from "@atelier/contracts";
 import { requestService } from "../http-client";
 
 export function getVerificationQueue() { return requestService<{ artists: unknown[]; artworks: unknown[] }>("admin", "/v1/admin/verification-queue"); }
@@ -42,6 +42,12 @@ export function markAllNotificationsRead() { return requestService<{ ok: boolean
 export type SiteBanner = { text: string; enabled: boolean };
 export function getSiteBanner() { return requestService<SiteBanner>("admin", "/v1/admin/site-banner", { timeoutMs: 2000 }); }
 export function saveSiteBanner(input: SiteBanner) { return requestService<SiteBanner>("admin", "/v1/admin/site-banner", { method: "PUT", body: input }); }
+
+export function listMusicTracks() { return requestService<{ items: MusicTrack[]; total: number }>("admin", "/v1/admin/music/tracks", { timeoutMs: 3000 }); }
+export function createMusicTrack(input: MusicTrackCreate) { return requestService<MusicTrack>("admin", "/v1/admin/music/tracks", { method: "POST", body: input }); }
+export function deleteMusicTrack(id: string) { return requestService<{ removed: boolean }>("admin", `/v1/admin/music/tracks/${encodeURIComponent(id)}`, { method: "DELETE" }); }
+export function getHomeMusic() { return requestService<{ trackId: string | null }>("admin", "/v1/admin/site-music", { timeoutMs: 2000 }); }
+export function saveHomeMusic(trackId: string | null) { return requestService<{ trackId: string | null }>("admin", "/v1/admin/site-music", { method: "PUT", body: { trackId } }); }
 /** The sale itself lives with the owner of prices, artist-artwork. */
 export function getPricingOverview() { return requestService<PricingOverview>("artist-artwork", "/v1/artist-artwork/pricing", { timeoutMs: 5000 }); }
 export function savePricing(input: Record<string, unknown>, actor: string) { return requestService<PricingOverview>("artist-artwork", "/v1/artist-artwork/pricing", { method: "PUT", body: { ...input, actor } }); }

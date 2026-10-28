@@ -12,6 +12,7 @@ type ExhibitionRow = {
   id: string;
   exhibition_type: 'individual' | 'public';
   theme_style: string | null;
+  music_track_id: string | null;
   total_slots: number;
   first_published_at: string | null;
   title: string;
@@ -55,7 +56,7 @@ type PlacementRow = {
 // Every exhibition query aliases the table as `e` so these two correlated
 // subqueries (read-model enrichment, not stored columns) resolve the same
 // way in SELECT, INSERT ... RETURNING, and UPDATE ... RETURNING.
-const EXHIBITION_COLUMNS = `e.exhibition_type, e.theme_style, e.total_slots, e.first_published_at::text, e.id::text, e.title, e.slug, e.description, e.creator_type, e.creator_id::text, e.room_template_id, e.room_width::text, e.room_depth::text, e.wall_color, e.wall_segments::text, e.scene_document::text, e.status, e.featured, e.created_at::text, e.updated_at::text,
+const EXHIBITION_COLUMNS = `e.exhibition_type, e.theme_style, e.music_track_id::text, e.total_slots, e.first_published_at::text, e.id::text, e.title, e.slug, e.description, e.creator_type, e.creator_id::text, e.room_template_id, e.room_width::text, e.room_depth::text, e.wall_color, e.wall_segments::text, e.scene_document::text, e.status, e.featured, e.created_at::text, e.updated_at::text,
   (select count(*) from room_preview.exhibition_placements p where p.exhibition_id = e.id)::int as artwork_count,
   (select p.artwork_id::text from room_preview.exhibition_placements p where p.exhibition_id = e.id order by p.placement_order nulls last, p.created_at limit 1) as preview_artwork_id`;
 const PLACEMENT_COLUMNS = `contributor_id::text, id::text, exhibition_id::text, artwork_id::text, position_x::text, position_y::text, position_z::text, rotation_x::text, rotation_y::text, rotation_z::text, scale::text, wall_id, frame_style, placement_order, created_at::text, updated_at::text`;
@@ -87,6 +88,7 @@ function mapExhibition(row: ExhibitionRow): Exhibition {
     id: row.id,
     type: row.exhibition_type ?? 'individual',
     themeStyle: row.theme_style ?? undefined,
+    ...(row.music_track_id ? { musicTrackId: row.music_track_id } : {}),
     totalSlots: row.total_slots ?? 0,
     usedSlots: row.artwork_count,
     firstPublishedAt: row.first_published_at ?? undefined,
@@ -260,6 +262,7 @@ export async function updateExhibition(
     scene?: ExhibitionSceneDocument;
     status?: Exhibition["status"];
     featured?: boolean;
+    musicTrackId?: string | null;
   },
 ): Promise<Exhibition | null> {
   if (patch.slug) {
@@ -290,6 +293,7 @@ export async function updateExhibition(
   if (patch.scene !== undefined) addSet("scene_document", JSON.stringify(patch.scene));
   if (patch.status !== undefined) addSet("status", patch.status);
   if (patch.featured !== undefined) addSet("featured", patch.featured);
+  if (patch.musicTrackId !== undefined) addSet("music_track_id", patch.musicTrackId);
   if (setClauses.length === 0) return findExhibitionById(id);
 
   params.push(id);

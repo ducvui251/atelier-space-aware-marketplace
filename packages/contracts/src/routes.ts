@@ -76,6 +76,7 @@ import {
   UpdateExhibitionRequestSchema,
 } from "./v1.ts";
 import { ExploreFeaturedResponseSchema, ExploreQuerySchema } from "./explore.ts";
+import { MusicTrackCreateSchema, MusicTrackSchema, MusicTracksResponseSchema, SiteMusicSchema } from "./music.ts";
 import type { ServiceName } from "./index.ts";
 
 /**
@@ -227,6 +228,10 @@ export const ROUTES: RouteDefinition[] = [
   { method: "GET", path: "/v1/admin/verification-queue", service: "admin", summary: "List artists/artworks pending verification", auth: "internal", successStatus: 200, errorStatuses: [401] },
   { method: "GET", path: "/v1/admin/stats", service: "admin", summary: "Aggregate operational stats across services", auth: "internal", successStatus: 200, errorStatuses: [401] },
   { method: "GET", path: "/v1/admin/site-banner", service: "admin", summary: "The storefront announcement bar text and whether it is enabled", auth: "internal", successStatus: 200, errorStatuses: [401] },
+  { method: "GET", path: "/v1/admin/music/tracks", service: "admin", summary: "The storefront music library, newest first", auth: "internal", responseSchema: MusicTracksResponseSchema, successStatus: 200, errorStatuses: [401] },
+  { method: "POST", path: "/v1/admin/music/tracks", service: "admin", summary: "Register a converted track in the music library (409 when the library is full)", auth: "internal", requestSchema: MusicTrackCreateSchema, requestLocation: "body", responseSchema: MusicTrackSchema, successStatus: 201, errorStatuses: [400, 401, 409] },
+  { method: "DELETE", path: "/v1/admin/music/tracks/{id}", service: "admin", summary: "Remove a track from the library; clears it as the homepage track if it was chosen", auth: "internal", successStatus: 200, errorStatuses: [401] },
+  { method: "GET", path: "/v1/admin/site-music", service: "admin", summary: "The track played across the storefront (null = no music)", auth: "internal", responseSchema: SiteMusicSchema, successStatus: 200, errorStatuses: [401] },
   { method: "GET", path: "/v1/admin/complaints", service: "admin", summary: "List complaints", auth: "internal", successStatus: 200, errorStatuses: [401] },
   { method: "POST", path: "/v1/admin/complaints", service: "admin", summary: "File a complaint against an order or a reported artwork", auth: "internal", requestSchema: CreateComplaintRequestSchema, requestLocation: "body", successStatus: 201, errorStatuses: [400, 401] },
   { method: "POST", path: "/v1/admin/complaints/{id}/resolve", service: "admin", summary: "Resolve or reject a complaint", auth: "internal", requestSchema: ResolveComplaintRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401, 404] },

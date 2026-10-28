@@ -300,6 +300,8 @@ services:
       # existing mock /img/art-*.jpg convention. Kept out of Supabase Storage
       # to avoid its free-tier size cap.
       - atelier-artwork-images:/app/apps/web-gateway/public/img/met-import
+      # Storefront music the admin uploads (converted to <id>.mp3), served by /api/media/music; see apps/web-gateway/src/lib/music.
+      - atelier-site-music:/app/data/music
     restart: unless-stopped
     deploy:
       resources:
@@ -325,3 +327,4 @@ services:
 volumes:
   atelier-postgres-data:
   atelier-artwork-images:
+  atelier-site-music:

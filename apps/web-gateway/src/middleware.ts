@@ -44,5 +44,7 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: "/api/:path*",
+  // All of /api except the admin music upload: middleware keeps only the first 10 MB of a request body, and that route takes up to 120 MB
+  // (it checks the admin session itself). Raising the limit for every /api request would let anyone make the gateway buffer that much.
+  matcher: "/api/((?!admin/music$).*)",
 };

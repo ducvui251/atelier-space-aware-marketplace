@@ -927,6 +927,7 @@ export const UpdateExhibitionRequestSchema = z.object({
   scene: ExhibitionSceneDocumentSchema.optional(),
   status: exhibitionStatusSchema.optional(),
   featured: z.boolean().optional(),
+  musicTrackId: z.string().uuid().nullable().optional(),
 });
 
 export const CreateExhibitionPlacementRequestSchema = z.object({
@@ -991,6 +992,7 @@ export const UpdateExhibitionBuilderRequestSchema = z.object({
   scene: ExhibitionSceneDocumentSchema.optional(),
   status: exhibitionStatusSchema.optional(),
   featured: z.boolean().optional(),
+  musicTrackId: z.string().uuid().nullable().optional(),
 }).strict().refine((value) => Object.keys(value).length > 0, "At least one exhibition field is required");
 
 const builderPositionX = z.number().finite().min(-5).max(5);
