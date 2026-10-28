@@ -21,8 +21,20 @@ export const PALETTE = [
 export const LEGACY = {
   warm: "Orange", Sand: "Beige", Ivory: "Beige", Bone: "Beige", Grey: "Grey", "Warm Grey": "Grey", Concrete: "Grey", Stone: "Grey",
   Charcoal: "Black", Ink: "Black", Black: "Black", "Pale Moss": "Olive", Ochre: "Orange", Terracotta: "Brown", Vermilion: "Red",
-  Blue: "Blue", Green: "Green", Red: "Red", Sky: "Light blue", White: "White",
+  Blue: "Blue", Green: "Green", Red: "Red", Sky: "Light blue", White: "White", Cream: "Beige",
 };
+
+/** Old catalog names to palette names (any letter case, each once). Names that map to nothing come back in `unmapped` and are dropped. */
+export function mapLegacy(names) {
+  const lookup = new Map([...PALETTE.map(([name]) => [name, name]), ...Object.entries(LEGACY)].map(([key, value]) => [key.toLowerCase(), value]));
+  const colors = [], unmapped = [];
+  for (const name of names) {
+    const mapped = lookup.get(String(name).toLowerCase());
+    if (!mapped) unmapped.push(name);
+    else if (!colors.includes(mapped)) colors.push(mapped);
+  }
+  return { colors, unmapped };
+}
 
 const SHARE = 0.18; // a colour counts once it covers this much of the picture
 const MAX_COLORS = 3;
@@ -70,6 +82,7 @@ const sql = (value) => `'${value.replaceAll("'", "''")}'`;
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\", "/").split("/").pop())) {
   const out = ["begin;"];
   let read = 0, mapped = 0, failed = 0;
+  const unmappedNames = new Map(); // old names with no palette equivalent: dropped, and listed below so they can be added to LEGACY
   for await (const line of createInterface({ input: process.stdin })) {
     if (!line.trim()) continue;
     const [id, image = "", current = "[]"] = line.split("\t");
@@ -79,7 +92,9 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
       try { colors = await colorsOfImage(file); read++; } catch { failed++; }
     }
     if (!colors) {
-      colors = [...new Set(JSON.parse(current).map((name) => LEGACY[name] ?? name))];
+      const result = mapLegacy(JSON.parse(current));
+      colors = result.colors;
+      for (const name of result.unmapped) unmappedNames.set(name, (unmappedNames.get(name) ?? 0) + 1);
       mapped++;
     }
     if (colors.length) out.push(`update artist_artwork.artworks set dominant_colors = ${sql(JSON.stringify(colors))}::jsonb where id = ${sql(id)}::uuid;`);
@@ -87,4 +102,5 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\",
   out.push("commit;");
   console.log(out.join("\n"));
   console.error(`colours read from images: ${read}, kept or mapped: ${mapped}, unreadable images: ${failed}`);
+  if (unmappedNames.size) console.error(`names with no palette equivalent (dropped): ${[...unmappedNames].map(([name, count]) => `${name} x${count}`).join(", ")}`);
 }

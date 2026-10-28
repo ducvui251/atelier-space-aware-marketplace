@@ -70,3 +70,6 @@ __pycache__/
 *.pyc
 *.pyo
 *.pyd
+
+# Output of scripts/apply-artwork-colors.sh
+/colors-*/
