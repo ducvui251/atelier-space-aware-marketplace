@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canOpenRoom, exhibitionEditHref, exhibitionStatusLabel, exhibitionTypeLabel, exhibitionTypeOptions, memberStatusView, publishOptions, seatLabel, seatsUsed } from "./private-group-ui";
+import { canOpenRoom, canSetMusic, exhibitionEditHref, exhibitionStatusLabel, exhibitionTypeLabel, exhibitionTypeOptions, memberStatusView, publishOptions, seatLabel, seatsUsed } from "./private-group-ui";
 
 describe("seats", () => {
   it("counts the host plus invited and joined artists", () => {
@@ -48,6 +48,24 @@ describe("exhibitionEditHref", () => {
     expect(exhibitionEditHref(room("public"), { role: "artist", artistId: "a" })).toBe("/exhibitions/contribute/e1");
     expect(exhibitionEditHref(room("public"), { role: "admin" })).toBe("/exhibitions/manage/e1");
     expect(exhibitionEditHref(room("individual", "a"), { role: "artist", artistId: "a" })).toBe("/exhibitions/manage/e1");
+  });
+});
+
+describe("canSetMusic", () => {
+  const room = (type: "individual" | "public" | "private", creatorId = "a") => ({ type, creatorId });
+  it("lets an admin choose the music of any exhibition", () => {
+    for (const type of ["individual", "public", "private"] as const) expect(canSetMusic(room(type, "someone"), { role: "admin" })).toBe(true);
+  });
+  it("lets an artist choose it for their own curated and private-group exhibitions", () => {
+    expect(canSetMusic(room("individual"), { role: "artist", artistId: "a" })).toBe(true);
+    expect(canSetMusic({ creatorId: "a" }, { role: "artist", artistId: "a" })).toBe(true);
+    expect(canSetMusic(room("private"), { role: "artist", artistId: "a" })).toBe(true);
+  });
+  it("does not let an artist choose it for a group exhibition (set up by the admin), for someone else's room, or for a visitor", () => {
+    expect(canSetMusic(room("public"), { role: "artist", artistId: "a" })).toBe(false);
+    expect(canSetMusic(room("private", "host"), { role: "artist", artistId: "member" })).toBe(false);
+    expect(canSetMusic(room("individual"), { role: "customer" })).toBe(false);
+    expect(canSetMusic(room("individual"), {})).toBe(false);
   });
 });
 

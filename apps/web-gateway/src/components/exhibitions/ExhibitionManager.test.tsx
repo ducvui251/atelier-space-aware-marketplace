@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import * as React from "react";
 import { CreateExhibitionBuilderRequestSchema } from "@atelier/contracts";
 
-const mocks = vi.hoisted(() => ({ apiFetch: vi.fn(), push: vi.fn() }));
+const mocks = vi.hoisted(() => ({ apiFetch: vi.fn(), push: vi.fn(), items: [] as unknown[], user: { role: "artist", artistId: "a" } as Record<string, unknown> }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock("next/link", () => ({ default: "a" }));
 vi.mock("@/components/ui/button", () => ({ Button: "button" }));
@@ -14,8 +14,9 @@ vi.mock("react", async (original) => ({
   useState: (value: unknown) => [value, vi.fn()],
 }));
 vi.mock("@/lib/client/api", () => ({ apiFetch: mocks.apiFetch, ApiError: Error }));
-vi.mock("@/lib/client/hooks", () => ({ useAuth: () => ({ currentUser: { role: "artist" } }), useApiResource: () => ({ data: { items: [] }, loading: false, refresh: vi.fn() }) }));
+vi.mock("@/lib/client/hooks", () => ({ useAuth: () => ({ currentUser: mocks.user }), useApiResource: () => ({ data: { items: mocks.items }, loading: false, refresh: vi.fn() }) }));
 
+import { ExhibitionMusicButton } from "@/components/admin/ExhibitionMusicButton";
 import { ExhibitionManager } from "./ExhibitionManager";
 
 /** The curated option in the "New exhibition" dialog (every creator now chooses a kind first). */
@@ -68,4 +69,33 @@ it("allows retry after creation fails", async () => {
   await button.props.onClick();
   await vi.waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/exhibitions/manage/retry-draft"));
   expect(mocks.apiFetch).toHaveBeenCalledTimes(2);
+});
+
+/** Every React element in a rendered tree whose type is `type`. */
+function elementsOf(node: unknown, type: unknown): unknown[] {
+  const found: unknown[] = [];
+  const walk = (value: unknown) => {
+    if (Array.isArray(value)) return value.forEach(walk);
+    if (!value || typeof value !== "object") return;
+    const element = value as { type?: unknown; props?: { children?: unknown } };
+    if (element.type === type) found.push(element);
+    walk(element.props?.children);
+  };
+  walk(node);
+  return found;
+}
+
+const room = (id: string, type: string, creatorId: string) => ({ id, title: id, slug: id, status: "draft", type, creatorId, artworkCount: 0 });
+
+it("puts a Music button on each exhibition the artist can set music for, outside the editor", () => {
+  mocks.user = { role: "artist", artistId: "a" };
+  mocks.items = [room("mine", "individual", "a"), room("my-group", "private", "a"), room("admin-group", "public", "admin"), room("theirs", "private", "host")];
+  const buttons = elementsOf(ExhibitionManager(), ExhibitionMusicButton) as { props: { exhibition: { id: string } } }[];
+  expect(buttons.map((button) => button.props.exhibition.id)).toEqual(["mine", "my-group"]);
+});
+
+it("gives an admin the Music button on every exhibition", () => {
+  mocks.user = { role: "admin" };
+  mocks.items = [room("one", "individual", "a"), room("two", "public", "admin")];
+  expect(elementsOf(ExhibitionManager(), ExhibitionMusicButton)).toHaveLength(2);
 });
