@@ -44,11 +44,12 @@ function startWhenAllowed(el: HTMLAudioElement) {
   });
 }
 
+/** z-[46]: over the full-screen exhibition viewer (z-45, ExhibitionLandingClient), under dialogs (z-50). */
 /** A faint speaker at the bottom right (inverted against whatever is behind it, so it shows on the dark hero and the light page alike); the volume slider and a background appear only under the pointer or focus. */
 export function MusicControl({ silent, volume, onToggle, onVolume }: { silent: boolean; volume: number; onToggle: () => void; onVolume: (volume: number) => void }) {
   const reveal = "group-hover:opacity-100 group-focus-within:opacity-100";
   return (
-    <div className="group fixed bottom-4 right-4 z-30 flex items-center rounded-full border border-transparent p-0.5 text-foreground transition-colors duration-150 hover:border-border hover:bg-background/85 hover:shadow-sm hover:backdrop-blur-sm focus-within:border-border focus-within:bg-background/85 focus-within:shadow-sm focus-within:backdrop-blur-sm">
+    <div className="group fixed bottom-4 right-4 z-[46] flex items-center rounded-full border border-transparent p-0.5 text-foreground transition-colors duration-150 hover:border-border hover:bg-background/85 hover:shadow-sm hover:backdrop-blur-sm focus-within:border-border focus-within:bg-background/85 focus-within:shadow-sm focus-within:backdrop-blur-sm">
       <input
         type="range"
         min={0}

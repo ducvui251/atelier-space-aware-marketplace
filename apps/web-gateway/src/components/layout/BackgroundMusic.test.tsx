@@ -42,6 +42,11 @@ describe("MusicControl", () => {
     expect(html).toContain("group-focus-within:");
   });
 
+  it("floats above the full-screen 3D viewer (z-45) but below dialogs (z-50), so the volume stays reachable inside an exhibition", () => {
+    expect(html).toContain("z-[46]");
+    expect(html).not.toContain("z-30");
+  });
+
   it("stays visible on both the dark hero and the light page by inverting against what is behind it, until hovered", () => {
     expect(html).toContain("mix-blend-difference");
     expect(html).toContain("group-hover:mix-blend-normal");
