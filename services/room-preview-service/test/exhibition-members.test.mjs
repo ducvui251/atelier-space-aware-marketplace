@@ -192,3 +192,39 @@ test("member dates are read back as ISO text, not Postgres +00 text", async () =
   assert.match(seen[0], /to_char\(invited_at at time zone 'UTC'/);
   assert.doesNotMatch(seen[0], /invited_at::text/);
 });
+
+test("once the room is open to everyone nobody new can be invited, but a draft or a members-only room still takes invitations", async () => {
+  for (const status of ["draft", "artists"]) {
+    const f = fixture();
+    f.exhibition.status = status;
+    assert.equal((await invite(f, f.host, id(1))).status, "invited");
+  }
+  const f = fixture();
+  f.exhibition.status = "published";
+  await assert.rejects(invite(f, f.host, id(1)), { status: 409, message: /open to everyone/ });
+  assert.equal(f.state().members.size, 0);
+  assert.deepEqual(f.state().events, []);
+});
+
+test("a member cannot leave a room that is open to everyone, so the public exhibition never loses works without the host", async () => {
+  const f = fixture();
+  await invite(f, f.host, id(1)); await respond(f, { id: id(1), role: "artist" }, true);
+  f.state().placements.push({ id: "a", contributor_id: id(1) }, { id: "b", contributor_id: HOST });
+  f.exhibition.status = "published";
+  await assert.rejects(remove(f, { id: id(1), role: "artist" }, id(1)), { status: 409, message: /open to everyone/ });
+  assert.equal(f.state().members.get(id(1)).status, "accepted");
+  assert.deepEqual(f.state().placements.map(x => x.id), ["a", "b"]);
+  f.exhibition.status = "artists";
+  assert.deepEqual(await remove(f, { id: id(1), role: "artist" }, id(1)), { removed: true });
+  assert.deepEqual(f.state().placements.map(x => x.id), ["b"]);
+});
+
+test("in a room open to everyone an invited artist can still turn the invitation down, and the host can still remove a member", async () => {
+  const f = fixture();
+  await invite(f, f.host, id(1)); await invite(f, f.host, id(2)); await respond(f, { id: id(2), role: "artist" }, true);
+  f.state().placements.push({ id: "m", contributor_id: id(2) });
+  f.exhibition.status = "published";
+  assert.deepEqual(await remove(f, { id: id(1), role: "artist" }, id(1)), { removed: true });
+  assert.deepEqual(await remove(f, f.host, id(2)), { removed: true });
+  assert.deepEqual(f.state().placements, []);
+});
