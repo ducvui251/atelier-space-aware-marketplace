@@ -13,6 +13,7 @@ import { FilterSelect } from "@/components/ui/filter-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SearchInput } from "@/components/discovery/SearchInput";
 import { ExhibitionModal, statusBadgeVariant } from "@/components/admin/ExhibitionDetail";
+import { NewExhibitionButton } from "@/components/admin/NewExhibition";
 import { useApiResource } from "@/lib/client/hooks";
 import { EXHIBITION_STATUS_FILTERS, exhibitionStatusLabel, filterExhibitions, type ExhibitionStatusFilter } from "@/lib/admin-exhibitions";
 
@@ -39,6 +40,7 @@ function AdminExhibitionsView() {
           <p className="mt-1 text-body-sm text-muted-foreground">{shown.length} of {all.length} exhibition{all.length === 1 ? "" : "s"} · select one for details</p>
         </div>
         <div className="flex flex-wrap items-end gap-3">
+          <NewExhibitionButton />
           <div className="flex w-60 flex-col gap-1.5">
             <span className="eyebrow">Search</span>
             <SearchInput id="admin-exhibition-search" placeholder="Title or address…" ariaLabel="Search exhibitions" onChange={setText} />
@@ -59,7 +61,7 @@ function AdminExhibitionsView() {
         ) : error ? (
           <EmptyState icon={AlertTriangle} title="Couldn't load exhibitions" description={error} action={<Button variant="outline" onClick={refresh}>Retry</Button>} />
         ) : shown.length === 0 ? (
-          <EmptyState icon={GalleryVerticalEnd} title="No exhibitions" description={all.length === 0 ? "Nothing has been created yet." : "No exhibition matches this filter."} />
+          <EmptyState icon={GalleryVerticalEnd} title="No exhibitions" description={all.length === 0 ? "Nothing has been created yet. Use New exhibition to start one." : "No exhibition matches this filter."} />
         ) : (
           <ul className="flex flex-col gap-1.5">
             {shown.map((exhibition) => (

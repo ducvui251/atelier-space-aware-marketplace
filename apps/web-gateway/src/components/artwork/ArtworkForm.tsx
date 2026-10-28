@@ -1,5 +1,6 @@
 "use client";
 
+import { COLOR_PALETTE, normalizeColors } from "@/lib/artwork-filters";
 import * as React from "react";
 import Image from "next/image";
 import { useForm } from "react-hook-form";
@@ -39,7 +40,7 @@ const artworkSchema = z
     heightCm: z.coerce.number().positive("Must be greater than 0"),
     price: z.coerce.number().positive("Must be greater than 0"),
     currency: z.string().trim().min(1, "Required"),
-    dominantColors: z.string().trim().min(1, "Enter at least one color, separated by commas"),
+    dominantColors: z.string().trim().min(1, "Enter at least one color, separated by commas").refine((value) => normalizeColors(value).unknown.length === 0, `Use colours from this list: ${COLOR_PALETTE.map(([name]) => name).join(", ")}`),
     style: z.string().trim().min(1, "Enter at least one style, separated by commas"),
     orientation: z.enum(["portrait", "landscape", "square"]),
     editionType: z.enum(["original", "limited-edition"]),
@@ -139,6 +140,7 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
         return;
       }
       setValue("imageUrl", data.url, { shouldValidate: true });
+      if (Array.isArray(data.dominantColors) && data.dominantColors.length) setValue("dominantColors", data.dominantColors.join(", "), { shouldValidate: true });
     } catch {
       setUploadError("Image upload failed");
     } finally {
@@ -156,7 +158,7 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
       heightCm: values.heightCm,
       price: values.price,
       currency: values.currency,
-      dominantColors: values.dominantColors.split(",").map((s) => s.trim()).filter(Boolean),
+      dominantColors: normalizeColors(values.dominantColors).colors,
       style: values.style.split(",").map((s) => s.trim()).filter(Boolean),
       orientation: values.orientation,
       editionType: values.editionType,
@@ -252,10 +254,10 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
         </Field>
       </div>
 
-      <Field label="Dominant colors * (comma-separated)" error={errors.dominantColors?.message}>
+      <Field label="Dominant colors * (found from your image, comma-separated)" error={errors.dominantColors?.message}>
         <Input
           {...register("dominantColors")}
-          placeholder="Ivory, Warm Grey, Sand"
+          placeholder="Brown, Beige"
           className={cn(errors.dominantColors && "border-destructive")}
         />
       </Field>

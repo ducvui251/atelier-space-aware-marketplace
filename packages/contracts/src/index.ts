@@ -251,6 +251,8 @@ export interface ExhibitionRoomTemplate {
 }
 
 export interface Exhibition {
+  /** Track played on this exhibition's page; none = the homepage track. */
+  musicTrackId?: string;
   type?: "individual" | "public";
   themeStyle?: string;
   totalSlots?: number;
@@ -373,13 +375,27 @@ export interface AdminStats {
   /** Money collected: successful, unrefunded payments (one definition shared with the artist Received card). */
   revenue: number;
   paidOrders: number;
-  /** Orders still inside their 35 minute checkout window. */
+  /** Orders still inside their 13 minute checkout window. */
   awaitingPayment: number;
-  revenueTrend: { period: "day"; from: string; to: string; timezone: "UTC"; currency: string; series: { period: string; amount: number }[] };
+  /** `series` is the last 30 UTC days, `previousSeries` the 30 before; null when Commerce could not be reached. */
+  revenueTrend: { period: "day"; from: string; to: string; timezone: "UTC"; currency: string; series: TrendPoint[]; previousSeries: TrendPoint[] } | null;
   orderStatusCounts: Record<string, number>;
   verificationStatusCounts: { artists: Record<string, number>; artworks: Record<string, number> };
   complaintStatusCounts: Record<string, number>;
+  /** Orders created in each 30 day window: paid (see PAID_ORDER_SQL) and cancelled without a successful payment. */
+  orderOutcomes: { current: { paid: number; cancelled: number }; previous: { paid: number; cancelled: number } } | null;
+  /** Work waiting for an admin; `oldestAt` is when the oldest item entered the queue. */
+  queues: { artworks: AdminQueue; artists: AdminQueue; complaints: AdminQueue } | null;
+  topSellers: {
+    currency: string;
+    from: string;
+    to: string;
+    artists: { artistId: string; name: string; revenue: number; orders: number }[];
+    artworks: { artworkId: string; title: string; artistName: string; revenue: number; orders: number }[];
+  } | null;
 }
+export interface TrendPoint { period: string; amount: number; orders: number }
+export interface AdminQueue { pending: number; oldestAt: string | null }
 export type ComplaintStatus = "open" | "resolved" | "rejected";
 export interface Complaint { id: string; orderId?: string; artworkId?: string; reporterId: string; reason: string; status: ComplaintStatus; resolutionNote?: string; }
 
@@ -450,6 +466,7 @@ export interface DomainEvent<TPayload = unknown> {
 export interface ApiError { code: string; message: string; correlationId: string; }
 export * from "./v1.ts";
 export * from "./pricing.ts";
+export * from "./music.ts";
 export * from "./ranges.ts";
 export * from "./exhibition-spawn.ts";
 export * from "./explore.ts";

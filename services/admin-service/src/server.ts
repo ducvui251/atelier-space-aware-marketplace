@@ -1,5 +1,5 @@
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
-import { AdminNotificationCreateSchema, OrderAddressUpdateRequestSchema, SiteBannerUpdateSchema, AdminArtistsQuerySchema, AdminArtworksQuerySchema, AdminOrdersQuerySchema, AdminUserListQuerySchema, ReactivateUserRequestSchema, SuspendUserRequestSchema, CreateComplaintRequestSchema, ComplaintsByReporterQuerySchema, ResolveComplaintRequestSchema, parseBody } from "@atelier/contracts";
+import { AdminNotificationCreateSchema, MusicTrackCreateSchema, OrderAddressUpdateRequestSchema, SiteMusicSchema, SiteBannerUpdateSchema, AdminArtistsQuerySchema, AdminArtworksQuerySchema, AdminOrdersQuerySchema, AdminUserListQuerySchema, ReactivateUserRequestSchema, SuspendUserRequestSchema, CreateComplaintRequestSchema, ComplaintsByReporterQuerySchema, ResolveComplaintRequestSchema, parseBody } from "@atelier/contracts";
 import { ArtworkPublishedPayloadSchema, ArtworkResubmittedPayloadSchema, OrderCreatedPayloadSchema, OrderShippedPayloadSchema, PaymentFailedPayloadSchema, PaymentSucceededPayloadSchema } from "@atelier/contracts/events";
 import { consumeEvents, type ConsumedEvent } from "@atelier/events";
 import { ping, type PoolClient } from "@atelier/persistence";
@@ -10,6 +10,7 @@ import { removeArtwork } from "./infrastructure/artwork-removal.ts";
 import { buildComplaintDetail } from "./infrastructure/complaint-detail.ts";
 import { buildUserDetail, buildUserList, changeSuspension } from "./infrastructure/user-directory.ts";
 import { getSiteBanner, saveSiteBanner } from "./infrastructure/site-settings.ts";
+import { createTrack, deleteTrack, getHomeMusic, listTracks, setHomeMusic } from "./infrastructure/music-library.ts";
 import { createComplaint, dropOrderFeedRow, findComplaint, getAdminArtists, getAdminArtwork, getAdminArtworks, getAdminOrders, getStats, insertNotification, listComplaints, listComplaintsByReporter, listNotifications, markAllNotificationsRead, markNotificationRead, markOrderFeedFailed, markOrderFeedPaid, markOrderFeedShipped, resolveComplaint, upsertOrderFeedCreated } from "./infrastructure/admin-repository.ts";
 
 async function source<T>(path: string): Promise<T> {
@@ -47,7 +48,24 @@ const routes: Record<string, ServiceRouteHandler> = {
     await saveSiteBanner(parsed.data);
     return writeServiceJson(response, 200, await getSiteBanner(), correlationId);
   },
-  "GET /v1/admin/stats": async ({ response, correlationId }) => writeServiceJson(response, 200, await getStats(), correlationId),
+  "GET /v1/admin/music/tracks": async ({ response, correlationId }) => { const items = await listTracks(); return writeServiceJson(response, 200, { items, total: items.length }, correlationId); },
+  "POST /v1/admin/music/tracks": async ({ request, response, correlationId }) => {
+    const parsed = parseBody(MusicTrackCreateSchema, await readJson(request));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    const track = await createTrack(parsed.data);
+    if (track === "full") return writeServiceError(response, 409, { code: "LIBRARY_FULL", message: "The music library is full. Delete a track first.", correlationId, retryable: false });
+    return writeServiceJson(response, 201, track, correlationId);
+  },
+  "DELETE /v1/admin/music/tracks/:id": async ({ url, response, correlationId }) => writeServiceJson(response, 200, { removed: await deleteTrack(url.pathname.split("/")[5] ?? "") }, correlationId),
+  "GET /v1/admin/site-music": async ({ response, correlationId }) => writeServiceJson(response, 200, await getHomeMusic(), correlationId),
+  "PUT /v1/admin/site-music": async ({ request, response, correlationId }) => {
+    const parsed = parseBody(SiteMusicSchema, await readJson(request));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    const saved = await setHomeMusic(parsed.data.trackId);
+    if (saved === "unknown") return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "That track is not in the library", correlationId, field: "trackId", retryable: false });
+    return writeServiceJson(response, 200, saved, correlationId);
+  },
+  "GET /v1/admin/stats": async ({ url, response, correlationId }) => writeServiceJson(response, 200, await getStats({ analytics: url.searchParams.get("include") === "analytics" }), correlationId),
   "GET /v1/admin/complaints": async ({ response, correlationId }) => { const items = await listComplaints(); return writeServiceJson(response, 200, { items, total: items.length }, correlationId); },
   "GET /v1/admin/complaints/by-reporter": async ({ url, response, correlationId }) => {
     const parsed = parseBody(ComplaintsByReporterQuerySchema, Object.fromEntries(url.searchParams.entries()));

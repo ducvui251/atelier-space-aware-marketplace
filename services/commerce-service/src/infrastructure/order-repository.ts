@@ -154,8 +154,37 @@ export const PAID_ORDER_SQL = `p.status = 'success' and o.status not in ('pendin
  */
 export const CHECKOUT_WINDOW_MINUTES = 13;
 
-export async function getCommerceStats(): Promise<{ totalOrders: number; revenue: number; paidOrders: number; awaitingPayment: number; statusCounts: Record<string, number> }> {
-  const rows = await query<{ total_orders: string; revenue: string | null; paid_orders: string; awaiting_payment: string | null }>(
+type OrderOutcome = { paid: number; cancelled: number };
+
+/**
+ * Orders created in each 30 day window, by outcome. An order cancelled after a successful payment counts only as paid, never in
+ * both; orders still inside their checkout window have no outcome yet and are in neither.
+ */
+export async function getOrderOutcomes(now = new Date()): Promise<{ current: OrderOutcome; previous: OrderOutcome }> {
+  const windows = outcomeWindows(now);
+  const day = `(o.created_at at time zone 'UTC')::date`;
+  const cancelled = `o.status = 'cancelled' and p.status is distinct from 'success'`;
+  const rows = await query<{ cur_paid: string; cur_cancelled: string; prev_paid: string; prev_cancelled: string }>(
+    `select
+       (count(*) filter (where ${PAID_ORDER_SQL} and ${day} between $1::date and $2::date))::text as cur_paid,
+       (count(*) filter (where ${cancelled} and ${day} between $1::date and $2::date))::text as cur_cancelled,
+       (count(*) filter (where ${PAID_ORDER_SQL} and ${day} between $3::date and $4::date))::text as prev_paid,
+       (count(*) filter (where ${cancelled} and ${day} between $3::date and $4::date))::text as prev_cancelled
+     from commerce.orders o
+     left join commerce.payments p on p.order_id = o.id
+     where (o.created_at at time zone 'UTC') >= $3::date`,
+    [windows.current.from, windows.current.to, windows.previous.from, windows.previous.to],
+  );
+  const row = rows[0];
+  return {
+    current: { paid: Number(row?.cur_paid ?? 0), cancelled: Number(row?.cur_cancelled ?? 0) },
+    previous: { paid: Number(row?.prev_paid ?? 0), cancelled: Number(row?.prev_cancelled ?? 0) },
+  };
+}
+
+/** `outcomes` is the dashboard's 60 day cancelled/paid comparison; the sidebar's badge refresh leaves it out because it is a second scan of the orders. */
+export async function getCommerceStats(options: { outcomes?: boolean } = {}): Promise<{ totalOrders: number; revenue: number; paidOrders: number; awaitingPayment: number; statusCounts: Record<string, number>; orderOutcomes: { current: OrderOutcome; previous: OrderOutcome } | null }> {
+  const totalsQuery = query<{ total_orders: string; revenue: string | null; paid_orders: string; awaiting_payment: string | null }>(
     `select count(*)::text as total_orders,
             coalesce(sum(o.total_amount) filter (where ${PAID_ORDER_SQL}), 0)::text as revenue,
             (count(*) filter (where ${PAID_ORDER_SQL}))::text as paid_orders,
@@ -167,8 +196,13 @@ export async function getCommerceStats(): Promise<{ totalOrders: number; revenue
      from commerce.orders o
      left join commerce.payments p on p.order_id = o.id`,
   );
-  const statusRows = await query<{ status: string; count: string }>(`select status, count(*)::text as count from commerce.orders group by status`);
+  const [rows, statusRows, orderOutcomes] = await Promise.all([
+    totalsQuery,
+    query<{ status: string; count: string }>(`select status, count(*)::text as count from commerce.orders group by status`),
+    options.outcomes ? getOrderOutcomes() : Promise.resolve(null),
+  ]);
   return {
+    orderOutcomes,
     totalOrders: Number(rows[0]?.total_orders ?? 0),
     revenue: Number(rows[0]?.revenue ?? 0),
     paidOrders: Number(rows[0]?.paid_orders ?? 0),
@@ -183,12 +217,12 @@ type TrendPeriod = "day" | "week" | "month";
  * Revenue per bucket with every bucket in the range present (0 when nothing was
  * paid), bucketed in UTC. `artworkIds` narrows it to one artist's works.
  */
-async function revenueSeries(range: { from: string; to: string; period: TrendPeriod; artworkIds?: string[] }): Promise<{ period: string; amount: number }[]> {
-  const rows = await query<{ bucket: string; amount: string }>(
+async function revenueSeries(range: { from: string; to: string; period: TrendPeriod; artworkIds?: string[] }): Promise<{ period: string; amount: number; orders: number }[]> {
+  const rows = await query<{ bucket: string; amount: string; orders: string }>(
     `with buckets as (
        select generate_series(date_trunc($3, $1::date::timestamp), date_trunc($3, $2::date::timestamp), ('1 ' || $3)::interval) as bucket
      ), sums as (
-       select date_trunc($3, o.created_at at time zone 'UTC') as bucket, sum(o.total_amount) as amount
+       select date_trunc($3, o.created_at at time zone 'UTC') as bucket, sum(o.total_amount) as amount, count(*) as orders
        from commerce.orders o
        join commerce.payments p on p.order_id = o.id
        where ${PAID_ORDER_SQL}
@@ -197,16 +231,40 @@ async function revenueSeries(range: { from: string; to: string; period: TrendPer
          and ($4::uuid[] is null or o.artwork_id = any($4::uuid[]))
        group by 1
      )
-     select to_char(b.bucket, 'YYYY-MM-DD') as bucket, coalesce(s.amount, 0)::text as amount
+     select to_char(b.bucket, 'YYYY-MM-DD') as bucket, coalesce(s.amount, 0)::text as amount, coalesce(s.orders, 0)::text as orders
      from buckets b left join sums s on s.bucket = b.bucket
      order by b.bucket`,
     [range.from, range.to, range.period, range.artworkIds ?? null],
   );
-  return rows.map((row) => ({ period: row.bucket, amount: Number(row.amount) }));
+  return rows.map((row) => ({ period: row.bucket, amount: Number(row.amount), orders: Number(row.orders) }));
 }
 
-export function getRevenueTrend(range: { from: string; to: string; period: TrendPeriod }): Promise<{ period: string; amount: number }[]> {
+export function getRevenueTrend(range: { from: string; to: string; period: TrendPeriod }): Promise<{ period: string; amount: number; orders: number }[]> {
   return revenueSeries(range);
+}
+
+/** Best-selling artworks by paid revenue in a date range (inclusive UTC days), for Admin's Top sellers. */
+// ponytail: top 100 artworks by revenue only; both rankings are computed from these, so they are exact unless more than 100 artworks sold in the range (a cheap high-volume piece could then miss the by-orders list).
+export async function getTopSellingArtworks(range: { from: string; to: string; limit: number }): Promise<{ artworkId: string; revenue: number; orders: number }[]> {
+  const rows = await query<{ artwork_id: string; revenue: string; orders: string }>(
+    `select o.artwork_id::text, sum(o.total_amount)::text as revenue, count(*)::text as orders
+     from commerce.orders o
+     join commerce.payments p on p.order_id = o.id
+     where ${PAID_ORDER_SQL}
+       and (o.created_at at time zone 'UTC') >= $1::date
+       and (o.created_at at time zone 'UTC') < $2::date + interval '1 day'
+     group by o.artwork_id
+     order by sum(o.total_amount) desc, count(*) desc
+     limit $3`,
+    [range.from, range.to, range.limit],
+  );
+  return rows.map((row) => ({ artworkId: row.artwork_id, revenue: Number(row.revenue), orders: Number(row.orders) }));
+}
+
+/** The two 30 day windows (inclusive UTC dates) the dashboard compares: today and the 29 days before, and the 30 days before those. */
+export function outcomeWindows(now: Date): { current: { from: string; to: string }; previous: { from: string; to: string } } {
+  const day = (offset: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - offset)).toISOString().slice(0, 10);
+  return { current: { from: day(29), to: day(0) }, previous: { from: day(59), to: day(30) } };
 }
 
 /**

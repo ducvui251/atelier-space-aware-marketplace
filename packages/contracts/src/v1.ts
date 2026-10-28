@@ -52,6 +52,9 @@ export const ArtworkSearchQuerySchema = z.object({
   orientation: z.string().trim().optional(),
   edition: z.string().trim().optional(),
   availability: z.string().trim().optional(),
+  // Comma-separated alternatives (see catalog-discovery ArtworkSearchFilters): size = small|medium|large|xl, priceRanges = "min-max,min-".
+  size: z.string().trim().optional(),
+  priceRanges: z.string().trim().optional(),
   minPrice: z.coerce.number().finite().nonnegative().optional(),
   maxPrice: z.coerce.number().finite().nonnegative().optional(),
   // Both left optional (no default): a caller that omits them gets the full
@@ -61,6 +64,8 @@ export const ArtworkSearchQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(10_000).optional(),
   limit: z.coerce.number().int().min(1).max(60).optional(),
   exploreFirst: z.enum(["true"]).optional(),
+  // Only artworks that hang in a published exhibition (the ones with "Explore more").
+  inExhibition: z.enum(["true"]).optional(),
 });
 
 // Checkout and shipping quote ask for just the cart's artworks instead of the whole
@@ -370,6 +375,13 @@ export const RevenueTrendQuerySchema = z.object({
   from: z.string().date(),
   to: z.string().date(),
   period: z.enum(["day", "week", "month"]).default("day"),
+});
+
+/** Admin dashboard Top sellers: best-selling artworks by paid revenue in a date range (capped at the 100 ids one artwork lookup accepts). */
+export const TopSellersQuerySchema = z.object({
+  from: z.string().date(),
+  to: z.string().date(),
+  limit: z.coerce.number().int().positive().max(100).default(100),
 });
 
 export const AdminOrdersQuerySchema = z.object({
@@ -915,6 +927,7 @@ export const UpdateExhibitionRequestSchema = z.object({
   scene: ExhibitionSceneDocumentSchema.optional(),
   status: exhibitionStatusSchema.optional(),
   featured: z.boolean().optional(),
+  musicTrackId: z.string().uuid().nullable().optional(),
 });
 
 export const CreateExhibitionPlacementRequestSchema = z.object({
@@ -979,6 +992,7 @@ export const UpdateExhibitionBuilderRequestSchema = z.object({
   scene: ExhibitionSceneDocumentSchema.optional(),
   status: exhibitionStatusSchema.optional(),
   featured: z.boolean().optional(),
+  musicTrackId: z.string().uuid().nullable().optional(),
 }).strict().refine((value) => Object.keys(value).length > 0, "At least one exhibition field is required");
 
 const builderPositionX = z.number().finite().min(-5).max(5);
@@ -1061,6 +1075,8 @@ export const IMAGE_UPLOAD_MAX_BYTES = 5_000_000; // 5MB — a single artwork pho
 
 export const ImageUploadResponseSchema = z.object({
   url: z.string().url(),
+  /** Catalog colour names found in the image itself; empty when the image could not be read. */
+  dominantColors: z.array(z.string()).optional(),
 });
 
 // --- Gateway -> Commerce: Stripe webhook relay (Phase 6, G-04) --------------

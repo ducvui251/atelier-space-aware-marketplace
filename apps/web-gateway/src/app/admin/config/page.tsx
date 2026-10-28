@@ -1,10 +1,11 @@
 "use client";
 
-import type { PricingOverview } from "@atelier/contracts";
+import type { MusicTrack, PricingOverview } from "@atelier/contracts";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { SaleConfigCard } from "@/components/admin/SaleConfigCard";
 import { BannerConfigCard } from "@/components/admin/BannerConfigCard";
+import { MusicConfigCard } from "@/components/admin/MusicConfigCard";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { useApiResource } from "@/lib/client/hooks";
@@ -16,7 +17,7 @@ function saleSuggestion({ settings, status }: PricingOverview): string | undefin
   return `${settings.discountPercent}% off every artwork until ${until}`;
 }
 
-type AdminConfig = { pricing: PricingOverview; banner: { text: string; enabled: boolean } };
+type AdminConfig = { pricing: PricingOverview; banner: { text: string; enabled: boolean }; music: { homeTrackId: string | null; tracks: MusicTrack[] } };
 
 function ConfigContent() {
   const { data, loading, error, refresh } = useApiResource<AdminConfig>("/api/admin/config");
@@ -44,6 +45,7 @@ function ConfigContent() {
             {/* Remount after each save so the forms start from what the server now holds. */}
             <SaleConfigCard key={data.pricing.history[0]?.at ?? "initial"} overview={data.pricing} onSaved={refresh} />
             <BannerConfigCard key={`${data.banner.text}|${data.banner.enabled}`} banner={data.banner} suggestion={saleSuggestion(data.pricing)} onSaved={refresh} />
+            <MusicConfigCard key={`${data.music.homeTrackId}|${data.music.tracks.map((track) => track.id).join(",")}`} music={data.music} onSaved={refresh} />
           </>
         ) : null}
       </div>

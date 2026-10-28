@@ -4,14 +4,14 @@ import { DualViewToggle } from "@/components/discovery/DualViewToggle";
 import { FilterableArtworks } from "@/components/discovery/FilterableArtworks";
 import { loadArtworkFilterOptions } from "@/lib/artwork-filter-options";
 import { searchCatalogArtworks } from "@/lib/gateway/clients/artwork.client";
-import { ARTWORKS_PAGE_SIZE, priceBucketToRange, type ArtworkFilterQuery } from "@/lib/artwork-filters";
+import { ARTWORKS_PAGE_SIZE, priceRangesParam, type ArtworkFilterQuery } from "@/lib/artwork-filters";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Artworks",
   description:
-    "Browse original and limited-edition artworks filtered by style, color, medium, price, size, orientation, and room.",
+    "Browse original and limited-edition artworks filtered by style, colour, size, price, orientation, edition, and availability.",
 };
 
 interface ArtworksPageProps {
@@ -32,7 +32,11 @@ function toQuery(searchParams: Record<string, string | string[] | undefined>): A
     orientation: firstValue(searchParams.orientation),
     edition: firstValue(searchParams.edition),
     availability: firstValue(searchParams.availability),
+    size: firstValue(searchParams.size),
     price: firstValue(searchParams.price),
+    priceMin: firstValue(searchParams.priceMin),
+    priceMax: firstValue(searchParams.priceMax),
+    exhibition: firstValue(searchParams.exhibition),
     page: firstValue(searchParams.page),
   };
 }
@@ -45,7 +49,6 @@ function toPageNumber(value: string | undefined): number {
 export default async function ArtworksPage({ searchParams }: ArtworksPageProps) {
   const params = await searchParams;
   const query = toQuery(params);
-  const { minPrice, maxPrice } = priceBucketToRange(query.price);
   const page = toPageNumber(query.page);
 
   let unavailable = false;
@@ -62,11 +65,12 @@ export default async function ArtworksPage({ searchParams }: ArtworksPageProps) 
       orientation: query.orientation,
       edition: query.edition,
       availability: query.availability,
-      minPrice,
-      maxPrice,
+      size: query.size,
+      priceRanges: priceRangesParam(query),
       page,
       limit: ARTWORKS_PAGE_SIZE,
       exploreFirst: "true",
+      inExhibition: query.exhibition === "yes" ? "true" : undefined,
     }),
   ]);
 

@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
+import { BackgroundMusic } from "@/components/layout/BackgroundMusic";
 import { SiteBanner } from "@/components/layout/SiteBanner";
 import { GlassBackdrop } from "@/components/stage/GlassBackdrop";
 import { Stage } from "@/components/stage/Stage";
@@ -22,6 +23,7 @@ export function SiteChrome({ header, footer, children }: { header: React.ReactNo
   return (
     <div className="flex min-h-screen flex-col" data-stage={landing || backdrop ? "sheet" : isStage ? mode : "off"} style={glassVars() as React.CSSProperties}>
       <Stage />
+      <BackgroundMusic />
       {backdrop && <GlassBackdrop key={backdrop} photo={backdrop} />}
       {header}
       <SiteBanner />

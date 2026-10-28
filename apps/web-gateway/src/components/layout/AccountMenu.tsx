@@ -5,6 +5,9 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { LayoutDashboard, LogOut, Package, ShieldCheck, User } from "lucide-react";
 import { useAuth } from "@/lib/client/hooks";
 import { cn } from "@/lib/utils";
+import { accountMenuLinks, type AccountMenuLink } from "@/lib/account-menu";
+
+const ICONS: Record<AccountMenuLink["icon"], typeof User> = { account: User, orders: Package, exhibitions: LayoutDashboard, artist: LayoutDashboard, admin: ShieldCheck };
 
 export function AccountMenu({ className }: { className?: string }) {
   const { currentUser, logout } = useAuth();
@@ -49,57 +52,20 @@ export function AccountMenu({ className }: { className?: string }) {
             <p className="text-caption text-muted-foreground">{currentUser.email}</p>
           </div>
           <DropdownMenu.Separator className="my-1 h-px bg-border" />
-          <DropdownMenu.Item asChild>
-            <Link
-              href="/account"
-              className="focus-ring flex items-center gap-2 rounded-sm px-2.5 py-2 text-body-sm text-foreground outline-none transition-colors hover:bg-muted"
-            >
-              <User className="size-4" />
-              Account
-            </Link>
-          </DropdownMenu.Item>
-          <DropdownMenu.Item asChild>
-            <Link
-              href="/orders"
-              className="focus-ring flex items-center gap-2 rounded-sm px-2.5 py-2 text-body-sm text-foreground outline-none transition-colors hover:bg-muted"
-            >
-              <Package className="size-4" />
-              Orders
-            </Link>
-          </DropdownMenu.Item>
-          {currentUser.role === "artist" || currentUser.role === "admin" ? (
-            <DropdownMenu.Item asChild>
-              <Link
-                href="/exhibitions/manage"
-                className="focus-ring flex items-center gap-2 rounded-sm px-2.5 py-2 text-body-sm text-foreground outline-none transition-colors hover:bg-muted"
-              >
-                <LayoutDashboard className="size-4" />
-                Manage exhibitions
-              </Link>
-            </DropdownMenu.Item>
-          ) : null}
-          {currentUser.role === "artist" ? (
-            <DropdownMenu.Item asChild>
-              <Link
-                href="/artist"
-                className="focus-ring flex items-center gap-2 rounded-sm px-2.5 py-2 text-body-sm text-foreground outline-none transition-colors hover:bg-muted"
-              >
-                <LayoutDashboard className="size-4" />
-                Artist dashboard
-              </Link>
-            </DropdownMenu.Item>
-          ) : null}
-          {currentUser.role === "admin" ? (
-            <DropdownMenu.Item asChild>
-              <Link
-                href="/admin"
-                className="focus-ring flex items-center gap-2 rounded-sm px-2.5 py-2 text-body-sm text-foreground outline-none transition-colors hover:bg-muted"
-              >
-                <ShieldCheck className="size-4" />
-                Admin
-              </Link>
-            </DropdownMenu.Item>
-          ) : null}
+          {accountMenuLinks(currentUser.role).map((link) => {
+            const Icon = ICONS[link.icon];
+            return (
+              <DropdownMenu.Item key={link.href} asChild>
+                <Link
+                  href={link.href}
+                  className="focus-ring flex items-center gap-2 rounded-sm px-2.5 py-2 text-body-sm text-foreground outline-none transition-colors hover:bg-muted"
+                >
+                  <Icon className="size-4" />
+                  {link.label}
+                </Link>
+              </DropdownMenu.Item>
+            );
+          })}
           <DropdownMenu.Separator className="my-1 h-px bg-border" />
           <DropdownMenu.Item
             onSelect={() => logout()}
