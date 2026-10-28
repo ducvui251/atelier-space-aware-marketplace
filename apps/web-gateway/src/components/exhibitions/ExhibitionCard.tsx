@@ -1,5 +1,6 @@
 import Link from "next/link";
-import type { Exhibition } from "@atelier/contracts";
+import { isGroupExhibition, type Exhibition } from "@atelier/contracts";
+import { exhibitionTypeLabel } from "@/lib/private-group-ui";
 import { ArtworkImage } from "@/components/artwork/ArtworkImage";
 import { Button } from "@/components/ui/button";
 import { getExhibitionRoomOption } from "./exhibition-room-options";
@@ -12,9 +13,9 @@ interface ExhibitionCardProps {
 }
 
 export function ExhibitionCard({ exhibition, previewImageUrl, priority }: ExhibitionCardProps) {
-  const href = exhibition.type === "public" && exhibition.status === "artists" ? `/exhibitions/contribute/${exhibition.id}` : `/exhibitions/${exhibition.slug}`;
+  const href = exhibition.type !== "individual" && exhibition.status === "artists" ? `/exhibitions/contribute/${exhibition.id}` : `/exhibitions/${exhibition.slug}`;
   const count = exhibition.artworkCount;
-  const group = exhibition.type === "public";
+  const group = isGroupExhibition(exhibition.type);
   const artistOpen = group && exhibition.status === "artists";
   const thumbnail = getExhibitionRoomOption(exhibition.roomTemplateId)?.thumbnailFile;
   const image = previewImageUrl || exhibition.scene?.imagePlacements?.[0]?.imageUrl || (thumbnail ? `/pre-made-models/${thumbnail}` : "");
@@ -33,12 +34,12 @@ export function ExhibitionCard({ exhibition, previewImageUrl, priority }: Exhibi
         />
       </Link>
       <div className="flex flex-col gap-1 p-5">
-        <p className="eyebrow text-muted-foreground">{group ? exhibition.status === "artists" ? "Group Exhibition · Open for Artists" : "Group Exhibition · Public" : "Curated Exhibition"}</p>
+        <p className="eyebrow text-muted-foreground">{group ? exhibition.status === "artists" ? `${exhibitionTypeLabel(exhibition.type)} · ${exhibition.type === "private" ? "Open for members" : "Open for Artists"}` : `${exhibitionTypeLabel(exhibition.type)} · Public` : "Curated Exhibition"}</p>
         <h3 className="font-display text-h3 text-foreground">{exhibition.title}</h3>
         <p className="text-body-sm text-muted-foreground">
           {count} {count === 1 ? "artwork" : "artworks"}
         </p>
-        {group && <p className="mt-1 text-body-sm text-muted-foreground">{exhibition.themeStyle} · {exhibition.status === "artists" ? `${Math.max(0, (exhibition.totalSlots ?? 0) - count)} positions available` : "Open to everyone"}</p>}
+        {group && <p className="mt-1 text-body-sm text-muted-foreground">{exhibition.themeStyle ? `${exhibition.themeStyle} · ` : ""}{exhibition.status === "artists" ? `${Math.max(0, (exhibition.totalSlots ?? 0) - count)} positions available` : "Open to everyone"}</p>}
         {exhibition.description ? (
           <p className="mt-1 line-clamp-2 text-body-sm text-muted-foreground">{exhibition.description}</p>
         ) : null}

@@ -221,7 +221,8 @@ createServiceServer({ name: "admin", version: "v1", port: getPort("ADMIN_PORT", 
  */
 async function handleAdminEvent(event: ConsumedEvent, client: PoolClient): Promise<void> {
   if (event.type === "ExhibitionFilled") {
-    const data = event.payload as { exhibitionId: string; title: string };
+    const data = event.payload as { exhibitionId: string; title: string; hostId?: string };
+    if (data.hostId) return; // a private room: its host is told instead, not the admins
     await insertNotification({ type: "ExhibitionFilled", title: "Exhibition đã đầy", body: `${data.title}: tất cả vị trí đã có tranh, vui lòng rà soát.`, link: "/admin/exhibitions" }, client);
     return;
   }

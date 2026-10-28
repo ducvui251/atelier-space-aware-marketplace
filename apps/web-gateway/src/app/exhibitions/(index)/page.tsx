@@ -1,3 +1,4 @@
+import { isGroupExhibition } from "@atelier/contracts";
 import type { Metadata } from "next";
 import { getExhibitionAudience } from "@/lib/server/exhibition-access";
 import type { Exhibition } from "@atelier/contracts";
@@ -70,7 +71,7 @@ export default async function ExhibitionsPage() {
         { id: "group-exhibitions", group: true, title: "Group Exhibitions", description: "Shared galleries now open for everyone to explore.", empty: "Group exhibitions will appear here when they open to everyone." },
         ...(exhibitions.some(exhibition => exhibition.status === "artists") ? [{ id: "open-for-artists", group: true, title: "Open for Artists", description: "Artist-only previews accepting verified artworks. These galleries are not yet open to the public.", empty: "No exhibitions are accepting contributions." }] : []),
       ]).map(category => {
-        const items = exhibitions.map((exhibition, index) => ({ exhibition, previewImageUrl: previewImageUrls[index] })).filter(({ exhibition }) => (exhibition.type === "public") === category.group && exhibition.status === (category.id === "open-for-artists" ? "artists" : "published"));
+        const items = exhibitions.map((exhibition, index) => ({ exhibition, previewImageUrl: previewImageUrls[index] })).filter(({ exhibition }) => isGroupExhibition(exhibition.type) === category.group && exhibition.status === (category.id === "open-for-artists" ? "artists" : "published"));
         return <section key={category.id} id={category.id} aria-labelledby={`${category.id}-title`} className="mt-12 scroll-mt-28">
           <div className="mb-6"><h2 id={`${category.id}-title`} className="font-display text-h2 text-foreground">{category.title} <span className="text-body text-muted-foreground">({items.length})</span></h2><p className="mt-2 text-body text-muted-foreground">{category.description}</p></div>
           {items.length ? <div data-reveal-stagger="" className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">{items.map(({ exhibition, previewImageUrl }, index) => <ExhibitionCard key={exhibition.id} exhibition={exhibition} previewImageUrl={previewImageUrl} priority={index < 3} />)}</div> : <p className="rounded-lg border border-border bg-surface p-6 text-muted-foreground">{category.empty}</p>}

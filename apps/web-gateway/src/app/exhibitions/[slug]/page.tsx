@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getExhibitionAudience } from "@/lib/server/exhibition-access";
-import { canViewExhibition } from "@atelier/contracts";
+import { exhibitionLookups, getExhibitionViewer } from "@/lib/server/exhibition-access";
+import { canViewForViewer } from "@/lib/exhibition-visibility";
 import type { Artwork } from "@atelier/contracts";
 import { ExhibitionLandingClient } from "@/components/exhibitions/ExhibitionLandingClient";
 import { findExhibitionBySlug, listExhibitionPlacements } from "@/lib/gateway/clients/exhibition.client";
@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 
 async function loadPublishedExhibition(slug: string) {
   const exhibition = await findExhibitionBySlug(slug);
-  if (!exhibition || !canViewExhibition(exhibition, await getExhibitionAudience()) || !["artists", "published"].includes(exhibition.status)) return null;
+  if (!exhibition || !(await canViewForViewer(exhibition, await getExhibitionViewer(), exhibitionLookups)) || !["artists", "published"].includes(exhibition.status)) return null;
   return exhibition;
 }
 

@@ -18,6 +18,20 @@ vi.mock("@/lib/client/hooks", () => ({ useAuth: () => ({ currentUser: { role: "a
 
 import { ExhibitionManager } from "./ExhibitionManager";
 
+/** The curated option in the "New exhibition" dialog (every creator now chooses a kind first). */
+function curatedOption(node: unknown): { props: { onClick: () => unknown } } {
+  const found: unknown[] = [];
+  const walk = (value: unknown) => {
+    if (Array.isArray(value)) return value.forEach(walk);
+    if (!value || typeof value !== "object") return;
+    const element = value as { key?: string; props?: { children?: unknown } };
+    if (element.key === "individual") found.push(element);
+    walk(element.props?.children);
+  };
+  walk(node);
+  return found[0] as { props: { onClick: () => unknown } };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("React", React);
@@ -27,7 +41,7 @@ it("creates one valid draft for repeated clicks and opens its editor", async () 
   let resolve!: (value: unknown) => void;
   mocks.apiFetch.mockReturnValue(new Promise((done) => { resolve = done; }));
   const tree = ExhibitionManager();
-  const button = tree.props.children[0].props.children[1];
+  const button = curatedOption(tree);
   button.props.onClick();
   button.props.onClick();
   expect(mocks.apiFetch).toHaveBeenCalledTimes(1);
@@ -49,7 +63,7 @@ it("creates one valid draft for repeated clicks and opens its editor", async () 
 
 it("allows retry after creation fails", async () => {
   mocks.apiFetch.mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValueOnce({ id: "retry-draft" });
-  const button = ExhibitionManager().props.children[0].props.children[1];
+  const button = curatedOption(ExhibitionManager());
   await button.props.onClick();
   await button.props.onClick();
   await vi.waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/exhibitions/manage/retry-draft"));

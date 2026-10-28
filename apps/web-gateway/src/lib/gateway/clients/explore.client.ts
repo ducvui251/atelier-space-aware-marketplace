@@ -18,7 +18,7 @@ export async function getExploreStatus(ids: string[]): Promise<ExploreStatus[]> 
     const { items } = await requestService<{ items: Exhibition[] }>("room-preview", "/v1/room-preview/exhibitions?status=published");
     const catalog = await listPremadeArtworks();
     const hasModelArtworks = catalog.some(entry => entry.artwork && requested.has(entry.artwork.id));
-    const galleries = items.filter(exhibition => hasModelArtworks && exhibition.status === "published" && exhibition.type !== "public" && PREMADE_MODEL_ARTWORKS[exhibition.roomTemplateId])
+    const galleries = items.filter(exhibition => hasModelArtworks && exhibition.status === "published" && exhibition.type === "individual" && PREMADE_MODEL_ARTWORKS[exhibition.roomTemplateId])
       .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || a.slug.localeCompare(b.slug));
     const linked = await Promise.all(galleries.map(async exhibition => {
       const { items: placements } = await requestService<{ items: ExhibitionPlacement[] }>("room-preview", `/v1/room-preview/exhibitions/${encodeURIComponent(exhibition.id)}/placements`);

@@ -890,7 +890,7 @@ export const ExhibitionSceneDocumentSchema = z.object({
 });
 
 export const CreateExhibitionRequestSchema = z.object({
-  type: z.enum(["individual", "public"]).optional(),
+  type: z.enum(["individual", "public", "private"]).optional(),
   themeStyle: z.string().trim().min(1).max(100).optional(),
   creatorType: exhibitionCreatorTypeSchema,
   creatorId: z.string().uuid(),
@@ -905,6 +905,9 @@ export const CreateExhibitionRequestSchema = z.object({
   scene: ExhibitionSceneDocumentSchema.optional(),
   featured: z.boolean().optional(),
 });
+
+export const InviteMemberRequestSchema = z.object({ artistId: z.string().uuid() });
+export const RespondInviteRequestSchema = z.object({ accept: z.boolean() });
 
 export const ExhibitionContributionRequestSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("place"), wallPlacement: z.object({ wallId: z.string().min(1).max(200), along: z.number().finite(), height: z.number().finite(), side: z.enum(["front", "back"]) }).optional(), slotId: z.string().min(1).max(200), artworkId: z.string().uuid(), placementId: z.string().uuid().optional() }),
@@ -966,7 +969,7 @@ export const UpdateExhibitionPlacementRequestSchema = z.object({
 export const EXHIBITION_BUILDER_ROOM_TEMPLATE_ID = "white-cube" as const;
 
 export const CreateExhibitionBuilderRequestSchema = z.object({
-  type: z.enum(["individual", "public"]).optional(),
+  type: z.enum(["individual", "public", "private"]).optional(),
   themeStyle: z.string().trim().min(1).max(100).optional(),
   title: z.string().trim().min(1).max(120),
   slug: exhibitionSlugSchema,

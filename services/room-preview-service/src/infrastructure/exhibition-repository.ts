@@ -1,6 +1,6 @@
-import { getGroupExhibitionSlots, ExhibitionSceneDocumentSchema, gallerySlotTransform, getGalleryArtworkSlot, GALLERY_ARTWORK_SLOTS } from "@atelier/contracts";
+import { getGroupExhibitionSlots, privateGroupRoomCapError, ExhibitionSceneDocumentSchema, gallerySlotTransform, getGalleryArtworkSlot, GALLERY_ARTWORK_SLOTS } from "@atelier/contracts";
 import type { Exhibition, ExhibitionCreatorType, ExhibitionPlacement, ExhibitionSceneDocument, SceneWall } from "@atelier/contracts";
-import { query } from "@atelier/persistence";
+import { query, transaction } from "@atelier/persistence";
 import { requestInternalService } from "@atelier/config/service-client";
 
 export interface Actor {
@@ -10,7 +10,7 @@ export interface Actor {
 
 type ExhibitionRow = {
   id: string;
-  exhibition_type: 'individual' | 'public';
+  exhibition_type: 'individual' | 'public' | 'private';
   theme_style: string | null;
   music_track_id: string | null;
   total_slots: number;
@@ -165,7 +165,15 @@ export function canManageExhibition(exhibition: Exhibition, actor: Actor): boole
   return exhibition.creatorType === "artist" && exhibition.creatorId === actor.id;
 }
 
-export async function listExhibitions(filter: { creatorId?: string; participantId?: string; status?: string; slug?: string }): Promise<Exhibition[]> {
+/** Private rooms this artist hosts that are not archived (a draft counts). `excludeId` leaves one room out, for re-opening it. */
+export async function countOpenPrivateRooms(hostId: string, dependencies: { query: typeof query } = { query }, client?: Parameters<typeof query>[2], excludeId?: string): Promise<number> {
+  const rows = await dependencies.query<{ count: number }>(
+    `select count(*)::int as count from room_preview.exhibitions where exhibition_type = 'private' and status <> 'archived' and creator_id = $1::uuid${excludeId ? " and id::text <> $2" : ""}`,
+    excludeId ? [hostId, excludeId] : [hostId], client);
+  return rows[0]?.count ?? 0;
+}
+
+export async function listExhibitions(filter: { creatorId?: string; participantId?: string; memberId?: string; inviteeId?: string; status?: string; slug?: string }, dependencies: { query: typeof query } = { query }): Promise<Exhibition[]> {
   const conditions: string[] = [];
   const params: string[] = [];
   if (filter.creatorId) {
@@ -176,6 +184,14 @@ export async function listExhibitions(filter: { creatorId?: string; participantI
     params.push(filter.participantId);
     conditions.push(`e.exhibition_type = 'public' and exists (select 1 from room_preview.exhibition_placements p where p.exhibition_id=e.id and p.contributor_id=$${params.length}::uuid)`);
   }
+  if (filter.memberId) {
+    params.push(filter.memberId);
+    conditions.push(`e.exhibition_type = 'private' and exists (select 1 from room_preview.exhibition_members m where m.exhibition_id = e.id and m.artist_id = $${params.length}::uuid and m.status = 'accepted')`);
+  }
+  if (filter.inviteeId) {
+    params.push(filter.inviteeId);
+    conditions.push(`e.exhibition_type = 'private' and e.status <> 'archived' and exists (select 1 from room_preview.exhibition_members m where m.exhibition_id = e.id and m.artist_id = $${params.length}::uuid and m.status = 'invited')`);
+  }
   if (filter.status) {
     params.push(filter.status);
     conditions.push(`status = $${params.length}`);
@@ -185,7 +201,7 @@ export async function listExhibitions(filter: { creatorId?: string; participantI
     conditions.push(`slug = $${params.length}`);
   }
   const where = conditions.length ? `where ${conditions.join(" and ")}` : "";
-  const rows = await query<ExhibitionRow>(
+  const rows = await dependencies.query<ExhibitionRow>(
     `select ${EXHIBITION_COLUMNS} from room_preview.exhibitions e ${where} order by e.created_at desc`,
     params,
   );
@@ -200,9 +216,11 @@ export async function findExhibitionById(id: string): Promise<Exhibition | null>
   return rows[0] ? mapExhibition(rows[0]) : null;
 }
 
-/** Returns null when the slug is already taken. */
+export class RoomLimitError extends Error {}
+
+/** Returns null when the slug is already taken; throws RoomLimitError when the host has too many open private rooms. */
 export async function createExhibition(input: {
-  type?: 'individual' | 'public';
+  type?: 'individual' | 'public' | 'private';
   themeStyle?: string;
   totalSlots?: number;
   creatorType: ExhibitionCreatorType;
@@ -218,8 +236,15 @@ export async function createExhibition(input: {
   scene?: ExhibitionSceneDocument;
   featured?: boolean;
 }): Promise<Exhibition | null> {
-  const existing = await query<{ id: string }>(`select id::text from room_preview.exhibitions where slug = $1`, [input.slug]);
+  const insert = async (client?: Parameters<typeof query>[2]) => {
+  const existing = await query<{ id: string }>(`select id::text from room_preview.exhibitions where slug = $1`, [input.slug], client);
   if (existing[0]) return null;
+  if (input.type === "private") {
+    // One host creating several rooms at once is serialised here so the cap of open rooms cannot be exceeded.
+    await query(`select pg_advisory_xact_lock(hashtext($1))`, [`private-rooms:${input.creatorId}`], client);
+    const problem = privateGroupRoomCapError(await countOpenPrivateRooms(input.creatorId, { query }, client));
+    if (problem) throw new RoomLimitError(problem);
+  }
 
   const rows = await query<ExhibitionRow>(
     `insert into room_preview.exhibitions as e (title, slug, description, creator_type, creator_id, room_template_id, room_width, room_depth, wall_color, wall_segments, scene_document, featured, exhibition_type, theme_style, total_slots)
@@ -242,8 +267,11 @@ export async function createExhibition(input: {
       input.themeStyle ?? null,
       input.totalSlots ?? 0,
     ],
+    client,
   );
   return mapExhibition(rows[0]);
+  };
+  return input.type === "private" ? transaction(insert) : insert();
 }
 
 /** Returns null when the slug is already taken by a different exhibition. */
@@ -264,9 +292,10 @@ export async function updateExhibition(
     featured?: boolean;
     musicTrackId?: string | null;
   },
+  client?: Parameters<typeof query>[2],
 ): Promise<Exhibition | null> {
   if (patch.slug) {
-    const existing = await query<{ id: string }>(`select id::text from room_preview.exhibitions where slug = $1 and id::text != $2`, [patch.slug, id]);
+    const existing = await query<{ id: string }>(`select id::text from room_preview.exhibitions where slug = $1 and id::text != $2`, [patch.slug, id], client);
     if (existing[0]) return null;
   }
 
@@ -284,7 +313,7 @@ export async function updateExhibition(
   if (patch.roomTemplateId !== undefined || patch.scene !== undefined) {
     const existing = await findExhibitionById(id);
     params.push(getGroupExhibitionSlots(patch.roomTemplateId ?? existing!.roomTemplateId, patch.scene ?? existing!.scene).length);
-    setClauses.push(`total_slots = case when exhibition_type = 'public' then $${params.length} else total_slots end`);
+    setClauses.push(`total_slots = case when exhibition_type in ('public', 'private') then $${params.length} else total_slots end`);
   }
   if (patch.roomWidth !== undefined) addSet("room_width", patch.roomWidth);
   if (patch.roomDepth !== undefined) addSet("room_depth", patch.roomDepth);
@@ -301,6 +330,7 @@ export async function updateExhibition(
     `update room_preview.exhibitions as e set ${setClauses.join(", ")} where e.id::text = $${params.length}
      returning ${EXHIBITION_COLUMNS}`,
     params,
+    client,
   );
   const updated = rows[0];
   if (!updated) return null;
@@ -323,6 +353,7 @@ export async function updateExhibition(
            updated_at = now()
        where exhibition_id::text = $5 and wall_id in ('front', 'back', 'left', 'right')`,
       [-halfDepth, halfDepth, -halfWidth, halfWidth, id],
+      client,
     );
   }
 

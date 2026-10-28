@@ -1,4 +1,4 @@
-import { exhibitionTransitionError, getGroupExhibitionSlots, ExhibitionContributionRequestSchema, gallerySlotPlacementError, GALLERY_ARTWORK_SLOTS } from "@atelier/contracts";
+import { exhibitionTransitionError, getGroupExhibitionSlots, isGroupExhibition, ExhibitionContributionRequestSchema, gallerySlotPlacementError, GALLERY_ARTWORK_SLOTS } from "@atelier/contracts";
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import {
   CreateBuyerRoomRequestSchema,
@@ -15,6 +15,8 @@ import {
 import { ping } from "@atelier/persistence";
 import { runOutboxPublisher } from "@atelier/events";
 import { ContributionError, mutateContribution } from "./infrastructure/public-exhibition.ts";
+import { createMemberRoutes, requireActorFromQuery } from "./infrastructure/member-routes.ts";
+import { openPrivateRoom } from "./infrastructure/private-room-open.ts";
 import { streamExhibitionChanges } from "./infrastructure/exhibition-live.ts";
 import { health } from "./health.ts";
 import { rooms } from "./infrastructure/rooms.ts";
@@ -22,6 +24,7 @@ import { createBuyerRoom, createPlacement, deletePlacement, listBuyerRooms, list
 import { buildExploreStatus } from "./application/explore.ts";
 import { findFeaturedArtworkIds, findPublishedExhibitionsFor } from "./infrastructure/explore-repository.ts";
 import {
+  RoomLimitError,
   canManageExhibition,
   canUseArtwork,
   createExhibition,
@@ -35,14 +38,8 @@ import {
   updateExhibitionPlacement,
 } from "./infrastructure/exhibition-repository.ts";
 
-function requireActorFromQuery(url: URL): { id: string; role: "artist" | "admin" } | null {
-  const id = url.searchParams.get("requesterId");
-  const role = url.searchParams.get("requesterRole");
-  if (!id || (role !== "artist" && role !== "admin")) return null;
-  return { id, role };
-}
-
 const routes: Record<string, ServiceRouteHandler> = {
+  ...createMemberRoutes(),
   "GET /v1/room-preview/exhibitions/:id/events": streamExhibitionChanges,
   "POST /v1/room-preview/exhibitions/:id/contributions": async ({ request, url, response, correlationId }) => {
     const actor = requireActorFromQuery(url);
@@ -96,6 +93,8 @@ const routes: Record<string, ServiceRouteHandler> = {
     const items = await listExhibitions({
       creatorId: url.searchParams.get("creatorId") ?? undefined,
       participantId: url.searchParams.get("participantId") ?? undefined,
+      memberId: url.searchParams.get("memberId") ?? undefined,
+      inviteeId: url.searchParams.get("inviteeId") ?? undefined,
       status: url.searchParams.get("status") ?? undefined,
       slug: url.searchParams.get("slug") ?? undefined,
     });
@@ -112,7 +111,16 @@ const routes: Record<string, ServiceRouteHandler> = {
     if (parsed.data.type === "public" && (parsed.data.creatorType !== "admin" || parsed.data.scene?.imagePlacements?.length)) {
       return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "Group exhibitions require an admin and empty artwork scene", correlationId, retryable: false });
     }
-    const exhibition = await createExhibition({ ...parsed.data, totalSlots: parsed.data.type === "public" ? getGroupExhibitionSlots(parsed.data.roomTemplateId, parsed.data.scene).length : 0 });
+    if (parsed.data.type === "private" && (parsed.data.creatorType !== "artist" || parsed.data.scene?.imagePlacements?.length)) {
+      return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "Private group exhibitions require an artist host and an empty artwork scene", correlationId, retryable: false });
+    }
+    let exhibition;
+    try {
+      exhibition = await createExhibition({ ...parsed.data, totalSlots: isGroupExhibition(parsed.data.type) ? getGroupExhibitionSlots(parsed.data.roomTemplateId, parsed.data.scene).length : 0 });
+    } catch (error) {
+      if (error instanceof RoomLimitError) return writeServiceError(response, 409, { code: "CONFLICT", message: error.message, correlationId, retryable: false });
+      throw error;
+    }
     return exhibition
       ? writeServiceJson(response, 201, exhibition, correlationId)
       : writeServiceError(response, 409, { code: "CONFLICT", message: "That slug is already in use", correlationId, field: "slug", retryable: false });
@@ -136,7 +144,7 @@ const routes: Record<string, ServiceRouteHandler> = {
     }
     const transitionError = patch.status ? exhibitionTransitionError(existing, patch.status) : null;
     if (transitionError) return writeServiceError(response, 409, { code: "CONFLICT", message: transitionError, correlationId, retryable: false });
-    if (existing.type === "public" && (patch.scene?.imagePlacements?.length || existing.firstPublishedAt && ["themeStyle", "roomTemplateId", "roomWidth", "roomDepth", "wallColor", "wallSegments", "scene"].some(key => key in patch))) return writeServiceError(response, 409, { code: "CONFLICT", message: "Public exhibition layout is locked", correlationId, retryable: false });
+    if (isGroupExhibition(existing.type) && (patch.scene?.imagePlacements?.length || existing.firstPublishedAt && ["themeStyle", "roomTemplateId", "roomWidth", "roomDepth", "wallColor", "wallSegments", "scene"].some(key => key in patch))) return writeServiceError(response, 409, { code: "CONFLICT", message: "Group exhibition layout is locked", correlationId, retryable: false });
     if (existing.type === "public" && (patch.status === "published" || patch.status === "artists") && !(patch.themeStyle ?? existing.themeStyle)) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "Choose a group exhibition theme in Add Content before publishing", correlationId, retryable: false });
     if ((patch.status === "published" || patch.status === "artists") || (existing.status === "published" && patch.scene)) {
       const scene = patch.scene ?? existing.scene;
@@ -154,8 +162,17 @@ const routes: Record<string, ServiceRouteHandler> = {
       const slotError = occupied.map((item) => gallerySlotPlacementError(templateId, item, occupied)).find(Boolean);
       if (slotError) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: slotError, correlationId, field: "scene.imagePlacements", retryable: false });
     }
-    if (existing.type === "public" && (patch.status === "published" || patch.status === "artists") && !getGroupExhibitionSlots(templateId, patch.scene ?? existing.scene).length) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "Add gallery walls with space for artworks before publishing", correlationId, retryable: false });
-    const updated = await updateExhibition(id, patch);
+    if (isGroupExhibition(existing.type) && (patch.status === "published" || patch.status === "artists") && !getGroupExhibitionSlots(templateId, patch.scene ?? existing.scene).length) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "Add gallery walls with space for artworks before publishing", correlationId, retryable: false });
+    let updated;
+    try {
+      // Opening a private room checks its members and the host's room cap under locks, in the same transaction as the update.
+      updated = existing.type === "private" && (patch.status === "published" || patch.status === "artists")
+        ? await openPrivateRoom({ id, creatorId: existing.creatorId }, patch)
+        : await updateExhibition(id, patch);
+    } catch (error) {
+      if (!(error instanceof ContributionError)) throw error;
+      return writeServiceError(response, error.status, { code: error.status === 404 ? "NOT_FOUND" : "CONFLICT", message: error.message, correlationId, retryable: false });
+    }
     return updated
       ? writeServiceJson(response, 200, updated, correlationId)
       : writeServiceError(response, 409, { code: "CONFLICT", message: "That slug is already in use", correlationId, field: "slug", retryable: false });
@@ -187,7 +204,7 @@ const routes: Record<string, ServiceRouteHandler> = {
     if (!exhibition) return writeServiceError(response, 404, { code: "NOT_FOUND", message: "Exhibition not found", correlationId, retryable: false });
     const { requesterId, requesterRole, ...placementInput } = parsed.data;
     const actor = { id: requesterId, role: requesterRole };
-    if (exhibition.type === "public") return writeServiceError(response, 403, { code: "FORBIDDEN", message: "Use the public contribution API", correlationId, retryable: false });
+    if (isGroupExhibition(exhibition.type)) return writeServiceError(response, 403, { code: "FORBIDDEN", message: "Use the group contribution API", correlationId, retryable: false });
     if (!canManageExhibition(exhibition, actor)) {
       return writeServiceError(response, 403, { code: "FORBIDDEN", message: "You do not have permission to edit this exhibition", correlationId, retryable: false });
     }
@@ -209,7 +226,7 @@ const routes: Record<string, ServiceRouteHandler> = {
     const exhibition = await findExhibitionById(id);
     if (!exhibition) return writeServiceError(response, 404, { code: "NOT_FOUND", message: "Exhibition not found", correlationId, retryable: false });
     const { requesterId, requesterRole, ...patch } = parsed.data;
-    if (exhibition.type === "public") return writeServiceError(response, 403, { code: "FORBIDDEN", message: "Use the public contribution API", correlationId, retryable: false });
+    if (isGroupExhibition(exhibition.type)) return writeServiceError(response, 403, { code: "FORBIDDEN", message: "Use the group contribution API", correlationId, retryable: false });
     if (!canManageExhibition(exhibition, { id: requesterId, role: requesterRole })) {
       return writeServiceError(response, 403, { code: "FORBIDDEN", message: "You do not have permission to edit this exhibition", correlationId, retryable: false });
     }
@@ -231,7 +248,7 @@ const routes: Record<string, ServiceRouteHandler> = {
     if (!actor) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "requesterId and requesterRole are required", correlationId, retryable: false });
     const exhibition = await findExhibitionById(id);
     if (!exhibition) return writeServiceError(response, 404, { code: "NOT_FOUND", message: "Exhibition not found", correlationId, retryable: false });
-    if (exhibition.type === "public") return writeServiceError(response, 403, { code: "FORBIDDEN", message: "Use the public contribution API", correlationId, retryable: false });
+    if (isGroupExhibition(exhibition.type)) return writeServiceError(response, 403, { code: "FORBIDDEN", message: "Use the group contribution API", correlationId, retryable: false });
     if (!canManageExhibition(exhibition, actor)) {
       return writeServiceError(response, 403, { code: "FORBIDDEN", message: "You do not have permission to edit this exhibition", correlationId, retryable: false });
     }
