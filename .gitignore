@@ -73,3 +73,6 @@ __pycache__/
 
 # Output of scripts/apply-artwork-colors.sh
 /colors-*/
+
+# Where scripts/pull-vps-data.sh connects (host and key path); never commit
+/.vps.env
