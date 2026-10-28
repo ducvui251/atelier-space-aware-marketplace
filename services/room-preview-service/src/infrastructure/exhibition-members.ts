@@ -57,6 +57,8 @@ export async function inviteMember(id: string, actor: Actor, artistId: string, c
     const room = await lockPrivateRoom(execute, client, id);
     if (actor.role !== "admin" && actor.id !== room.creator_id) throw new ContributionError(403, "Only the host can invite artists");
     if (room.status === "archived") throw new ContributionError(409, "This exhibition is archived");
+    // A room open to everyone is closed: a new member could not place anything until the host reopens it for members.
+    if (room.status === "published") throw new ContributionError(409, "This exhibition is open to everyone, so no more artists can be invited. Reopen it for members first");
     if (!isEligible(invitee)) throw new ContributionError(403, "Only verified artists can be invited");
     const existing = await findMember(execute, client, id, artistId);
     const [{ count }] = await execute<{ count: number }>(`select count(*)::int as count from room_preview.exhibition_members where exhibition_id::text = $1 and status in ('invited', 'accepted')`, [id], client as never);
@@ -105,6 +107,8 @@ export async function removeMember(id: string, actor: Actor, artistId: string, c
     const current = await findMember(execute, client, id, artistId);
     if (!current) throw new ContributionError(404, "Member not found");
     if (current.status !== "invited" && current.status !== "accepted") return { removed: true };
+    // Leaving takes the member's works down with them, which would change a room the public is already looking at. The host (or admin) can still remove them.
+    if (self && current.status === "accepted" && room.status === "published") throw new ContributionError(409, "This exhibition is open to everyone, so a member cannot leave now. Ask the host to reopen it for members first");
     const wasInvited = current.status === "invited";
     const gone = await execute(`delete from room_preview.exhibition_placements where exhibition_id::text = $1 and contributor_id::text = $2 returning id`, [id, artistId], client as never);
     await execute(`update room_preview.exhibition_members set status = $3, responded_at = now() where exhibition_id::text = $1 and artist_id::text = $2 returning ${MEMBER_COLUMNS}`, [id, artistId, self ? "left" : "removed"], client as never);
