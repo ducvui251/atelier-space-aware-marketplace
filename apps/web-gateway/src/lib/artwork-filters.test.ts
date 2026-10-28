@@ -6,11 +6,15 @@ import {
   PRICE_BUCKETS,
   SIZE_OPTIONS,
   activeFilterChips,
+  catalogSearchFor,
   colorSwatch,
   deriveCountedOptions,
   deriveOptions,
   listOf,
   priceRangesParam,
+  queryFromParams,
+  searchString,
+  toPageNumber,
   toggleListValue,
   type ArtworkFilterQuery,
 } from "./artwork-filters";
@@ -114,5 +118,51 @@ describe("activeFilterChips", () => {
   it("has no chips when nothing is chosen, and the page number is not a filter", () => {
     expect(activeFilterChips({})).toEqual([]);
     expect(activeFilterChips({ page: "3" })).toEqual([]);
+  });
+});
+
+describe("queryFromParams", () => {
+  const from = (search: string) => queryFromParams((name) => new URLSearchParams(search).get(name));
+
+  it("reads every filter from the URL, trimmed, and drops blanks", () => {
+    expect(from("?q=%20moon%20&style=Tempera,Fresco&color=Blue&orientation=portrait&size=small&price=under-250&priceMin=300&priceMax=800&edition=original&availability=sold&exhibition=yes&page=3")).toEqual({
+      q: "moon", style: "Tempera,Fresco", color: "Blue", orientation: "portrait", size: "small", price: "under-250", priceMin: "300", priceMax: "800", edition: "original", availability: "sold", exhibition: "yes", page: "3",
+    });
+    expect(from("?style=&q=%20%20")).toEqual({});
+    expect(from("")).toEqual({});
+  });
+});
+
+describe("toPageNumber", () => {
+  it("is a positive whole number, else page 1", () => {
+    expect(toPageNumber("3")).toBe(3);
+    for (const bad of [undefined, "", "0", "-2", "1.5", "abc"]) expect(toPageNumber(bad)).toBe(1);
+  });
+});
+
+describe("catalogSearchFor", () => {
+  it("turns a query into the catalog's search: price alternatives, the exhibition flag, one page of results, Explore works first", () => {
+    expect(catalogSearchFor({ q: "moon", style: "Oil", size: "small", price: "under-250", exhibition: "yes" }, 2)).toEqual({
+      q: "moon", style: "Oil", color: undefined, orientation: undefined, edition: undefined, availability: undefined, size: "small",
+      priceRanges: "0-250", inExhibition: "true", page: 2, limit: 18, exploreFirst: "true",
+    });
+  });
+
+  it("sends no exhibition flag unless it is exactly yes", () => {
+    expect(catalogSearchFor({ exhibition: "no" }, 1).inExhibition).toBeUndefined();
+    expect(catalogSearchFor({}, 1).inExhibition).toBeUndefined();
+  });
+});
+
+describe("searchString", () => {
+  it("is empty for no filters and a stable, encoded query string otherwise", () => {
+    expect(searchString({})).toBe("");
+    expect(searchString({ page: "1" })).toBe("");
+    expect(searchString({ style: "Oil Painting,Fresco", page: "2", q: "a&b" })).toBe("?q=a%26b&style=Oil+Painting%2CFresco&page=2");
+  });
+
+  it("reads back into the same query", () => {
+    const query = { q: "moon", style: "Tempera,Fresco", price: "under-250", priceMin: "300", exhibition: "yes", page: "4" };
+    expect(queryFromParams((name) => new URLSearchParams(searchString(query)).get(name))).toEqual(query);
   });
 });

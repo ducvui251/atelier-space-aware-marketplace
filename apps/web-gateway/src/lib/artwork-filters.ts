@@ -19,6 +19,53 @@ export interface ArtworkFilterQuery {
 
 export const ARTWORKS_PAGE_SIZE = 18;
 
+const QUERY_KEYS = ["q", "style", "color", "orientation", "edition", "availability", "size", "price", "priceMin", "priceMax", "exhibition", "page"] as const;
+
+/** The filters in a URL's search params (any `get(name)`), trimmed, blanks dropped. One reader for the server page, the search API and the browser. */
+export function queryFromParams(get: (name: string) => string | null | undefined): ArtworkFilterQuery {
+  const query: ArtworkFilterQuery = {};
+  for (const key of QUERY_KEYS) {
+    const value = get(key)?.trim();
+    if (value) query[key] = value;
+  }
+  return query;
+}
+
+/** A positive whole page number; anything else is page 1. */
+export function toPageNumber(value: string | undefined): number {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
+}
+
+/** The query as a URL query string ("" when nothing is chosen); page 1 is the default and left out. */
+export function searchString(query: ArtworkFilterQuery): string {
+  const params = new URLSearchParams();
+  for (const key of QUERY_KEYS) {
+    const value = query[key];
+    if (value && !(key === "page" && value === "1")) params.set(key, value);
+  }
+  const text = params.toString();
+  return text ? `?${text}` : "";
+}
+
+/** The catalog search a query stands for, shared by the page's first render and the in-place updates so both always agree. */
+export function catalogSearchFor(query: ArtworkFilterQuery, page: number) {
+  return {
+    q: query.q,
+    style: query.style,
+    color: query.color,
+    orientation: query.orientation,
+    edition: query.edition,
+    availability: query.availability,
+    size: query.size,
+    priceRanges: priceRangesParam(query),
+    inExhibition: query.exhibition === "yes" ? ("true" as const) : undefined,
+    page,
+    limit: ARTWORKS_PAGE_SIZE,
+    exploreFirst: "true" as const,
+  };
+}
+
 export type FilterOption = { value: string; label: string; /** Works behind this value, when known. */ count?: number };
 
 /** Distinct values across artworks, sorted; runs on the server so the page ships option lists, not the catalog. */
