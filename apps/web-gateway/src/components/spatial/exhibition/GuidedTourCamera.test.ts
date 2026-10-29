@@ -1,19 +1,21 @@
 import { expect, it, vi } from "vitest";
-import { Euler, PerspectiveCamera, Quaternion } from "three";
+import { Euler, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Quaternion, Scene } from "three";
+import { PREMADE_FLOOR_NAME } from "./premade-floor";
 
-const state = vi.hoisted(() => ({ camera: null as PerspectiveCamera | null, frame: null as ((state: unknown, delta: number) => void) | null, reduced: false }));
+const state = vi.hoisted(() => ({ camera: null as PerspectiveCamera | null, scene: undefined as Scene | undefined, frame: null as ((state: unknown, delta: number) => void) | null, reduced: false }));
 vi.mock("react", () => ({
   useRef: (value: unknown) => ({ current: value }),
   useEffect: (effect: () => void) => effect(),
 }));
 vi.mock("@react-three/fiber", () => ({
-  useThree: () => ({ camera: state.camera }),
+  useThree: () => ({ camera: state.camera, scene: state.scene }),
   useFrame: (callback: typeof state.frame) => { state.frame = callback; },
 }));
 vi.mock("./reduced-motion", () => ({ prefersReducedMotion: () => state.reduced }));
 import { GuidedTourCamera } from "./GuidedTourCamera";
 
-function start(reduced = false) {
+function start(reduced = false, scene?: Scene) {
+  state.scene = scene;
   state.camera = new PerspectiveCamera();
   state.camera.position.set(0, 1.6, 0);
   state.reduced = reduced;
@@ -41,4 +43,15 @@ it("arrives immediately when reduced motion is requested", () => {
   state.frame?.(null, 0.01);
   expect(camera.position.toArray()).toEqual([4, 1.6, 2]);
   expect(onArrive).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the artwork-view camera at eye height above a recessed premade floor", () => {
+  const scene = new Scene(), root = new Group(); root.name = PREMADE_FLOOR_NAME;
+  const floor = new Mesh(new PlaneGeometry(20, 20), new MeshBasicMaterial());
+  floor.rotation.x = -Math.PI / 2; floor.position.y = -0.3; root.add(floor); scene.add(root);
+  const { camera } = start(false, scene);
+  state.frame?.(null, 0.625);
+  expect(camera.position.y).toBeCloseTo(1.3);
+  state.frame?.(null, 0.625);
+  expect(camera.position.toArray()).toEqual([4, expect.closeTo(1.3), 2]);
 });

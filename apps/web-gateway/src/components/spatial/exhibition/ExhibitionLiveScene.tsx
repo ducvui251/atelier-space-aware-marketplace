@@ -16,6 +16,7 @@ import { getExhibitionRoomOption } from "../../exhibitions/exhibition-room-optio
 import { getGalleryArtworkSlot, gallerySlotTransform } from "@atelier/contracts";
 import { GalleryPanelGeometry } from "../GalleryPanelGeometry";
 import { isClickDelta } from "./viewer-input";
+import { ArtworkGalleryLights } from "./ArtworkGalleryLights";
 
 const METERS_PER_CM = 0.01;
 const DEGREES_TO_RADIANS = Math.PI / 180;
@@ -144,7 +145,7 @@ export function ExhibitionLiveScene({
     return () => { walkApi.current = null; };
   }, [limits, sceneCamera, walkApi]);
 
-  const cameraTarget = workTarget ? { point: { id: "work", position: [workTarget.x, workTarget.z] as [number, number], cameraYaw: workTarget.yaw, cameraPitch: 0, cameraRoll: 0, cameraHeight: sceneCamera.position.y - levelElevation } } : guidedTourTarget;
+  const cameraTarget = workTarget ? { point: { id: "work", position: [workTarget.x, workTarget.z] as [number, number], cameraYaw: workTarget.yaw, cameraPitch: 0, cameraRoll: 0, cameraHeight: !scene?.stairs?.length && getExhibitionRoomOption(roomTemplateId)?.modelFile ? viewerSpawn?.cameraHeight ?? 1.6 : sceneCamera.position.y - levelElevation } } : guidedTourTarget;
 
   function toggleDoor(doorId: string) {
     setOpenDoorIds((current) => {
@@ -164,10 +165,10 @@ export function ExhibitionLiveScene({
         />
       ) : null}
 
-      <GuidedTourCamera target={cameraTarget} elevation={levelElevation} onArrive={workTarget ? () => { setWorkTarget(null); workTarget.onArrive?.(); } : undefined} />
+      <GuidedTourCamera useModelFloor={!scene?.stairs?.length} target={cameraTarget} elevation={levelElevation} onArrive={workTarget ? () => { setWorkTarget(null); workTarget.onArrive?.(); } : undefined} />
 
       <Player scene={scene} onLevelChange={setVisitorLevelId} spawn={viewerSpawn} paused={!ready || paused || Boolean(cameraTarget)} elevation={levelElevation} roomWidth={resolvedRoomWidth} roomDepth={resolvedRoomDepth} wallSegments={visitorWalls} doors={visitorDoors} openDoorIds={openDoorIds} modelWalls={modelWalls} walk={walk} firstFrameYaw={firstFrameYaw} bounds={walkBounds} />
-      <ViewerInputController enabled={ready && !paused && !cameraTarget && !immersive} elevation={visitorElevation} walk={walk} limits={limits} />
+      <ViewerInputController useModelFloor={!scene?.stairs?.length} enabled={ready && !paused && !cameraTarget && !immersive} elevation={visitorElevation} walk={walk} limits={limits} />
 
       <RoomEnvironment
         neutralPaintings={publicExhibition || !scene?.builtinArtworks}
@@ -199,6 +200,7 @@ export function ExhibitionLiveScene({
           <meshBasicMaterial color="#c9c5bc" />
         </mesh>;
       })}
+      <ArtworkGalleryLights artworks={placedArtworks} elevation={levelElevation} interactive={ready && !paused && !cameraTarget} />
       {placedArtworks.map(({ placement, artwork, embedded }) => embedded ? (
         <mesh
           key={placement.id}

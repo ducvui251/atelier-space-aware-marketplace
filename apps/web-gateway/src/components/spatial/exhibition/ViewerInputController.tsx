@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
-import { useThree, type ThreeEvent } from "@react-three/fiber";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import type { Mesh } from "three";
 import { dragLook, isClickDelta, resolveWalkTarget, type Bounds, type WalkRequest, type WallSegment } from "./viewer-input";
+import { getPremadeFloor, type PremadeFloor } from "./premade-floor";
 
 interface ViewerInputControllerProps {
+  useModelFloor?: boolean;
   enabled: boolean;
   elevation: number;
   walk: { current: WalkRequest | null };
@@ -21,8 +23,13 @@ const FLOOR_PICK_SIZE_M = 200;
  * floor asks the Player to walk there, and (on hover devices) a ring shows where a click would go.
  * Artworks and doors sit in front of the floor and stop the event first, so they never become walks.
  */
-export function ViewerInputController({ enabled, elevation, walk, limits }: ViewerInputControllerProps) {
-  const { camera, gl } = useThree();
+export function ViewerInputController({ enabled, elevation, walk, limits, useModelFloor = true }: ViewerInputControllerProps) {
+  const { camera, gl, scene } = useThree();
+  const [floor, setFloor] = useState<PremadeFloor | null>(null);
+  useFrame(() => {
+    const current = useModelFloor ? getPremadeFloor(scene) : null;
+    if (current !== floor) setFloor(current);
+  });
   const ring = useRef<Mesh>(null);
   const hoverDevice = useMemo(() => typeof window !== "undefined" && window.matchMedia("(hover: hover)").matches, []);
 
@@ -73,26 +80,28 @@ export function ViewerInputController({ enabled, elevation, walk, limits }: View
     resolveWalkTarget({ x: camera.position.x, z: camera.position.z }, { x: event.point.x, z: event.point.z }, limits);
 
   const handleClick = (event: ThreeEvent<MouseEvent>) => {
+    if (floor && event.point.y >= camera.position.y) return;
     if (!isClickDelta(event.delta)) return;
     event.stopPropagation();
     const destination = target(event);
     walk.current = { x: destination.x, z: destination.z };
   };
   const handleHover = (event: ThreeEvent<PointerEvent>) => {
+    if (floor && event.point.y >= camera.position.y) { hideRing(); return; }
     if (!hoverDevice || !ring.current) return;
     const destination = target(event);
     const reachable = Math.hypot(destination.x - event.point.x, destination.z - event.point.z) < 0.05;
     ring.current.visible = reachable;
-    if (reachable) ring.current.position.set(destination.x, elevation + RING_LIFT_M, destination.z);
+    if (reachable) ring.current.position.set(destination.x, event.point.y + RING_LIFT_M, destination.z);
   };
   const hideRing = () => { if (ring.current) ring.current.visible = false; };
 
   return (
     <>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, elevation, 0]} onClick={handleClick} onPointerMove={handleHover} onPointerOut={hideRing}>
+      {floor ? <primitive object={floor.mesh} dispose={null} onClick={handleClick} onPointerMove={handleHover} onPointerOut={hideRing} /> : <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, elevation, 0]} onClick={handleClick} onPointerMove={handleHover} onPointerOut={hideRing}>
         <planeGeometry args={[FLOOR_PICK_SIZE_M, FLOOR_PICK_SIZE_M]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-      </mesh>
+      </mesh>}
       <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} visible={false} raycast={() => null}>
         <ringGeometry args={[0.16, 0.2, 40]} />
         <meshBasicMaterial color="#ffffff" transparent opacity={0.85} depthWrite={false} />

@@ -9,6 +9,7 @@ import { createStairNavigation, type StairNavigationPosition } from "./stair-nav
 import { collisionWallsForDoors } from "../door-geometry";
 import { prefersReducedMotion } from "./reduced-motion";
 import { moveWithWalls, stepToward, type Bounds, type WalkRequest, type WallSegment } from "./viewer-input";
+import { getPremadeFloor, walkPremadeFloor, type PremadeFloor } from "./premade-floor";
 
 const MOVE_SPEED = 3.2;
 const PLAYER_RADIUS = VIEWER_RADIUS;
@@ -59,7 +60,9 @@ interface PlayerProps {
  * when known, else a box derived from the room size).
  */
 export function Player({ scene, onLevelChange, spawn, paused = false, elevation = 0, roomWidth = ROOM_WIDTH, roomDepth = ROOM_DEPTH, wallSegments, doors, openDoorIds = new Set<string>(), modelWalls, walk, firstFrameYaw, bounds }: PlayerProps) {
-  const { camera } = useThree();
+  const { camera, scene: renderedScene } = useThree();
+  const floor = useRef<PremadeFloor | null>(null);
+  const ground = useRef(elevation);
   const position = useRef(new THREE.Vector3(0, elevation + EYE_HEIGHT, 2.5));
   const navigation = useRef<StairNavigationPosition>({ x: 0, z: 2.5, elevation, levelId: spawn?.levelId ?? scene?.activeLevelId ?? "room" });
   const moveInScene = useMemo(() => scene ? createStairNavigation(scene, openDoorIds, modelWalls) : null, [scene, openDoorIds, modelWalls]);
@@ -72,6 +75,8 @@ export function Player({ scene, onLevelChange, spawn, paused = false, elevation 
 
   useEffect(() => {
     position.current.set(spawnX, elevation + (spawn?.cameraHeight ?? EYE_HEIGHT), spawnZ);
+    floor.current = null;
+    ground.current = elevation;
     const levelId = spawn?.levelId ?? scene?.activeLevelId ?? "room";
     navigation.current = { x: spawnX, z: spawnZ, levelId, elevation };
     onLevelChange?.(levelId);
@@ -83,6 +88,7 @@ export function Player({ scene, onLevelChange, spawn, paused = false, elevation 
   useEffect(() => {
     if (!paused) {
       position.current.copy(camera.position);
+      if (floor.current) ground.current = floor.current.height(camera.position.x, camera.position.z, camera.position.y - (spawn?.cameraHeight ?? EYE_HEIGHT), true) ?? ground.current;
       navigation.current = { ...navigation.current, x: camera.position.x, z: camera.position.z };
       if (scene && !navigation.current.stairId) {
         const nearest = [...scene.levels].sort((a, b) => Math.abs(a.elevation - (camera.position.y - (spawn?.cameraHeight ?? EYE_HEIGHT))) - Math.abs(b.elevation - (camera.position.y - (spawn?.cameraHeight ?? EYE_HEIGHT))))[0];
@@ -114,10 +120,19 @@ export function Player({ scene, onLevelChange, spawn, paused = false, elevation 
   const moveDir = useMemo(() => new THREE.Vector3(), []);
 
   useFrame((_, delta) => {
+    // Authored multi-level scenes retain their existing stair navigation.
+    const modelFloor = !scene?.stairs?.length ? getPremadeFloor(renderedScene) : null;
+    if (modelFloor && floor.current !== modelFloor) {
+      floor.current = modelFloor;
+      ground.current = modelFloor.height(position.current.x, position.current.z, elevation, true) ?? elevation;
+      position.current.y = ground.current + (spawn?.cameraHeight ?? EYE_HEIGHT);
+      camera.position.y = position.current.y;
+    }
     if (paused) {
       if (walk) walk.current = null;
       return;
     }
+    if (modelFloor) camera.position.y = THREE.MathUtils.damp(camera.position.y, ground.current + (spawn?.cameraHeight ?? EYE_HEIGHT), 12, delta);
 
     camera.getWorldDirection(forward);
     forward.y = 0;
@@ -151,7 +166,16 @@ export function Player({ scene, onLevelChange, spawn, paused = false, elevation 
     if (moveDir.lengthSq() === 0) { finishWalk(); return; }
     const beforeX = position.current.x;
     const beforeZ = position.current.z;
-    if (moveInScene) {
+    if (modelFloor) {
+      const moved = moveWithWalls({ x: beforeX, z: beforeZ }, { dx: moveDir.x, dz: moveDir.z }, walls, PLAYER_RADIUS);
+      const supported = walkPremadeFloor(modelFloor, { x: beforeX, z: beforeZ, elevation: ground.current }, {
+        x: THREE.MathUtils.clamp(moved.x, limits.minX, limits.maxX),
+        z: THREE.MathUtils.clamp(moved.z, limits.minZ, limits.maxZ),
+      });
+      position.current.x = supported.x;
+      position.current.z = supported.z;
+      ground.current = supported.elevation;
+    } else if (moveInScene) {
       const before = navigation.current;
       const moved = moveInScene(before, {
         dx: THREE.MathUtils.clamp(before.x + moveDir.x, limits.minX, limits.maxX) - before.x,
@@ -172,7 +196,7 @@ export function Player({ scene, onLevelChange, spawn, paused = false, elevation 
 
     camera.position.x = position.current.x;
     camera.position.z = position.current.z;
-    if (moveInScene) camera.position.y = position.current.y;
+    if (moveInScene && !modelFloor) camera.position.y = position.current.y;
   });
 
   return null;
