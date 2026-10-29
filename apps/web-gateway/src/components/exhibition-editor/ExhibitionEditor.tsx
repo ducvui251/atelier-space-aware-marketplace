@@ -40,7 +40,6 @@ import type { DerivedRoofLoop } from "@/components/spatial/roof-geometry";
 import { ExhibitionEditorViewport } from "./ExhibitionEditorViewport";
 import { ExhibitionEditorStepLayout, SharedEditorLayout } from "./ExhibitionEditorStepLayout";
 import { LevelControls } from "./LevelControls";
-import { ExhibitionMusicField } from "./ExhibitionMusicField";
 import { AddContentStep, frameColorFor } from "./AddContentStep";
 import { CreatePathsStep } from "./CreatePathsStep";
 import { resolveSceneStyle } from "@/components/spatial/scene-style";
@@ -1580,8 +1579,6 @@ function PublishStep({ spawnError, exhibition, artworkCount, onPublished }: { sp
           onChange={(event) => setDescription(event.target.value)}
         />
       </label>
-
-      <ExhibitionMusicField musicTrackId={exhibition.musicTrackId ?? null} disabled={busy} onChange={(musicTrackId) => void save({ musicTrackId }, "Music saved.")} />
 
       <div className="flex flex-wrap items-center gap-2">
         <Button

@@ -10,7 +10,7 @@ import { apiFetch } from "@/lib/client/api";
 import { useApiResource } from "@/lib/client/hooks";
 
 /** "Music" next to View live: pick the track this exhibition plays, or fall back to the homepage track. */
-export function ExhibitionMusicButton({ exhibition, onChanged }: { exhibition: Exhibition; onChanged: () => void }) {
+export function ExhibitionMusicButton({ exhibition, onChanged, variant = "secondary" }: { exhibition: Exhibition; onChanged: () => void; variant?: "secondary" | "outline" }) {
   const [open, setOpen] = React.useState(false);
   const [value, setValue] = React.useState<string | null>(exhibition.musicTrackId ?? null);
   const [busy, setBusy] = React.useState(false);
@@ -39,7 +39,7 @@ export function ExhibitionMusicButton({ exhibition, onChanged }: { exhibition: E
   return (
     <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
       <DialogPrimitive.Trigger asChild>
-        <Button size="sm" variant="secondary">
+        <Button size="sm" variant={variant}>
           <Music2 className="size-3.5" aria-hidden /> Music
         </Button>
       </DialogPrimitive.Trigger>

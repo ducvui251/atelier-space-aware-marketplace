@@ -33,6 +33,12 @@ export function exhibitionEditHref(exhibition: Pick<Exhibition, "id" | "type" | 
   return `/exhibitions/manage/${id}`;
 }
 
+/** Who may pick an exhibition's music from the manager: an admin anywhere, an artist for their own curated or private-group rooms (a group exhibition is set up by the admin, so the gateway refuses artists there). */
+export function canSetMusic(exhibition: Pick<Exhibition, "type" | "creatorId">, viewer: { role?: string; artistId?: string }): boolean {
+  if (viewer.role === "admin") return true;
+  return viewer.role === "artist" && exhibition.type !== "public" && exhibition.creatorId === viewer.artistId;
+}
+
 export const exhibitionTypeLabel = (type?: ExhibitionType) => (type === "private" ? "Private group" : type === "public" ? "Group Exhibition" : "Curated Exhibition");
 
 export const exhibitionStatusLabel = (exhibition: Pick<Exhibition, "type" | "status">) =>
