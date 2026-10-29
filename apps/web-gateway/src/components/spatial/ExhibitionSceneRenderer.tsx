@@ -27,6 +27,8 @@ import { neutralizeFitzPaintings } from "./fitz-neutral-paintings";
 import { neutralizeAtlasPaintings } from "./premade-neutral-paintings";
 import paintingMaskFiles from "./premade-painting-masks.json";
 import { preserveBakedModelMaterials } from "./premade-baked-materials";
+import { lightRoundGalleryMaterials } from "./gallery-lit-baked-materials";
+import { PREMADE_FLOOR_NAME, disposePremadeFloor } from "./exhibition/premade-floor";
 
 const PREMADE_ROOM_NONSTRUCTURAL_NODES = /^(ambientlight.*|board|logo.*|sign|exit_sign|start|occupancy_.*|splash_.*|bench.*|fixtures_ovg_.*|lightfixtures|artistpanels.*|rails|inlay|props_ceiling|extinguisher|radiators|sun_.*|t_daylight_glow|daylight_ovg_glow|f_.*|cube)$/i;
 
@@ -69,11 +71,12 @@ function LoadedPremadeRoomModel({ path, elevation, templateId, neutralPaintings 
     copy.position.z -= origin[2];
     const disposeMaterials = paintingMasks ? neutralizeAtlasPaintings(copy, paintingMasks) : neutralPaintings && templateId === "gallery-3-fitz-favourites" ? neutralizeFitzPaintings(copy) : () => undefined;
     const disposeBakedMaterials = preserveBakedModelMaterials(copy, option?.unlitModelMaterials);
-    return { object: copy, disposeMaterials: () => { disposeMaterials(); disposeBakedMaterials(); } };
+    const disposeLitMaterials = templateId === "vr-gallery-round-baked" ? lightRoundGalleryMaterials(copy) : () => undefined;
+    return { object: copy, disposeMaterials: () => { disposeLitMaterials(); disposeMaterials(); disposeBakedMaterials(); } };
   }, [scene, templateId, neutralPaintings, paintingMasks]);
-  useEffect(() => () => model.disposeMaterials(), [model]);
+  useEffect(() => () => { disposePremadeFloor(model.object); model.disposeMaterials(); }, [model]);
 
-  return <group position={[0, elevation, 0]}><primitive object={model.object} dispose={null} /></group>;
+  return <group position={[0, elevation, 0]}><primitive name={PREMADE_FLOOR_NAME} object={model.object} userData={{ ...model.object.userData, roomTemplateId: templateId }} dispose={null} /></group>;
 }
 
 function DecorModel({ file, position, scale, rotationY = 0 }: DecorItem) {

@@ -316,6 +316,7 @@ const ALL_EXHIBITION_ROOM_OPTIONS: ExhibitionRoomOption[] = [
   {
     id: "richards-art-gallery",
     name: "Richard's Art Gallery",
+    viewerSpawnPosition: [0, -1.5],
     description: "Two circular galleries joined by a corridor, with clean display walls. By shinymagic, CC BY 4.0.",
     swatches: ["bg-stone-100", "bg-stone-200", "bg-amber-50"],
     modelFile: "richards-art-gallery.glb",
