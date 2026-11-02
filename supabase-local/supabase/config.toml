@@ -229,8 +229,9 @@ secure_password_change = true
 max_frequency = "1s"
 # Number of characters used in the email OTP. The reset form accepts 6 to 10 digits; a longer code is harder to guess.
 otp_length = 8
-# Number of seconds before the email OTP expires: 15 minutes is plenty to read a code.
-otp_expiry = 900
+# Number of seconds before the email OTP expires: one hour, so a slow e-mail or a busy person still gets to use it; the 8 digits
+# (100 million codes) and Supabase's per-address attempt limits are what keep it from being guessed.
+otp_expiry = 3600
 
 # Use a production-ready SMTP server
 # [auth.email.smtp]

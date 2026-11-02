@@ -296,7 +296,7 @@ cannot enforce them, so check them when a project is created or moved. For local
 | Authentication → Emails → Templates → Reset password | body contains `{{ .Token }}` (see `templates/recovery.html`) | "Forgot password" asks for a CODE; the default template sends only a link and the user would wait for a code that never comes |
 | Authentication → Emails → Notifications → Password changed | enabled | the owner learns of a takeover |
 | Authentication → Sign In / Providers → Email → OTP length | 8 (the form accepts 6 to 10 digits) | a numeric code is guessable; the public anon key lets anyone call Supabase's verify endpoint directly, past the gateway's limits |
-| Same → OTP expiration | 900 seconds | shorter window to guess in |
+| Same → OTP expiration | 3600 seconds (1 hour; 900 is stricter) | long enough for a slow e-mail; with 8 digits the extra time gives a guesser almost nothing. The e-mail template must say the same |
 | Authentication → Sign In / Providers → Email → Secure password change | on | a stolen session cannot set a new password without having signed in lately; the change route sets it through a session made seconds earlier by checking the current password, so it keeps working |
 | Authentication → Sign In / Providers → Password: minimum length | 8 | the app's own rule (signup, change, reset) |
 | Authentication → Rate Limits | keep the defaults or lower | all Supabase calls leave from the gateway's one address, so its per-IP limits are shared by every visitor |
