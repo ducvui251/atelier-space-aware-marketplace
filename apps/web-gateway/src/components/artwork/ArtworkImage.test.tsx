@@ -2,6 +2,8 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
 
+// a stand-in for next/image in the test: a plain <img> is exactly what it renders
+// eslint-disable-next-line @next/next/no-img-element
 vi.mock("next/image", () => ({ default: ({ src, alt, className }: { src: string; alt: string; className?: string }) => <img src={src} alt={alt} className={className} /> }));
 
 import { ArtworkImage } from "./ArtworkImage";
