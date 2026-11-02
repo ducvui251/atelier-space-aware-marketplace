@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   AccountSyncRequestSchema,
+  ChangePasswordRequestSchema,
   AccountUpdateRequestSchema,
   ArtistArtworkViewsQuerySchema,
   ArtistArtworkViewsResponseSchema,
@@ -606,5 +607,21 @@ describe("ExhibitionSceneDocumentSchema", () => {
     } as const;
     expect(ExhibitionSceneDocumentSchema.safeParse({ ...scene, style }).success).toBe(true);
     expect(ExhibitionSceneDocumentSchema.safeParse({ ...scene, style: { ...style, floorMaterial: "fabric" } }).success).toBe(false);
+  });
+});
+
+describe("ChangePasswordRequestSchema", () => {
+  it("takes the current password as typed (older accounts have short ones) and a new one of at least 8 characters", () => {
+    expect(ChangePasswordRequestSchema.safeParse({ currentPassword: "123456", newPassword: "longer-secret" }).success).toBe(true);
+    expect(ChangePasswordRequestSchema.safeParse({ currentPassword: "", newPassword: "longer-secret" }).success).toBe(false);
+    const short = ChangePasswordRequestSchema.safeParse({ currentPassword: "123456", newPassword: "short" });
+    expect(short.success).toBe(false);
+    expect(!short.success && short.error.issues[0].message).toBe("New password must be at least 8 characters");
+  });
+
+  it("refuses a new password that is the same as the current one", () => {
+    const same = ChangePasswordRequestSchema.safeParse({ currentPassword: "same-password", newPassword: "same-password" });
+    expect(same.success).toBe(false);
+    expect(!same.success && same.error.issues[0].message).toBe("New password must be different from the current one");
   });
 });
