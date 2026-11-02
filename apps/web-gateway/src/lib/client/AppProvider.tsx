@@ -57,9 +57,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [currentArtist, setCurrentArtist] = React.useState<Artist | null>(null);
 
   const [cartItems, setCartItems] = React.useState<Artwork[]>([]);
-  const [cartLoading, setCartLoading] = React.useState(false);
+  // Loading from the start (until the account is known and the lists fetched, or there is no account): an empty list
+  // before that is "not here yet", not "empty", and pages must not paint their empty state first.
+  const [cartLoading, setCartLoading] = React.useState(true);
   const [savedItems, setSavedItems] = React.useState<Artwork[]>([]);
-  const [savedLoading, setSavedLoading] = React.useState(false);
+  const [savedLoading, setSavedLoading] = React.useState(true);
   const [followedArtistIds, setFollowedArtistIds] = React.useState<string[]>([]);
   const [followsLoaded, setFollowsLoaded] = React.useState(false);
 
@@ -123,6 +125,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!currentUser) {
       setCartItems([]);
       setSavedItems([]);
+      setCartLoading(false);
+      setSavedLoading(false);
       setFollowedArtistIds([]);
       setFollowsLoaded(false);
       return;

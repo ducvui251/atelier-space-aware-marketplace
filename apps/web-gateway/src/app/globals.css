@@ -675,14 +675,16 @@ html[data-scrolling] :is([data-stage="hero"], [data-stage="sheet"]) :is(.stage-s
   }
 }
 
-/* ---- Reduced motion: respect preference ---- */
+/* ---- Reduced motion: respect preference ----
+   Movement goes: animations end at once and only colour, opacity and shadow can still transition (hover, focus and
+   pressed feedback keep working, at their own short durations); nothing slides, scales, blurs or clips. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
+    transition-property: color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow !important;
     scroll-behavior: auto !important;
   }
 }

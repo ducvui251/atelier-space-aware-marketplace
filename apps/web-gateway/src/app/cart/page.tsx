@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { formatPrice } from "@/lib/utils";
 import { PriceDisplay } from "@/components/artwork/PriceDisplay";
 import { useCart } from "@/lib/client/hooks";
+import { listState } from "@/lib/client/list-state";
 
 function CartView() {
   const { items, total, loading, removeFromCart, refresh } = useCart();
@@ -21,7 +22,8 @@ function CartView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (loading) {
+  const state = listState(loading, items.length);
+  if (state === "loading") {
     return (
       <div className="grid gap-10 lg:grid-cols-[1fr_320px]">
         <div className="flex flex-col gap-4">
@@ -34,7 +36,7 @@ function CartView() {
     );
   }
 
-  if (items.length === 0) {
+  if (state === "empty") {
     return (
       <EmptyState
         icon={ShoppingBag}
