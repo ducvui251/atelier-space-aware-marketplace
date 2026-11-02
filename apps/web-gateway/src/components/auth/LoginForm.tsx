@@ -104,9 +104,6 @@ export function LoginForm({ redirectTo = "/account", className }: LoginFormProps
           <label htmlFor="login-password" className="text-label text-foreground">
             Password
           </label>
-          <Link href="/forgot-password" className="focus-ring rounded-sm text-caption text-muted-foreground underline underline-offset-4 hover:text-foreground">
-            Forgot password?
-          </Link>
         </div>
 
         <div className="relative">
@@ -146,6 +143,9 @@ export function LoginForm({ redirectTo = "/account", className }: LoginFormProps
             {errors.password.message}
           </p>
         ) : null}
+        <Link href="/forgot-password" className="focus-ring self-end rounded-sm text-caption text-muted-foreground underline underline-offset-4 hover:text-foreground">
+          Forgot password?
+        </Link>
       </div>
 
       <Button type="submit" size="lg" className="mt-2 w-full" disabled={submitting}>
