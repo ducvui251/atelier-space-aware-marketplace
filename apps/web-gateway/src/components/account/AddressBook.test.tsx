@@ -53,6 +53,14 @@ describe("AddressFormView", () => {
     expect(html).toContain("Make this my default address");
   });
 
+  it("starts a new address with the account's own phone and e-mail already in, and nothing else filled", () => {
+    expect(emptyAddressForm({ phone: "0901234567", email: "vui1@gmail.com" })).toEqual({ ...emptyAddressForm(), phone: "0901234567", contactEmail: "vui1@gmail.com" });
+    const html = form(emptyAddressForm({ phone: "0901234567", email: "vui1@gmail.com" }));
+    expect(html).toContain('value="0901234567"');
+    expect(html).toContain('value="vui1@gmail.com"');
+    expect(emptyAddressForm({})).toEqual(emptyAddressForm()); // an account without a phone just leaves the box empty
+  });
+
   it("shows field errors and a busy save button", () => {
     const html = form(emptyAddressForm(), { errors: { city: "Required" }, busy: true });
     expect(html).toContain("Required");

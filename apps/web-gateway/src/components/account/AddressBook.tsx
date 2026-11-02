@@ -11,7 +11,8 @@ import { useApiResource, useAuth } from "@/lib/client/hooks";
 import { describeAddress, type SavedAddress } from "@/lib/address-book";
 
 export type AddressFormValues = { label: string; fullName: string; phone: string; contactEmail: string; address: string; city: string; state: string; postalCode: string; country: string; isDefault: boolean };
-export const emptyAddressForm = (): AddressFormValues => ({ label: "", fullName: "", phone: "", contactEmail: "", address: "", city: "", state: "", postalCode: "", country: "", isDefault: false });
+/** A blank form; the account's own phone and e-mail go in ready-made, so a buyer who is happy with them types neither. */
+export const emptyAddressForm = (account: { phone?: string; email?: string } = {}): AddressFormValues => ({ label: "", fullName: "", phone: account.phone ?? "", contactEmail: account.email ?? "", address: "", city: "", state: "", postalCode: "", country: "", isDefault: false });
 const fromSaved = (a: SavedAddress): AddressFormValues => ({ label: a.label ?? "", fullName: a.fullName, phone: a.phone, contactEmail: a.contactEmail ?? "", address: a.address, city: a.city, state: a.state ?? "", postalCode: a.postalCode, country: a.country, isDefault: a.isDefault });
 
 type FieldKey = Exclude<keyof AddressFormValues, "isDefault">;
@@ -137,7 +138,7 @@ export function AddressBook() {
 
   function open(target: SavedAddress | "new") {
     setEditing(target);
-    setValues(target === "new" ? emptyAddressForm() : fromSaved(target));
+    setValues(target === "new" ? emptyAddressForm({ phone: currentUser?.phone, email: currentUser?.email }) : fromSaved(target));
     setErrors({});
     setFailure(null);
   }

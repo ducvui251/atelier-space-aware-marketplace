@@ -143,6 +143,25 @@ export const SignupRequestSchema = z.object({
   role: z.enum(["buyer", "artist"]).default("buyer"),
 });
 
+/** The current password is taken as typed: accounts made before the 8-character rule can have shorter ones. */
+const NewPasswordSchema = z.string().min(8, "New password must be at least 8 characters");
+
+export const ChangePasswordRequestSchema = z
+  .object({
+    currentPassword: z.string().min(1, "Enter your current password"),
+    newPassword: NewPasswordSchema,
+  })
+  .refine((value) => value.newPassword !== value.currentPassword, { path: ["newPassword"], message: "New password must be different from the current one" });
+
+export const ForgotPasswordRequestSchema = z.object({ email: z.string().trim().toLowerCase().email("Enter a valid email address") });
+
+/** The code is the one-time number Supabase e-mails (6 digits by default; its settings allow up to 10). */
+export const ResetPasswordRequestSchema = z.object({
+  email: z.string().trim().toLowerCase().email("Enter a valid email address"),
+  code: z.string().trim().regex(/^\d{6,10}$/, "Enter the numeric code from the email"),
+  newPassword: NewPasswordSchema,
+});
+
 export const AccountSyncRequestSchema = z.object({
   authUserId: z.string().uuid(),
   email: z.string().email(),
@@ -1121,6 +1140,8 @@ export type AddressInput = z.infer<typeof AddressInputSchema>;
 export type AddressUpdate = z.infer<typeof AddressUpdateSchema>;
 export type Address = z.infer<typeof AddressSchema>;
 export type SignupRequest = z.infer<typeof SignupRequestSchema>;
+export type ChangePasswordRequest = z.infer<typeof ChangePasswordRequestSchema>;
+export type ResetPasswordRequest = z.infer<typeof ResetPasswordRequestSchema>;
 export type CollectionResponse = z.infer<typeof CollectionSchema>;
 export type EnsureArtistProfileRequest = z.infer<typeof EnsureArtistProfileRequestSchema>;
 export type ArtworkCreateRequest = z.infer<typeof ArtworkCreateRequestSchema>;

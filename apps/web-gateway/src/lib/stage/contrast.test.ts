@@ -114,7 +114,6 @@ async function bandBackgrounds(id: string, { w, h, copyW }: (typeof VIEWPORTS)[n
 const SHORT: Record<string, number> = {
   "home|phone 375x812|0": 4.398,
   "artists|phone 375x812|0": 4.493,
-  "collections|phone 375x812|0": 4.493, // reuses the artists still until it has its own
 };
 
 describe("hero copy contrast on the real photos", () => {
