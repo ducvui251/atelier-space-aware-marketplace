@@ -4,6 +4,7 @@ import {
   ChangePasswordRequestSchema,
   ForgotPasswordRequestSchema,
   ResetPasswordRequestSchema,
+  SignupRequestSchema,
   AccountUpdateRequestSchema,
   ArtistArtworkViewsQuerySchema,
   ArtistArtworkViewsResponseSchema,
@@ -625,6 +626,30 @@ describe("ChangePasswordRequestSchema", () => {
     const same = ChangePasswordRequestSchema.safeParse({ currentPassword: "same-password", newPassword: "same-password" });
     expect(same.success).toBe(false);
     expect(!same.success && same.error.issues[0].message).toBe("New password must be different from the current one");
+  });
+});
+
+describe("lengths that cannot be abused", () => {
+  const longEmail = `${"a".repeat(250)}@example.com`;
+  it("refuses an e-mail address longer than 254 characters on sign-up, forgot and reset (it becomes a rate-limit key)", () => {
+    expect(ForgotPasswordRequestSchema.safeParse({ email: longEmail }).success).toBe(false);
+    expect(ResetPasswordRequestSchema.safeParse({ email: longEmail, code: "123456", newPassword: "longer-secret" }).success).toBe(false);
+    expect(SignupRequestSchema.safeParse({ email: longEmail, password: "longer-secret", fullName: "A" }).success).toBe(false);
+    expect(ForgotPasswordRequestSchema.safeParse({ email: `${"a".repeat(64)}@example.com` }).success).toBe(true);
+  });
+
+  it("refuses a new password over 72 characters and a current password over 128", () => {
+    expect(ChangePasswordRequestSchema.safeParse({ currentPassword: "x", newPassword: "a".repeat(73) }).success).toBe(false);
+    expect(ChangePasswordRequestSchema.safeParse({ currentPassword: "x", newPassword: "a".repeat(72) }).success).toBe(true);
+    expect(ChangePasswordRequestSchema.safeParse({ currentPassword: "x".repeat(129), newPassword: "longer-secret" }).success).toBe(false);
+    expect(ResetPasswordRequestSchema.safeParse({ email: "a@b.com", code: "123456", newPassword: "a".repeat(73) }).success).toBe(false);
+  });
+
+  it("takes a reset code pasted with spaces or dashes as the same code", () => {
+    for (const pasted of ["123 456", "123-456", " 123456 ", "12 34 56"]) {
+      expect(ResetPasswordRequestSchema.parse({ email: "a@b.com", code: pasted, newPassword: "longer-secret" }).code).toBe("123456");
+    }
+    expect(ResetPasswordRequestSchema.safeParse({ email: "a@b.com", code: "12-ab-56", newPassword: "longer-secret" }).success).toBe(false);
   });
 });
 

@@ -4,7 +4,7 @@ import * as React from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Field } from "./AccountForm";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { apiFetch, requestError } from "@/lib/client/api";
@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 const passwordSchema = z
   .object({
     currentPassword: z.string().min(1, "Enter your current password"),
-    newPassword: z.string().min(8, "New password must be at least 8 characters"),
+    newPassword: z.string().min(8, "New password must be at least 8 characters").max(72, "New password must be at most 72 characters"),
     confirmPassword: z.string(),
   })
   .refine((value) => value.newPassword !== value.currentPassword, { path: ["newPassword"], message: "New password must be different from the current one" })

@@ -157,14 +157,25 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
 
   async function purchase() {
     setBuyError(null);
-    setBuying(true);
-    const problem = await cartBeforeCheckout(inCart, () => addToCart(artwork.id));
-    if (problem) {
-      setBuyError(problem);
-      setBuying(false);
+    // Only buyer accounts have a cart: say so instead of showing the API's "Forbidden: requires buyer role".
+    if (currentUser && currentUser.role !== "buyer") {
+      setBuyError("Only buyer accounts can purchase artworks. Sign in with a buyer account to buy this work.");
       return;
     }
-    router.push("/checkout"); // stays "buying" until the page changes, so a second click cannot start another
+    setBuying(true);
+    try {
+      const problem = await cartBeforeCheckout(inCart, () => addToCart(artwork.id));
+      if (problem) {
+        setBuyError(problem);
+        setBuying(false);
+        return;
+      }
+      router.push("/checkout"); // stays "buying" until the page changes, so a second click cannot start another
+      setTimeout(() => setBuying(false), 10_000); // if the page never changes (a failed navigation), the button comes back
+    } catch {
+      setBuyError("Couldn't start checkout. Please try again.");
+      setBuying(false);
+    }
   }
 
   function ensureAuth(): boolean {
@@ -259,9 +270,10 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
                     size="lg"
                     className="w-full"
                     disabled={buying}
+                    aria-busy={buying}
                     onClick={() => requireAuth(() => void purchase())}
                   >
-                    Purchase — {formatPrice(artwork.price, artwork.currency)}
+                    {buying ? "Adding to cart…" : `Purchase — ${formatPrice(artwork.price, artwork.currency)}`}
                   </Button>
                   {buyError ? (
                     <p role="alert" className="rounded-md border border-destructive bg-destructive-soft px-3 py-2 text-body-sm text-destructive-foreground">
@@ -271,7 +283,7 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
                   <div className="grid grid-cols-2 gap-3">
                     <Button
                       variant="outline"
-                      disabled={inCart}
+                      disabled={inCart || buying}
                       onClick={() => requireAuth(() => addToCart(artwork.id))}
                     >
                       <ShoppingBag className="size-4" />

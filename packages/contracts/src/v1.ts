@@ -137,28 +137,30 @@ export const ShippingQuoteRequestSchema = z.object({
 // --- Account ---------------------------------------------------------------
 
 export const SignupRequestSchema = z.object({
-  email: z.string().trim().email(),
+  email: z.string().trim().max(254).email(),
   password: z.string().min(8),
   fullName: z.string().trim().min(1),
   role: z.enum(["buyer", "artist"]).default("buyer"),
 });
 
 /** The current password is taken as typed: accounts made before the 8-character rule can have shorter ones. */
-const NewPasswordSchema = z.string().min(8, "New password must be at least 8 characters");
+// 72: the most bytes the password hash takes into account, and Supabase refuses longer ones; 254: the longest e-mail address.
+const NewPasswordSchema = z.string().min(8, "New password must be at least 8 characters").max(72, "New password must be at most 72 characters");
 
 export const ChangePasswordRequestSchema = z
   .object({
-    currentPassword: z.string().min(1, "Enter your current password"),
+    currentPassword: z.string().min(1, "Enter your current password").max(128, "That password is too long"),
     newPassword: NewPasswordSchema,
   })
   .refine((value) => value.newPassword !== value.currentPassword, { path: ["newPassword"], message: "New password must be different from the current one" });
 
-export const ForgotPasswordRequestSchema = z.object({ email: z.string().trim().toLowerCase().email("Enter a valid email address") });
+export const ForgotPasswordRequestSchema = z.object({ email: z.string().trim().toLowerCase().max(254, "Enter a valid email address").email("Enter a valid email address") });
 
 /** The code is the one-time number Supabase e-mails (6 digits by default; its settings allow up to 10). */
 export const ResetPasswordRequestSchema = z.object({
-  email: z.string().trim().toLowerCase().email("Enter a valid email address"),
-  code: z.string().trim().regex(/^\d{6,10}$/, "Enter the numeric code from the email"),
+  email: z.string().trim().toLowerCase().max(254, "Enter a valid email address").email("Enter a valid email address"),
+  // pasted as "123 456" or "123-456" is the same code
+  code: z.string().transform((value) => value.replace(/[\s-]/g, "")).pipe(z.string().regex(/^\d{6,10}$/, "Enter the numeric code from the email")),
   newPassword: NewPasswordSchema,
 });
 

@@ -42,10 +42,26 @@ it("limits requests per visitor and per address, so nobody can flood an inbox", 
   expect(sendCode).not.toHaveBeenCalled();
 });
 
-it("says so when Supabase's own e-mail limit is reached, and reports an outage as 503", async () => {
+it("answers a Supabase 'too soon after the last e-mail' (429) exactly like success, so asking twice cannot tell an account from none", async () => {
+  // Supabase refuses a second code within about a minute only for an address that has an account; an unknown address
+  // always gets 200. If that 429 reached the caller, two quick requests would reveal who is registered.
   sendCode.mockResolvedValue({ error: { message: "email rate limit exceeded", status: 429 } });
-  expect((await post({ email: "vui1@gmail.com" })).status).toBe(429);
+  const tooSoon = await post({ email: "vui1@gmail.com" });
+  sendCode.mockResolvedValue({ error: null });
+  const fine = await post({ email: "nobody@example.org" });
+  expect(tooSoon.status).toBe(fine.status);
+  expect(await tooSoon.json()).toEqual(await fine.json());
+});
+
+it("reports a real outage as 503 (a server error from Supabase, or no answer at all)", async () => {
+  sendCode.mockResolvedValue({ error: { message: "Error sending recovery email", status: 500 } });
+  expect((await post({ email: "vui1@gmail.com" })).status).toBe(503);
 
   sendCode.mockRejectedValue(new Error("fetch failed"));
   expect((await post({ email: "vui1@gmail.com" })).status).toBe(503);
+});
+
+it("refuses an absurdly long address before it becomes a rate-limit key", async () => {
+  expect((await post({ email: `${"a".repeat(300)}@example.com` })).status).toBe(400);
+  expect(limit).not.toHaveBeenCalled();
 });

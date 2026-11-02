@@ -48,7 +48,7 @@ export function SavedView() {
     <>
       <h1 className="font-display text-h1 text-foreground">Your favorite artworks</h1>
       <p className="mt-4 max-w-xl text-body text-muted-foreground">
-        Artworks you have marked with a heart, kept here on this device.
+        Artworks you have marked with a heart, saved to your account.
       </p>
 
       <div className="mt-10">

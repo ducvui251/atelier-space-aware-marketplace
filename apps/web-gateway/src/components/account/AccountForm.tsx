@@ -10,6 +10,7 @@ import { useAuth } from "@/lib/client/hooks";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Field } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 
 const accountSchema = z.object({
@@ -201,31 +202,6 @@ export function AccountForm({ aside }: { aside?: React.ReactNode } = {}) {
 
       {avatar}
       {aside}
-    </div>
-  );
-}
-
-export function Field({
-  label,
-  error,
-  children,
-}: {
-  label: string;
-  error?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      {/* the label wraps its control, so it names it */}
-      <label className="flex flex-col gap-1.5">
-        <span className="text-label text-foreground">{label}</span>
-        {children}
-      </label>
-      {error ? (
-        <p role="alert" className="text-caption text-destructive">
-          {error}
-        </p>
-      ) : null}
     </div>
   );
 }
