@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { Heart } from "lucide-react";
-import { ArtworkGrid } from "@/components/artwork/ArtworkGrid";
+import { ArtworkGrid, ArtworkGridSkeleton } from "@/components/artwork/ArtworkGrid";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { RecommendationSection } from "@/components/discovery/RecommendationSection";
@@ -11,6 +11,7 @@ import { FollowedArtistsList } from "@/components/saved/FollowedArtists";
 import { useAuth, useFollows, useSaved } from "@/lib/client/hooks";
 import { followedSectionState, isOwnArtistProfile } from "@/lib/follow";
 import { apiFetch } from "@/lib/client/api";
+import { listState } from "@/lib/client/list-state";
 import type { Artist } from "@/types";
 
 /** Followed artists, fetched one by one; a failed read just drops that card. Unfollowing removes it from the list. */
@@ -38,7 +39,8 @@ function useFollowedArtists(): Artist[] | null {
 }
 
 export function SavedView() {
-  const { items } = useSaved();
+  const { items, loading } = useSaved();
+  const state = listState(loading, items.length);
   const { currentUser } = useAuth();
   const { followsLoaded } = useFollows();
   const followed = useFollowedArtists();
@@ -52,7 +54,12 @@ export function SavedView() {
       </p>
 
       <div className="mt-10">
-        {items.length > 0 ? (
+        {state === "loading" ? (
+          <div role="status" aria-busy="true">
+            <span className="sr-only">Loading your favorite artworks</span>
+            <ArtworkGridSkeleton count={3} />
+          </div>
+        ) : state === "items" ? (
           <ArtworkGrid artworks={items} columns={3} />
         ) : (
           <EmptyState
