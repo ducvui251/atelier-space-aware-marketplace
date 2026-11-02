@@ -17,6 +17,10 @@ it("a buyer's address choice is pending while the list loads and for the render 
   expect(addressChoicePending({ buyer: true, loading: false, loaded: true, selected: "new" })).toBe(false);
 });
 
+it("a refresh of an already loaded and chosen address list does not blink back into a skeleton", () => {
+  expect(addressChoicePending({ buyer: true, loading: true, loaded: true, selected: "a1" })).toBe(false);
+});
+
 it("no address choice is pending for someone who has no address book, or when the list failed to load", () => {
   expect(addressChoicePending({ buyer: false, loading: false, loaded: false, selected: null })).toBe(false);
   expect(addressChoicePending({ buyer: true, loading: false, loaded: false, selected: null })).toBe(false); // failed: show the plain form

@@ -25,6 +25,7 @@ import { addressChoicePending, listState } from "@/lib/client/list-state";
 import type { ShippingQuote } from "@/types";
 
 const QUOTE_DEBOUNCE_MS = 500;
+const ADDRESS_WAIT_MS = 6000;
 
 const checkoutSchema = z.object({
   fullName: z.string().trim().min(1, "Required"),
@@ -71,7 +72,14 @@ function CheckoutView() {
   const { data: saved, loading: addressesLoading } = useApiResource<{ items: SavedAddress[] }>(currentUser?.role === "buyer" ? "/api/account/addresses" : null);
   const addresses = saved?.items ?? [];
   const [selected, setSelected] = React.useState<string | null>(null);
-  const addressesPending = addressChoicePending({ buyer: currentUser?.role === "buyer", loading: addressesLoading, loaded: saved !== null, selected });
+  // A request that hangs must not leave the checkout stuck behind a skeleton: after a few seconds the plain form takes over.
+  const [waitedTooLong, setWaitedTooLong] = React.useState(false);
+  React.useEffect(() => {
+    if (!addressesLoading) return;
+    const timer = setTimeout(() => setWaitedTooLong(true), ADDRESS_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [addressesLoading]);
+  const addressesPending = !waitedTooLong && addressChoicePending({ buyer: currentUser?.role === "buyer", loading: addressesLoading, loaded: saved !== null, selected });
   const [saveNew, setSaveNew] = React.useState(true);
   const savedThisVisit = React.useRef(false); // a retry after a failed payment attempt must not save the same address again
 

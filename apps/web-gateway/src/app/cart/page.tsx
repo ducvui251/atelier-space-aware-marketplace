@@ -25,7 +25,8 @@ function CartView() {
   const state = listState(loading, items.length);
   if (state === "loading") {
     return (
-      <div className="grid gap-10 lg:grid-cols-[1fr_320px]">
+      <div role="status" aria-busy="true" className="grid gap-10 lg:grid-cols-[1fr_320px]">
+        <span className="sr-only">Loading your cart</span>
         <div className="flex flex-col gap-4">
           {[0, 1].map((i) => (
             <Skeleton key={i} className="h-32 w-full rounded-lg" />
