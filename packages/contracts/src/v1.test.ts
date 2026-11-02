@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   AccountSyncRequestSchema,
   ChangePasswordRequestSchema,
+  ForgotPasswordRequestSchema,
+  ResetPasswordRequestSchema,
   AccountUpdateRequestSchema,
   ArtistArtworkViewsQuerySchema,
   ArtistArtworkViewsResponseSchema,
@@ -623,5 +625,20 @@ describe("ChangePasswordRequestSchema", () => {
     const same = ChangePasswordRequestSchema.safeParse({ currentPassword: "same-password", newPassword: "same-password" });
     expect(same.success).toBe(false);
     expect(!same.success && same.error.issues[0].message).toBe("New password must be different from the current one");
+  });
+});
+
+describe("ForgotPasswordRequestSchema / ResetPasswordRequestSchema", () => {
+  it("takes an e-mail address, trimmed and lower-cased", () => {
+    expect(ForgotPasswordRequestSchema.parse({ email: "  Vui1@Gmail.com " }).email).toBe("vui1@gmail.com");
+    expect(ForgotPasswordRequestSchema.safeParse({ email: "not-an-email" }).success).toBe(false);
+  });
+
+  it("needs the numeric code from the e-mail and a new password of at least 8 characters", () => {
+    const ok = { email: "a@b.com", code: "123456", newPassword: "longer-secret" };
+    expect(ResetPasswordRequestSchema.safeParse(ok).success).toBe(true);
+    expect(ResetPasswordRequestSchema.parse({ ...ok, code: " 123456 " }).code).toBe("123456");
+    for (const code of ["", "12345", "12a456", "12345678901"]) expect(ResetPasswordRequestSchema.safeParse({ ...ok, code }).success).toBe(false);
+    expect(ResetPasswordRequestSchema.safeParse({ ...ok, newPassword: "short" }).success).toBe(false);
   });
 });

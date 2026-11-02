@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -103,6 +104,9 @@ export function LoginForm({ redirectTo = "/account", className }: LoginFormProps
           <label htmlFor="login-password" className="text-label text-foreground">
             Password
           </label>
+          <Link href="/forgot-password" className="focus-ring rounded-sm text-caption text-muted-foreground underline underline-offset-4 hover:text-foreground">
+            Forgot password?
+          </Link>
         </div>
 
         <div className="relative">
