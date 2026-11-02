@@ -28,6 +28,6 @@ export async function POST(request: NextRequest) {
     }
     return json({ success: true });
   } catch {
-    return errorResponse("Authentication service unavailable", 503);
+    return errorResponse("We couldn't send the code right now. Please try again in a few minutes.", 503);
   }
 }
