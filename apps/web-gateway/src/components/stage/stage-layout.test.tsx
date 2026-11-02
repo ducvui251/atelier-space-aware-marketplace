@@ -119,6 +119,7 @@ it.each([
   ["/artists/9", "artists"],
   ["/cart", "home"],
   ["/login", "exhibitions"],
+  ["/forgot-password", "exhibitions"],
 ])("%s: the page group's photo behind the glass sheet, no hero and no walk", (route, photo) => {
   const html = render(route);
   expect(html).toContain('data-stage="sheet"');

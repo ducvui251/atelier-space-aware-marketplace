@@ -109,7 +109,7 @@ const GLASS_PAGES: readonly [RegExp, GlassPhoto][] = [
   [/^\/(artworks|collections)\/[^/]+$/, "artworks"],
   [/^\/artists\/[^/]+$/, "artists"],
   [/^\/(cart|checkout|checkout\/success|orders|saved)$/, "home"],
-  [/^\/(account|login|signup)$/, "exhibitions"],
+  [/^\/(account|login|signup|forgot-password)$/, "exhibitions"],
 ];
 
 /** The photo a customer page (detail, cart, login, ...) draws behind its glass sheet, or null: stage rooms, /artist, /admin and exhibitions have their own look. */
