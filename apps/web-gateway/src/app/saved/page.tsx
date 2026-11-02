@@ -4,8 +4,8 @@ import { RequireRole } from "@/components/auth/RequireRole";
 import { SavedView } from "@/components/saved/SavedView";
 
 export const metadata: Metadata = {
-  title: "Saved",
-  description: "Artworks you have saved for later.",
+  title: "Your favorite artworks",
+  description: "The artworks you have marked as favorites.",
 };
 
 export default function SavedPage() {
