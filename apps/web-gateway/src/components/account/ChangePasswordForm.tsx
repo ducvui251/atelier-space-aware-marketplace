@@ -48,7 +48,7 @@ export function ChangePasswordForm() {
   }
 
   return (
-    <section aria-labelledby="password-title" className="mt-12">
+    <section aria-labelledby="password-title">
       <h2 id="password-title" className="font-display text-h2 text-foreground">Change password</h2>
       <p className="mt-1 text-body-sm text-muted-foreground">Other devices where you are signed in will be signed out.</p>
       <form onSubmit={handleSubmit(onSubmit)} className="mt-6 flex max-w-lg flex-col gap-4">
