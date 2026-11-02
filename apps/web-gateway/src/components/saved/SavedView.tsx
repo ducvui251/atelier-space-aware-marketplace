@@ -46,9 +46,9 @@ export function SavedView() {
 
   return (
     <>
-      <h1 className="font-display text-h1 text-foreground">Saved</h1>
+      <h1 className="font-display text-h1 text-foreground">Your favorite artworks</h1>
       <p className="mt-4 max-w-xl text-body text-muted-foreground">
-        Artworks you have set aside, saved on this device.
+        Artworks you have marked with a heart, kept here on this device.
       </p>
 
       <div className="mt-10">
@@ -57,7 +57,7 @@ export function SavedView() {
         ) : (
           <EmptyState
             icon={Heart}
-            title="Nothing saved yet"
+            title="No favorite artworks yet"
             description="Tap the heart on any artwork to keep it here while you decide."
             action={
               <Button variant="outline" asChild>
