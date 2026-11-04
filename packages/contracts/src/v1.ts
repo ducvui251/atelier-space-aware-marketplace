@@ -236,12 +236,34 @@ const verificationDecisionEnum = z.enum(["verified", "rejected"]);
 // later phase — this is just the data model/UX choice).
 const shippingMethodEnum = z.enum(["calculated", "flat_rate"]);
 
-export const ArtworkCreateRequestSchema = z.object({
+const creationMethodEnum = z.enum(["human", "ai_generated", "ai_assisted"]);
+const aiDetectionStatusEnum = z.enum(["none", "clean", "detected", "prompt_mismatch", "disputed", "confirmed_ai", "cleared"]);
+
+/**
+ * Provenance the artist declares. The detector fields (`aiMetadataHit`, `aiScore`, `aiModel`,
+ * `aiPromptScore`) are NOT trusted from a browser: the Gateway overwrites them from the signed
+ * upload token before the request reaches this service (see ai-detection-token.ts).
+ */
+export const ArtworkProvenanceFields = {
+  creationMethod: creationMethodEnum.default("human"),
+  aiTool: z.string().trim().max(100).optional(),
+  aiPrompt: z.string().trim().max(4000).optional(),
+  aiMetadataHit: z.boolean().optional(),
+  aiScore: z.number().min(0).max(1).optional(),
+  aiModel: z.string().trim().max(100).optional(),
+  aiPromptScore: z.number().min(0).max(1).optional(),
+  /** Perceptual hash of the image as a signed 64-bit decimal string; set from the signed upload token, like the detector fields. */
+  phash: z.string().regex(/^-?\d{1,19}$/).optional(),
+};
+
+/** Plain object so internal importers can `.extend()` it; routes validate with ArtworkCreateRequestSchema below. */
+export const ArtworkCreateObjectSchema = z.object({
   artistId: z.string().uuid(),
   title: z.string().trim().min(1),
   medium: z.string().trim().min(1),
   imageUrl: z.string().trim().min(1),
-  price: z.coerce.number().positive(),
+  // AI-generated works are display-only and carry no price; every other work still needs a positive one (checked below).
+  price: z.coerce.number().nonnegative(),
   widthCm: z.coerce.number().positive(),
   heightCm: z.coerce.number().positive(),
   description: z.string().trim().optional(),
@@ -254,10 +276,21 @@ export const ArtworkCreateRequestSchema = z.object({
   packageWeightGrams: z.coerce.number().positive().optional(),
   shippingMethod: shippingMethodEnum.default("calculated"),
   flatRateAmount: z.coerce.number().nonnegative().optional(),
+  ...ArtworkProvenanceFields,
+});
+
+export const ArtworkCreateRequestSchema = ArtworkCreateObjectSchema.superRefine((value, context) => {
+  if (value.creationMethod === "ai_generated") {
+    if (!value.aiPrompt?.trim()) context.addIssue({ code: "custom", path: ["aiPrompt"], message: "Tell us the prompt you used" });
+    if (!value.aiTool?.trim()) context.addIssue({ code: "custom", path: ["aiTool"], message: "Tell us which AI tool made this image" });
+  } else if (!(value.price > 0)) {
+    context.addIssue({ code: "custom", path: ["price"], message: "Price must be greater than 0" });
+  }
 });
 
 /** Curated demo imports are internal-only; historical creators have no login ownership. */
-export const FitzArtworkImportRequestSchema = ArtworkCreateRequestSchema.omit({ artistId: true }).extend({
+export const FitzArtworkImportRequestSchema = ArtworkCreateObjectSchema.omit({ artistId: true }).extend({
+  price: z.coerce.number().positive(),
   sourceKey: z.string().regex(/^fitzwilliam:[A-Za-z0-9.*-]{1,80}$/),
   title: z.string().trim().min(1).max(255),
   medium: z.string().trim().min(1).max(100),
@@ -314,7 +347,17 @@ export const ArtworkUpdateRequestSchema = z.object({
   packageWeightGrams: z.coerce.number().positive().optional(),
   shippingMethod: shippingMethodEnum.optional(),
   flatRateAmount: z.coerce.number().nonnegative().optional(),
+  ...ArtworkProvenanceFields,
+  // An edit that does not mention the method must leave it alone, so no default here.
+  creationMethod: creationMethodEnum.optional(),
 });
+
+/** An artist disputes a work the system labelled AI. */
+export const ArtworkAiStatusRequestSchema = z.object({
+  status: z.enum(["disputed", "confirmed_ai", "cleared", "clean"]),
+  reviewerId: z.string().uuid().optional(),
+});
+export type ArtworkAiStatusRequest = z.infer<typeof ArtworkAiStatusRequestSchema>;
 
 export const ArtworkAvailabilityRequestSchema = z.object({
   availability: availabilityEnum,
@@ -891,6 +934,8 @@ export const ExhibitionSceneDocumentSchema = z.object({
 
 export const CreateExhibitionRequestSchema = z.object({
   type: z.enum(["individual", "public", "private"]).optional(),
+  contentKind: z.enum(["regular", "ai"]).optional(),
+  fillMode: z.enum(["manual", "open_call", "auto"]).optional(),
   themeStyle: z.string().trim().min(1).max(100).optional(),
   creatorType: exhibitionCreatorTypeSchema,
   creatorId: z.string().uuid(),
@@ -905,6 +950,18 @@ export const CreateExhibitionRequestSchema = z.object({
   scene: ExhibitionSceneDocumentSchema.optional(),
   featured: z.boolean().optional(),
 });
+
+/** Admin switches for the AI galleries the system fills and opens on its own. */
+export const AiGallerySettingsRequestSchema = z.object({
+  autoCreate: z.boolean().optional(),
+  /** One of the premade gallery templates, or null for "the one with the most slots". */
+  templateId: z.string().trim().min(1).max(100).nullable().optional(),
+});
+export const AiGallerySyncRequestSchema = z.object({
+  /** Also open a room for a partial batch of works instead of waiting for a full room. */
+  createNow: z.boolean().optional(),
+});
+export type AiGallerySettings = { autoCreate: boolean; templateId: string | null };
 
 export const InviteMemberRequestSchema = z.object({ artistId: z.string().uuid() });
 export const RespondInviteRequestSchema = z.object({ accept: z.boolean() });
@@ -970,6 +1027,9 @@ export const EXHIBITION_BUILDER_ROOM_TEMPLATE_ID = "white-cube" as const;
 
 export const CreateExhibitionBuilderRequestSchema = z.object({
   type: z.enum(["individual", "public", "private"]).optional(),
+  /** "ai" makes an AI exhibition: it hangs only AI-labelled works. */
+  contentKind: z.enum(["regular", "ai"]).optional(),
+  fillMode: z.enum(["manual", "open_call", "auto"]).optional(),
   themeStyle: z.string().trim().min(1).max(100).optional(),
   title: z.string().trim().min(1).max(120),
   slug: exhibitionSlugSchema,
@@ -1043,15 +1103,25 @@ export const CreateComplaintRequestSchema = z
     reason: z.string().trim().min(1),
     // A link the admin may open from the complaint popup: web addresses only.
     evidenceUrl: z.string().trim().max(500).refine((value) => !value || /^https?:\/\//i.test(value), "evidenceUrl must be an http(s) address").optional(),
+    /** An artist's dispute of an AI label carries what the detector said, so the admin sees it next to the artist's reason. */
+    kind: z.enum(["report", "ai_flag_dispute"]).optional(),
+    aiScore: z.number().min(0).max(1).optional(),
+    aiModel: z.string().trim().max(100).optional(),
   })
   .refine((data) => data.orderId !== undefined || data.artworkId !== undefined, {
     message: "Either orderId or artworkId is required",
     path: ["orderId"],
+  })
+  .refine((data) => data.kind !== "ai_flag_dispute" || data.artworkId !== undefined, {
+    message: "A dispute names the artwork",
+    path: ["artworkId"],
   });
 
 export const ResolveComplaintRequestSchema = z.object({
   status: z.enum(["resolved", "rejected"]),
   note: z.string().trim().optional(),
+  /** The admin deciding; recorded on an AI-label dispute. The Gateway fills it from the signed-in admin. */
+  reviewerId: z.string().uuid().optional(),
 });
 
 /** Admin-service tells recommendation a complaint was decided so the reporter gets a bell notification. */
@@ -1080,6 +1150,14 @@ export const ImageUploadResponseSchema = z.object({
   url: z.string().url(),
   /** Catalog colour names found in the image itself; empty when the image could not be read. */
   dominantColors: z.array(z.string()).optional(),
+  /** A provenance marker (C2PA / IPTC / generator name) was found inside the file. Informational: the server re-reads it from the token. */
+  aiMetadataHit: z.boolean().optional(),
+  /** Open-source detector probability the image is AI-generated; absent when the detector was unavailable. */
+  aiScore: z.number().min(0).max(1).optional(),
+  /** Perceptual hash of the picture (signed 64-bit decimal); informational, the server re-reads it from the token. */
+  phash: z.string().optional(),
+  /** Signed claim of the above, bound to `url`; send it back with the artwork so a browser cannot change the result. */
+  detectionToken: z.string().optional(),
 });
 
 // --- Gateway -> Commerce: Stripe webhook relay (Phase 6, G-04) --------------

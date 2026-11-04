@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { apiFetch, ApiError } from "@/lib/client/api";
 import { useApiResource, useAuth } from "@/lib/client/hooks";
+import { exhibitionArtworksUrl } from "@/lib/exhibition-artworks";
 import { exhibitionsHomePath } from "@/lib/exhibitions-home";
 import { ArtworkMesh } from "@/components/spatial/ArtworkMesh";
 import {
@@ -247,7 +248,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
   const sharedPlacementsResource = useApiResource<{ items: ExhibitionPlacement[]; total: number }>(
     activeStep === 2 && !isGroupExhibition(exhibition?.type) ? null : `/api/exhibitions/${encodeURIComponent(id)}/placements`,
   );
-  const sharedArtworksResource = useApiResource<{ items: Artwork[]; total: number }>(activeStep === 2 && !isGroupExhibition(exhibition?.type) ? null : "/api/exhibitions/artworks");
+  const sharedArtworksResource = useApiResource<{ items: Artwork[]; total: number }>(activeStep === 2 && !isGroupExhibition(exhibition?.type) ? null : exhibitionArtworksUrl(exhibition?.contentKind));
   const { snapshot: liveSnapshot } = useLiveExhibition(id, isGroupExhibition(exhibition?.type), {
     status: exhibition?.status ?? "draft", placements: sharedPlacementsResource.data?.items ?? [], placedArtworks: [],
   });
@@ -1111,6 +1112,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
               previewMode={previewMode}
               workflowNavigation={<WorkflowNavigation activeStep={activeStep} busy={busy} onSelect={(step) => void selectWorkflowStep(step)} />}
               exhibitionId={id}
+              contentKind={exhibition?.contentKind}
               cameraPoseRef={cameraPoseRef}
               roomTemplateId={exhibition?.roomTemplateId ?? "white-cube"}
               level={activeLevel}

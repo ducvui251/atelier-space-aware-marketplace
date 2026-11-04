@@ -6,6 +6,7 @@ import { RequireRole } from "@/components/auth/RequireRole";
 import { SaleConfigCard } from "@/components/admin/SaleConfigCard";
 import { BannerConfigCard } from "@/components/admin/BannerConfigCard";
 import { MusicConfigCard } from "@/components/admin/MusicConfigCard";
+import { AiGalleryConfigCard } from "@/components/admin/AiGalleryConfigCard";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { useApiResource } from "@/lib/client/hooks";
@@ -45,6 +46,7 @@ function ConfigContent() {
             {/* Remount after each save so the forms start from what the server now holds. */}
             <SaleConfigCard key={data.pricing.history[0]?.at ?? "initial"} overview={data.pricing} onSaved={refresh} />
             <BannerConfigCard key={`${data.banner.text}|${data.banner.enabled}`} banner={data.banner} suggestion={saleSuggestion(data.pricing)} onSaved={refresh} />
+            <AiGalleryConfigCard />
             <MusicConfigCard key={`${data.music.homeTrackId}|${data.music.tracks.map((track) => track.id).join(",")}`} music={data.music} onSaved={refresh} />
           </>
         ) : null}

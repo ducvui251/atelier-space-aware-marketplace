@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle, Flag } from "lucide-react";
+import { AlertTriangle, Flag, Sparkles } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { Badge } from "@/components/ui/badge";
@@ -47,15 +47,17 @@ function ComplaintActions({ complaint, onChanged }: { complaint: Complaint; onCh
   }
 
   if (complaint.status !== "open") return null;
+  // An artist's dispute of an AI label: upholding it clears the work as human-made, rejecting it keeps the AI label.
+  const dispute = complaint.kind === "ai_flag_dispute";
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-2">
         <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Resolution note" className="h-9 max-w-xs flex-1" />
         <Button size="sm" disabled={submitting} onClick={() => resolve("resolved")}>
-          {submitting ? "Saving…" : "Mark resolved"}
+          {submitting ? "Saving…" : dispute ? "Clear: made by hand" : "Mark resolved"}
         </Button>
         <Button size="sm" variant="outline" disabled={submitting} onClick={() => resolve("rejected")}>
-          Reject
+          {dispute ? "Keep AI label" : "Reject"}
         </Button>
       </div>
       {error ? <p role="alert" className="text-caption text-destructive-foreground">{error}</p> : null}
@@ -71,6 +73,11 @@ function ComplaintRow({ complaint, onChanged, onOpen }: { complaint: Complaint; 
           <div>
             {complaint.orderId ? (
               <p className="text-body font-medium text-foreground">Order {complaint.orderId}</p>
+            ) : complaint.kind === "ai_flag_dispute" ? (
+              <p className="flex items-center gap-1.5 text-body font-medium text-foreground">
+                <Sparkles className="size-4 text-warning-foreground" />
+                AI label disputed
+              </p>
             ) : (
               <p className="flex items-center gap-1.5 text-body font-medium text-foreground">
                 <Flag className="size-4 text-warning-foreground" />

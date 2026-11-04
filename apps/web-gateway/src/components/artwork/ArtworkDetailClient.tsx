@@ -32,6 +32,7 @@ import { cn, formatPrice, loginHref } from "@/lib/utils";
 import { artworkAspect } from "@/lib/artwork-aspect";
 import { useAuth, useCart, useSaved } from "@/lib/client/hooks";
 import { apiFetch, requestError } from "@/lib/client/api";
+import { isAiLabelled } from "@atelier/contracts";
 import type { Artist, Artwork } from "@/types";
 import { FollowButton } from "@/components/artist/FollowButton";
 
@@ -128,6 +129,8 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
     if (new URLSearchParams(window.location.search).get("ar") === "1") setShowAr(true);
   }, []);
 
+  // AI-labelled works are display-only: no price, no purchase, no cart.
+  const forViewing = isAiLabelled(artwork);
   const available = artwork.availability === "available";
   const inCart = cartArtworkIds.includes(artwork.id);
   const saved = isSaved(artwork.id);
@@ -211,12 +214,19 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
               ) : null}
             </Link>
 
-            <div className="mt-5 flex items-baseline gap-3">
-              <PriceDisplay price={artwork.price} currency={artwork.currency} originalPrice={artwork.originalPrice} discountPercent={artwork.discountPercent} className="text-h3" />
-              <Badge variant={available ? "neutral" : "warning"} className="capitalize">
-                {artwork.availability}
-              </Badge>
-            </div>
+            {forViewing ? (
+              <div className="mt-5 flex items-center gap-3">
+                <Badge variant="neutral">AI-generated</Badge>
+                <span className="text-body-sm text-muted-foreground">For viewing only</span>
+              </div>
+            ) : (
+              <div className="mt-5 flex items-baseline gap-3">
+                <PriceDisplay price={artwork.price} currency={artwork.currency} originalPrice={artwork.originalPrice} discountPercent={artwork.discountPercent} className="text-h3" />
+                <Badge variant={available ? "neutral" : "warning"} className="capitalize">
+                  {artwork.availability}
+                </Badge>
+              </div>
+            )}
 
             <dl className="mt-6 grid grid-cols-2 gap-y-3 border-y border-border py-5 text-body-sm">
               <MetaLabel label="Medium" value={artwork.medium} />
@@ -237,8 +247,19 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
                   .toLowerCase()}.`}
             </p>
 
+            {forViewing && (artwork.aiTool || artwork.aiPrompt) ? (
+              <dl className="mt-6 grid gap-y-3 text-body-sm">
+                {artwork.aiTool ? <MetaLabel label="Made with" value={artwork.aiTool} /> : null}
+                {artwork.aiPrompt ? <MetaLabel label="Prompt" value={artwork.aiPrompt} /> : null}
+              </dl>
+            ) : null}
+
             <div className="mt-8 flex flex-col gap-3">
-              {available ? (
+              {forViewing ? (
+                <div className="rounded-lg border border-border bg-muted px-4 py-3 text-body-sm text-foreground">
+                  This artwork was made with AI. It is shown in AI exhibitions for viewing and is not for sale.
+                </div>
+              ) : available ? (
                 <>
                   <Button
                     size="lg"

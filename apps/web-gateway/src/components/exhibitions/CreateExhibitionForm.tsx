@@ -35,6 +35,7 @@ export function CreateExhibitionForm({
   const [slugEdited, setSlugEdited] = useState(false);
   const [description, setDescription] = useState("");
   const [roomTemplateId, setRoomTemplateId] = useState<ExhibitionRoomTemplateId>(EXHIBITION_BUILDER_ROOM_TEMPLATE_ID);
+  const [isAi, setIsAi] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -45,7 +46,7 @@ export function CreateExhibitionForm({
     try {
       const exhibition = await apiFetch<Exhibition>("/api/exhibitions", {
         method: "POST",
-        body: JSON.stringify({ title, slug, description, roomTemplateId: selectedRoomTemplateId ?? roomTemplateId, scene: scene ?? createDefaultScene() }),
+        body: JSON.stringify({ title, slug, description, roomTemplateId: selectedRoomTemplateId ?? roomTemplateId, scene: scene ?? createDefaultScene(), ...(isAi ? { contentKind: "ai", fillMode: "manual" } : {}) }),
       });
       router.replace(`/exhibitions/manage/${exhibition.id}${startMode === "custom" ? "?mode=custom" : ""}`);
     } catch (cause) {
@@ -112,6 +113,13 @@ export function CreateExhibitionForm({
             })}
           </div>
         </fieldset> : null}
+        <label className="flex cursor-pointer items-start gap-3 rounded-md border border-border p-3 text-left">
+          <input type="checkbox" className="mt-1" checked={isAi} onChange={(event) => setIsAi(event.target.checked)} />
+          <span>
+            <span className="block text-body-sm font-medium text-foreground">AI exhibition</span>
+            <span className="mt-1 block text-caption text-muted-foreground">Hang only your AI-generated artworks. They are for viewing and are never sold. Leave unchecked to hang your other artworks.</span>
+          </span>
+        </label>
         <div className="rounded-md border border-border bg-muted/30 p-3">
           <p className="text-caption font-medium text-foreground">What happens next</p>
           <p className="mt-1 text-caption text-muted-foreground">

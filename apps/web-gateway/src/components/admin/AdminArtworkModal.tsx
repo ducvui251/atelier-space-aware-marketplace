@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { ArtworkImage } from "@/components/artwork/ArtworkImage";
 import { Field, ReasonBadge, WhatChanged } from "@/components/admin/ArtworkReviewFields";
 import { ReviewActions } from "@/components/admin/ReviewActions";
+import { AiReviewSection } from "@/components/admin/AiReviewSection";
+import { isAiLabelled } from "@atelier/contracts";
 import { parseDbTime } from "@/components/admin/user-rows";
 import { apiFetch } from "@/lib/client/api";
 import { formatPrice } from "@/lib/utils";
@@ -31,7 +33,7 @@ export function ArtworkDetailBody({ artwork }: { artwork: Artwork }) {
         <div className="min-w-0 flex-1">
           <DialogTitle>{artwork.title}</DialogTitle>
           <p className="mt-0.5 text-caption text-muted-foreground">
-            {artwork.artist} · {formatPrice(artwork.price, artwork.currency)}
+            {artwork.artist} · {isAiLabelled(artwork) ? "AI-generated, for viewing only" : formatPrice(artwork.price, artwork.currency)}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Badge variant={statusVariant(artwork.verificationStatus)} className="capitalize">{artwork.verificationStatus}</Badge>
@@ -142,6 +144,7 @@ export function AdminArtworkModal({ artwork, open, onOpenChange, review, onChang
           </DialogPrimitive.Close>
 
           <ArtworkDetailBody artwork={artwork} />
+          <AiReviewSection artwork={artwork} onChanged={() => { onOpenChange(false); onChanged(); }} />
 
           <div className="mt-6 flex flex-col gap-4 border-t border-border pt-5">
             {review && artwork.verificationStatus === "pending" ? (

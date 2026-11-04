@@ -3,6 +3,8 @@ export type EditionType = "original" | "limited-edition";
 export type VerificationStatus = "pending" | "verified" | "rejected";
 export type Availability = "available" | "reserved" | "sold";
 export type ShippingMethod = "calculated" | "flat_rate";
+export type CreationMethod = "human" | "ai_generated" | "ai_assisted";
+export type AiDetectionStatus = "none" | "clean" | "detected" | "prompt_mismatch" | "disputed" | "confirmed_ai" | "cleared";
 
 export interface Artwork {
   id: string;
@@ -30,6 +32,17 @@ export interface Artwork {
   packageWeightGrams?: number;
   shippingMethod: ShippingMethod;
   flatRateAmount?: number;
+  /** How the artist says the work was made; defaults to human for every existing artwork. */
+  creationMethod?: CreationMethod;
+  aiTool?: string;
+  aiPrompt?: string;
+  aiMetadataHit?: boolean;
+  /** Detector probability (0-1) that the image is AI-generated; absent when not scanned. */
+  aiScore?: number;
+  aiModel?: string;
+  /** How well the artist's prompt describes the image (0-1); absent unless a prompt was given. */
+  aiPromptScore?: number;
+  aiDetectionStatus?: AiDetectionStatus;
   /**
    * createdAt/updatedAt are set from the same `now()` in a single INSERT
    * (catalog-repository.ts's createPersistedArtwork), so they're identical
@@ -265,6 +278,10 @@ export interface Exhibition {
   /** Track played on this exhibition's page; none = the homepage track. */
   musicTrackId?: string;
   type?: ExhibitionType;
+  /** "ai" rooms hang only AI-labelled works and "regular" rooms none; defaults to regular. */
+  contentKind?: "regular" | "ai";
+  /** Who fills an AI room: the system (auto), artists on an open call, or its owner by hand (manual). */
+  fillMode?: "manual" | "open_call" | "auto";
   themeStyle?: string;
   totalSlots?: number;
   usedSlots?: number;
@@ -408,7 +425,9 @@ export interface AdminStats {
 export interface TrendPoint { period: string; amount: number; orders: number }
 export interface AdminQueue { pending: number; oldestAt: string | null }
 export type ComplaintStatus = "open" | "resolved" | "rejected";
-export interface Complaint { id: string; orderId?: string; artworkId?: string; reporterId: string; reason: string; status: ComplaintStatus; resolutionNote?: string; }
+/** "ai_flag_dispute" is an artist contesting the system's AI label on their own work; everything else is a "report". */
+export type ComplaintKind = "report" | "ai_flag_dispute";
+export interface Complaint { id: string; orderId?: string; artworkId?: string; reporterId: string; reason: string; status: ComplaintStatus; resolutionNote?: string; kind?: ComplaintKind; aiScore?: number; aiModel?: string; }
 
 /**
  * Admin's notification feed (§ notification gap fix): individual,
@@ -476,6 +495,8 @@ export interface DomainEvent<TPayload = unknown> {
 }
 export interface ApiError { code: string; message: string; correlationId: string; }
 export * from "./v1.ts";
+export * from "./ai-detection.ts";
+export * from "./ai-exhibition.ts";
 export * from "./pricing.ts";
 export * from "./music.ts";
 export * from "./ranges.ts";

@@ -1,10 +1,10 @@
 import type { AccountUserLookup } from "@atelier/contracts";
 import { requestInternalService } from "@atelier/config/service-client";
 
-export type ComplaintRecord = { id: string; orderId?: string; artworkId?: string; reporterId: string; reason: string; status: string; resolutionNote?: string; evidenceUrl?: string; createdAt?: string };
+export type ComplaintRecord = { id: string; orderId?: string; artworkId?: string; reporterId: string; reason: string; status: string; resolutionNote?: string; evidenceUrl?: string; createdAt?: string; kind?: string; aiScore?: number; aiModel?: string };
 
 type OrderLite = { id: string; buyerId: string; artworkId: string; status: string; totalAmount: number; currency: string; createdAt: string; shippingAddress?: unknown };
-type ArtworkLite = { id: string; title: string; imageUrl?: string; artist?: string; artistId?: string };
+type ArtworkLite = { id: string; title: string; imageUrl?: string; artist?: string; artistId?: string; creationMethod?: string; aiTool?: string; aiPrompt?: string; aiMetadataHit?: boolean; aiScore?: number; aiModel?: string; aiDetectionStatus?: string };
 type ArtistLite = { id: string; displayName: string; userId?: string };
 
 const party = (account: AccountUserLookup | undefined) => (account ? { id: account.id, authUserId: account.authUserId, fullName: account.fullName, email: account.email, role: account.role } : null);

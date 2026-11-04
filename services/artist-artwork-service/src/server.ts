@@ -3,7 +3,7 @@ import { ArtistArtworkListQuerySchema, ArtworkIdsQuerySchema } from "@atelier/co
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import { requestInternalService } from "@atelier/config/service-client";
 import { createLogger } from "@atelier/config/logger";
-import { ArtistIdQuerySchema, AccountUserIdsQuerySchema, applyLiveSale, isSaleActive, PricingSettingsUpdateSchema, AdminArtworksQuerySchema, ArtistProfileUpdateRequestSchema, ArtistResubmitRequestSchema, ArtistSuspensionRequestSchema, ArtworkArtistVerificationRequestSchema, ArtworkAvailabilityRequestSchema, ArtworkCreateRequestSchema, ArtworkUpdateRequestSchema, CreateReservationRequestSchema, EnsureArtistProfileRequestSchema, parseBody } from "@atelier/contracts";
+import { ArtworkAiStatusRequestSchema, ArtistIdQuerySchema, AccountUserIdsQuerySchema, applyLiveSale, isSaleActive, PricingSettingsUpdateSchema, AdminArtworksQuerySchema, ArtistProfileUpdateRequestSchema, ArtistResubmitRequestSchema, ArtistSuspensionRequestSchema, ArtworkArtistVerificationRequestSchema, ArtworkAvailabilityRequestSchema, ArtworkCreateRequestSchema, ArtworkUpdateRequestSchema, CreateReservationRequestSchema, EnsureArtistProfileRequestSchema, parseBody } from "@atelier/contracts";
 import { notifyAdmin } from "@atelier/config/admin-notify";
 import { ArtistVerifiedPayloadSchema, ArtworkVerifiedPayloadSchema } from "@atelier/contracts/events";
 import { consumeEvents, runOutboxPublisher, type ConsumedEvent } from "@atelier/events";
@@ -12,7 +12,7 @@ import { health } from "./health.ts";
 import { FitzArtworkImportRequestSchema, PremadeArtworkImportRequestSchema } from "@atelier/contracts";
 import { importCuratedArtwork, listImportedArtworks } from "./infrastructure/curated-import-repository.ts";
 import { getPricingOverview, getSaleSettings, saveSaleSettings } from "./infrastructure/pricing-repository.ts";
-import { commitReservation, countArtworksByArtist, countVerificationStatuses, createPersistedArtwork, ensureArtistProfile, findPersistedArtist, findPersistedArtistByUserId, findPersistedArtwork, listPersistedArtistArtworkIds, listPersistedArtistArtworks, listPersistedArtists, listPersistedArtworks, listPersistedArtworksByIds, listPersistedArtworksForAdmin, releaseExpiredReservations, releaseReservation, deletePersistedArtwork, reserveArtwork, resubmitPersistedArtist, setArtistSuspendedByUser, updatePersistedArtistProfile, updatePersistedArtistVerification, updatePersistedArtwork, updatePersistedArtworkVerification, updatePersistedAvailability } from "./infrastructure/catalog-repository.ts";
+import { listAiLabelledArtworks, setPersistedAiStatus, commitReservation, countArtworksByArtist, countVerificationStatuses, createPersistedArtwork, ensureArtistProfile, findPersistedArtist, findPersistedArtistByUserId, findPersistedArtwork, listPersistedArtistArtworkIds, listPersistedArtistArtworks, listPersistedArtists, listPersistedArtworks, listPersistedArtworksByIds, listPersistedArtworksForAdmin, releaseExpiredReservations, releaseReservation, deletePersistedArtwork, reserveArtwork, resubmitPersistedArtist, setArtistSuspendedByUser, updatePersistedArtistProfile, updatePersistedArtistVerification, updatePersistedArtwork, updatePersistedArtworkVerification, updatePersistedAvailability } from "./infrastructure/catalog-repository.ts";
 
 function validationError(response: Parameters<ServiceRouteHandler>[0]["response"], correlationId: string, parsed: { code: "VALIDATION_ERROR"; message: string; field?: string }) {
   return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
@@ -82,6 +82,22 @@ const routes: Record<string, ServiceRouteHandler> = {
     const { artistId, ...options } = parsed.data;
     const result = await listPersistedArtistArtworks(artistId, options);
     return writeServiceJson(response, 200, result, correlationId);
+  },
+  // Registered before ":id" so "ai-labelled" is not taken for an artwork id.
+  "GET /v1/artist-artwork/artworks/ai-labelled": async ({ url, response, correlationId }) => {
+    const items = await listAiLabelledArtworks({ autoGalleryOnly: url.searchParams.get("autoGallery") === "1", scope: url.searchParams.get("scope") === "all" ? "all" : "hangable" });
+    return writeServiceJson(response, 200, { items, total: items.length }, correlationId);
+  },
+  // Internal only (the Gateway checks ownership for a dispute, admin for a decision); a work that is not in the
+  // required state answers 409 instead of silently changing.
+  "POST /v1/artist-artwork/artworks/:id/ai-status": async ({ request, url, response, correlationId }) => {
+    const parsed = parseBody(ArtworkAiStatusRequestSchema, await readJson(request));
+    if (!parsed.success) return validationError(response, correlationId, parsed);
+    const result = await setPersistedAiStatus(url.pathname.split("/")[4] ?? "", parsed.data, correlationId);
+    if ("artwork" in result) return writeServiceJson(response, 200, result.artwork, correlationId);
+    return result.error === "NOT_FOUND"
+      ? writeServiceError(response, 404, { code: "NOT_FOUND", message: "Artwork not found", correlationId, retryable: false })
+      : writeServiceError(response, 409, { code: "CONFLICT", message: "This work is not in a state that allows that decision", correlationId, retryable: false });
   },
   "GET /v1/artist-artwork/artworks/:id": async ({ url, response, correlationId }) => {
     const artwork = await findPersistedArtwork(url.pathname.split("/").pop() ?? "");
@@ -199,6 +215,10 @@ const routes: Record<string, ServiceRouteHandler> = {
     const existing = await findPersistedArtwork(url.pathname.split("/").pop() ?? "");
     if (!existing) return writeServiceError(response, 404, { code: "NOT_FOUND", message: "Artwork not found", correlationId, retryable: false });
     if (!authorizeArtist({ request, response, correlationId }, existing.artistId)) return;
+    if (parsed.data.creationMethod === "ai_generated") {
+      if (!(parsed.data.aiPrompt ?? existing.aiPrompt)?.trim()) return validationError(response, correlationId, { code: "VALIDATION_ERROR", message: "Tell us the prompt you used", field: "aiPrompt" });
+      if (!(parsed.data.aiTool ?? existing.aiTool)?.trim()) return validationError(response, correlationId, { code: "VALIDATION_ERROR", message: "Tell us which AI tool made this image", field: "aiTool" });
+    }
     const artwork = await updatePersistedArtwork(url.pathname.split("/").pop() ?? "", parsed.data, correlationId);
     return artwork ? writeServiceJson(response, 200, artwork, correlationId) : writeServiceError(response, 404, { code: "NOT_FOUND", message: "Artwork not found", correlationId, retryable: false });
   },

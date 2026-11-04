@@ -608,3 +608,64 @@ describe("ExhibitionSceneDocumentSchema", () => {
     expect(ExhibitionSceneDocumentSchema.safeParse({ ...scene, style: { ...style, floorMaterial: "fabric" } }).success).toBe(false);
   });
 });
+
+describe("AI provenance in ArtworkCreateRequestSchema", () => {
+  const base = { artistId: uuid1, title: "Piece", medium: "Digital", imageUrl: "https://x/1.png", widthCm: 10, heightCm: 10 };
+
+  it("treats an artwork as human-made unless declared otherwise", () => {
+    const result = ArtworkCreateRequestSchema.safeParse({ ...base, price: 100 });
+    expect(result.success && result.data.creationMethod).toBe("human");
+  });
+
+  it("lets an AI-generated work have no price, but asks for its tool and prompt", () => {
+    expect(ArtworkCreateRequestSchema.safeParse({ ...base, price: 0, creationMethod: "ai_generated", aiTool: "ChatGPT", aiPrompt: "a red fox at dawn" }).success).toBe(true);
+    const noPrompt = ArtworkCreateRequestSchema.safeParse({ ...base, price: 0, creationMethod: "ai_generated", aiTool: "ChatGPT" });
+    expect(noPrompt.success).toBe(false);
+    expect(noPrompt.error?.issues[0]?.path).toEqual(["aiPrompt"]);
+    const noTool = ArtworkCreateRequestSchema.safeParse({ ...base, price: 0, creationMethod: "ai_generated", aiPrompt: "a fox" });
+    expect(noTool.error?.issues[0]?.path).toEqual(["aiTool"]);
+  });
+
+  it("still requires a positive price for a human or AI-assisted work", () => {
+    expect(ArtworkCreateRequestSchema.safeParse({ ...base, price: 0 }).success).toBe(false);
+    expect(ArtworkCreateRequestSchema.safeParse({ ...base, price: 0, creationMethod: "ai_assisted" }).success).toBe(false);
+    expect(ArtworkCreateRequestSchema.safeParse({ ...base, price: 50, creationMethod: "ai_assisted" }).success).toBe(true);
+  });
+
+  it("rejects an unknown creation method and out-of-range detector values", () => {
+    expect(ArtworkCreateRequestSchema.safeParse({ ...base, price: 5, creationMethod: "robot" }).success).toBe(false);
+    expect(ArtworkCreateRequestSchema.safeParse({ ...base, price: 5, aiScore: 1.5 }).success).toBe(false);
+    expect(ArtworkCreateRequestSchema.safeParse({ ...base, price: 5, phash: "12abc" }).success).toBe(false);
+    expect(ArtworkCreateRequestSchema.safeParse({ ...base, price: 5, phash: "-9223372036854775808" }).success).toBe(true);
+  });
+});
+
+describe("AI provenance in ArtworkUpdateRequestSchema", () => {
+  it("leaves the creation method alone when an edit does not mention it", () => {
+    const result = ArtworkUpdateRequestSchema.safeParse({ title: "New title" });
+    expect(result.success && result.data.creationMethod).toBeUndefined();
+  });
+  it("accepts a new declaration", () => {
+    expect(ArtworkUpdateRequestSchema.safeParse({ creationMethod: "ai_generated", aiTool: "Gemini", aiPrompt: "x" }).success).toBe(true);
+  });
+});
+
+describe("AI label disputes", () => {
+  it("a dispute must name the artwork and may carry the detector result", () => {
+    expect(CreateComplaintRequestSchema.safeParse({ reporterId: uuid1, artworkId: uuid2, reason: "I painted it", kind: "ai_flag_dispute", aiScore: 0.93, aiModel: "m" }).success).toBe(true);
+    expect(CreateComplaintRequestSchema.safeParse({ reporterId: uuid1, orderId: uuid2, reason: "x", kind: "ai_flag_dispute" }).success).toBe(false);
+  });
+  it("an admin decision may name the reviewer", () => {
+    expect(ResolveComplaintRequestSchema.safeParse({ status: "resolved", reviewerId: uuid1 }).success).toBe(true);
+    expect(ResolveComplaintRequestSchema.safeParse({ status: "resolved", reviewerId: "nope" }).success).toBe(false);
+  });
+});
+
+describe("AI exhibitions in the builder schema", () => {
+  const base = { title: "T", slug: "t", roomTemplateId: "white-cube" };
+  it("accepts a content kind and fill mode", () => {
+    expect(CreateExhibitionBuilderRequestSchema.safeParse({ ...base, type: "public", contentKind: "ai", fillMode: "open_call" }).success).toBe(true);
+    expect(CreateExhibitionBuilderRequestSchema.safeParse({ ...base, contentKind: "robot" }).success).toBe(false);
+    expect(CreateExhibitionBuilderRequestSchema.safeParse({ ...base, fillMode: "sometimes" }).success).toBe(false);
+  });
+});

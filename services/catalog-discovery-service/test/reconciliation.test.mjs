@@ -94,3 +94,17 @@ test("pool acquisition error leaves the next tick able to retry", async () => {
   fail = false;
   assert.equal(await sync(), true);
 });
+
+test("AI-labelled works never enter the shop's read model, but a cleared one does", () => {
+  const base = { ...ArtworkCreateRequestSchema.parse({ artistId: "11111111-1111-4111-8111-111111111111", title: "Complete", medium: "Oil", imageUrl: "https://example.invalid/fixture.jpg", price: 100, widthCm: 60, heightCm: 80 }),
+    id: "22222222-2222-4222-8222-222222222222", artist: "Fixture", availability: "available", verificationStatus: "verified", createdAt: "2025-01-01", updatedAt: "2025-01-01" };
+  const ai = (id, extra) => ({ ...base, id, ...extra });
+  const items = [
+    base,
+    ai("33333333-3333-4333-8333-333333333333", { creationMethod: "ai_generated", price: 0, aiTool: "ChatGPT", aiPrompt: "a fox", aiDetectionStatus: "clean" }),
+    ai("44444444-4444-4444-8444-444444444444", { aiDetectionStatus: "detected" }),
+    ai("55555555-5555-4555-8555-555555555555", { aiMetadataHit: true }),
+    ai("66666666-6666-4666-8666-666666666666", { aiDetectionStatus: "cleared", creationMethod: "human" }),
+  ];
+  assert.deepEqual(parseSourceSnapshot({ items }).map((artwork) => artwork.id), [base.id, "66666666-6666-4666-8666-666666666666"]);
+});

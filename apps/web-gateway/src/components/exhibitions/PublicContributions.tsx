@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { getGroupExhibitionSlots, type Artwork, type Exhibition, type ExhibitionPlacement } from "@atelier/contracts";
 import { useAuth } from "@/lib/client/hooks";
 import { apiFetch } from "@/lib/client/api";
+import { exhibitionArtworksUrl } from "@/lib/exhibition-artworks";
 import { Button } from "@/components/ui/button";
 
 export function PublicContributions({ exhibition, placements, onChanged }: { exhibition: Exhibition; placements: ExhibitionPlacement[]; onChanged?: () => void }) {
@@ -18,10 +19,11 @@ export function PublicContributions({ exhibition, placements, onChanged }: { exh
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (currentUser && ["artist", "admin"].includes(currentUser.role)) apiFetch<{ items: Artwork[] }>("/api/exhibitions/artworks?all=1").then(result => setArtworks(result.items)).catch(() => setError("Could not load artworks. Please try again."));
+    if (currentUser && ["artist", "admin"].includes(currentUser.role)) apiFetch<{ items: Artwork[] }>(exhibitionArtworksUrl(exhibition.contentKind, { all: "1" })).then(result => setArtworks(result.items)).catch(() => setError("Could not load artworks. Please try again."));
   }, [currentUser?.role]);
   const normalize = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
-  const eligible = artworks.filter(artwork => artwork.verificationStatus === "verified" && artwork.style.some(style => normalize(style) === normalize(exhibition.themeStyle ?? "")));
+  // An AI exhibition's theme is "AI-generated", not an art style: any of the artist's AI works fits.
+  const eligible = artworks.filter(artwork => artwork.verificationStatus === "verified" && (exhibition.contentKind === "ai" || artwork.style.some(style => normalize(style) === normalize(exhibition.themeStyle ?? ""))));
   const own = placements.filter(p => p.contributorId === currentUser?.artistId || artworks.some(a => a.id === p.artworkId));
   useEffect(() => {
     if (slotId && placements.some(placement => placement.wallId === slotId && placement.id !== placementId)) {

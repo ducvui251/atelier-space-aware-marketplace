@@ -16,6 +16,7 @@ import { joinedOn, parseDbTime, userStatusVariant } from "@/components/admin/use
 import { useApiResource } from "@/lib/client/hooks";
 import { apiFetch } from "@/lib/client/api";
 import { cn, formatPrice, latestUnpaidOnly } from "@/lib/utils";
+import { isAiLabelled } from "@atelier/contracts";
 import type { Artwork, Complaint, Order } from "@/types";
 
 type DetailOrder = Order & { paymentStatus?: string | null };
@@ -374,7 +375,7 @@ function UserDetailView() {
               data.artworks!.items.map((a) => (
                 <div key={a.id} className="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-surface p-4">
                   <p className="min-w-[200px] flex-1 truncate text-body-sm font-medium text-foreground">{a.title}</p>
-                  <span className="text-body-sm text-foreground">{formatPrice(a.price, a.currency)}</span>
+                  <span className="text-body-sm text-foreground">{isAiLabelled(a) ? "AI · view only" : formatPrice(a.price, a.currency)}</span>
                   <Badge variant="outline" className="capitalize">{a.availability}</Badge>
                   <Badge variant={userStatusVariant(a.verificationStatus)} className="capitalize">{a.verificationStatus}</Badge>
                 </div>

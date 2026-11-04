@@ -4,11 +4,13 @@ import { useState } from "react";
 import { getGroupExhibitionSlots, type Artwork, type Exhibition, type ExhibitionPlacement } from "@atelier/contracts";
 import { useApiResource } from "@/lib/client/hooks";
 import { apiFetch } from "@/lib/client/api";
+import { exhibitionArtworksUrl } from "@/lib/exhibition-artworks";
 import { Button } from "@/components/ui/button";
 import { PublicContributions } from "./PublicContributions";
 
 export function GroupExhibitionSettings({ exhibition, onChanged, onContributionsChanged }: { exhibition: Exhibition; onChanged: (value: Exhibition) => void; onContributionsChanged?: () => void }) {
-  const { data: artworks, error: artworkError } = useApiResource<{ items: Artwork[] }>("/api/exhibitions/artworks");
+  const isAi = exhibition.contentKind === "ai";
+  const { data: artworks, error: artworkError } = useApiResource<{ items: Artwork[] }>(exhibitionArtworksUrl(exhibition.contentKind));
   const { data: placements, refresh } = useApiResource<{ items: ExhibitionPlacement[] }>(`/api/exhibitions/${exhibition.id}/placements`);
   const [theme, setTheme] = useState(exhibition.themeStyle ?? "");
   const [busy, setBusy] = useState(false);
@@ -18,12 +20,12 @@ export function GroupExhibitionSettings({ exhibition, onChanged, onContributions
   return <div className="grid gap-5 p-4">
     <div><h2 className="font-medium text-foreground">Add Content</h2><p className="mt-1 text-caption text-muted-foreground">Group Exhibition</p></div>
     <div className="rounded-lg border border-slate-200 bg-white p-3"><p className="text-sm font-medium text-slate-800">Artist contributions</p><p className="mt-2 text-xs leading-relaxed text-slate-500">Verified artists add their own verified artworks when you open the exhibition for artists. Choose a theme to guide contributions.</p><p className="mt-3 text-xs text-slate-600">{placements?.items.length ?? 0} artworks · {slotCount} contribution positions</p></div>
-    <label className="grid gap-2 text-body-sm">Exhibition theme
+    {isAi ? <div className="rounded-lg border border-border bg-muted p-3 text-body-sm"><p className="font-medium text-foreground">Exhibition theme: {exhibition.themeStyle ?? "AI-generated"}</p><p className="mt-1 text-caption text-muted-foreground">An AI exhibition hangs only AI-generated artworks. They are for viewing and are never sold.</p></div> : <label className="grid gap-2 text-body-sm">Exhibition theme
       <select className="rounded-md border border-border bg-surface p-3" value={theme} disabled={!!exhibition.firstPublishedAt || busy} onChange={e => setTheme(e.target.value)}>
         <option value="">Choose an artwork style</option>{styles.map(style => <option key={style}>{style}</option>)}
       </select>
-    </label>
-    {!exhibition.firstPublishedAt && <Button disabled={!theme || busy || theme === exhibition.themeStyle} onClick={async () => {
+    </label>}
+    {!isAi && !exhibition.firstPublishedAt && <Button disabled={!theme || busy || theme === exhibition.themeStyle} onClick={async () => {
       setBusy(true); setError("");
       try { onChanged(await apiFetch<Exhibition>(`/api/exhibitions/${exhibition.id}`, { method: "PATCH", body: JSON.stringify({ themeStyle: theme }) })); }
       catch (cause) { setError(cause instanceof Error ? cause.message : "Could not save theme."); }

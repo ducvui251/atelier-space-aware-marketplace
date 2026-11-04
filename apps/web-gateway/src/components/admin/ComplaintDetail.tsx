@@ -20,7 +20,7 @@ export type ComplaintDetailData = {
   reporter: Person | null;
   buyer: Person | null;
   order: { id: string; buyerId: string; artworkId: string; status: string; totalAmount: number; currency: string; createdAt: string } | null;
-  artwork: { id: string; title: string; imageUrl?: string; artist?: string; artistId?: string } | null;
+  artwork: { id: string; title: string; imageUrl?: string; artist?: string; artistId?: string; creationMethod?: string; aiTool?: string; aiPrompt?: string; aiMetadataHit?: boolean; aiScore?: number; aiModel?: string; aiDetectionStatus?: string } | null;
   artist: { id: string; displayName: string; account: Person | null } | null;
   unavailable: string[];
 };
@@ -46,25 +46,48 @@ function PartyCard({ title, person, fallback }: { title: string; person: Person 
   );
 }
 
+const percent = (value: number) => `${Math.round(value * 100)}%`;
+
+/** What the system found about the work an artist disputes, so the admin can judge the claim against the evidence. Plain text only. */
+export function AiCheckCard({ complaint, artwork }: { complaint: ComplaintDetailData["complaint"]; artwork: ComplaintDetailData["artwork"] }) {
+  const score = complaint.aiScore ?? artwork?.aiScore;
+  const model = complaint.aiModel ?? artwork?.aiModel;
+  return (
+    <div className="mt-4 rounded-lg border border-border bg-muted/30 p-4">
+      <p className="eyebrow">What the system found</p>
+      <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+        <Field label="Declared by the artist"><span className="capitalize">{(artwork?.creationMethod ?? "human").replace("_", " ")}</span></Field>
+        <Field label="Detector score">{score !== undefined ? `${percent(score)} likely AI-generated${model ? ` (${model})` : ""}` : "Not scanned"}</Field>
+        <Field label="Marker in the file">{artwork?.aiMetadataHit ? "Yes, the file says it was made by an AI tool" : "None found"}</Field>
+        <Field label="Current label"><span className="capitalize">{(artwork?.aiDetectionStatus ?? "none").replace("_", " ")}</span></Field>
+      </div>
+      <p className="mt-3 text-caption text-muted-foreground">Detectors are unreliable on paintings and on screenshots. The artist&apos;s statement and proof below matter more than the score.</p>
+    </div>
+  );
+}
+
 /** The complaint with everyone and everything it involves, as plain text only (a complaint may contain HTML). */
 export function ComplaintDetailBody({ detail }: { detail: ComplaintDetailData }) {
   const { complaint, reporter, buyer, order, artwork, artist, unavailable } = detail;
   const missing = (name: string) => (unavailable.includes(name) ? "This couldn't be loaded right now." : undefined);
+  const dispute = complaint.kind === "ai_flag_dispute";
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 pr-8">
-        <h2 className="text-h3 font-medium text-foreground">{order ? `Order ${order.id.slice(0, 8)}` : "Reported artwork"}</h2>
+        <h2 className="text-h3 font-medium text-foreground">{order ? `Order ${order.id.slice(0, 8)}` : dispute ? "AI label disputed" : "Reported artwork"}</h2>
         <Badge variant={complaint.status === "open" ? "warning" : complaint.status === "resolved" ? "success" : "destructive"} className="capitalize">{complaint.status}</Badge>
       </div>
       {complaint.createdAt ? <p className="mt-0.5 text-caption text-muted-foreground">Filed {when(complaint.createdAt)}</p> : null}
 
-      <p className="mt-4 whitespace-pre-wrap break-words rounded-md border border-border bg-surface px-4 py-3 text-body-sm text-foreground">{complaint.reason}</p>
+      {dispute ? <p className="mt-4 text-caption font-medium text-muted-foreground">The artist&apos;s statement</p> : null}
+      <p className={`${dispute ? "mt-1" : "mt-4"} whitespace-pre-wrap break-words rounded-md border border-border bg-surface px-4 py-3 text-body-sm text-foreground`}>{complaint.reason}</p>
       {complaint.evidenceUrl ? (
         <p className="mt-2 text-body-sm">
           <a href={complaint.evidenceUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-primary">View the evidence</a>
         </p>
       ) : null}
       {complaint.resolutionNote ? <p className="mt-2 text-caption text-muted-foreground">Resolution note: {complaint.resolutionNote}</p> : null}
+      {dispute ? <AiCheckCard complaint={complaint} artwork={artwork} /> : null}
 
       <div className="mt-5 grid gap-4 sm:grid-cols-2">
         <PartyCard title="Reported by" person={reporter} fallback={missing("people")} />
