@@ -255,7 +255,7 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
             )}
 
             <dl className="mt-6 grid grid-cols-2 gap-y-3 border-y border-border py-5 text-body-sm">
-              <MetaLabel label="Medium" value={artwork.medium} />
+              <MetaLabel label="Artwork type" value={artwork.medium} />
               <MetaLabel label="Dimensions" value={`${artwork.widthCm} × ${artwork.heightCm} cm`} />
               <MetaLabel label="Year" value={artwork.year > 0 ? String(artwork.year) : "Unknown"} />
               <MetaLabel

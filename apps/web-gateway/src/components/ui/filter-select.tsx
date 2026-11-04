@@ -40,8 +40,8 @@ export function FilterSelect<T extends string>({ label, ariaLabel, value, option
             capitalize && "capitalize",
           )}
         >
-          {current?.label}
-          <ChevronDown className="size-4 text-muted-foreground" />
+          <span className="truncate text-left">{current?.label}</span>
+          <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content

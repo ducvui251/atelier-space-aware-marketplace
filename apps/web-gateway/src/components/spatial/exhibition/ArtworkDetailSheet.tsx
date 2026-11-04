@@ -47,7 +47,7 @@ export function ArtworkDetailSheet({ artwork, onClose }: ArtworkDetailSheetProps
                 </dd>
               </div>
               <div className="flex items-center justify-between">
-                <dt className="text-muted-foreground">Medium</dt>
+                <dt className="text-muted-foreground">Artwork type</dt>
                 <dd className="text-foreground">{artwork.medium}</dd>
               </div>
               <div className="flex items-center justify-between">

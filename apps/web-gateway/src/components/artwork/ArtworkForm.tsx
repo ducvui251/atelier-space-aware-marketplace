@@ -1,6 +1,7 @@
 "use client";
 
 import { COLOR_PALETTE, normalizeColors } from "@/lib/artwork-filters";
+import { MAX_DOMINANT_COLORS, canonicalStyles, isTechniqueStyle, mediumFromStyles, orientationFor, styleGroups } from "@/lib/artwork-options";
 import * as React from "react";
 import Image from "next/image";
 import { useForm } from "react-hook-form";
@@ -11,6 +12,8 @@ import type { Artwork } from "@/types";
 import type { CreationMethod } from "@atelier/contracts";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { ChipPicker } from "@/components/ui/chip-picker";
+import { FilterSelect } from "@/components/ui/filter-select";
 import { cn } from "@/lib/utils";
 
 export interface ArtworkFormInput {
@@ -41,7 +44,8 @@ export interface ArtworkFormInput {
 const artworkSchema = z
   .object({
     title: z.string().trim().min(1, "Required"),
-    medium: z.string().trim().min(1, "Required"),
+    // Not asked for: the work's medium text is built from the artwork-type chips (see submit). Only an older artwork brings one in.
+    medium: z.string().trim().optional(),
     widthCm: z.coerce.number().positive("Must be greater than 0"),
     heightCm: z.coerce.number().positive("Must be greater than 0"),
     // AI-generated works are display-only and carry no price; the refine below keeps it required for every other work.
@@ -50,9 +54,8 @@ const artworkSchema = z
     aiTool: z.string().trim().max(100).optional(),
     aiPrompt: z.string().trim().max(4000).optional(),
     currency: z.string().trim().min(1, "Required"),
-    dominantColors: z.string().trim().min(1, "Enter at least one color, separated by commas").refine((value) => normalizeColors(value).unknown.length === 0, `Use colours from this list: ${COLOR_PALETTE.map(([name]) => name).join(", ")}`),
-    style: z.string().trim().min(1, "Enter at least one style, separated by commas"),
-    orientation: z.enum(["portrait", "landscape", "square"]),
+    dominantColors: z.array(z.string()).min(1, "Pick at least one colour").max(MAX_DOMINANT_COLORS, `Pick up to ${MAX_DOMINANT_COLORS} colours`),
+    style: z.array(z.string()),
     editionType: z.enum(["original", "limited-edition"]),
     year: z.coerce.number().int().min(1900).max(new Date().getFullYear() + 1),
     // Accepts both a fresh absolute upload URL and the relative paths
@@ -67,6 +70,7 @@ const artworkSchema = z
     flatRateAmount: z.coerce.number().nonnegative("Can't be negative").optional().or(z.literal("")),
   })
   .superRefine((data, context) => {
+    if (!data.style.some(isTechniqueStyle) && !data.medium) context.addIssue({ code: "custom", path: ["style"], message: "Pick what kind of artwork this is" });
     if (data.creationMethod === "ai_generated") {
       if (!data.aiTool?.trim()) context.addIssue({ code: "custom", path: ["aiTool"], message: "Tell us which AI tool made this image" });
       if (!data.aiPrompt?.trim()) context.addIssue({ code: "custom", path: ["aiPrompt"], message: "Tell us the prompt you used" });
@@ -77,6 +81,9 @@ const artworkSchema = z
       context.addIssue({ code: "custom", path: ["flatRateAmount"], message: "Set a flat shipping amount, or switch to calculated" });
     }
   });
+
+/** Which artwork types a list of styles holds, as one comparable text. */
+const typesOf = (styles: string[]) => canonicalStyles(styles).filter(isTechniqueStyle).sort().join("|");
 
 type ArtworkFormInputValues = z.input<typeof artworkSchema>;
 type ArtworkFormValues = z.output<typeof artworkSchema>;
@@ -119,9 +126,8 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
           heightCm: initial.heightCm,
           price: initial.price,
           currency: initial.currency,
-          dominantColors: initial.dominantColors.join(", "),
-          style: initial.style.join(", "),
-          orientation: initial.orientation,
+          dominantColors: initial.dominantColors,
+          style: canonicalStyles(initial.style),
           editionType: initial.editionType,
           year: initial.year,
           imageUrl: initial.imageUrl,
@@ -137,7 +143,8 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
       : {
           creationMethod: "human",
           currency: "USD",
-          orientation: "portrait",
+          dominantColors: [],
+          style: [],
           editionType: "original",
           year: new Date().getFullYear(),
           shippingMethod: "calculated",
@@ -145,6 +152,13 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
   });
 
   const shippingMethod = watch("shippingMethod");
+  const editionType = watch("editionType");
+  const styles = watch("style") ?? [];
+  const groups = styleGroups(initial?.style ?? []);
+  // The two style pickers share one list; each only changes its own group's styles.
+  const setGroup = (group: string[]) => (picked: string[]) => setValue("style", [...styles.filter((style) => !group.includes(style)), ...picked], { shouldValidate: true });
+  const shape = orientationFor(Number(watch("widthCm")), Number(watch("heightCm")));
+  const sizeKnown = Number(watch("widthCm")) > 0 && Number(watch("heightCm")) > 0;
   const creationMethod = watch("creationMethod");
   const isAiGenerated = creationMethod === "ai_generated";
   // Signed result of the last upload's AI checks; the server, not this form, decides what it means.
@@ -169,7 +183,7 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
       setValue("imageUrl", data.url, { shouldValidate: true });
       detectionToken.current = typeof data.detectionToken === "string" ? data.detectionToken : undefined;
       setAiCheck({ score: typeof data.aiScore === "number" ? data.aiScore : undefined, metadataHit: data.aiMetadataHit === true });
-      if (Array.isArray(data.dominantColors) && data.dominantColors.length) setValue("dominantColors", data.dominantColors.join(", "), { shouldValidate: true });
+      if (Array.isArray(data.dominantColors) && data.dominantColors.length) setValue("dominantColors", normalizeColors(data.dominantColors.join(", ")).colors.slice(0, MAX_DOMINANT_COLORS), { shouldValidate: true });
     } catch {
       setUploadError("Image upload failed");
     } finally {
@@ -183,15 +197,16 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
     const aiOnly = values.creationMethod === "ai_generated";
     const input: ArtworkFormInput = {
       title: values.title,
-      medium: values.medium,
+      // Built from the artwork-type chips; an older artwork whose types were left alone keeps the text it already had.
+      medium: initial && typesOf(values.style) === typesOf(initial.style) ? initial.medium : mediumFromStyles(values.style) || initial?.medium || "",
       widthCm: values.widthCm,
       heightCm: values.heightCm,
       // An AI-generated work is display-only: no price, edition or shipping.
       price: aiOnly ? 0 : Number(values.price),
       currency: values.currency,
-      dominantColors: normalizeColors(values.dominantColors).colors,
-      style: values.style.split(",").map((s) => s.trim()).filter(Boolean),
-      orientation: values.orientation,
+      dominantColors: values.dominantColors,
+      style: values.style,
+      orientation: orientationFor(values.widthCm, values.heightCm),
       editionType: aiOnly ? "original" : values.editionType,
       year: values.year,
       imageUrl: values.imageUrl,
@@ -247,14 +262,16 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
       <fieldset disabled={readOnly} className="contents">
       <div className="flex max-w-2xl flex-col gap-4">
       <Field label="How was this made? *" error={errors.creationMethod?.message}>
-        <select
-          {...register("creationMethod")}
-          className="focus-ring h-11 w-full rounded-md border border-border bg-surface px-4 text-body text-foreground"
-        >
-          <option value="human">I made it myself (painted, drawn, photographed)</option>
-          <option value="ai_assisted">Made with AI assistance (I edited or painted over it)</option>
-          <option value="ai_generated">Generated by AI (ChatGPT, Gemini, Midjourney…)</option>
-        </select>
+        <FilterSelect
+          ariaLabel="How was this made"
+          value={creationMethod}
+          onChange={(next) => setValue("creationMethod", next, { shouldValidate: true })}
+          options={[
+            { value: "human", label: "I made it myself (painted, drawn, photographed)" },
+            { value: "ai_assisted", label: "Made with AI assistance (I edited or painted over it)" },
+            { value: "ai_generated", label: "Generated by AI (ChatGPT, Gemini, Midjourney…)" },
+          ]}
+        />
       </Field>
       {isAiGenerated ? (
         <>
@@ -277,12 +294,11 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
         </>
       ) : null}
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Title *" error={errors.title?.message}>
-          <Input {...register("title")} className={cn(errors.title && "border-destructive")} />
-        </Field>
-        <Field label="Medium *" error={errors.medium?.message}>
-          <Input {...register("medium")} className={cn(errors.medium && "border-destructive")} />
-        </Field>
+        <div className="sm:col-span-2">
+          <Field label="Title *" error={errors.title?.message}>
+            <Input {...register("title")} className={cn(errors.title && "border-destructive")} />
+          </Field>
+        </div>
         <Field label="Width (cm) *" error={errors.widthCm?.message}>
           <Input type="number" step="0.01" {...register("widthCm")} className={cn(errors.widthCm && "border-destructive")} />
         </Field>
@@ -291,53 +307,62 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
         </Field>
         {isAiGenerated ? null : (
           <>
-            <Field label="Price *" error={errors.price?.message}>
+            <Field label="Price (USD) *" error={errors.price?.message}>
               <Input type="number" step="0.01" {...register("price")} className={cn(errors.price && "border-destructive")} />
-            </Field>
-            <Field label="Currency *" error={errors.currency?.message}>
-              <Input {...register("currency")} className={cn(errors.currency && "border-destructive")} />
             </Field>
           </>
         )}
         <Field label="Year *" error={errors.year?.message}>
           <Input type="number" step="1" {...register("year")} className={cn(errors.year && "border-destructive")} />
         </Field>
-        <Field label="Orientation *" error={errors.orientation?.message}>
-          <select
-            {...register("orientation")}
-            className="focus-ring h-11 w-full rounded-md border border-border bg-surface px-4 text-body text-foreground"
-          >
-            <option value="portrait">Portrait</option>
-            <option value="landscape">Landscape</option>
-            <option value="square">Square</option>
-          </select>
-        </Field>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-label text-foreground">Shape</span>
+          <p className="flex h-11 items-center text-body text-muted-foreground">
+            {sizeKnown ? <span className="capitalize">{shape}</span> : "Set by width and height"}
+          </p>
+        </div>
         {isAiGenerated ? null : (
           <Field label="Edition *" error={errors.editionType?.message}>
-            <select
-              {...register("editionType")}
-              className="focus-ring h-11 w-full rounded-md border border-border bg-surface px-4 text-body text-foreground"
-            >
-              <option value="original">Original</option>
-              <option value="limited-edition">Limited edition</option>
-            </select>
+            <FilterSelect
+              ariaLabel="Edition"
+              value={editionType}
+              onChange={(next) => setValue("editionType", next, { shouldValidate: true })}
+              options={[
+                { value: "original", label: "Original" },
+                { value: "limited-edition", label: "Limited edition" },
+              ]}
+            />
           </Field>
         )}
       </div>
 
-      <Field label="Dominant colors * (found from your image, comma-separated)" error={errors.dominantColors?.message}>
-        <Input
-          {...register("dominantColors")}
-          placeholder="Brown, Beige"
-          className={cn(errors.dominantColors && "border-destructive")}
+      <Field label={`Dominant colors * (found from your image; up to ${MAX_DOMINANT_COLORS})`} error={errors.dominantColors?.message}>
+        <ChipPicker
+          label="Dominant colors"
+          options={COLOR_PALETTE.map(([name, hex]) => ({ value: name, swatch: hex }))}
+          value={watch("dominantColors") ?? []}
+          onChange={(next) => setValue("dominantColors", next, { shouldValidate: true })}
+          max={MAX_DOMINANT_COLORS}
+          invalid={Boolean(errors.dominantColors)}
         />
       </Field>
 
-      <Field label="Style * (comma-separated)" error={errors.style?.message}>
-        <Input
-          {...register("style")}
-          placeholder="Abstract, Organic"
-          className={cn(errors.style && "border-destructive")}
+      <Field label="Artwork type * (pick all that apply)" error={errors.style?.message}>
+        <ChipPicker
+          label="Artwork type"
+          options={groups.technique.map((value) => ({ value }))}
+          value={styles.filter((style) => groups.technique.includes(style))}
+          onChange={setGroup(groups.technique)}
+          invalid={Boolean(errors.style)}
+        />
+      </Field>
+
+      <Field label="Subject (optional)">
+        <ChipPicker
+          label="Subject"
+          options={groups.subject.map((value) => ({ value }))}
+          value={styles.filter((style) => groups.subject.includes(style))}
+          onChange={setGroup(groups.subject)}
         />
       </Field>
 
@@ -349,13 +374,15 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
               <Input type="number" step="0.01" {...register("packageWeightGrams")} placeholder="e.g. 1500" />
             </Field>
             <Field label="Shipping method *" error={errors.shippingMethod?.message}>
-              <select
-                {...register("shippingMethod")}
-                className="focus-ring h-11 w-full rounded-md border border-border bg-surface px-4 text-body text-foreground"
-              >
-                <option value="calculated">Calculated (based on weight &amp; destination)</option>
-                <option value="flat_rate">Flat rate (you set the amount)</option>
-              </select>
+              <FilterSelect
+                ariaLabel="Shipping method"
+                value={shippingMethod}
+                onChange={(next) => setValue("shippingMethod", next, { shouldValidate: true })}
+                options={[
+                  { value: "calculated", label: "Calculated (weight & destination)" },
+                  { value: "flat_rate", label: "Flat rate (you set the amount)" },
+                ]}
+              />
             </Field>
             {shippingMethod === "flat_rate" ? (
               <Field label="Flat shipping amount *" error={errors.flatRateAmount?.message}>
@@ -407,6 +434,7 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
           />
         </label>
         <input type="hidden" {...register("imageUrl")} />
+        <input type="hidden" {...register("currency")} />
         {!readOnly && creationMethod !== "ai_generated" && aiCheck ? <ArtworkAiCheckResult result={aiCheck} /> : null}
         {errors.imageUrl?.message ?? uploadError ? (
           <p role="alert" className="text-caption text-destructive">
