@@ -17,6 +17,7 @@ import { FitzPaintingModeContext } from "../spatial/fitz-painting-mode";
 import { useLiveExhibition } from "../exhibitions/use-live-exhibition";
 import { ExhibitionEditorViewport } from "./ExhibitionEditorViewport";
 import { contributionCameraPose } from "./contribution-camera";
+import { exhibitionArtworksUrl } from "@/lib/exhibition-artworks";
 import { createSceneFromExhibition, type EditorCameraPose } from "./editor-state";
 
 type Draft = { slotId: string; wallPlacement?: ContributionWallPlacement; positionX: number; positionY: number; positionZ: number; rotationY: number; scale: number };
@@ -27,7 +28,7 @@ export function ArtistContributionEditor({ exhibition }: { exhibition: Exhibitio
   const errorBaseline = useRef(useProgress.getState().errors.length);
   const loadingGallery = useProgress(state => state.active);
   const { currentUser } = useAuth();
-  const ownArtworks = useApiResource<{ items: Artwork[] }>("/api/exhibitions/artworks");
+  const ownArtworks = useApiResource<{ items: Artwork[] }>(exhibitionArtworksUrl(exhibition.contentKind));
   const { snapshot, connection, synchronized } = useLiveExhibition(exhibition.id, true, { status: exhibition.status, placements: [], placedArtworks: [] });
   const scene = useMemo(() => exhibition.scene ?? createSceneFromExhibition(exhibition), [exhibition]);
   const startingPose = useMemo(() => contributionCameraPose(scene, exhibition.roomTemplateId), [scene, exhibition.roomTemplateId]);
@@ -40,7 +41,7 @@ export function ArtistContributionEditor({ exhibition }: { exhibition: Exhibitio
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
-  const eligible = (ownArtworks.data?.items ?? []).filter(artwork => artwork.artistId === currentUser?.artistId && artwork.verificationStatus === "verified" && (!exhibition.themeStyle?.trim() || artwork.style.some(style => normalize(style) === normalize(exhibition.themeStyle ?? ""))));
+  const eligible = (ownArtworks.data?.items ?? []).filter(artwork => artwork.artistId === currentUser?.artistId && artwork.verificationStatus === "verified" && (exhibition.contentKind === "ai" || !exhibition.themeStyle?.trim() || artwork.style.some(style => normalize(style) === normalize(exhibition.themeStyle ?? ""))));
   const artwork = eligible.find(artwork => artwork.id === artworkId);
   const placedArtworkIds = new Set(snapshot.placements.filter(placement => placement.contributorId === currentUser?.artistId).map(placement => placement.artworkId));
   const editable = snapshot.status === "artists" && connection === "live";

@@ -4,6 +4,8 @@ import * as React from "react";
 import Link from "next/link";
 import { AlertCircle, ImageOff, Lock } from "lucide-react";
 import { RejectedPanel } from "@/components/artist/RejectedPanel";
+import { AiLabelPanel } from "@/components/artist/AiLabelPanel";
+import { isAiLabelled } from "@atelier/contracts";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Grid } from "@/components/layout/Grid";
 import { RequireRole } from "@/components/auth/RequireRole";
@@ -33,7 +35,9 @@ function verificationLabel(status: VerificationStatus) {
   return "Pending review";
 }
 
-function ArtworkListingCard({ artwork }: { artwork: Artwork }) {
+function ArtworkListingCard({ artwork, onChanged }: { artwork: Artwork; onChanged: () => void }) {
+  // An AI-labelled work is for viewing only: no price, and the artist is told why.
+  const forViewing = isAiLabelled(artwork);
   return (
     <div className="flex flex-col overflow-hidden rounded-lg border border-border bg-surface">
       <div className={`relative w-full overflow-hidden bg-muted ${artworkAspect(artwork.orientation)}`}>
@@ -52,13 +56,15 @@ function ArtworkListingCard({ artwork }: { artwork: Artwork }) {
             {verificationLabel(artwork.verificationStatus)}
           </Badge>
         </div>
-        <p className="text-body-sm text-foreground">{formatPrice(artwork.price, artwork.currency)}</p>
+        {forViewing ? <p className="text-body-sm text-foreground">For viewing only</p> : <p className="text-body-sm text-foreground">{formatPrice(artwork.price, artwork.currency)}</p>}
         {artwork.widthCm && artwork.heightCm ? (
           <p className="text-caption text-subdued">
             {artwork.widthCm} × {artwork.heightCm} cm
           </p>
         ) : null}
-        <p className="text-caption capitalize text-muted-foreground">{artwork.availability}</p>
+        {forViewing ? null : <p className="text-caption capitalize text-muted-foreground">{artwork.availability}</p>}
+
+        <AiLabelPanel artwork={artwork} onChanged={onChanged} />
 
         {artwork.verificationStatus === "rejected" && artwork.verificationNote ? (
           <div className="mt-1 flex items-start gap-2 rounded-md border border-destructive bg-destructive-soft px-3 py-2 text-caption text-destructive-foreground">
@@ -249,7 +255,7 @@ function ArtistDashboard() {
         <div className="mt-10 flex flex-col gap-8">
           <Grid columns={3}>
             {listings.map((artwork) => (
-              <ArtworkListingCard key={artwork.id} artwork={artwork} />
+              <ArtworkListingCard key={artwork.id} artwork={artwork} onChanged={refresh} />
             ))}
           </Grid>
           <p className="text-center text-caption text-muted-foreground">

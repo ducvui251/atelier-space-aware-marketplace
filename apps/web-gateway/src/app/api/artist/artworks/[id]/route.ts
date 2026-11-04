@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 import { findArtwork, updateArtwork } from "@/lib/gateway/clients/artwork.client";
 import { getAuthUser, requireRole } from "@/lib/server/auth";
 import { json, errorResponse } from "@/lib/server/respond";
+import { ServiceClientError } from "@/lib/gateway/http-client";
+import { applyAiIntake } from "@/lib/server/ai-intake";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const user = await getAuthUser(request);
@@ -26,6 +28,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (existing.artistId !== user!.artistId) return errorResponse("Forbidden", 403);
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") return errorResponse("A JSON body is required", 400);
-  try { return json(await updateArtwork(id, body as Record<string, unknown>, user!)); }
-  catch { return errorResponse("Artwork could not be updated", 409); }
+  const input = await applyAiIntake(body as Record<string, unknown>, { trustedImageUrl: existing.imageUrl, existingMethod: existing.creationMethod, existingPrompt: existing.aiPrompt });
+  try { return json(await updateArtwork(id, input, user!)); }
+  catch (error) {
+    // The service's own message ("Tell us the prompt you used") is meant for the artist.
+    if (error instanceof ServiceClientError && error.status === 400) return errorResponse(error.message, 400);
+    return errorResponse("Artwork could not be updated", 409);
+  }
 }

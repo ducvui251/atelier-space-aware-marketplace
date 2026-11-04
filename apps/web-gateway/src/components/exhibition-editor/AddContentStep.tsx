@@ -8,6 +8,7 @@ import { IMAGE_UPLOAD_ALLOWED_MIME_TYPES, type Artwork, type ExhibitionPlacement
 import type { ThreeEvent } from "@react-three/fiber";
 import { apiFetch, ApiError } from "@/lib/client/api";
 import { useApiResource } from "@/lib/client/hooks";
+import { exhibitionArtworksUrl } from "@/lib/exhibition-artworks";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -230,9 +231,12 @@ export function AddContentStep({
   imagePlacements,
   onImagePlacementsChange,
   onSaveScene,
+  contentKind,
 }: {
   previewMode?: boolean;
   workflowNavigation: ReactNode;
+  /** "ai" offers only AI works; anything else offers none of them. */
+  contentKind?: "regular" | "ai";
   exhibitionId: string;
   cameraPoseRef?: { current: EditorCameraPose | null };
   roomTemplateId: string;
@@ -248,16 +252,14 @@ export function AddContentStep({
 }) {
   const hasWalls = walls.length > 0;
   const [search, setSearch] = useState("");
-  const artworksPath = search.trim()
-    ? `/api/exhibitions/artworks?q=${encodeURIComponent(search.trim())}`
-    : "/api/exhibitions/artworks";
+  const artworksPath = exhibitionArtworksUrl(contentKind, search.trim() ? { q: search.trim() } : {});
   // Two separate fetches on purpose: `artworksResource` is the search-filtered
   // browse list in the sidebar, while `allArtworksResource` (never filtered)
   // resolves title/image/dimensions for whatever is already placed — so
   // typing in the search box can't make already-placed frames vanish from
   // the 3D preview just because they don't match the current query.
   const artworksResource = useApiResource<{ items: Artwork[]; total: number }>(artworksPath);
-  const allArtworksResource = useApiResource<{ items: Artwork[]; total: number }>("/api/exhibitions/artworks");
+  const allArtworksResource = useApiResource<{ items: Artwork[]; total: number }>(exhibitionArtworksUrl(contentKind));
   const placementsResource = useApiResource<{ items: ExhibitionPlacement[]; total: number }>(
     hasWalls ? `/api/exhibitions/${exhibitionId}/placements` : null,
   );

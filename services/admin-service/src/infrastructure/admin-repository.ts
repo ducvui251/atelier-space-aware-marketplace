@@ -3,7 +3,10 @@ import { query, type PoolClient } from "@atelier/persistence";
 import { requestInternalService } from "@atelier/config/service-client";
 import { rankTopSellers, splitTrend } from "../domain/dashboard-stats.ts";
 
-type ComplaintRow = { id: string; order_id: string | null; artwork_id: string | null; reporter_id: string; reason: string; status: Complaint["status"]; resolution_note: string | null };
+type ComplaintRow = { id: string; order_id: string | null; artwork_id: string | null; reporter_id: string; reason: string; status: Complaint["status"]; resolution_note: string | null; kind: Complaint["kind"] | null; ai_score: string | null; ai_model: string | null };
+
+/** Columns every complaint read returns, so a dispute's detector score and kind travel with it. */
+const COMPLAINT_COLUMNS = `id::text, order_id::text, artwork_id::text, reporter_id::text, reason, status, resolution_note, kind, ai_score::text, ai_model`;
 
 function mapComplaint(row: ComplaintRow): Complaint {
   return {
@@ -14,6 +17,10 @@ function mapComplaint(row: ComplaintRow): Complaint {
     ...(row.order_id ? { orderId: row.order_id } : {}),
     ...(row.artwork_id ? { artworkId: row.artwork_id } : {}),
     ...(row.resolution_note ? { resolutionNote: row.resolution_note } : {}),
+    // "report" is the default, so only a dispute carries the extra fields.
+    ...(row.kind && row.kind !== "report" ? { kind: row.kind } : {}),
+    ...(row.ai_score !== null && row.ai_score !== undefined ? { aiScore: Number(row.ai_score) } : {}),
+    ...(row.ai_model ? { aiModel: row.ai_model } : {}),
   };
 }
 
@@ -62,8 +69,8 @@ export async function markAllNotificationsRead(): Promise<void> {
  */
 export async function listComplaints(): Promise<Complaint[]> {
   const rows = await query<ComplaintRow>(
-    `select id::text, order_id::text, artwork_id::text, reporter_id::text, reason, status, resolution_note
-     from admin.complaints order by (status = 'open') desc, created_at desc`,
+    `select ${COMPLAINT_COLUMNS}
+     from admin.complaints order by (status = 'open') desc, (kind = 'ai_flag_dispute' and status = 'open') desc, created_at desc`,
   );
   return rows.map(mapComplaint);
 }
@@ -72,7 +79,7 @@ export async function listComplaints(): Promise<Complaint[]> {
 export async function findComplaint(id: string): Promise<(Complaint & { createdAt: string; evidenceUrl?: string }) | null> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
   const rows = await query<ComplaintRow & { created_at: string; evidence_url: string | null }>(
-    `select id::text, order_id::text, artwork_id::text, reporter_id::text, reason, status, resolution_note, created_at::text, evidence_url
+    `select ${COMPLAINT_COLUMNS}, created_at::text, evidence_url
      from admin.complaints where id = $1::uuid`,
     [id],
   );
@@ -82,19 +89,20 @@ export async function findComplaint(id: string): Promise<(Complaint & { createdA
 
 export async function listComplaintsByReporter(reporterAuthId: string): Promise<Complaint[]> {
   const rows = await query<ComplaintRow>(
-    `select id::text, order_id::text, artwork_id::text, reporter_id::text, reason, status, resolution_note
+    `select ${COMPLAINT_COLUMNS}
      from admin.complaints where reporter_id = $1::uuid order by created_at desc`,
     [reporterAuthId],
   );
   return rows.map(mapComplaint);
 }
 
-export async function createComplaint(input: { authUserId: string; orderId?: string; artworkId?: string; reason: string; evidenceUrl?: string }): Promise<Complaint> {
+export async function createComplaint(input: { authUserId: string; orderId?: string; artworkId?: string; reason: string; evidenceUrl?: string; kind?: "report" | "ai_flag_dispute"; aiScore?: number; aiModel?: string }): Promise<Complaint> {
+  const kind = input.kind ?? "report";
   const rows = await query<ComplaintRow>(
-    `insert into admin.complaints (order_id, artwork_id, reporter_id, reason, evidence_url)
-     values ($2::uuid, $3::uuid, $1::uuid, $4, $5)
-     returning id::text, order_id::text, artwork_id::text, reporter_id::text, reason, status, resolution_note`,
-    [input.authUserId, input.orderId ?? null, input.artworkId ?? null, input.reason, input.evidenceUrl ?? null],
+    `insert into admin.complaints (order_id, artwork_id, reporter_id, reason, evidence_url, kind, ai_score, ai_model)
+     values ($2::uuid, $3::uuid, $1::uuid, $4, $5, $6, $7, $8)
+     returning ${COMPLAINT_COLUMNS}`,
+    [input.authUserId, input.orderId ?? null, input.artworkId ?? null, input.reason, input.evidenceUrl ?? null, kind, input.aiScore ?? null, input.aiModel ?? null],
   );
   // No event round-trip needed here — Admin already owns this row (same
   // request, same schema), unlike ArtworkPublished/ArtworkResubmitted which
@@ -102,7 +110,7 @@ export async function createComplaint(input: { authUserId: string; orderId?: str
   const reasonPreview = input.reason.length > 80 ? `${input.reason.slice(0, 80)}…` : input.reason;
   await insertNotification({
     type: "ComplaintOpened",
-    title: input.artworkId && !input.orderId ? "Item reported" : "New complaint",
+    title: kind === "ai_flag_dispute" ? "AI label disputed" : input.artworkId && !input.orderId ? "Item reported" : "New complaint",
     body: reasonPreview,
     link: "/admin/complaints",
   });
@@ -112,7 +120,7 @@ export async function createComplaint(input: { authUserId: string; orderId?: str
 export async function resolveComplaint(id: string, status: "resolved" | "rejected", note: string | undefined): Promise<Complaint | null> {
   const rows = await query<ComplaintRow>(
     `update admin.complaints set status = $2, resolution_note = $3, updated_at = now() where id::text = $1
-     returning id::text, order_id::text, reporter_id::text, reason, status, resolution_note`, [id, status, note ?? null],
+     returning ${COMPLAINT_COLUMNS}`, [id, status, note ?? null],
   );
   return rows[0] ? mapComplaint(rows[0]) : null;
 }

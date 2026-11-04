@@ -1,5 +1,5 @@
-import { getGroupExhibitionSlots, privateGroupRoomCapError, ExhibitionSceneDocumentSchema, gallerySlotTransform, getGalleryArtworkSlot, GALLERY_ARTWORK_SLOTS } from "@atelier/contracts";
-import type { Exhibition, ExhibitionCreatorType, ExhibitionPlacement, ExhibitionSceneDocument, SceneWall } from "@atelier/contracts";
+import { artworkFitsExhibitionKind, getGroupExhibitionSlots, privateGroupRoomCapError, ExhibitionSceneDocumentSchema, gallerySlotTransform, getGalleryArtworkSlot, GALLERY_ARTWORK_SLOTS } from "@atelier/contracts";
+import type { Artwork, Exhibition, ExhibitionCreatorType, ExhibitionPlacement, ExhibitionSceneDocument, SceneWall } from "@atelier/contracts";
 import { query, transaction } from "@atelier/persistence";
 import { requestInternalService } from "@atelier/config/service-client";
 
@@ -11,6 +11,8 @@ export interface Actor {
 type ExhibitionRow = {
   id: string;
   exhibition_type: 'individual' | 'public' | 'private';
+  content_kind: 'regular' | 'ai';
+  fill_mode: 'manual' | 'open_call' | 'auto';
   theme_style: string | null;
   music_track_id: string | null;
   total_slots: number;
@@ -56,7 +58,7 @@ type PlacementRow = {
 // Every exhibition query aliases the table as `e` so these two correlated
 // subqueries (read-model enrichment, not stored columns) resolve the same
 // way in SELECT, INSERT ... RETURNING, and UPDATE ... RETURNING.
-const EXHIBITION_COLUMNS = `e.exhibition_type, e.theme_style, e.music_track_id::text, e.total_slots, e.first_published_at::text, e.id::text, e.title, e.slug, e.description, e.creator_type, e.creator_id::text, e.room_template_id, e.room_width::text, e.room_depth::text, e.wall_color, e.wall_segments::text, e.scene_document::text, e.status, e.featured, e.created_at::text, e.updated_at::text,
+const EXHIBITION_COLUMNS = `e.exhibition_type, e.content_kind, e.fill_mode, e.theme_style, e.music_track_id::text, e.total_slots, e.first_published_at::text, e.id::text, e.title, e.slug, e.description, e.creator_type, e.creator_id::text, e.room_template_id, e.room_width::text, e.room_depth::text, e.wall_color, e.wall_segments::text, e.scene_document::text, e.status, e.featured, e.created_at::text, e.updated_at::text,
   (select count(*) from room_preview.exhibition_placements p where p.exhibition_id = e.id)::int as artwork_count,
   (select p.artwork_id::text from room_preview.exhibition_placements p where p.exhibition_id = e.id order by p.placement_order nulls last, p.created_at limit 1) as preview_artwork_id`;
 const PLACEMENT_COLUMNS = `contributor_id::text, id::text, exhibition_id::text, artwork_id::text, position_x::text, position_y::text, position_z::text, rotation_x::text, rotation_y::text, rotation_z::text, scale::text, wall_id, frame_style, placement_order, created_at::text, updated_at::text`;
@@ -87,6 +89,8 @@ function mapExhibition(row: ExhibitionRow): Exhibition {
   return {
     id: row.id,
     type: row.exhibition_type ?? 'individual',
+    contentKind: row.content_kind ?? 'regular',
+    fillMode: row.fill_mode ?? 'manual',
     themeStyle: row.theme_style ?? undefined,
     ...(row.music_track_id ? { musicTrackId: row.music_track_id } : {}),
     totalSlots: row.total_slots ?? 0,
@@ -221,6 +225,8 @@ export class RoomLimitError extends Error {}
 /** Returns null when the slug is already taken; throws RoomLimitError when the host has too many open private rooms. */
 export async function createExhibition(input: {
   type?: 'individual' | 'public' | 'private';
+  contentKind?: 'regular' | 'ai';
+  fillMode?: 'manual' | 'open_call' | 'auto';
   themeStyle?: string;
   totalSlots?: number;
   creatorType: ExhibitionCreatorType;
@@ -235,7 +241,7 @@ export async function createExhibition(input: {
   wallSegments?: SceneWall[];
   scene?: ExhibitionSceneDocument;
   featured?: boolean;
-}): Promise<Exhibition | null> {
+}, existingClient?: Parameters<typeof query>[2]): Promise<Exhibition | null> {
   const insert = async (client?: Parameters<typeof query>[2]) => {
   const existing = await query<{ id: string }>(`select id::text from room_preview.exhibitions where slug = $1`, [input.slug], client);
   if (existing[0]) return null;
@@ -247,8 +253,8 @@ export async function createExhibition(input: {
   }
 
   const rows = await query<ExhibitionRow>(
-    `insert into room_preview.exhibitions as e (title, slug, description, creator_type, creator_id, room_template_id, room_width, room_depth, wall_color, wall_segments, scene_document, featured, exhibition_type, theme_style, total_slots)
-     values ($1, $2, $3, $4, $5::uuid, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+    `insert into room_preview.exhibitions as e (title, slug, description, creator_type, creator_id, room_template_id, room_width, room_depth, wall_color, wall_segments, scene_document, featured, exhibition_type, theme_style, total_slots, content_kind, fill_mode)
+     values ($1, $2, $3, $4, $5::uuid, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
      returning ${EXHIBITION_COLUMNS}`,
     [
       input.title,
@@ -266,12 +272,15 @@ export async function createExhibition(input: {
       input.type ?? 'individual',
       input.themeStyle ?? null,
       input.totalSlots ?? 0,
+      input.contentKind ?? 'regular',
+      input.fillMode ?? 'manual',
     ],
     client,
   );
   return mapExhibition(rows[0]);
   };
-  return input.type === "private" ? transaction(insert) : insert();
+  // `existingClient` lets a caller that already holds a transaction (the AI-exhibition sync) create the room inside it.
+  return input.type === "private" ? transaction(insert, existingClient) : insert(existingClient);
 }
 
 /** Returns null when the slug is already taken by a different exhibition. */
@@ -384,13 +393,15 @@ export async function listExhibitionPlacements(exhibitionId: string): Promise<Ex
  * public 3D exhibition. This applies to admins too: verification review is
  * a separate gate from ownership, not something the admin role bypasses.
  */
-export async function canUseArtwork(artworkId: string, actor: Actor, correlationId: string): Promise<boolean> {
-  const artwork = await requestInternalService<{ artistId: string; verificationStatus: string }>(
+export async function canUseArtwork(artworkId: string, actor: Actor, correlationId: string, contentKind: "regular" | "ai" = "regular"): Promise<boolean> {
+  const artwork = await requestInternalService<Pick<Artwork, "artistId" | "verificationStatus" | "creationMethod" | "aiMetadataHit" | "aiDetectionStatus">>(
     "artist-artwork",
     `/v1/artist-artwork/artworks/${encodeURIComponent(artworkId)}`,
     { correlationId },
   ).catch(() => null);
   if (!artwork || artwork.verificationStatus !== "verified") return false;
+  // AI works hang only in AI exhibitions and every other work only in the rest (a work held for a prompt mismatch hangs nowhere).
+  if (!artworkFitsExhibitionKind(artwork, contentKind)) return false;
   return actor.role === "admin" || artwork.artistId === actor.id;
 }
 

@@ -60,6 +60,7 @@ PROJECT_PROMPT.md
 *.pdf
 *.docx
 *.txt
+!services/ai-classification-service/requirements.txt
 /*.pptx
 
 # imported artwork dataset images (large binary blob, not source code)
@@ -73,6 +74,7 @@ __pycache__/
 
 # Output of scripts/apply-artwork-colors.sh
 /colors-*/
+/ai-detection-*/
 
 # Where scripts/pull-vps-data.sh connects (host and key path); never commit
 /.vps.env

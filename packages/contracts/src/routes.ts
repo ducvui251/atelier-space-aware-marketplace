@@ -43,6 +43,9 @@ import {
   ArtworkArtistVerificationRequestSchema,
   ArtworkViewRequestSchema,
   RecordArtworkViewResponseSchema,
+  AiGallerySettingsRequestSchema,
+  AiGallerySyncRequestSchema,
+  ArtworkAiStatusRequestSchema,
   ArtworkAvailabilityRequestSchema,
   ArtworkCreateRequestSchema,
   FitzArtworkImportRequestSchema,
@@ -131,6 +134,8 @@ export const ROUTES: RouteDefinition[] = [
   { method: "GET", path: "/v1/artist-artwork/pricing", service: "artist-artwork", summary: "Storewide sale settings, status (live/scheduled/off) and the last 5 changes", auth: "internal", successStatus: 200, errorStatuses: [401] },
   { method: "GET", path: "/v1/artist-artwork/pricing/active", service: "artist-artwork", summary: "The sale if one is live right now, otherwise null (read by catalog-discovery)", auth: "internal", successStatus: 200, errorStatuses: [401] },
   { method: "GET", path: "/v1/artist-artwork/artist/artworks", service: "artist-artwork", summary: "List one artist's artworks", auth: "internal", requestSchema: ArtistArtworkListQuerySchema, requestLocation: "query", successStatus: 200, errorStatuses: [400, 401] },
+  { method: "GET", path: "/v1/artist-artwork/artworks/ai-labelled", service: "artist-artwork", summary: "Verified works on the AI side that AI exhibitions may hang (oldest first); autoGallery=1 drops artists who opted out; scope=all returns every AI-labelled work", auth: "internal", successStatus: 200, errorStatuses: [401] },
+  { method: "POST", path: "/v1/artist-artwork/artworks/{id}/ai-status", service: "artist-artwork", summary: "An artist's dispute of an AI label, or an admin's decision on it; 409 when the work is not in a state that allows it", auth: "internal", requestSchema: ArtworkAiStatusRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401, 404, 409] },
   { method: "GET", path: "/v1/artist-artwork/artworks/{id}", service: "artist-artwork", summary: "Get canonical artwork detail", auth: "internal", successStatus: 200, errorStatuses: [401, 404] },
   { method: "GET", path: "/v1/artist-artwork/artist/artwork-ids", service: "artist-artwork", summary: "Just the ids of an artist's artworks (no artwork objects), for aggregations in other services", auth: "internal", requestSchema: ArtistIdQuerySchema, requestLocation: "query", successStatus: 200, errorStatuses: [400, 401] },
   { method: "GET", path: "/v1/artist-artwork/artists/artwork-counts", service: "artist-artwork", summary: "Artwork count per artist for a batch of artist ids (admin)", auth: "internal", requestSchema: AccountUserIdsQuerySchema, requestLocation: "query", successStatus: 200, errorStatuses: [400, 401] },
@@ -207,6 +212,9 @@ export const ROUTES: RouteDefinition[] = [
   { method: "POST", path: "/v1/verification/artists/{id}/review", service: "verification", summary: "Record a verification decision for an artist", auth: "internal", requestSchema: ArtistVerificationReviewRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401, 404] },
 
   // room-preview
+  { method: "GET", path: "/v1/room-preview/ai-gallery/settings", service: "room-preview", summary: "The admin's switches for automatically filled AI galleries, with the template choices", auth: "internal", successStatus: 200, errorStatuses: [401] },
+  { method: "PATCH", path: "/v1/room-preview/ai-gallery/settings", service: "room-preview", summary: "Turn automatic AI-gallery creation on or off and choose its room template", auth: "internal", requestSchema: AiGallerySettingsRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401] },
+  { method: "POST", path: "/v1/room-preview/ai-gallery/sync", service: "room-preview", summary: "Re-sync AI exhibitions with the AI labels now; createNow also opens a room for a partial batch", auth: "internal", requestSchema: AiGallerySyncRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401, 503] },
   { method: "GET", path: "/v1/room-preview/rooms", service: "room-preview", summary: "List static presets, or the buyer's saved rooms if buyerId is given", auth: "internal", successStatus: 200, errorStatuses: [401] },
   { method: "POST", path: "/v1/room-preview/rooms", service: "room-preview", summary: "Persist a buyer-owned room", auth: "internal", requestSchema: CreateBuyerRoomRequestSchema, requestLocation: "body", successStatus: 201, errorStatuses: [400, 401] },
   { method: "GET", path: "/v1/room-preview/rooms/{id}/placements", service: "room-preview", summary: "List placements in a room", auth: "internal", successStatus: 200, errorStatuses: [401] },

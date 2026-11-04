@@ -199,3 +199,36 @@ test('private room: filling the last frame tells the host', async () => {
   assert.equal(f.state().events.at(-1).type, 'ExhibitionFilled');
   assert.equal(f.state().events.at(-1).data.hostId, 'host');
 });
+
+test('an AI exhibition takes only AI-labelled works, whatever their style, and a regular one takes none', async () => {
+  const f = fixture();
+  Object.assign(f.artworks.a, { style: ['Photography'], creationMethod: 'ai_generated', aiDetectionStatus: 'clean' });
+  // regular room (themed "Oil Painting"): the AI work is refused even though only the style would have blocked it
+  await assert.rejects(f.mutate(f.place()), { status: 400, message: /only hang in AI exhibitions/ });
+  f.exhibition.content_kind = 'ai';
+  f.exhibition.theme_style = 'AI-generated';
+  const row = await f.mutate(f.place());
+  assert.equal(row.artwork_id, 'a');
+  // a human work does not fit an AI room
+  Object.assign(f.artworks.b, { style: ['AI-generated'], creationMethod: 'human', aiDetectionStatus: 'clean' });
+  await assert.rejects(f.mutate(f.place(1, 'b'), { id: 'other', role: 'artist' }), { status: 400, message: /Only AI-generated artworks/ });
+});
+
+test('a work detected as AI leaves the regular rooms, and a cleared one returns to them', async () => {
+  const f = fixture();
+  f.artworks.a.aiDetectionStatus = 'detected';
+  await assert.rejects(f.mutate(f.place()), { status: 400 });
+  f.artworks.a.aiDetectionStatus = 'cleared';
+  const row = await f.mutate(f.place());
+  assert.equal(row.artwork_id, 'a');
+});
+
+test('a work held for a prompt mismatch hangs nowhere until an admin accepts it', async () => {
+  const f = fixture();
+  Object.assign(f.artworks.a, { creationMethod: 'ai_generated', aiDetectionStatus: 'prompt_mismatch' });
+  await assert.rejects(f.mutate(f.place()), { status: 400 });
+  f.exhibition.content_kind = 'ai';
+  await assert.rejects(f.mutate(f.place()), { status: 400 });
+  f.artworks.a.aiDetectionStatus = 'clean';
+  assert.equal((await f.mutate(f.place())).artwork_id, 'a');
+});

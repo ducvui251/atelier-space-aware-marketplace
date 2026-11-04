@@ -1,4 +1,4 @@
-import type { Artwork } from "@atelier/contracts";
+import { isMadeWithAi, type Artwork } from "@atelier/contracts";
 import type { ArtworkSearchFilters } from "../transport/v1.ts";
 
 /** "a,b" -> ["a","b"]; blanks dropped, so a stray comma never filters everything out. */
@@ -37,6 +37,7 @@ export function searchArtworks(artworks: readonly Artwork[], filters: ArtworkSea
   if (availability.length) result = result.filter((artwork) => availability.includes(artwork.availability));
   const size = listOf(filters.size);
   if (size.length) result = result.filter((artwork) => size.includes(sizeBucket(Math.max(artwork.widthCm, artwork.heightCm))));
+  if (filters.kind) result = result.filter((artwork) => isMadeWithAi(artwork) === (filters.kind === "ai"));
   const ranges = priceRangesOf(filters.priceRanges);
   if (ranges.length) result = result.filter((artwork) => ranges.some(([min, max]) => artwork.price >= min && artwork.price <= max));
   const minPrice = filters.minPrice;

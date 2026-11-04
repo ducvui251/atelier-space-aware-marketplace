@@ -5,6 +5,7 @@ export const DomainEventTypeSchema = z.enum([
   "ArtworkPublished",
   "ArtworkResubmitted",
   "ArtworkVerified",
+  "ArtworkAiStatusChanged",
   "ArtistVerified",
   "ArtistProfileUpdated",
   "ArtworkReserved",
@@ -92,6 +93,15 @@ export const ArtistProfileUpdatedPayloadSchema = z.object({
 });
 
 export type ArtistProfileUpdatedPayload = z.infer<typeof ArtistProfileUpdatedPayloadSchema>;
+
+// Fired by artist-artwork-service whenever a work's AI label can have changed (created, edited,
+// disputed, reviewed). Catalog drops/restores the shop listing; Room Preview re-syncs AI exhibitions.
+export const ArtworkAiStatusChangedPayloadSchema = z.object({
+  artworkId: z.string().uuid(),
+  artistId: z.string().uuid(),
+  aiLabelled: z.boolean(),
+  aiDetectionStatus: z.enum(["none", "clean", "detected", "prompt_mismatch", "disputed", "confirmed_ai", "cleared"]),
+});
 
 export const ArtworkSoldPayloadSchema = z.object({
   artworkId: z.string().uuid(),

@@ -17,6 +17,7 @@ import { AdminArtworkModal, statusVariant } from "@/components/admin/AdminArtwor
 import { formatPrice } from "@/lib/utils";
 import { useApiResource } from "@/lib/client/hooks";
 import { apiFetch } from "@/lib/client/api";
+import { isAiLabelled } from "@atelier/contracts";
 import type { Artwork } from "@/types";
 import { FilterSelect } from "@/components/ui/filter-select";
 
@@ -45,7 +46,7 @@ function ArtworkLine({ artwork, onOpen }: { artwork: Artwork; onOpen: () => void
           <p className="truncate text-caption text-muted-foreground">{artwork.artist}</p>
         </div>
         <p className="hidden truncate text-caption text-muted-foreground sm:block">{artwork.medium || "—"}</p>
-        <p className="text-right text-body-sm text-foreground">{formatPrice(artwork.price, artwork.currency)}</p>
+        <p className="text-right text-body-sm text-foreground">{isAiLabelled(artwork) ? "AI · view only" : formatPrice(artwork.price, artwork.currency)}</p>
         <Badge variant={statusVariant(artwork.verificationStatus)} className="hidden justify-center capitalize sm:inline-flex">
           {artwork.verificationStatus}
         </Badge>

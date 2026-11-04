@@ -1,4 +1,4 @@
-import { ArtworkCreateRequestSchema, type Artwork } from "@atelier/contracts";
+import { ArtworkCreateObjectSchema, isAiLabelled, type Artwork } from "@atelier/contracts";
 import { z } from "zod";
 import { getPool, query, type PoolClient } from "@atelier/persistence";
 import { syncReadModel } from "./read-model-repository.ts";
@@ -6,14 +6,16 @@ import { syncReadModel } from "./read-model-repository.ts";
 // Shared by full snapshots and event refreshes so an older snapshot cannot win.
 export const RECONCILIATION_LOCK = [1729, 1] as const;
 
-const sourceSnapshotSchema = z.object({ items: z.array(ArtworkCreateRequestSchema.extend({
+const sourceSnapshotSchema = z.object({ items: z.array(ArtworkCreateObjectSchema.extend({
   id: z.string().uuid(), artist: z.string(), createdAt: z.string(), updatedAt: z.string(),
   availability: z.enum(["available", "reserved", "sold"]),
   verificationStatus: z.enum(["pending", "verified", "rejected"]),
+  aiDetectionStatus: z.enum(["none", "clean", "detected", "prompt_mismatch", "disputed", "confirmed_ai", "cleared"]).optional(),
 }).passthrough()) });
 
+/** Verified, and not on the AI side: AI-labelled works are display-only and never enter the shop's read model. */
 export function parseSourceSnapshot(body: unknown): Artwork[] {
-  return sourceSnapshotSchema.parse(body).items.filter((artwork) => artwork.verificationStatus === "verified") as Artwork[];
+  return sourceSnapshotSchema.parse(body).items.filter((artwork) => artwork.verificationStatus === "verified" && !isAiLabelled(artwork)) as Artwork[];
 }
 
 export async function lockArtworkRefresh(client: PoolClient): Promise<void> {

@@ -34,7 +34,7 @@ export function ExhibitionCard({ exhibition, previewImageUrl, priority }: Exhibi
         />
       </Link>
       <div className="flex flex-col gap-1 p-5">
-        <p className="eyebrow text-muted-foreground">{group ? exhibition.status === "artists" ? `${exhibitionTypeLabel(exhibition.type)} · ${exhibition.type === "private" ? "Open for members" : "Open for Artists"}` : `${exhibitionTypeLabel(exhibition.type)} · Public` : "Curated Exhibition"}</p>
+        <p className="eyebrow text-muted-foreground">{exhibition.contentKind === "ai" ? "AI exhibition · " : ""}{group ? exhibition.status === "artists" ? `${exhibitionTypeLabel(exhibition.type)} · ${exhibition.type === "private" ? "Open for members" : "Open for Artists"}` : `${exhibitionTypeLabel(exhibition.type)} · Public` : "Curated Exhibition"}</p>
         <h3 className="font-display text-h3 text-foreground">{exhibition.title}</h3>
         <p className="text-body-sm text-muted-foreground">
           {count} {count === 1 ? "artwork" : "artworks"}

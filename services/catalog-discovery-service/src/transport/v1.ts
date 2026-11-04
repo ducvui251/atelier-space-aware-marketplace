@@ -6,4 +6,6 @@ export interface ArtworkSearchFilters {
   /** "min-max" pairs separated by commas, either end may be empty (open). Alternatives of each other. */
   priceRanges?: string;
   minPrice?: number; maxPrice?: number;
+  /** "human" = Original works, "ai" = Made with AI; omitted = both. */
+  kind?: "human" | "ai";
 }

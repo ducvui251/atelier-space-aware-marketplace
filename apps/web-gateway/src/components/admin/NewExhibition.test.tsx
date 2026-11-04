@@ -14,6 +14,13 @@ describe("ExhibitionKindChoice", () => {
     expect(html.match(/<button/g)).toHaveLength(2);
   });
 
+  it("offers the two AI exhibitions only when asked, with their own explanation", () => {
+    expect(view()).not.toContain("AI Curated Exhibition");
+    const html = view({ includeAi: true });
+    for (const text of ["AI exhibitions", "AI Curated Exhibition", "AI Group Exhibition", "AI-generated artworks"]) expect(html).toContain(text);
+    expect(html.match(/<button/g)).toHaveLength(4);
+  });
+
   it("blocks both options while a draft is being made, so one click makes one exhibition", () => {
     const html = view({ creating: true });
     expect(html.match(/<button[^>]*\sdisabled=""/g)).toHaveLength(2);

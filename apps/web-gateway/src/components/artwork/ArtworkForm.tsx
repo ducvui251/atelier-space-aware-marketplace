@@ -8,6 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { IMAGE_UPLOAD_ALLOWED_MIME_TYPES } from "@atelier/contracts";
 import type { Artwork } from "@/types";
+import type { CreationMethod } from "@atelier/contracts";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -30,6 +31,11 @@ export interface ArtworkFormInput {
   packageWeightGrams?: number;
   shippingMethod: Artwork["shippingMethod"];
   flatRateAmount?: number;
+  creationMethod: CreationMethod;
+  aiTool?: string;
+  aiPrompt?: string;
+  /** Signed result of the upload's AI checks; only present right after an image was uploaded in this form. */
+  detectionToken?: string;
 }
 
 const artworkSchema = z
@@ -38,7 +44,11 @@ const artworkSchema = z
     medium: z.string().trim().min(1, "Required"),
     widthCm: z.coerce.number().positive("Must be greater than 0"),
     heightCm: z.coerce.number().positive("Must be greater than 0"),
-    price: z.coerce.number().positive("Must be greater than 0"),
+    // AI-generated works are display-only and carry no price; the refine below keeps it required for every other work.
+    price: z.coerce.number().nonnegative("Can't be negative").optional().or(z.literal("")),
+    creationMethod: z.enum(["human", "ai_generated", "ai_assisted"]),
+    aiTool: z.string().trim().max(100).optional(),
+    aiPrompt: z.string().trim().max(4000).optional(),
     currency: z.string().trim().min(1, "Required"),
     dominantColors: z.string().trim().min(1, "Enter at least one color, separated by commas").refine((value) => normalizeColors(value).unknown.length === 0, `Use colours from this list: ${COLOR_PALETTE.map(([name]) => name).join(", ")}`),
     style: z.string().trim().min(1, "Enter at least one style, separated by commas"),
@@ -56,9 +66,16 @@ const artworkSchema = z
     shippingMethod: z.enum(["calculated", "flat_rate"]),
     flatRateAmount: z.coerce.number().nonnegative("Can't be negative").optional().or(z.literal("")),
   })
-  .refine((data) => data.shippingMethod !== "flat_rate" || (data.flatRateAmount !== undefined && data.flatRateAmount !== ""), {
-    message: "Set a flat shipping amount, or switch to calculated",
-    path: ["flatRateAmount"],
+  .superRefine((data, context) => {
+    if (data.creationMethod === "ai_generated") {
+      if (!data.aiTool?.trim()) context.addIssue({ code: "custom", path: ["aiTool"], message: "Tell us which AI tool made this image" });
+      if (!data.aiPrompt?.trim()) context.addIssue({ code: "custom", path: ["aiPrompt"], message: "Tell us the prompt you used" });
+      return;
+    }
+    if (!(Number(data.price) > 0)) context.addIssue({ code: "custom", path: ["price"], message: "Must be greater than 0" });
+    if (data.shippingMethod === "flat_rate" && (data.flatRateAmount === undefined || data.flatRateAmount === "")) {
+      context.addIssue({ code: "custom", path: ["flatRateAmount"], message: "Set a flat shipping amount, or switch to calculated" });
+    }
   });
 
 type ArtworkFormInputValues = z.input<typeof artworkSchema>;
@@ -84,6 +101,7 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
   const [submitting, setSubmitting] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
   const [uploadError, setUploadError] = React.useState<string | null>(null);
+  const [aiCheck, setAiCheck] = React.useState<{ score?: number; metadataHit: boolean } | null>(null);
 
   const {
     register,
@@ -112,8 +130,12 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
           packageWeightGrams: initial.packageWeightGrams ?? "",
           shippingMethod: initial.shippingMethod,
           flatRateAmount: initial.flatRateAmount ?? "",
+          creationMethod: initial.creationMethod ?? "human",
+          aiTool: initial.aiTool ?? "",
+          aiPrompt: initial.aiPrompt ?? "",
         }
       : {
+          creationMethod: "human",
           currency: "USD",
           orientation: "portrait",
           editionType: "original",
@@ -123,12 +145,17 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
   });
 
   const shippingMethod = watch("shippingMethod");
+  const creationMethod = watch("creationMethod");
+  const isAiGenerated = creationMethod === "ai_generated";
+  // Signed result of the last upload's AI checks; the server, not this form, decides what it means.
+  const detectionToken = React.useRef<string | undefined>(undefined);
 
   async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
     setUploadError(null);
+    setAiCheck(null);
     setUploading(true);
     try {
       const body = new FormData();
@@ -140,6 +167,8 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
         return;
       }
       setValue("imageUrl", data.url, { shouldValidate: true });
+      detectionToken.current = typeof data.detectionToken === "string" ? data.detectionToken : undefined;
+      setAiCheck({ score: typeof data.aiScore === "number" ? data.aiScore : undefined, metadataHit: data.aiMetadataHit === true });
       if (Array.isArray(data.dominantColors) && data.dominantColors.length) setValue("dominantColors", data.dominantColors.join(", "), { shouldValidate: true });
     } catch {
       setUploadError("Image upload failed");
@@ -151,24 +180,30 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
   async function submit(values: ArtworkFormValues) {
     setFormError(null);
     setSubmitting(true);
+    const aiOnly = values.creationMethod === "ai_generated";
     const input: ArtworkFormInput = {
       title: values.title,
       medium: values.medium,
       widthCm: values.widthCm,
       heightCm: values.heightCm,
-      price: values.price,
+      // An AI-generated work is display-only: no price, edition or shipping.
+      price: aiOnly ? 0 : Number(values.price),
       currency: values.currency,
       dominantColors: normalizeColors(values.dominantColors).colors,
       style: values.style.split(",").map((s) => s.trim()).filter(Boolean),
       orientation: values.orientation,
-      editionType: values.editionType,
+      editionType: aiOnly ? "original" : values.editionType,
       year: values.year,
       imageUrl: values.imageUrl,
       coaUrl: values.coaUrl || undefined,
       description: values.description || undefined,
-      packageWeightGrams: values.packageWeightGrams || undefined,
-      shippingMethod: values.shippingMethod,
-      flatRateAmount: values.shippingMethod === "flat_rate" ? (values.flatRateAmount || undefined) : undefined,
+      packageWeightGrams: aiOnly ? undefined : values.packageWeightGrams || undefined,
+      shippingMethod: aiOnly ? "calculated" : values.shippingMethod,
+      flatRateAmount: !aiOnly && values.shippingMethod === "flat_rate" ? (values.flatRateAmount || undefined) : undefined,
+      creationMethod: values.creationMethod,
+      aiTool: values.creationMethod === "human" ? undefined : values.aiTool || undefined,
+      aiPrompt: values.creationMethod === "human" ? undefined : values.aiPrompt || undefined,
+      detectionToken: detectionToken.current,
     };
     try {
       if (!onSubmit) return;
@@ -211,6 +246,36 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
           grid layout, so the two divs below become direct grid children. */}
       <fieldset disabled={readOnly} className="contents">
       <div className="flex max-w-2xl flex-col gap-4">
+      <Field label="How was this made? *" error={errors.creationMethod?.message}>
+        <select
+          {...register("creationMethod")}
+          className="focus-ring h-11 w-full rounded-md border border-border bg-surface px-4 text-body text-foreground"
+        >
+          <option value="human">I made it myself (painted, drawn, photographed)</option>
+          <option value="ai_assisted">Made with AI assistance (I edited or painted over it)</option>
+          <option value="ai_generated">Generated by AI (ChatGPT, Gemini, Midjourney…)</option>
+        </select>
+      </Field>
+      {isAiGenerated ? (
+        <>
+          <p className="rounded-md border border-border bg-muted px-3 py-2 text-body-sm text-foreground">
+            AI-generated works are shown in AI exhibitions only and are not for sale, so there is no price or shipping to set.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="AI tool *" error={errors.aiTool?.message}>
+              <Input {...register("aiTool")} placeholder="ChatGPT, Gemini, Midjourney…" className={cn(errors.aiTool && "border-destructive")} />
+            </Field>
+          </div>
+          <Field label="Prompt you used *" error={errors.aiPrompt?.message}>
+            <textarea
+              {...register("aiPrompt")}
+              rows={3}
+              placeholder="Paste the prompt. We check that it describes the image."
+              className={cn("focus-ring w-full rounded-md border border-border bg-surface px-4 py-2.5 text-body text-foreground", errors.aiPrompt && "border-destructive")}
+            />
+          </Field>
+        </>
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Title *" error={errors.title?.message}>
           <Input {...register("title")} className={cn(errors.title && "border-destructive")} />
@@ -224,12 +289,16 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
         <Field label="Height (cm) *" error={errors.heightCm?.message}>
           <Input type="number" step="0.01" {...register("heightCm")} className={cn(errors.heightCm && "border-destructive")} />
         </Field>
-        <Field label="Price *" error={errors.price?.message}>
-          <Input type="number" step="0.01" {...register("price")} className={cn(errors.price && "border-destructive")} />
-        </Field>
-        <Field label="Currency *" error={errors.currency?.message}>
-          <Input {...register("currency")} className={cn(errors.currency && "border-destructive")} />
-        </Field>
+        {isAiGenerated ? null : (
+          <>
+            <Field label="Price *" error={errors.price?.message}>
+              <Input type="number" step="0.01" {...register("price")} className={cn(errors.price && "border-destructive")} />
+            </Field>
+            <Field label="Currency *" error={errors.currency?.message}>
+              <Input {...register("currency")} className={cn(errors.currency && "border-destructive")} />
+            </Field>
+          </>
+        )}
         <Field label="Year *" error={errors.year?.message}>
           <Input type="number" step="1" {...register("year")} className={cn(errors.year && "border-destructive")} />
         </Field>
@@ -243,15 +312,17 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
             <option value="square">Square</option>
           </select>
         </Field>
-        <Field label="Edition *" error={errors.editionType?.message}>
-          <select
-            {...register("editionType")}
-            className="focus-ring h-11 w-full rounded-md border border-border bg-surface px-4 text-body text-foreground"
-          >
-            <option value="original">Original</option>
-            <option value="limited-edition">Limited edition</option>
-          </select>
-        </Field>
+        {isAiGenerated ? null : (
+          <Field label="Edition *" error={errors.editionType?.message}>
+            <select
+              {...register("editionType")}
+              className="focus-ring h-11 w-full rounded-md border border-border bg-surface px-4 text-body text-foreground"
+            >
+              <option value="original">Original</option>
+              <option value="limited-edition">Limited edition</option>
+            </select>
+          </Field>
+        )}
       </div>
 
       <Field label="Dominant colors * (found from your image, comma-separated)" error={errors.dominantColors?.message}>
@@ -270,26 +341,30 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
         />
       </Field>
 
-      <p className="eyebrow mt-2">Shipping</p>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Packed weight (grams)" error={errors.packageWeightGrams?.message}>
-          <Input type="number" step="0.01" {...register("packageWeightGrams")} placeholder="e.g. 1500" />
-        </Field>
-        <Field label="Shipping method *" error={errors.shippingMethod?.message}>
-          <select
-            {...register("shippingMethod")}
-            className="focus-ring h-11 w-full rounded-md border border-border bg-surface px-4 text-body text-foreground"
-          >
-            <option value="calculated">Calculated (based on weight &amp; destination)</option>
-            <option value="flat_rate">Flat rate (you set the amount)</option>
-          </select>
-        </Field>
-        {shippingMethod === "flat_rate" ? (
-          <Field label="Flat shipping amount *" error={errors.flatRateAmount?.message}>
-            <Input type="number" step="0.01" {...register("flatRateAmount")} />
-          </Field>
-        ) : null}
-      </div>
+      {isAiGenerated ? null : (
+        <>
+          <p className="eyebrow mt-2">Shipping</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Packed weight (grams)" error={errors.packageWeightGrams?.message}>
+              <Input type="number" step="0.01" {...register("packageWeightGrams")} placeholder="e.g. 1500" />
+            </Field>
+            <Field label="Shipping method *" error={errors.shippingMethod?.message}>
+              <select
+                {...register("shippingMethod")}
+                className="focus-ring h-11 w-full rounded-md border border-border bg-surface px-4 text-body text-foreground"
+              >
+                <option value="calculated">Calculated (based on weight &amp; destination)</option>
+                <option value="flat_rate">Flat rate (you set the amount)</option>
+              </select>
+            </Field>
+            {shippingMethod === "flat_rate" ? (
+              <Field label="Flat shipping amount *" error={errors.flatRateAmount?.message}>
+                <Input type="number" step="0.01" {...register("flatRateAmount")} />
+              </Field>
+            ) : null}
+          </div>
+        </>
+      )}
 
       <Field label="Certificate of Authenticity URL (optional)" error={errors.coaUrl?.message}>
         <Input {...register("coaUrl")} placeholder="https://…" />
@@ -322,7 +397,7 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
           </div>
         </div>
         <label className="focus-ring w-fit cursor-pointer rounded-md border border-border bg-surface px-4 py-2 text-body-sm font-medium text-foreground transition-colors duration-normal hover:bg-muted">
-          {uploading ? "Uploading…" : watch("imageUrl") ? "Replace image" : "Choose image"}
+          {uploading ? "Uploading and checking image…" : watch("imageUrl") ? "Replace image" : "Choose image"}
           <input
             type="file"
             accept={IMAGE_UPLOAD_ALLOWED_MIME_TYPES.join(",")}
@@ -332,6 +407,7 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
           />
         </label>
         <input type="hidden" {...register("imageUrl")} />
+        {!readOnly && creationMethod !== "ai_generated" && aiCheck ? <ArtworkAiCheckResult result={aiCheck} /> : null}
         {errors.imageUrl?.message ?? uploadError ? (
           <p role="alert" className="text-caption text-destructive">
             {errors.imageUrl?.message ?? uploadError}
@@ -341,11 +417,24 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
       </fieldset>
 
       {readOnly ? null : (
-        <Button type="submit" className="mt-2 w-fit" disabled={submitting}>
+        <Button type="submit" className="mt-2 w-fit" disabled={submitting || uploading}>
           {submitting ? "Saving…" : submitLabel}
         </Button>
       )}
     </form>
+  );
+}
+
+/** Show what was checked without treating a detector score as a final verdict. */
+export function ArtworkAiCheckResult({ result }: { result: { score?: number; metadataHit: boolean } }) {
+  return (
+    <p role="status" className="max-w-96 text-center text-caption text-muted-foreground">
+      {result.metadataHit
+        ? "AI check: the image contains an AI-generation marker. The artwork will be flagged for review when you save it."
+        : result.score !== undefined
+          ? `AI check complete: the detector estimates ${Math.round(result.score * 100)}% likelihood of AI generation. The result will be considered when you save the artwork.`
+          : "AI check unavailable. The image was uploaded, but could not be checked by the detector. Try replacing the image to check it again."}
+    </p>
   );
 }
 

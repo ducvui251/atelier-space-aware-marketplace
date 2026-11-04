@@ -9,6 +9,18 @@ import { loginHref } from "@/lib/utils";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
+import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { Skeleton } from "@/components/ui/skeleton";
+
+/** What a gated page shows while the account is being looked up: the shape of a page, not a blank screen. */
+function GateSkeleton() {
+  return (
+    <PageSkeleton>
+      <Skeleton className="h-10 w-64" />
+      <Skeleton className="mt-8 h-64 w-full rounded-lg" />
+    </PageSkeleton>
+  );
+}
 
 interface RequireRoleProps {
   role: UserRole | UserRole[];
@@ -21,7 +33,7 @@ export function RequireRole({ role, children, loadingFallback }: RequireRoleProp
   const pathname = usePathname();
   const roles = Array.isArray(role) ? role : [role];
 
-  if (!ready) return <>{loadingFallback ?? null}</>;
+  if (!ready) return <>{loadingFallback ?? <GateSkeleton />}</>;
 
   if (!currentUser) {
     return (
