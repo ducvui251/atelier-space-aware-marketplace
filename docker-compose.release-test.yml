@@ -21,5 +21,7 @@ services:
     ports: !reset []
   admin-service:
     ports: !reset []
+  ai-classification-service:
+    ports: !reset []
   web-gateway:
     ports: !reset []
