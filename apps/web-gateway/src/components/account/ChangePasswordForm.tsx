@@ -4,6 +4,7 @@ import * as React from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import Link from "next/link";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -63,9 +64,20 @@ export function ChangePasswordForm() {
           </p>
         ) : null}
 
-        <Field label="Current password" error={errors.currentPassword?.message}>
-          <Input type="password" autoComplete="current-password" {...register("currentPassword")} className={cn(errors.currentPassword && "border-destructive")} />
-        </Field>
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between gap-3">
+            <label htmlFor="current-password" className="text-label text-foreground">Current password</label>
+            <Link href="/forgot-password" className="focus-ring rounded-sm text-caption text-muted-foreground underline underline-offset-4 hover:text-foreground">
+              Forgot password?
+            </Link>
+          </div>
+          <Input id="current-password" type="password" autoComplete="current-password" {...register("currentPassword")} className={cn(errors.currentPassword && "border-destructive")} />
+          {errors.currentPassword ? (
+            <p role="alert" className="text-caption text-destructive">
+              {errors.currentPassword.message}
+            </p>
+          ) : null}
+        </div>
         <Field label="New password" error={errors.newPassword?.message}>
           <Input type="password" autoComplete="new-password" {...register("newPassword")} className={cn(errors.newPassword && "border-destructive")} />
         </Field>
