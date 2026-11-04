@@ -36,7 +36,7 @@ type AccountFormValues = z.infer<typeof accountSchema>;
  * `aside` goes in the right-hand column beside the profile for a buyer. An artist's profile form is long and the avatar already
  * takes the right column, so there it goes under the form: beside a form that tall it would float half way down, away from both.
  */
-export function AccountForm({ aside }: { aside?: React.ReactNode } = {}) {
+export function AccountForm({ aside: asideForUsers }: { aside?: React.ReactNode } = {}) {
   const { currentUser, currentArtist, updateProfile, refreshUser } = useAuth();
   const [savedMessage, setSavedMessage] = React.useState<string | null>(null);
   const [formError, setFormError] = React.useState<string | null>(null);
@@ -62,6 +62,8 @@ export function AccountForm({ aside }: { aside?: React.ReactNode } = {}) {
   });
 
   if (!currentUser) return null;
+  // The extra section (Change password) is for people with an ordinary account; an admin does not get it here.
+  const aside = currentUser.role === "admin" ? null : asideForUsers;
 
   async function onSubmit(values: AccountFormValues) {
     setSavedMessage(null);

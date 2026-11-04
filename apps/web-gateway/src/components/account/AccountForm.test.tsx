@@ -30,6 +30,21 @@ it("a buyer's extra section stays in the right-hand column, beside the profile",
   expect(markup).not.toContain("AVATAR");
 });
 
+it("an admin gets no Change password section (and no empty column where it would have been)", () => {
+  auth.value = { ...buyer, currentUser: { ...buyer.currentUser, role: "admin" } };
+  const markup = html();
+  expect(markup).not.toContain("ASIDE");
+  expect(markup).not.toContain("lg:grid-cols-2");
+  expect(markup).toContain("Save changes"); // the profile form itself is still there
+});
+
+it("a buyer and an artist both keep the section", () => {
+  for (const who of [buyer, artist]) {
+    auth.value = who;
+    expect(html()).toContain("ASIDE");
+  }
+});
+
 it("renders nothing for a signed-out visitor", () => {
   auth.value = { currentUser: null, currentArtist: null, updateProfile: vi.fn(), refreshUser: vi.fn() };
   expect(html()).toBe("");
