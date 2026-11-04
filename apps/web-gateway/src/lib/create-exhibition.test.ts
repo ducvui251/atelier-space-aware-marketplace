@@ -26,6 +26,24 @@ describe("createExhibitionDraft", () => {
     expect(first.slug).not.toBe(second.slug);
   });
 
+  it("makes an AI draft that hangs only AI works, curated or as an open call", async () => {
+    const bodies: string[] = [];
+    const post = async (_url: string, body: string) => { bodies.push(body); return { id: "x" }; };
+    await createExhibitionDraft("individual", post, { contentKind: "ai", fillMode: "manual" });
+    await createExhibitionDraft("public", post, { contentKind: "ai", fillMode: "open_call" });
+    const [curated, group] = bodies.map((b) => CreateExhibitionBuilderRequestSchema.parse(JSON.parse(b)));
+    expect(curated).toMatchObject({ type: "individual", contentKind: "ai", fillMode: "manual", title: "Untitled AI exhibition" });
+    expect(group).toMatchObject({ type: "public", contentKind: "ai", fillMode: "open_call", title: "Untitled AI group exhibition" });
+  });
+
+  it("sends nothing about AI for an ordinary draft", async () => {
+    const post = vi.fn(async () => ({ id: "x" }));
+    await createExhibitionDraft("individual", post);
+    const body = JSON.parse((post.mock.calls[0] as unknown as [string, string])[1]);
+    expect(body).not.toHaveProperty("contentKind");
+    expect(body).not.toHaveProperty("fillMode");
+  });
+
   it("lets a failure reach the caller so it can say what went wrong", async () => {
     await expect(createExhibitionDraft("individual", async () => { throw new Error("Could not create"); })).rejects.toThrow("Could not create");
   });

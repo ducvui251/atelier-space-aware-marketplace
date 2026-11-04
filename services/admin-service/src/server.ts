@@ -75,12 +75,28 @@ const routes: Record<string, ServiceRouteHandler> = {
   "POST /v1/admin/complaints": async ({ request, response, correlationId }) => {
     const parsed = parseBody(CreateComplaintRequestSchema, await readJson(request));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
-    return writeServiceJson(response, 201, await createComplaint({ authUserId: parsed.data.reporterId, orderId: parsed.data.orderId, artworkId: parsed.data.artworkId, reason: parsed.data.reason, evidenceUrl: parsed.data.evidenceUrl }), correlationId);
+    return writeServiceJson(response, 201, await createComplaint({ authUserId: parsed.data.reporterId, orderId: parsed.data.orderId, artworkId: parsed.data.artworkId, reason: parsed.data.reason, evidenceUrl: parsed.data.evidenceUrl, kind: parsed.data.kind, aiScore: parsed.data.aiScore, aiModel: parsed.data.aiModel }), correlationId);
   },
   "POST /v1/admin/complaints/:id/resolve": async ({ request, url, response, correlationId }) => {
     const parsed = parseBody(ResolveComplaintRequestSchema, await readJson(request));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
-    const complaint = await resolveComplaint(url.pathname.split("/")[4] ?? "", parsed.data.status, parsed.data.note);
+    const complaintId = url.pathname.split("/")[4] ?? "";
+    // An artist's dispute of an AI label is settled on the artwork first: upholding the dispute (resolved) clears the
+    // work as human-made, rejecting it confirms the label. A decision that cannot be applied leaves the complaint open
+    // so the admin can try again; "already decided" (409) is fine, the artwork is where it should be.
+    const existing = await findComplaint(complaintId);
+    if (existing?.kind === "ai_flag_dispute" && existing.artworkId && existing.status === "open") {
+      try {
+        await requestInternalService("artist-artwork", `/v1/artist-artwork/artworks/${encodeURIComponent(existing.artworkId)}/ai-status`, {
+          method: "POST", body: { status: parsed.data.status === "resolved" ? "cleared" : "confirmed_ai", reviewerId: parsed.data.reviewerId }, correlationId,
+        });
+      } catch (error) {
+        if (!(error instanceof InternalServiceError && error.status === 409)) {
+          return writeServiceError(response, 502, { code: "DEPENDENCY_UNAVAILABLE", message: "The artwork's AI label could not be updated, so the dispute is still open", correlationId, retryable: true });
+        }
+      }
+    }
+    const complaint = await resolveComplaint(complaintId, parsed.data.status, parsed.data.note);
     if (complaint) await notifyReporter(complaint);
     return complaint ? writeServiceJson(response, 200, complaint, correlationId) : writeServiceError(response, 404, { code: "NOT_FOUND", message: "Complaint not found", correlationId, retryable: false });
   },

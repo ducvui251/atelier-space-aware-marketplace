@@ -10,6 +10,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const { id } = await params;
   const body = await request.json().catch(() => null);
   if (body?.status !== "resolved" && body?.status !== "rejected") return errorResponse("status must be 'resolved' or 'rejected'", 400);
-  try { return json(await resolveComplaint(id, { status: body.status, note: body.note })); }
+  try { return json(await resolveComplaint(id, { status: body.status, note: body.note, reviewerId: user!.id })); }
   catch { return errorResponse("Complaint could not be resolved", 409); }
 }

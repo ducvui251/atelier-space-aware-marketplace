@@ -31,6 +31,17 @@ STYLE_PROMPTS = [
     f"a painting in {style} style" for style in DEFAULT_ART_STYLES
 ]
 
+# Neutral, varied descriptions an image is compared against when the caller gives no distractor prompts.
+GENERIC_PROMPTS = [
+    "a photo of a cat", "a city street at night", "a portrait of a woman", "a landscape with mountains and a lake",
+    "an abstract painting with geometric shapes", "a bowl of fruit on a table", "a futuristic robot", "a dragon flying over a castle",
+    "a still life with flowers in a vase", "a sunset over the ocean", "a crowded market scene", "a close-up of a human face",
+    "a forest in autumn", "a spaceship in outer space", "a watercolor of a boat on a river", "a black and white sketch of a horse",
+    "a portrait of an old man", "a modern building with glass windows", "a field of sunflowers", "a snowy village in winter",
+    "a plate of food on a wooden table", "a warrior holding a sword", "a child playing in a garden", "an underwater scene with fish",
+]
+
+
 class ArtClassifier:
     def __init__(self, model_name: str = "openai/clip-vit-base-patch32"):
         self.model_name = model_name
@@ -67,6 +78,31 @@ class ArtClassifier:
             logger.error(f"Failed to load CLIP model: {e}")
             self.is_ready = False
             raise e
+
+    def prompt_match(self, image: Image.Image, prompt: str, distractors: Optional[List[str]] = None) -> Dict[str, float]:
+        """How well `prompt` describes `image`, as a rank among other descriptions.
+
+        Raw CLIP similarity is small and uncalibrated (about 0.2-0.35 even for a good caption), so the score is
+        relative: the share of distractor descriptions the artist's prompt out-scores for this image. An unrelated
+        prompt lands near 0.5 (a coin flip against the distractors), a prompt that really describes the image near 1.
+        It shows the prompt DESCRIBES the picture, not that it GENERATED it; anyone can caption a stolen image.
+        """
+        if not self.is_ready:
+            raise RuntimeError("CLIP model is not loaded")
+        extras = [text for text in (distractors or []) if text.strip() and text.strip() != prompt.strip()]
+        others = list(GENERIC_PROMPTS) + extras[:40]
+        with torch.no_grad():
+            image_inputs = self.processor(images=image.convert("RGB"), return_tensors="pt").to(self.device)
+            image_features = self.model.get_image_features(**image_inputs)
+            image_features = image_features / image_features.norm(dim=-1, keepdim=True)
+            # CLIP's text tower reads at most 77 tokens; truncate long prompts instead of failing.
+            text_inputs = self.processor(text=[prompt] + others, return_tensors="pt", padding=True, truncation=True, max_length=77).to(self.device)
+            text_features = self.model.get_text_features(**text_inputs)
+            text_features = text_features / text_features.norm(dim=-1, keepdim=True)
+            similarities = (image_features @ text_features.T)[0]
+        prompt_similarity = float(similarities[0])
+        beaten = sum(1 for value in similarities[1:].tolist() if prompt_similarity > value)
+        return {"similarity": round(prompt_similarity, 4), "score": round(beaten / len(others), 4)}
 
     def extract_dominant_colors(self, image: Image.Image, num_colors: int = 4) -> List[str]:
         """Extract dominant colors as hex codes from the image."""

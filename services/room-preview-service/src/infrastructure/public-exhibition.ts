@@ -1,4 +1,4 @@
-import { isGroupExhibition, resolveContributionWallPlacement, groupSlotWallId, GALLERY_ARTWORK_SLOTS, type ContributionWallPlacement, gallerySlotTransform, getGroupExhibitionSlots, type ExhibitionSceneDocument, type Artwork, type Artist } from "@atelier/contracts";
+import { artworkFitsExhibitionKind, isGroupExhibition, resolveContributionWallPlacement, groupSlotWallId, GALLERY_ARTWORK_SLOTS, type ContributionWallPlacement, gallerySlotTransform, getGroupExhibitionSlots, type ExhibitionSceneDocument, type Artwork, type Artist } from "@atelier/contracts";
 import { query, transaction } from "@atelier/persistence";
 import { requestInternalService } from "@atelier/config/service-client";
 import type { Actor } from "./exhibition-repository.ts";
@@ -16,7 +16,7 @@ export type Contribution = { action: "place"; slotId: string; artworkId: string;
 export async function mutateContribution(id: string, actor: Actor, input: Contribution, correlationId: string, dependencies = { query, transaction, requestInternalService }) {
   const { query: execute, transaction: atomic, requestInternalService: request } = dependencies;
   return atomic(async client => {
-    const [exhibition] = await execute<{ title: string; exhibition_type: "individual" | "public" | "private"; creator_id?: string; room_template_id: string; theme_style: string; status: string; total_slots: number; scene_document?: ExhibitionSceneDocument | string | null }>(
+    const [exhibition] = await execute<{ title: string; exhibition_type: "individual" | "public" | "private"; content_kind?: "regular" | "ai"; creator_id?: string; room_template_id: string; theme_style: string; status: string; total_slots: number; scene_document?: ExhibitionSceneDocument | string | null }>(
       `select * from room_preview.exhibitions where id::text = $1 for update`, [id], client);
     if (!exhibition) throw new ContributionError(404, "Exhibition not found");
     if (!isGroupExhibition(exhibition.exhibition_type)) throw new ContributionError(400, "Group exhibition required");
@@ -56,7 +56,10 @@ export async function mutateContribution(id: string, actor: Actor, input: Contri
     const artist = await request<Artist>("artist-artwork", `/v1/artist-artwork/artists/${actor.id}`, { correlationId });
     const artwork = await request<Artwork>("artist-artwork", `/v1/artist-artwork/artworks/${input.artworkId}`, { correlationId });
     if (artist.verificationStatus !== "verified" || artwork.artistId !== actor.id || artwork.verificationStatus !== "verified") throw new ContributionError(403, "Verified artist and own verified artwork required");
-    if (exhibition.theme_style?.trim() && !artwork.style.some(style => normalizeStyle(style) === normalizeStyle(exhibition.theme_style))) throw new ContributionError(400, "Artwork does not match exhibition style");
+    // AI works hang only in AI exhibitions and never in the rest; an AI exhibition's theme is "AI-generated", not an art style.
+    const contentKind = exhibition.content_kind ?? "regular";
+    if (!artworkFitsExhibitionKind(artwork, contentKind)) throw new ContributionError(400, contentKind === "ai" ? "Only AI-generated artworks can hang in an AI exhibition" : "AI-generated artworks can only hang in AI exhibitions");
+    if (contentKind !== "ai" && exhibition.theme_style?.trim() && !artwork.style.some(style => normalizeStyle(style) === normalizeStyle(exhibition.theme_style))) throw new ContributionError(400, "Artwork does not match exhibition style");
     let free: ReturnType<typeof resolveContributionWallPlacement> | undefined;
     if (input.wallPlacement) {
       if (GALLERY_ARTWORK_SLOTS[exhibition.room_template_id] || !scene) throw new ContributionError(400, "Choose an existing frame in this gallery");

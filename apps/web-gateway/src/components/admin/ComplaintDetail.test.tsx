@@ -52,3 +52,37 @@ describe("ComplaintDetailBody", () => {
     expect(out).not.toContain("Invalid Date");
   });
 });
+
+describe("ComplaintDetailBody for an AI-label dispute", () => {
+  const dispute: ComplaintDetailData = {
+    complaint: { id: "c2", artworkId: "w2", reporterId: "auth-u-art", reason: "Oil on canvas, <i>three weeks</i>", status: "open", kind: "ai_flag_dispute", aiScore: 0.91, aiModel: "Organika/sdxl-detector", createdAt: "2026-10-21T10:00:00Z" },
+    reporter: person("u-art", "Maria Wood", "artist"),
+    buyer: null,
+    order: null,
+    artwork: { id: "w2", title: "Dawn", imageUrl: "/d.jpg", artistId: "ar1", creationMethod: "human", aiMetadataHit: false, aiScore: 0.91, aiModel: "Organika/sdxl-detector", aiDetectionStatus: "disputed" },
+    artist: { id: "ar1", displayName: "Maria Wood", account: person("u-art", "Maria Wood", "artist") },
+    unavailable: [],
+  };
+
+  it("is headed as a disputed AI label and shows the artist's statement as plain text", () => {
+    const out = html(dispute);
+    expect(out).toContain("AI label disputed");
+    expect(out).toContain("The artist&#x27;s statement");
+    expect(out).toContain("Oil on canvas, &lt;i&gt;three weeks&lt;/i&gt;");
+    expect(out).not.toContain("<i>three weeks</i>");
+  });
+
+  it("puts what the system found next to the claim", () => {
+    const out = html(dispute);
+    for (const text of ["What the system found", "91% likely AI-generated (Organika/sdxl-detector)", "None found", "disputed"]) expect(out).toContain(text);
+  });
+
+  it("says when the file carried a generator's marker, and when it was never scanned", () => {
+    expect(html({ ...dispute, artwork: { ...dispute.artwork!, aiMetadataHit: true } })).toContain("the file says it was made by an AI tool");
+    expect(html({ ...dispute, complaint: { ...dispute.complaint, aiScore: undefined, aiModel: undefined }, artwork: { ...dispute.artwork!, aiScore: undefined, aiModel: undefined } })).toContain("Not scanned");
+  });
+
+  it("does not add the AI card to an ordinary complaint", () => {
+    expect(html(detail)).not.toContain("What the system found");
+  });
+});

@@ -1,6 +1,8 @@
-import type { Artist, Artwork } from "@atelier/contracts";
+import { decideAiDetection, DEFAULT_AI_DETECT_THRESHOLD, DEFAULT_AI_PROMPT_MATCH_THRESHOLD, isAiLabelled, type AiDetectionStatus, type Artist, type Artwork, type CreationMethod } from "@atelier/contracts";
 import { query, transaction, type PoolClient } from "@atelier/persistence";
 import { writeOutboxEvent } from "@atelier/events";
+import { notifyAdmin } from "@atelier/config/admin-notify";
+import { DUPLICATE_HAMMING_THRESHOLD, decideDuplicate, type DuplicateOutcome } from "../domain/duplicate-image.ts";
 import { ARTIST_ARTWORK_ORDER_BY, buildArtistArtworkPagination, normalizeArtistArtworkPagination, type ArtistArtworkPaginationMetadata } from "../pagination.ts";
 
 const SCHEMA = "artist_artwork";
@@ -14,6 +16,8 @@ type ArtworkRow = {
   verification_note: string | null; reviewed_by: string | null; reviewed_at: string | null;
   package_weight_grams: string | null; shipping_method: Artwork["shippingMethod"]; flat_rate_amount: string | null;
   created_at: string; updated_at: string; pending_changes: ArtworkChange[] | null;
+  creation_method: CreationMethod; ai_tool: string | null; ai_prompt: string | null; ai_metadata_hit: boolean;
+  ai_score: string | null; ai_model: string | null; ai_prompt_score: string | null; ai_detection_status: AiDetectionStatus;
 };
 
 type ArtworkChange = { field: string; label: string; from: string; to: string };
@@ -33,7 +37,9 @@ const artworkSql = `
          ai.image_url, a.orientation, a.creation_year, a.description,
          a.verification_note, a.reviewed_by::text, a.reviewed_at::text,
          a.package_weight_grams::text, a.shipping_method, a.flat_rate_amount::text,
-         a.created_at::text, a.updated_at::text, a.pending_changes
+         a.created_at::text, a.updated_at::text, a.pending_changes,
+         a.creation_method, a.ai_tool, a.ai_prompt, a.ai_metadata_hit, a.ai_score::text, a.ai_model,
+         a.ai_prompt_score::text, a.ai_detection_status
   from artist_artwork.artworks a
   join artist_artwork.artist_profiles ap on ap.id = a.artist_id
   left join lateral (
@@ -59,7 +65,36 @@ function mapArtwork(row: ArtworkRow): Artwork {
     ...(row.flat_rate_amount ? { flatRateAmount: Number(row.flat_rate_amount) } : {}),
     createdAt: row.created_at, updatedAt: row.updated_at,
     ...(row.pending_changes && row.pending_changes.length > 0 ? { pendingChanges: row.pending_changes } : {}),
+    creationMethod: row.creation_method, aiDetectionStatus: row.ai_detection_status,
+    ...(row.ai_metadata_hit ? { aiMetadataHit: true } : {}),
+    ...(row.ai_tool ? { aiTool: row.ai_tool } : {}),
+    ...(row.ai_prompt ? { aiPrompt: row.ai_prompt } : {}),
+    ...(row.ai_score !== null ? { aiScore: Number(row.ai_score) } : {}),
+    ...(row.ai_model ? { aiModel: row.ai_model } : {}),
+    ...(row.ai_prompt_score !== null ? { aiPromptScore: Number(row.ai_prompt_score) } : {}),
   };
+}
+
+const aiThresholds = () => ({
+  threshold: Number(process.env.AI_DETECT_THRESHOLD ?? DEFAULT_AI_DETECT_THRESHOLD),
+  promptThreshold: Number(process.env.AI_PROMPT_MATCH_THRESHOLD ?? DEFAULT_AI_PROMPT_MATCH_THRESHOLD),
+});
+
+type Provenance = {
+  creationMethod?: CreationMethod; aiTool?: string; aiPrompt?: string;
+  aiMetadataHit?: boolean; aiScore?: number; aiModel?: string; aiPromptScore?: number;
+  /** Perceptual hash of the image (signed 64-bit decimal), for near-duplicate lookup. */
+  phash?: string;
+};
+
+/** The AI-label change worth telling Catalog (drop/restore the shop listing) and Room Preview (re-sync AI exhibitions). */
+async function emitAiStatusChanged(client: PoolClient, artwork: { id: string; artistId: string; creationMethod?: CreationMethod; aiMetadataHit?: boolean; aiDetectionStatus: AiDetectionStatus }, correlationId: string): Promise<void> {
+  await writeOutboxEvent(client, SCHEMA, {
+    type: "ArtworkAiStatusChanged",
+    aggregateId: artwork.id,
+    correlationId,
+    payload: { artworkId: artwork.id, artistId: artwork.artistId, aiLabelled: isAiLabelled(artwork), aiDetectionStatus: artwork.aiDetectionStatus },
+  });
 }
 
 function mapArtist(row: ArtistRow): Artist {
@@ -94,9 +129,12 @@ export async function listPersistedArtworks(options: { includeAllStatuses?: bool
   return (await query<ArtworkRow>(`${artworkSql} ${publicArtworkWhere(options)}`)).map(mapArtwork);
 }
 
-/** Public listings: verified work of artists who are not suspended. The admin view (all statuses) sees everything. */
+/**
+ * Public listings: verified work of artists who are not suspended, and not AI-labelled (those are display-only and
+ * live in AI exhibitions, never in a shop listing). The admin view (all statuses) sees everything.
+ */
 export function publicArtworkWhere(options: { includeAllStatuses?: boolean }): string {
-  return options.includeAllStatuses ? "" : "where a.verification_status = 'verified' and not ap.suspended";
+  return options.includeAllStatuses ? "" : `where a.verification_status = 'verified' and not ap.suspended and not ${AI_LABELLED_SQL}`;
 }
 
 /** Public artist list: verified artists who are not suspended. */
@@ -257,15 +295,23 @@ export async function createPersistedArtwork(input: {
   year: number; price: number; currency: string; editionType: Artwork["editionType"]; orientation: Artwork["orientation"];
   dominantColors: string[]; style: string[]; imageUrl: string;
   packageWeightGrams?: number; shippingMethod?: Artwork["shippingMethod"]; flatRateAmount?: number;
-}, correlationId: string): Promise<Artwork | null> {
+} & Provenance, correlationId: string): Promise<Artwork | null> {
   const artist = await findPersistedArtist(input.artistId);
   if (!artist || artist.verificationStatus !== "verified") return null;
 
+  const creationMethod = input.creationMethod ?? "human";
+  // The same picture already ruled on for this artist keeps its ruling; a look-alike of someone else's work is reported below.
+  const duplicate = await duplicateOutcome(input.phash, input.artistId);
+  const aiDetectionStatus = inheritedStatus(creationMethod, duplicate)
+    ?? decideAiDetection({ creationMethod, metadataHit: input.aiMetadataHit, score: input.aiScore, promptScore: input.aiPromptScore, ...aiThresholds() });
+  const aiOnly = creationMethod === "ai_generated";
   const id = await transaction(async (client) => {
     const inserted = await client.query<{ id: string }>(
-      `insert into artist_artwork.artworks (artist_id, title, description, medium, width_cm, height_cm, creation_year, price, currency, edition_type, availability, verification_status, orientation, dominant_colors, styles, package_weight_grams, shipping_method, flat_rate_amount)
-       values ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'available', 'pending', $11, $12::jsonb, $13::jsonb, $14, $15, $16) returning id::text`,
-      [input.artistId, input.title, input.description ?? null, input.medium, input.widthCm, input.heightCm, input.year, input.price, input.currency, input.editionType, input.orientation, JSON.stringify(input.dominantColors), JSON.stringify(input.style), input.packageWeightGrams ?? null, input.shippingMethod ?? "calculated", input.flatRateAmount ?? null],
+      `insert into artist_artwork.artworks (artist_id, title, description, medium, width_cm, height_cm, creation_year, price, currency, edition_type, availability, verification_status, orientation, dominant_colors, styles, package_weight_grams, shipping_method, flat_rate_amount, creation_method, ai_tool, ai_prompt, ai_metadata_hit, ai_score, ai_model, ai_prompt_score, ai_detection_status, phash)
+       values ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'available', 'pending', $11, $12::jsonb, $13::jsonb, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25::bigint) returning id::text`,
+      // A display-only AI work carries no price, shipping or edition: it is never sold.
+      [input.artistId, input.title, input.description ?? null, input.medium, input.widthCm, input.heightCm, input.year, aiOnly ? 0 : input.price, input.currency, aiOnly ? "original" : input.editionType, input.orientation, JSON.stringify(input.dominantColors), JSON.stringify(input.style), aiOnly ? null : input.packageWeightGrams ?? null, aiOnly ? "calculated" : input.shippingMethod ?? "calculated", aiOnly ? null : input.flatRateAmount ?? null,
+        creationMethod, input.aiTool ?? null, input.aiPrompt ?? null, input.aiMetadataHit ?? false, input.aiScore ?? null, input.aiModel ?? null, input.aiPromptScore ?? null, aiDetectionStatus, input.phash ?? null],
     );
     const artworkId = inserted.rows[0].id;
     await client.query(`insert into artist_artwork.artwork_images (artwork_id, image_url, is_primary) values ($1::uuid, $2, true)`, [artworkId, input.imageUrl]);
@@ -275,11 +321,45 @@ export async function createPersistedArtwork(input: {
       correlationId,
       payload: { artworkId, artistId: input.artistId, title: input.title, artistName: artist.displayName },
     });
+    if (isAiLabelled({ creationMethod, aiMetadataHit: input.aiMetadataHit, aiDetectionStatus })) {
+      await emitAiStatusChanged(client, { id: artworkId, artistId: input.artistId, creationMethod, aiMetadataHit: input.aiMetadataHit, aiDetectionStatus }, correlationId);
+    }
     return artworkId;
   });
   const artwork = await findPersistedArtwork(id);
   if (!artwork) throw new Error("Artwork was not persisted");
+  reportPossibleCopy(duplicate, artwork);
   return artwork;
+}
+
+/** Looks the picture up by its perceptual hash (within DUPLICATE_HAMMING_THRESHOLD bits of 64); nothing to do without a hash. */
+async function duplicateOutcome(phash: string | undefined, artistId: string, excludeId?: string): Promise<DuplicateOutcome> {
+  if (!phash) return {};
+  const rows = await query<{ id: string; artist_id: string; title: string; ai_detection_status: AiDetectionStatus }>(
+    `select id::text, artist_id::text, title, ai_detection_status from artist_artwork.artworks
+      where phash is not null and bit_count((phash # $1::bigint)::bit(64)) <= $2 and ($3::uuid is null or id <> $3::uuid) limit 20`,
+    [phash, DUPLICATE_HAMMING_THRESHOLD, excludeId ?? null],
+  );
+  return decideDuplicate(rows.map((row) => ({ id: row.id, artistId: row.artist_id, title: row.title, aiDetectionStatus: row.ai_detection_status })), artistId);
+}
+
+/**
+ * The ruling an admin already made on this artist's copy of the picture, unless the artist now openly declares the
+ * work AI-generated (then the declaration stands: it is already on the AI side).
+ */
+function inheritedStatus(creationMethod: CreationMethod, duplicate: DuplicateOutcome): AiDetectionStatus | undefined {
+  return creationMethod === "ai_generated" ? undefined : duplicate.inheritStatus;
+}
+
+/** Best effort: tells the admin's bell that a new upload looks like another artist's work. Never fails the upload. */
+function reportPossibleCopy(duplicate: DuplicateOutcome, artwork: { id: string; title: string; artist: string }): void {
+  if (!duplicate.copyOf) return;
+  void notifyAdmin({
+    type: "PossibleCopy",
+    title: "Possible copied artwork",
+    body: `"${artwork.title}" by ${artwork.artist} looks like "${duplicate.copyOf.title}" by another artist.`.slice(0, 300),
+    link: "/admin/artworks/pending",
+  });
 }
 
 function formatMoney(amount: number, currency: string): string {
@@ -287,7 +367,7 @@ function formatMoney(amount: number, currency: string): string {
   catch { return `${currency} ${amount}`; }
 }
 
-type ArtworkUpdateInput = Partial<Pick<Artwork, "title" | "description" | "medium" | "price" | "widthCm" | "heightCm" | "year" | "currency" | "orientation" | "dominantColors" | "style" | "imageUrl" | "packageWeightGrams" | "shippingMethod" | "flatRateAmount">>;
+type ArtworkUpdateInput = Partial<Pick<Artwork, "title" | "description" | "medium" | "price" | "widthCm" | "heightCm" | "year" | "currency" | "orientation" | "dominantColors" | "style" | "imageUrl" | "packageWeightGrams" | "shippingMethod" | "flatRateAmount">> & Provenance;
 
 /**
  * The row-level "resubmitted after edit" signal (createdAt !== updatedAt)
@@ -325,6 +405,23 @@ export async function updatePersistedArtwork(id: string, input: ArtworkUpdateInp
   if (!current) return null;
   const nextTitle = input.title ?? current.title;
   const changes = buildArtworkChanges(current, input);
+  // New image => the Gateway sent fresh detector results for it, and any earlier admin verdict about the old image no longer applies.
+  const imageChanged = input.imageUrl !== undefined && input.imageUrl !== current.imageUrl;
+  const currentMethod = current.creationMethod ?? "human";
+  const nextMethod = input.creationMethod ?? currentMethod;
+  const keepVerdict = !imageChanged && nextMethod === currentMethod && ["cleared", "disputed", "confirmed_ai"].includes(current.aiDetectionStatus ?? "none");
+  const nextMetadataHit = imageChanged ? input.aiMetadataHit ?? false : current.aiMetadataHit ?? false;
+  const nextScore = imageChanged ? input.aiScore : current.aiScore;
+  const nextAiModel = imageChanged ? input.aiModel : current.aiModel;
+  const nextPrompt = input.aiPrompt ?? current.aiPrompt;
+  const nextPromptScore = imageChanged || input.aiPrompt !== undefined ? input.aiPromptScore : current.aiPromptScore;
+  // A new picture is looked up by its hash like a new upload (excluding this very artwork).
+  const duplicate = imageChanged ? await duplicateOutcome(input.phash, current.artistId, id) : {};
+  const nextAiStatus: AiDetectionStatus = keepVerdict
+    ? current.aiDetectionStatus ?? "none"
+    : inheritedStatus(nextMethod, duplicate)
+      ?? decideAiDetection({ creationMethod: nextMethod, metadataHit: nextMetadataHit, score: nextScore, promptScore: nextPromptScore, ...aiThresholds() });
+  const aiOnly = nextMethod === "ai_generated";
   await transaction(async (client) => {
     // Re-submitting for review clears the prior decision (note/reviewer/
     // timestamp) from the projection — a fresh pending row must not display
@@ -335,9 +432,14 @@ export async function updatePersistedArtwork(id: string, input: ArtworkUpdateInp
     // an admin sees until the next review decision clears it (see
     // updatePersistedArtworkVerification).
     await client.query(
-      `update artist_artwork.artworks set title = $2, description = $3, medium = $4, price = $5, width_cm = $6, height_cm = $7, creation_year = $8, currency = $9, orientation = $10, dominant_colors = $11::jsonb, styles = $12::jsonb, package_weight_grams = $13, shipping_method = $14, flat_rate_amount = $15, verification_status = 'pending', verification_note = null, reviewed_by = null, reviewed_at = null, pending_changes = $16::jsonb, updated_at = now() where id::text = $1`,
-      [id, nextTitle, input.description ?? current.description ?? null, input.medium ?? current.medium, input.price ?? current.price, input.widthCm ?? current.widthCm, input.heightCm ?? current.heightCm, input.year ?? current.year, input.currency ?? current.currency, input.orientation ?? current.orientation, JSON.stringify(input.dominantColors ?? current.dominantColors), JSON.stringify(input.style ?? current.style), input.packageWeightGrams ?? current.packageWeightGrams ?? null, input.shippingMethod ?? current.shippingMethod, input.flatRateAmount ?? current.flatRateAmount ?? null, JSON.stringify(changes)],
+      `update artist_artwork.artworks set title = $2, description = $3, medium = $4, price = $5, width_cm = $6, height_cm = $7, creation_year = $8, currency = $9, orientation = $10, dominant_colors = $11::jsonb, styles = $12::jsonb, package_weight_grams = $13, shipping_method = $14, flat_rate_amount = $15, verification_status = 'pending', verification_note = null, reviewed_by = null, reviewed_at = null, pending_changes = $16::jsonb, creation_method = $17, ai_tool = $18, ai_prompt = $19, ai_metadata_hit = $20, ai_score = $21, ai_model = $22, ai_prompt_score = $23, ai_detection_status = $24, phash = case when $25::bigint is null then phash else $25::bigint end, updated_at = now() where id::text = $1`,
+      [id, nextTitle, input.description ?? current.description ?? null, input.medium ?? current.medium, aiOnly ? 0 : input.price ?? current.price, input.widthCm ?? current.widthCm, input.heightCm ?? current.heightCm, input.year ?? current.year, input.currency ?? current.currency, input.orientation ?? current.orientation, JSON.stringify(input.dominantColors ?? current.dominantColors), JSON.stringify(input.style ?? current.style), aiOnly ? null : input.packageWeightGrams ?? current.packageWeightGrams ?? null, aiOnly ? "calculated" : input.shippingMethod ?? current.shippingMethod, aiOnly ? null : input.flatRateAmount ?? current.flatRateAmount ?? null, JSON.stringify(changes),
+        nextMethod, input.aiTool ?? current.aiTool ?? null, nextPrompt ?? null, nextMetadataHit, nextScore ?? null, nextAiModel ?? null, nextPromptScore ?? null, nextAiStatus, imageChanged ? input.phash ?? null : null],
     );
+    // The label can flip on an edit (new image detected, method changed): tell the shop and the AI exhibitions.
+    if (isAiLabelled({ creationMethod: nextMethod, aiMetadataHit: nextMetadataHit, aiDetectionStatus: nextAiStatus }) !== isAiLabelled(current) || nextAiStatus !== (current.aiDetectionStatus ?? "none")) {
+      await emitAiStatusChanged(client, { id, artistId: current.artistId, creationMethod: nextMethod, aiMetadataHit: nextMetadataHit, aiDetectionStatus: nextAiStatus }, correlationId);
+    }
     // The primary image row always exists (createPersistedArtwork inserts
     // exactly one, and nothing else deletes it), so this is a plain update
     // rather than an upsert.
@@ -357,7 +459,9 @@ export async function updatePersistedArtwork(id: string, input: ArtworkUpdateInp
       payload: { artworkId: id, artistId: current.artistId, title: nextTitle, artistName: current.artist, changedFieldsCount: changes.length },
     });
   });
-  return findPersistedArtwork(id);
+  const updated = await findPersistedArtwork(id);
+  if (updated) reportPossibleCopy(duplicate, updated);
+  return updated;
 }
 
 export async function findPersistedArtwork(id: string, client?: PoolClient): Promise<Artwork | null> {
@@ -486,6 +590,72 @@ export async function updatePersistedArtworkVerification(
   return findPersistedArtwork(id, options.client);
 }
 
+/** SQL twin of `isAiLabelled` (packages/contracts): the one rule for "on the AI side", used wherever the database must filter. */
+const AI_LABELLED_SQL = `(ai_detection_status <> 'cleared' and (creation_method = 'ai_generated' or ai_metadata_hit or ai_detection_status in ('detected', 'disputed', 'confirmed_ai')))`;
+
+export type AiStatusDecision = "disputed" | "confirmed_ai" | "cleared" | "clean";
+
+/** Which current statuses each decision may follow: an artist disputes a detection, an admin settles it. */
+const AI_DECISION_FROM: Record<AiStatusDecision, AiDetectionStatus[]> = {
+  disputed: ["detected"],
+  confirmed_ai: ["detected", "disputed"],
+  cleared: ["detected", "disputed"],
+  clean: ["prompt_mismatch"],
+};
+
+/**
+ * Artist dispute / admin decision on an AI label. `cleared` means a human made it, so the declared method is
+ * set back to human and the verdict sticks to this image. updated_at is left alone on purpose: the admin queue
+ * reads "created_at != updated_at" as "edited after submission", which a label decision is not.
+ */
+export async function setPersistedAiStatus(
+  id: string,
+  input: { status: AiStatusDecision; reviewerId?: string },
+  correlationId: string,
+  options: { client?: PoolClient } = {},
+): Promise<{ artwork: Artwork } | { error: "NOT_FOUND" | "INVALID_STATE" }> {
+  const outcome = await transaction(async (client) => {
+    const current = await client.query<{ ai_detection_status: AiDetectionStatus }>(`select ai_detection_status from artist_artwork.artworks where id::text = $1 for update`, [id]);
+    if (!current.rows[0]) return "NOT_FOUND" as const;
+    if (!AI_DECISION_FROM[input.status].includes(current.rows[0].ai_detection_status)) return "INVALID_STATE" as const;
+    const decided = input.status !== "disputed";
+    const rows = await client.query<{ artist_id: string; creation_method: CreationMethod; ai_metadata_hit: boolean }>(
+      `update artist_artwork.artworks
+       set ai_detection_status = $2::text,
+           creation_method = case when $2::text = 'cleared' then 'human' else creation_method end,
+           ai_metadata_hit = case when $2::text = 'cleared' then false else ai_metadata_hit end,
+           ai_reviewed_by = case when $4::boolean then $3::uuid else ai_reviewed_by end,
+           ai_reviewed_at = case when $4::boolean then now() else ai_reviewed_at end
+       where id::text = $1 returning artist_id::text, creation_method, ai_metadata_hit`,
+      [id, input.status, input.reviewerId ?? null, decided],
+    );
+    const row = rows.rows[0]!;
+    await emitAiStatusChanged(client, { id, artistId: row.artist_id, creationMethod: row.creation_method, aiMetadataHit: row.ai_metadata_hit, aiDetectionStatus: input.status }, correlationId);
+    return "OK" as const;
+  }, options.client);
+  if (outcome !== "OK") return { error: outcome };
+  return { artwork: (await findPersistedArtwork(id, options.client))! };
+}
+
+/**
+ * The works AI exhibitions may hang: verified, on the AI side (same rule as `isAiLabelled`, expressed in SQL so the
+ * database does the filtering), not held for a prompt mismatch, from an unsuspended artist. `autoGalleryOnly`
+ * additionally drops artists who opted out of the public AI gallery. Oldest first so placed works never shuffle.
+ */
+export async function listAiLabelledArtworks(options: { autoGalleryOnly?: boolean; scope?: "hangable" | "all" } = {}): Promise<Artwork[]> {
+  // "all" is every AI-labelled work, hangable or not: regular exhibitions must drop all of them.
+  if (options.scope === "all") {
+    return (await query<ArtworkRow>(`${artworkSql} where ${AI_LABELLED_SQL} order by a.created_at asc, a.id asc`)).map(mapArtwork);
+  }
+  const optIn = options.autoGalleryOnly ? "and ap.ai_gallery_opt_in" : "";
+  return (await query<ArtworkRow>(
+    `${artworkSql}
+     where a.verification_status = 'verified' and ap.suspended = false ${optIn}
+       and a.ai_detection_status <> 'prompt_mismatch' and ${AI_LABELLED_SQL}
+     order by a.created_at asc, a.id asc`,
+  )).map(mapArtwork);
+}
+
 /**
  * A rejected artist sends the profile back for review: rejected -> pending with their message. The earlier rejection
  * reason stays so the admin reads both together. Row lock, so two clicks make one transition; any other status is refused.
@@ -550,9 +720,10 @@ const RESERVATION_LEASE_MS = Number(process.env.RESERVATION_LEASE_MS ?? 15 * 60_
  */
 export async function reserveArtwork(artworkId: string, buyerId: string, correlationId: string): Promise<Reservation | null> {
   return transaction(async (client) => {
+    // AI-labelled works are display-only: refuse a direct purchase even if a caller skips the shop.
     const artwork = await client.query<{ id: string }>(
       `update artist_artwork.artworks set availability = 'reserved', updated_at = now()
-       where id::text = $1 and availability = 'available' returning id::text`,
+       where id::text = $1 and availability = 'available' and not ${AI_LABELLED_SQL} returning id::text`,
       [artworkId],
     );
     if (!artwork.rows[0]) return null;

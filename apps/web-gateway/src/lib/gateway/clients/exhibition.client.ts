@@ -181,3 +181,19 @@ export async function deleteManagedExhibitionPlacement(id: string, placementId: 
     { method: "DELETE" },
   );
 }
+
+/** The admin switches for the AI galleries the system opens and fills on its own, plus the template choices. */
+export interface AiGalleryConfig { autoCreate: boolean; templateId: string | null; defaultTemplateId: string; templateIds: string[] }
+
+export function getAiGalleryConfig() {
+  return requestService<AiGalleryConfig>("room-preview", "/v1/room-preview/ai-gallery/settings");
+}
+
+export function saveAiGalleryConfig(input: { autoCreate?: boolean; templateId?: string | null }) {
+  return requestService<{ autoCreate: boolean; templateId: string | null }>("room-preview", "/v1/room-preview/ai-gallery/settings", { method: "PATCH", body: input });
+}
+
+/** Hang AI works now; createNow also opens a room for a partial batch. A slow sync (many works) gets a longer timeout. */
+export function syncAiGalleries(input: { createNow?: boolean } = {}) {
+  return requestService<{ removed: number; placed: number; created: number; leftover: number }>("room-preview", "/v1/room-preview/ai-gallery/sync", { method: "POST", body: input, timeoutMs: 20000 });
+}

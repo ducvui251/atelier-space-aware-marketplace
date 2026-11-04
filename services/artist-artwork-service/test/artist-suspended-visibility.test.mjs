@@ -15,6 +15,13 @@ test("public artwork listings are verified work of artists who are not suspended
   assert.match(where, /not ap\.suspended/);
 });
 
+test("public artwork listings leave out AI-labelled works, which are display-only", () => {
+  const where = publicArtworkWhere({});
+  assert.match(where, /not \(ai_detection_status <> 'cleared'/);
+  assert.match(where, /creation_method = 'ai_generated'/);
+  assert.match(where, /ai_detection_status in \('detected', 'disputed', 'confirmed_ai'\)/);
+});
+
 test("the admin view (all statuses) is never narrowed by suspension", () => {
   assert.equal(publicArtworkWhere({ includeAllStatuses: true }), "");
   assert.equal(publicArtistWhere({ includeAllStatuses: true }), "");

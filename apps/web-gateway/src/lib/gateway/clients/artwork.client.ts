@@ -85,3 +85,8 @@ export async function resubmitArtist(id: string, message: string, actor: Actor, 
 export async function updateArtistProfile(id: string, input: Record<string, unknown>, actor: Actor, options: { timeoutMs?: number } = {}) {
   return requestService<Artist>("artist-artwork", `/v1/artist-artwork/artists/${encodeURIComponent(id)}`, { actor, method: "PATCH", body: input, ...options });
 }
+
+/** Artist dispute (`disputed`) or admin decision (`confirmed_ai` / `cleared` / `clean`) on an AI label; 409 when the work is not in a state that allows it. */
+export async function setArtworkAiStatus(id: string, input: { status: "disputed" | "confirmed_ai" | "cleared" | "clean"; reviewerId?: string }) {
+  return requestService<Artwork>("artist-artwork", `/v1/artist-artwork/artworks/${encodeURIComponent(id)}/ai-status`, { method: "POST", body: input });
+}

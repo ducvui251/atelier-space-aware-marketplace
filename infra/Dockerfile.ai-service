@@ -22,8 +22,13 @@ RUN python -c "from transformers import CLIPProcessor, CLIPModel; \
     CLIPModel.from_pretrained('openai/clip-vit-base-patch32'); \
     CLIPProcessor.from_pretrained('openai/clip-vit-base-patch32')"
 
-# Copy application source code
+# Copy application source before caching the detector using its actual loader.
 COPY services/ai-classification-service/src ./src
+
+# Cache the detector at build time. Override with AI_DETECTOR_MODEL.
+ARG AI_DETECTOR_MODEL=OwensLab/commfor-model-384
+ENV AI_DETECTOR_MODEL=${AI_DETECTOR_MODEL}
+RUN python -c "from src.detector import AiImageDetector; AiImageDetector().load_model()"
 
 EXPOSE 4109
 

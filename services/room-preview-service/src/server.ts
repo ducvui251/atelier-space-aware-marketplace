@@ -1,4 +1,4 @@
-import { exhibitionTransitionError, getGroupExhibitionSlots, isGroupExhibition, ExhibitionContributionRequestSchema, gallerySlotPlacementError, GALLERY_ARTWORK_SLOTS } from "@atelier/contracts";
+import { AI_EXHIBITION_THEME, AiGallerySettingsRequestSchema, AiGallerySyncRequestSchema, aiExhibitionCreateError, exhibitionTransitionError, getGroupExhibitionSlots, isGroupExhibition, ExhibitionContributionRequestSchema, gallerySlotPlacementError, GALLERY_ARTWORK_SLOTS } from "@atelier/contracts";
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import {
   CreateBuyerRoomRequestSchema,
@@ -13,7 +13,8 @@ import {
   parseBody,
 } from "@atelier/contracts";
 import { ping } from "@atelier/persistence";
-import { runOutboxPublisher } from "@atelier/events";
+import { consumeEvents, runOutboxPublisher } from "@atelier/events";
+import { defaultAiTemplateId, getAiGallerySettings, saveAiGallerySettings, syncAiExhibitions } from "./infrastructure/ai-room-repository.ts";
 import { ContributionError, mutateContribution } from "./infrastructure/public-exhibition.ts";
 import { createMemberRoutes, requireActorFromQuery } from "./infrastructure/member-routes.ts";
 import { openPrivateRoom } from "./infrastructure/private-room-open.ts";
@@ -114,6 +115,10 @@ const routes: Record<string, ServiceRouteHandler> = {
     if (parsed.data.type === "private" && (parsed.data.creatorType !== "artist" || parsed.data.scene?.imagePlacements?.length)) {
       return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "Private group exhibitions require an artist host and an empty artwork scene", correlationId, retryable: false });
     }
+    const kindError = aiExhibitionCreateError(parsed.data);
+    if (kindError) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: kindError, correlationId, field: "contentKind", retryable: false });
+    // A public AI exhibition always carries the fixed theme, whatever the caller sent.
+    if (parsed.data.contentKind === "ai" && parsed.data.type === "public") parsed.data.themeStyle = AI_EXHIBITION_THEME;
     let exhibition;
     try {
       exhibition = await createExhibition({ ...parsed.data, totalSlots: isGroupExhibition(parsed.data.type) ? getGroupExhibitionSlots(parsed.data.roomTemplateId, parsed.data.scene).length : 0 });
@@ -208,8 +213,10 @@ const routes: Record<string, ServiceRouteHandler> = {
     if (!canManageExhibition(exhibition, actor)) {
       return writeServiceError(response, 403, { code: "FORBIDDEN", message: "You do not have permission to edit this exhibition", correlationId, retryable: false });
     }
-    if (!(await canUseArtwork(placementInput.artworkId, actor, correlationId))) {
-      return writeServiceError(response, 403, { code: "FORBIDDEN", message: "This artwork can't be placed — it must be your own (or, for admins, any artist's) and verified", correlationId, field: "artworkId", retryable: false });
+    if (!(await canUseArtwork(placementInput.artworkId, actor, correlationId, exhibition.contentKind ?? "regular"))) {
+      return writeServiceError(response, 403, { code: "FORBIDDEN", message: exhibition.contentKind === "ai"
+        ? "This artwork can't be placed — an AI exhibition hangs only verified AI-generated works that are your own (or, for admins, any artist's)"
+        : "This artwork can't be placed — it must be your own (or, for admins, any artist's), verified, and not AI-generated (AI works hang in AI exhibitions)", correlationId, field: "artworkId", retryable: false });
     }
     const occupied = [...await listExhibitionPlacements(id), ...(exhibition.scene?.imagePlacements ?? [])];
     const slotError = gallerySlotPlacementError(exhibition.roomTemplateId, placementInput, occupied);
@@ -257,6 +264,24 @@ const routes: Record<string, ServiceRouteHandler> = {
       ? writeServiceJson(response, 200, { removed: true }, correlationId)
       : writeServiceError(response, 404, { code: "NOT_FOUND", message: "Placement not found", correlationId, retryable: false });
   },
+  // AI galleries: the admin's switches, and a manual trigger of the same sync the events and the reconcile run.
+  "GET /v1/room-preview/ai-gallery/settings": async ({ response, correlationId }) =>
+    writeServiceJson(response, 200, { ...(await getAiGallerySettings()), defaultTemplateId: defaultAiTemplateId(), templateIds: Object.keys(GALLERY_ARTWORK_SLOTS) }, correlationId),
+  "PATCH /v1/room-preview/ai-gallery/settings": async ({ request, response, correlationId }) => {
+    const parsed = parseBody(AiGallerySettingsRequestSchema, await readJson(request));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    if (parsed.data.templateId && !GALLERY_ARTWORK_SLOTS[parsed.data.templateId]) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "Unknown gallery template", correlationId, field: "templateId", retryable: false });
+    return writeServiceJson(response, 200, await saveAiGallerySettings(parsed.data), correlationId);
+  },
+  "POST /v1/room-preview/ai-gallery/sync": async ({ request, response, correlationId }) => {
+    const parsed = parseBody(AiGallerySyncRequestSchema, await readJson(request).catch(() => ({})));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    try {
+      return writeServiceJson(response, 200, await syncAiExhibitions({ createNow: parsed.data.createNow, correlationId }), correlationId);
+    } catch {
+      return writeServiceError(response, 503, { code: "DEPENDENCY_UNAVAILABLE", message: "The artwork service could not be reached, so nothing was changed", correlationId, retryable: true });
+    }
+  },
   "GET /v1/room-preview/explore": async ({ url, response, correlationId }) => {
     const parsed = ExploreQuerySchema.safeParse(Object.fromEntries(url.searchParams));
     if (!parsed.success) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "artworkIds must be 1-100 comma-separated UUIDs", correlationId, field: "artworkIds", retryable: false });
@@ -275,3 +300,32 @@ async function ready() {
 createServiceServer({ name: "room-preview", version: "v1", port: getPort("ROOM_PREVIEW_PORT", 4107), health, ready, routes, internalToken: process.env.ATELIER_INTERNAL_SERVICE_TOKEN }).listen(getPort("ROOM_PREVIEW_PORT", 4107));
 
 if (process.env.EVENT_BROKER_URL) runOutboxPublisher({ schema: "room_preview", brokerUrl: process.env.EVENT_BROKER_URL, exchange: process.env.EVENT_EXCHANGE ?? "atelier.events.v1", producer: "room-preview", maxAttempts: 2147483647 });
+
+/**
+ * Keeps AI exhibitions in step with the AI labels. A label change or a verification is the fast path; the periodic
+ * run is the safety net (a missed event, an artist changing the gallery opt-in, the artwork service coming back).
+ * The sync is idempotent and takes its own lock, so overlapping runs are harmless, and a failure is only logged:
+ * the next run starts from the labels again.
+ */
+async function runAiSync(reason: string): Promise<void> {
+  try {
+    const result = await syncAiExhibitions();
+    if (result.removed || result.placed || result.created) console.log(`[ai-exhibitions] sync (${reason}): removed=${result.removed} placed=${result.placed} created=${result.created} waiting=${result.leftover}`);
+  } catch (error) {
+    console.error(`[ai-exhibitions] sync (${reason}) failed, will retry`, error instanceof Error ? error.message : error);
+  }
+}
+
+if (process.env.EVENT_BROKER_URL) {
+  consumeEvents({
+    brokerUrl: process.env.EVENT_BROKER_URL,
+    exchange: process.env.EVENT_EXCHANGE ?? "atelier.events.v1",
+    queue: "atelier.room-preview.ai-labels.v1",
+    routingKeys: ["artwork.ai.status.changed", "artwork.verified"],
+    dedupSchema: "room_preview",
+    handler: async () => undefined,
+    afterCommit: async () => runAiSync("event"),
+  });
+}
+const aiSyncIntervalMs = Number(process.env.AI_EXHIBITION_SYNC_INTERVAL_MS ?? 60_000);
+if (aiSyncIntervalMs > 0 && process.env.ARTIST_ARTWORK_SERVICE_URL) setInterval(() => { void runAiSync("reconcile"); }, aiSyncIntervalMs).unref();

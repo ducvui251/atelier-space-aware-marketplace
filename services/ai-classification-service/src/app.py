@@ -9,18 +9,27 @@ from pydantic import BaseModel
 from PIL import Image
 
 from .classifier import classifier_instance, DEFAULT_ART_STYLES
+from .detector import detector_instance
+
+MAX_UPLOAD_BYTES = 8_000_000  # artwork uploads are capped at 5 MB by the gateway; this is only a safety net
+MAX_PROMPT_CHARS = 4000
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("ai-classification-service")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: Load the model
+    # Startup: Load the models
     logger.info("Initializing AI Art Classification model...")
     try:
         classifier_instance.load_model()
     except Exception as e:
         logger.error(f"Error initializing model on startup: {e}")
+    logger.info("Initializing AI-image detector...")
+    try:
+        detector_instance.load_model()
+    except Exception as e:
+        logger.error(f"Error initializing detector on startup: {e}")
     yield
     logger.info("Shutting down AI Art Classification service...")
 
@@ -64,8 +73,63 @@ def health_check():
         "service": "ai-classification-service",
         "version": "v1",
         "modelReady": classifier_instance.is_ready,
+        "detectorReady": detector_instance.is_ready,
+        "detectorModel": detector_instance.model_name,
         "device": classifier_instance.device
     }
+
+class DetectionResponse(BaseModel):
+    aiProbability: float
+    label: str
+    model: str
+
+class PromptMatchResponse(BaseModel):
+    similarity: float
+    score: float
+
+async def read_image(file: UploadFile) -> Image.Image:
+    contents = await file.read()
+    if not contents or len(contents) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=400, detail="Image must be between 1 byte and 8 MB.")
+    try:
+        return Image.open(io.BytesIO(contents)).convert("RGB")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Invalid image file: {str(e)}")
+
+@app.post("/v1/detect-ai", response_model=DetectionResponse)
+async def detect_ai(file: UploadFile = File(...)):
+    """Probability that an uploaded image is AI-generated. Upload only: no URL fetching, so nothing to abuse for SSRF."""
+    if not detector_instance.is_ready:
+        try:
+            detector_instance.load_model()
+        except Exception as e:
+            raise HTTPException(status_code=503, detail=f"Detector not ready: {str(e)}")
+    image = await read_image(file)
+    try:
+        return detector_instance.detect(image)
+    except Exception as e:
+        logger.error(f"AI detection failed: {e}")
+        raise HTTPException(status_code=500, detail=f"Detection failed: {str(e)}")
+
+@app.post("/v1/prompt-match", response_model=PromptMatchResponse)
+async def prompt_match(file: UploadFile = File(...), prompt: str = Form(...), distractors: str = Form("")):
+    """How well the artist's prompt describes the image (a rank against other descriptions, not proof it generated it)."""
+    prompt = prompt.strip()
+    if not prompt or len(prompt) > MAX_PROMPT_CHARS:
+        raise HTTPException(status_code=400, detail=f"Prompt must be 1-{MAX_PROMPT_CHARS} characters.")
+    if not classifier_instance.is_ready:
+        try:
+            classifier_instance.load_model()
+        except Exception as e:
+            raise HTTPException(status_code=503, detail=f"Model not ready: {str(e)}")
+    image = await read_image(file)
+    # Distractors arrive as one newline-separated field; blank lines are ignored.
+    extra = [line.strip() for line in distractors.splitlines() if line.strip()]
+    try:
+        return classifier_instance.prompt_match(image, prompt, extra)
+    except Exception as e:
+        logger.error(f"Prompt match failed: {e}")
+        raise HTTPException(status_code=500, detail=f"Prompt match failed: {str(e)}")
 
 @app.get("/v1/styles")
 def list_styles():
