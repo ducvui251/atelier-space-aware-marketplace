@@ -12,6 +12,14 @@ export function isAiLabelled(artwork: { creationMethod?: CreationMethod; aiMetad
   return artwork.creationMethod === "ai_generated" || artwork.aiMetadataHit === true || status === "detected" || status === "disputed" || status === "confirmed_ai";
 }
 
+/**
+ * The "Made with AI" tab on /artworks: everything AI-labelled, plus works the artist declared as AI-assisted
+ * (those are for sale, so they are not "AI-labelled", but they are still not "Original works").
+ */
+export function isMadeWithAi(artwork: { creationMethod?: CreationMethod; aiMetadataHit?: boolean; aiDetectionStatus?: AiDetectionStatus }): boolean {
+  return isAiLabelled(artwork) || artwork.creationMethod === "ai_assisted";
+}
+
 /** Defaults; both are re-tuned from the evaluation set and overridable by env in the services that call `decideAiDetection`. */
 export const DEFAULT_AI_DETECT_THRESHOLD = 0.8;
 export const DEFAULT_AI_PROMPT_MATCH_THRESHOLD = 0.6;

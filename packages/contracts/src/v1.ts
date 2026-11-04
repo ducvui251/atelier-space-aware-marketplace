@@ -66,6 +66,8 @@ export const ArtworkSearchQuerySchema = z.object({
   exploreFirst: z.enum(["true"]).optional(),
   // Only artworks that hang in a published exhibition (the ones with "Explore more").
   inExhibition: z.enum(["true"]).optional(),
+  // "human" = Original works, "ai" = Made with AI (see isMadeWithAi); omitted = both.
+  kind: z.enum(["human", "ai"]).optional(),
 });
 
 // Checkout and shipping quote ask for just the cart's artworks instead of the whole

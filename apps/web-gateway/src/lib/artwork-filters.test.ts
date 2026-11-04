@@ -144,7 +144,7 @@ describe("catalogSearchFor", () => {
   it("turns a query into the catalog's search: price alternatives, the exhibition flag, one page of results, Explore works first", () => {
     expect(catalogSearchFor({ q: "moon", style: "Oil", size: "small", price: "under-250", exhibition: "yes" }, 2)).toEqual({
       q: "moon", style: "Oil", color: undefined, orientation: undefined, edition: undefined, availability: undefined, size: "small",
-      priceRanges: "0-250", inExhibition: "true", page: 2, limit: 18, exploreFirst: "true",
+      priceRanges: "0-250", inExhibition: "true", kind: "human", page: 2, limit: 18, exploreFirst: "true",
     });
   });
 
@@ -164,5 +164,19 @@ describe("searchString", () => {
   it("reads back into the same query", () => {
     const query = { q: "moon", style: "Tempera,Fresco", price: "under-250", priceMin: "300", exhibition: "yes", page: "4" };
     expect(queryFromParams((name) => new URLSearchParams(searchString(query)).get(name))).toEqual(query);
+  });
+});
+
+describe("the Original works / Made with AI tab", () => {
+  it("searches Original works unless the tab is exactly ai", () => {
+    expect(catalogSearchFor({}, 1).kind).toBe("human");
+    expect(catalogSearchFor({ kind: "robot" }, 1).kind).toBe("human");
+    expect(catalogSearchFor({ kind: "ai" }, 1).kind).toBe("ai");
+  });
+
+  it("keeps the tab in the URL, and leaves it out for the default tab", () => {
+    expect(queryFromParams((name) => (name === "kind" ? "ai" : undefined))).toEqual({ kind: "ai" });
+    expect(searchString({ kind: "ai", style: "Oil" })).toBe("?style=Oil&kind=ai");
+    expect(searchString({})).toBe("");
   });
 });
