@@ -12,6 +12,7 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { ArtworkImage } from "@/components/artwork/ArtworkImage";
 import { cn, formatPrice } from "@/lib/utils";
@@ -20,9 +21,11 @@ import { useApiResource, useAuth, useCart } from "@/lib/client/hooks";
 import { AddressPickerView } from "@/components/checkout/AddressPicker";
 import { NEW_ADDRESS, initialSelection, isSavedAlready, toCheckoutValues, type SavedAddress } from "@/lib/address-book";
 import { apiFetch, ApiError } from "@/lib/client/api";
+import { addressChoicePending, listState } from "@/lib/client/list-state";
 import type { ShippingQuote } from "@/types";
 
 const QUOTE_DEBOUNCE_MS = 500;
+const ADDRESS_WAIT_MS = 6000;
 
 const checkoutSchema = z.object({
   fullName: z.string().trim().min(1, "Required"),
@@ -37,10 +40,22 @@ const checkoutSchema = z.object({
 
 type CheckoutFormValues = z.infer<typeof checkoutSchema>;
 
+/** Where the address choice goes until the saved addresses are known: no plain form to flash and be replaced by the picker. */
+function AddressChoiceSkeleton() {
+  return (
+    <div role="status" aria-busy="true" className="flex flex-col gap-2">
+      <span className="sr-only">Loading your addresses</span>
+      <Skeleton className="h-4 w-24" />
+      <Skeleton className="h-20 w-full rounded-lg" />
+      <Skeleton className="h-12 w-full rounded-lg" />
+    </div>
+  );
+}
+
 function CheckoutView() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { items, total, refresh: refreshCart } = useCart();
+  const { items, total, loading: cartLoading, refresh: refreshCart } = useCart();
   // The summary must show what Stripe will charge now, not what the cart held when it was last loaded.
   React.useEffect(() => {
     void refreshCart();
@@ -54,9 +69,17 @@ function CheckoutView() {
   const [shippingQuote, setShippingQuote] = React.useState<ShippingQuote | null>(null);
   const [quoteLoading, setQuoteLoading] = React.useState(false);
   // Saved addresses (customers only): the default is preselected; "new address" shows the plain form.
-  const { data: saved } = useApiResource<{ items: SavedAddress[] }>(currentUser?.role === "buyer" ? "/api/account/addresses" : null);
+  const { data: saved, loading: addressesLoading } = useApiResource<{ items: SavedAddress[] }>(currentUser?.role === "buyer" ? "/api/account/addresses" : null);
   const addresses = saved?.items ?? [];
   const [selected, setSelected] = React.useState<string | null>(null);
+  // A request that hangs must not leave the checkout stuck behind a skeleton: after a few seconds the plain form takes over.
+  const [waitedTooLong, setWaitedTooLong] = React.useState(false);
+  React.useEffect(() => {
+    if (!addressesLoading) return;
+    const timer = setTimeout(() => setWaitedTooLong(true), ADDRESS_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [addressesLoading]);
+  const addressesPending = !waitedTooLong && addressChoicePending({ buyer: currentUser?.role === "buyer", loading: addressesLoading, loaded: saved !== null, selected });
   const [saveNew, setSaveNew] = React.useState(true);
   const savedThisVisit = React.useRef(false); // a retry after a failed payment attempt must not save the same address again
 
@@ -150,7 +173,21 @@ function CheckoutView() {
   const shippingTotal = shippingQuote?.totalAmount ?? 0;
   const orderTotal = total + shippingTotal;
 
-  if (items.length === 0) {
+  const cartView = listState(cartLoading, items.length);
+  if (cartView === "loading") {
+    return (
+      <div role="status" aria-busy="true" className="grid gap-10 lg:grid-cols-[1fr_320px]">
+        <span className="sr-only">Loading checkout</span>
+        <div className="flex flex-col gap-4">
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="h-20 w-full rounded-lg" />
+          <Skeleton className="h-12 w-full rounded-lg" />
+        </div>
+        <Skeleton className="h-52 w-full rounded-lg" />
+      </div>
+    );
+  }
+  if (cartView === "empty") {
     return (
       <>
         {cancelledNotice ? (
@@ -223,8 +260,8 @@ function CheckoutView() {
         ) : null}
 
         <p className="eyebrow">Shipping address</p>
-        <AddressPickerView addresses={addresses} selected={selected ?? NEW_ADDRESS} onSelect={choose} />
-        {usingSaved ? null : (
+        {addressesPending ? <AddressChoiceSkeleton /> : <AddressPickerView addresses={addresses} selected={selected ?? NEW_ADDRESS} onSelect={choose} />}
+        {addressesPending || usingSaved ? null : (
           <>
           <Field label="Full name" error={errors.fullName?.message}>
             <Input {...register("fullName")} className={cn(errors.fullName && "border-destructive")} />
@@ -282,7 +319,7 @@ function CheckoutView() {
           </div>
         ) : null}
 
-        <Button type="submit" size="lg" className="mt-4 w-fit" disabled={submitting}>
+        <Button type="submit" size="lg" className="mt-4 w-fit" disabled={submitting || addressesPending}>
           {submitting ? "Processing…" : `Place order — ${formatPrice(orderTotal, items[0]?.currency ?? "USD")}`}
         </Button>
       </form>

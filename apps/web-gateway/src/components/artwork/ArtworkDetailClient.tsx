@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { cartBeforeCheckout } from "@/lib/client/buy-now";
 import {
   ArrowLeft,
   BadgeCheck,
@@ -119,6 +120,8 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
   const { isSaved, toggleSaved } = useSaved();
   const [showAr, setShowAr] = useState(false);
   const [showArQrModal, setShowArQrModal] = useState(false);
+  const [buying, setBuying] = useState(false);
+  const [buyError, setBuyError] = useState<string | null>(null);
 
   // Scanning the AR QR code lands here with ?ar=1 (see ArtworkArViewer /
   // /api/artworks/[id]/ar-link) — open the panel immediately so the phone
@@ -153,6 +156,18 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
       return;
     }
     action();
+  }
+
+  async function purchase() {
+    setBuyError(null);
+    setBuying(true);
+    const problem = await cartBeforeCheckout(inCart, () => addToCart(artwork.id));
+    if (problem) {
+      setBuyError(problem);
+      setBuying(false);
+      return;
+    }
+    router.push("/checkout"); // stays "buying" until the page changes, so a second click cannot start another
   }
 
   function ensureAuth(): boolean {
@@ -264,15 +279,16 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
                   <Button
                     size="lg"
                     className="w-full"
-                    onClick={() =>
-                      requireAuth(() => {
-                        addToCart(artwork.id);
-                        router.push("/checkout");
-                      })
-                    }
+                    disabled={buying}
+                    onClick={() => requireAuth(() => void purchase())}
                   >
                     Purchase — {formatPrice(artwork.price, artwork.currency)}
                   </Button>
+                  {buyError ? (
+                    <p role="alert" className="rounded-md border border-destructive bg-destructive-soft px-3 py-2 text-body-sm text-destructive-foreground">
+                      {buyError}
+                    </p>
+                  ) : null}
                   <div className="grid grid-cols-2 gap-3">
                     <Button
                       variant="outline"

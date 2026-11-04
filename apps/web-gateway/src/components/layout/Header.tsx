@@ -102,7 +102,7 @@ export function Header() {
           <IconAction label="Search" href="/artworks?view=catalog#search">
             <Search className="size-5" />
           </IconAction>
-          <IconAction label="Saved" href="/saved" badge={savedArtworkIds.length || undefined}>
+          <IconAction label="Your favorite artworks" href="/saved" badge={savedArtworkIds.length || undefined}>
             <Heart className="size-5" />
           </IconAction>
           <IconAction label="Cart" href="/cart" badge={cartArtworkIds.length || undefined}>

@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { Heart } from "lucide-react";
-import { ArtworkGrid } from "@/components/artwork/ArtworkGrid";
+import { ArtworkGrid, ArtworkGridSkeleton } from "@/components/artwork/ArtworkGrid";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { RecommendationSection } from "@/components/discovery/RecommendationSection";
@@ -11,6 +11,7 @@ import { FollowedArtistsList } from "@/components/saved/FollowedArtists";
 import { useAuth, useFollows, useSaved } from "@/lib/client/hooks";
 import { followedSectionState, isOwnArtistProfile } from "@/lib/follow";
 import { apiFetch } from "@/lib/client/api";
+import { listState } from "@/lib/client/list-state";
 import type { Artist } from "@/types";
 
 /** Followed artists, fetched one by one; a failed read just drops that card. Unfollowing removes it from the list. */
@@ -38,7 +39,8 @@ function useFollowedArtists(): Artist[] | null {
 }
 
 export function SavedView() {
-  const { items } = useSaved();
+  const { items, loading } = useSaved();
+  const state = listState(loading, items.length);
   const { currentUser } = useAuth();
   const { followsLoaded } = useFollows();
   const followed = useFollowedArtists();
@@ -46,18 +48,23 @@ export function SavedView() {
 
   return (
     <>
-      <h1 className="font-display text-h1 text-foreground">Saved</h1>
+      <h1 className="font-display text-h1 text-foreground">Your favorite artworks</h1>
       <p className="mt-4 max-w-xl text-body text-muted-foreground">
-        Artworks you have set aside, saved on this device.
+        Artworks you have marked with a heart, kept here on this device.
       </p>
 
       <div className="mt-10">
-        {items.length > 0 ? (
+        {state === "loading" ? (
+          <div role="status" aria-busy="true">
+            <span className="sr-only">Loading your favorite artworks</span>
+            <ArtworkGridSkeleton count={3} />
+          </div>
+        ) : state === "items" ? (
           <ArtworkGrid artworks={items} columns={3} />
         ) : (
           <EmptyState
             icon={Heart}
-            title="Nothing saved yet"
+            title="No favorite artworks yet"
             description="Tap the heart on any artwork to keep it here while you decide."
             action={
               <Button variant="outline" asChild>

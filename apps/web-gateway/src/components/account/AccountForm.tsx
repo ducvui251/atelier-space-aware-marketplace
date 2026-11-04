@@ -31,7 +31,8 @@ const accountSchema = z.object({
 
 type AccountFormValues = z.infer<typeof accountSchema>;
 
-export function AccountForm() {
+/** `aside` goes in the right-hand column (under the artist's avatar when there is one), beside the profile. */
+export function AccountForm({ aside }: { aside?: React.ReactNode } = {}) {
   const { currentUser, currentArtist, updateProfile, refreshUser } = useAuth();
   const [savedMessage, setSavedMessage] = React.useState<string | null>(null);
   const [formError, setFormError] = React.useState<string | null>(null);
@@ -89,8 +90,8 @@ export function AccountForm() {
   ) : null;
 
   return (
-    <div className={cn("grid gap-10", avatar && "lg:grid-cols-2")}>
-      <div>
+    <div className={cn("grid gap-10", (avatar || aside) && "lg:grid-cols-2")}>
+      <div className={cn(avatar && aside && "lg:row-span-2")}>
         <h1 className="font-display text-h2 text-foreground">Your account</h1>
         <div className="mt-3 flex items-center gap-2">
           <Badge variant="outline" className="capitalize">
@@ -199,11 +200,12 @@ export function AccountForm() {
       </div>
 
       {avatar}
+      {aside}
     </div>
   );
 }
 
-function Field({
+export function Field({
   label,
   error,
   children,

@@ -10,7 +10,7 @@ describe("glassPageBackdrop", () => {
     for (const p of ["/artworks/674c", "/collections/mood"]) expect(glassPageBackdrop(p)).toBe("artworks");
     expect(glassPageBackdrop("/artists/9")).toBe("artists");
     for (const p of ["/cart", "/checkout", "/checkout/success", "/orders", "/saved"]) expect(glassPageBackdrop(p)).toBe("home");
-    for (const p of ["/account", "/login", "/signup"]) expect(glassPageBackdrop(p)).toBe("exhibitions");
+    for (const p of ["/account", "/login", "/signup", "/forgot-password"]) expect(glassPageBackdrop(p)).toBe("exhibitions");
   });
 
   it("is null for the stage rooms, the artist and admin areas, exhibitions and deeper paths", () => {
