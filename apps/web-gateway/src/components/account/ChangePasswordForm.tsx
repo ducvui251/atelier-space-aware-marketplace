@@ -65,18 +65,16 @@ export function ChangePasswordForm() {
         ) : null}
 
         <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between gap-3">
-            <label htmlFor="current-password" className="text-label text-foreground">Current password</label>
-            <Link href="/forgot-password" className="focus-ring rounded-sm text-caption text-muted-foreground underline underline-offset-4 hover:text-foreground">
-              Forgot password?
-            </Link>
-          </div>
+          <label htmlFor="current-password" className="text-label text-foreground">Current password</label>
           <Input id="current-password" type="password" autoComplete="current-password" {...register("currentPassword")} className={cn(errors.currentPassword && "border-destructive")} />
           {errors.currentPassword ? (
             <p role="alert" className="text-caption text-destructive">
               {errors.currentPassword.message}
             </p>
           ) : null}
+          <Link href="/forgot-password" className="focus-ring self-end rounded-sm text-caption text-muted-foreground underline underline-offset-4 hover:text-foreground">
+            Forgot password?
+          </Link>
         </div>
         <Field label="New password" error={errors.newPassword?.message}>
           <Input type="password" autoComplete="new-password" {...register("newPassword")} className={cn(errors.newPassword && "border-destructive")} />
