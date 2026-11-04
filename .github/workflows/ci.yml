@@ -163,6 +163,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Free runner disk space
+        # Every release image is built, then unpacked again by the Trivy scan; the default runner disk is too small for both.
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker system prune -af >/dev/null
+          df -h /
+
       - name: Retrieve previous immutable release for migration compatibility
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -201,6 +208,8 @@ jobs:
         run: |
           curl -fsSL "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" -o /tmp/trivy.tar.gz
           tar -xzf /tmp/trivy.tar.gz -C /usr/local/bin trivy
+          export TMPDIR=/mnt/trivy-tmp TRIVY_CACHE_DIR=/mnt/trivy-cache
+          sudo mkdir -p "$TMPDIR" "$TRIVY_CACHE_DIR" && sudo chown "$USER" "$TMPDIR" "$TRIVY_CACHE_DIR"
           repository="ghcr.io/${GITHUB_REPOSITORY,,}"
           for service in $(node scripts/release.mjs names); do
             trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 0 "$repository/$service:$GITHUB_SHA"

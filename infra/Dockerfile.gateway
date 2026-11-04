@@ -30,7 +30,8 @@ ENV NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL}
 ENV NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
 ENV NEXT_PUBLIC_SUPABASE_ANON_KEY=${NEXT_PUBLIC_SUPABASE_ANON_KEY}
 
-RUN pnpm --filter @atelier/web-gateway build
+# The webpack cache only helps a later build; leaving it in the image adds hundreds of MB (and made the CI image scan run out of disk).
+RUN pnpm --filter @atelier/web-gateway build && rm -rf apps/web-gateway/.next/cache
 
 # next start directly (no resident pnpm, SIGTERM reaches Next): saves ~110 MB and ends deploys without a SIGKILL.
 CMD cd apps/web-gateway && exec node node_modules/next/dist/bin/next start
