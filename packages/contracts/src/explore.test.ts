@@ -54,3 +54,12 @@ describe("ArtworkSearchQuerySchema inExhibition", () => {
     expect(ArtworkSearchQuerySchema.safeParse({ inExhibition: "1" }).success).toBe(false);
   });
 });
+
+describe("ArtworkSearchQuerySchema kind", () => {
+  it('accepts "human" and "ai" and rejects anything else', () => {
+    expect(ArtworkSearchQuerySchema.safeParse({ kind: "human" }).success).toBe(true);
+    expect(ArtworkSearchQuerySchema.safeParse({ kind: "ai" }).success).toBe(true);
+    expect(ArtworkSearchQuerySchema.safeParse({ kind: "robot" }).success).toBe(false);
+    expect(ArtworkSearchQuerySchema.safeParse({}).success).toBe(true);
+  });
+});

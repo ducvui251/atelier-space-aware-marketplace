@@ -12,7 +12,7 @@ import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/com
 import { ActiveFilterChips, ArtworkFilterPanel } from "@/components/discovery/ArtworkFilterPanel";
 import { cn } from "@/lib/utils";
 import { useExploreLinks } from "@/lib/client/explore";
-import { ORIENTATION_OPTIONS, activeFilterChips, queryFromParams, searchString, toPageNumber, type ArtworkFilterQuery, type FilterOption } from "@/lib/artwork-filters";
+import { ARTWORK_TABS, ORIENTATION_OPTIONS, activeFilterChips, queryFromParams, searchString, toPageNumber, type ArtworkFilterQuery, type FilterOption } from "@/lib/artwork-filters";
 
 export type { ArtworkFilterQuery };
 
@@ -133,11 +133,13 @@ export function FilterableArtworks({ results: initialResults, styleOptions, colo
 
   // page is a position in the results, not a filter: being on page 2 alone
   // should not surface "Clear all" when no actual filter is set.
-  const active = Object.entries(query).some(([key, value]) => key !== "page" && Boolean(value));
+  // The tab (kind) is not a filter either: it is which half of the catalog you are in.
+  const active = Object.entries(query).some(([key, value]) => key !== "page" && key !== "kind" && Boolean(value));
+  const inAiTab = query.kind === "ai";
   const filterCount = activeFilterChips(query).filter((chip) => chip.key !== "q").length;
 
   function clearAll() {
-    go({});
+    go(query.kind ? { kind: query.kind } : {});
   }
 
   if (unavailable) {
@@ -158,6 +160,27 @@ export function FilterableArtworks({ results: initialResults, styleOptions, colo
   return (
     // search, filters, count, results and pages reveal one after another (components/stage/use-reveal.ts)
     <div data-reveal-stagger="" className="flex flex-col gap-6">
+      <div role="group" aria-label="Kind of artwork" className="inline-flex w-fit items-center rounded-full border border-border bg-surface p-1">
+        {ARTWORK_TABS.map((tab) => {
+          const selected = (query.kind === "ai" ? "ai" : undefined) === tab.kind;
+          return (
+            <button
+              key={tab.label}
+              type="button"
+              aria-pressed={selected}
+              disabled={pending}
+              onClick={() => updateQuery({ kind: tab.kind })}
+              className={cn(
+                "focus-ring inline-flex min-h-9 items-center rounded-full px-4 py-1.5 text-label transition-colors",
+                selected ? "bg-foreground text-inverse" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
       <SearchInput
         id="search"
         className="max-w-xl"
@@ -226,7 +249,11 @@ export function FilterableArtworks({ results: initialResults, styleOptions, colo
           <EmptyState
             icon={SearchX}
             title="No works found"
-            description="Nothing matches the current filters. Try clearing a filter or searching for something else."
+            description={
+              inAiTab && !active
+                ? "No works made with AI yet. Browse the Original works tab, or visit the AI exhibitions."
+                : "Nothing matches the current filters. Try clearing a filter or searching for something else."
+            }
             action={
               <Button variant="outline" size="sm" onClick={clearAll}>
                 Clear filters

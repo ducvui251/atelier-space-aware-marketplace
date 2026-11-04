@@ -46,3 +46,16 @@ test("blank, unknown and malformed values do not hide everything", () => {
   assert.deepEqual(ids(searchArtworks(all, { style: ",,", size: "", priceRanges: "x-y" })), ["a", "b"]);
   assert.deepEqual(ids(searchArtworks(all, { size: "huge" })), []);
 });
+
+test("kind splits Original works from Made with AI, and no kind returns both", () => {
+  const all = [
+    work("human"),
+    work("generated", { creationMethod: "ai_generated" }),
+    work("assisted", { creationMethod: "ai_assisted" }),
+    work("detected", { aiDetectionStatus: "detected" }),
+    work("cleared", { creationMethod: "ai_generated", aiDetectionStatus: "cleared" }),
+  ];
+  assert.deepEqual(ids(searchArtworks(all, { kind: "human" })), ["human", "cleared"]);
+  assert.deepEqual(ids(searchArtworks(all, { kind: "ai" })), ["generated", "assisted", "detected"]);
+  assert.equal(searchArtworks(all, {}).length, 5);
+});

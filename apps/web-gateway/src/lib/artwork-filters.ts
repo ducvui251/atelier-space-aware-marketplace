@@ -14,12 +14,20 @@ export interface ArtworkFilterQuery {
   priceMax?: string;
   /** "yes" = only works that hang in an exhibition (they have Explore more). */
   exhibition?: string;
+  /** The tab: "ai" = Made with AI; anything else (or nothing) = Original works. */
+  kind?: string;
   page?: string;
 }
 
 export const ARTWORKS_PAGE_SIZE = 18;
 
-const QUERY_KEYS = ["q", "style", "color", "orientation", "edition", "availability", "size", "price", "priceMin", "priceMax", "exhibition", "page"] as const;
+const QUERY_KEYS = ["q", "style", "color", "orientation", "edition", "availability", "size", "price", "priceMin", "priceMax", "exhibition", "kind", "page"] as const;
+
+/** The two tabs on /artworks. Original works is the default and has no `kind` in the URL. */
+export const ARTWORK_TABS = [
+  { kind: undefined, label: "Original works" },
+  { kind: "ai", label: "Made with AI" },
+] as const;
 
 /** The filters in a URL's search params (any `get(name)`), trimmed, blanks dropped. One reader for the server page, the search API and the browser. */
 export function queryFromParams(get: (name: string) => string | null | undefined): ArtworkFilterQuery {
@@ -60,6 +68,7 @@ export function catalogSearchFor(query: ArtworkFilterQuery, page: number) {
     size: query.size,
     priceRanges: priceRangesParam(query),
     inExhibition: query.exhibition === "yes" ? ("true" as const) : undefined,
+    kind: query.kind === "ai" ? ("ai" as const) : ("human" as const),
     page,
     limit: ARTWORKS_PAGE_SIZE,
     exploreFirst: "true" as const,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideAiDetection, isAiLabelled } from "./ai-detection.ts";
+import { decideAiDetection, isAiLabelled, isMadeWithAi } from "./ai-detection.ts";
 
 describe("decideAiDetection", () => {
   it("trusts a declared AI work whose prompt matches", () => {
@@ -34,5 +34,18 @@ describe("isAiLabelled", () => {
     expect(isAiLabelled({ aiDetectionStatus: "clean" })).toBe(false);
     expect(isAiLabelled({ creationMethod: "ai_generated", aiDetectionStatus: "cleared" })).toBe(false);
     expect(isAiLabelled({ aiMetadataHit: true, aiDetectionStatus: "cleared" })).toBe(false);
+  });
+});
+
+describe("isMadeWithAi", () => {
+  it("is every AI-labelled work plus the ones declared AI-assisted", () => {
+    expect(isMadeWithAi({ creationMethod: "ai_generated" })).toBe(true);
+    expect(isMadeWithAi({ creationMethod: "ai_assisted" })).toBe(true);
+    expect(isMadeWithAi({ creationMethod: "human", aiDetectionStatus: "detected" })).toBe(true);
+  });
+  it("leaves human and cleared-human works as Original works", () => {
+    expect(isMadeWithAi({})).toBe(false);
+    expect(isMadeWithAi({ creationMethod: "human", aiDetectionStatus: "clean" })).toBe(false);
+    expect(isMadeWithAi({ creationMethod: "human", aiMetadataHit: true, aiDetectionStatus: "cleared" })).toBe(false);
   });
 });
