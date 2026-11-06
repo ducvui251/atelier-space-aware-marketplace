@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const sync = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: async () => ({ auth: { getUser: async () => ({ error: null, data: { user: { id: "auth-1", email: "a@b.c", user_metadata: {} } } }) } }),
+  createClient: async () => ({
+    auth: {
+      getSession: async () => ({ data: { session: null } }), // no cookie session: the plain getUser path
+      getUser: async () => ({ error: null, data: { user: { id: "auth-1", email: "a@b.c", user_metadata: {} } } }),
+    },
+  }),
 }));
 vi.mock("@/lib/gateway/http-client", () => ({ requestService: sync }));
 
