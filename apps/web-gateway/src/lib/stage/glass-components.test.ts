@@ -39,7 +39,8 @@ describe("picture and inverse roles: the same colours on paper, readable on the 
     };
     for (const [token, value] of Object.entries(remaps)) {
       expect(glass).toContain(`${token}: ${value};`);
-      expect(decls(token)).toHaveLength(2); // :root and the glass
+      // :root and the glass; the work theme (artist workspace, flat ink) is the one deliberate third scope
+      expect(decls(token)).toHaveLength(3);
     }
   });
 

@@ -8,8 +8,8 @@ describe("accountMenuLinks", () => {
     expect(hrefs("buyer")).toEqual(["/account", "/orders"]);
   });
 
-  it("gives an artist the account, their orders as a buyer, the exhibitions manager and the artist dashboard", () => {
-    expect(hrefs("artist")).toEqual(["/account", "/orders", "/exhibitions/manage", "/artist"]);
+  it("gives an artist only the exhibitions manager and the workspace: no Account or Orders in the storefront menu (the account is in the workspace sidebar)", () => {
+    expect(hrefs("artist")).toEqual(["/exhibitions/manage", "/artist"]);
   });
 
   it("gives an admin only the account and the admin dashboard: an admin runs the marketplace, they are not a buyer, and exhibitions are managed inside the dashboard", () => {

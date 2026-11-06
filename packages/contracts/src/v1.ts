@@ -85,10 +85,17 @@ export const ArtworkIdsQuerySchema = z.object({
 });
 export type ArtworkIdsQuery = z.infer<typeof ArtworkIdsQuerySchema>;
 
-export const ArtistArtworkListQuerySchema = ArtworkSearchQuerySchema.pick({ page: true, limit: true, q: true }).extend({
+/** How many exhibited ids one artist-listing filter request can carry (they travel in the query string). */
+export const MAX_PLACED_IDS = 300;
+
+export const ArtistArtworkListQuerySchema =ArtworkSearchQuerySchema.pick({ page: true, limit: true, q: true }).extend({
   artistId: z.string().uuid(),
   // The artist's own review-state filter (the listing shows every state to its owner).
   status: z.enum(["pending", "verified", "rejected"]).optional(),
+  // "in" = only works that hang in a published exhibition, "out" = only works that do not. The set of exhibited ids comes
+  // from the gateway (exhibitions live in another service), never from the browser: it is at most MAX_PLACED_IDS long.
+  placement: z.enum(["in", "out"]).optional(),
+  placedIds: z.string().transform((v) => v.split(",").filter(Boolean)).pipe(z.array(z.string().uuid()).max(MAX_PLACED_IDS)).optional(),
 });
 
 // The Gateway boundary (what the browser submits) and the internal-service

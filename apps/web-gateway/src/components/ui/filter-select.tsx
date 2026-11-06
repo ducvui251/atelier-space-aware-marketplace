@@ -3,6 +3,7 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { usePortalContainer } from "@/components/ui/portal-container";
 
 interface FilterSelectProps<T extends string> {
   /** Visible label above the control. Omit it and pass `ariaLabel` for inline filters. */
@@ -43,11 +44,11 @@ export function FilterSelect<T extends string>({ label, ariaLabel, value, option
           <span className="truncate text-left">{current?.label}</span>
           <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
         </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
+        <DropdownMenu.Portal container={usePortalContainer()}>
           <DropdownMenu.Content
             align="start"
             sideOffset={6}
-            className="z-50 max-h-80 min-w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto rounded-2xl border border-border bg-surface p-1.5 shadow-md"
+            className="z-50 max-h-80 min-w-[var(--radix-dropdown-menu-trigger-width)] origin-[var(--radix-dropdown-menu-content-transform-origin)] overflow-y-auto rounded-2xl border border-border bg-surface p-1.5 shadow-md duration-150 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95"
           >
             <DropdownMenu.RadioGroup value={value === "" ? EMPTY : value} onValueChange={(v) => onChange((v === EMPTY ? "" : v) as T)}>
               {options.map((o) => (

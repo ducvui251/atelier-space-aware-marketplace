@@ -11,12 +11,13 @@ import { glassVars } from "@/lib/stage/stage-glass";
 import { glassPageBackdrop, isGlassLanding, roomIndexForPath } from "@/lib/stage/stage-rooms";
 import { serverStageMode, stageStore } from "@/lib/stage/stage-store";
 
-/** Storefront header/footer everywhere except /admin, which ships its own shell. */
+/** Storefront header/footer everywhere except /admin and /artist, which ship their own shells. */
 export function SiteChrome({ header, footer, children }: { header: React.ReactNode; footer: React.ReactNode; children: React.ReactNode }) {
   const pathname = usePathname();
   const mode = useSyncExternalStore(stageStore.subscribe, stageStore.get, serverStageMode);
   if (pathname.startsWith("/exhibitions/contribute/")) return <>{children}</>;
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return <>{children}</>;
+  if (pathname === "/artist" || pathname.startsWith("/artist/")) return <>{children}</>; // the artist workspace ships its own shell (ArtistShell)
   const isStage = roomIndexForPath(pathname) !== null;
   const landing = isGlassLanding(pathname); // an exhibition page: glass theme on its own photo, no hero and no walk
   const backdrop = glassPageBackdrop(pathname); // a detail/cart/login page: glass theme on its group's photo, no hero and no walk
