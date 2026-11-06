@@ -799,7 +799,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
         <div className="flex min-w-0 flex-1 items-center justify-center gap-2 sm:flex-none">
           <div className="flex min-w-0 max-w-64 items-center gap-2 rounded-md border border-border bg-background px-3 py-2 shadow-inner">
             <span className="truncate text-sm font-medium text-foreground">{exhibitionTitle}</span>
-            <Badge variant="outline" className="shrink-0 border-warning-foreground bg-amber-50 px-1.5 py-0 text-[10px] text-warning-foreground">{exhibition?.status ?? "Draft"}</Badge>
+            <Badge variant="outline" className="shrink-0 border-warning-foreground bg-warning-soft px-1.5 py-0 text-[10px] text-warning-foreground">{exhibition?.status ?? "Draft"}</Badge>
           </div>
         </div>
         <div className="ml-auto flex items-center gap-2">

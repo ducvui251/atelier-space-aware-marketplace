@@ -172,7 +172,7 @@ export function CreatePathsStep({
             {pendingPlacement ? <X /> : placed ? <Move3D /> : <MapPin />}
           </Button>
           {placed ? (
-            <Button type="button" size="icon" variant="ghost" className="size-7 shrink-0 text-foreground aria-pressed:bg-sky-100" aria-label={`Rotate camera for ${point.title}`} title="Rotate camera" aria-pressed={selectedPointId === point.id && cameraMode === "rotate"} onClick={() => onRotatePoint(point.id)}><RotateCw /></Button>
+            <Button type="button" size="icon" variant="ghost" className="size-7 shrink-0 text-foreground aria-pressed:bg-muted" aria-label={`Rotate camera for ${point.title}`} title="Rotate camera" aria-pressed={selectedPointId === point.id && cameraMode === "rotate"} onClick={() => onRotatePoint(point.id)}><RotateCw /></Button>
           ) : null}
           <Button type="button" size="icon" variant="ghost" className="size-7 shrink-0" aria-label={`Edit ${point.title}`} title="Edit point" onClick={() => editPoint(point)}><Pencil /></Button>
           <Button type="button" size="icon" variant="ghost" className="size-7 shrink-0" aria-label={`Delete ${point.title}`} title="Delete point" onClick={() => currentPath && onDeletePoint(currentPath.id, point.id)}><Trash2 /></Button>
