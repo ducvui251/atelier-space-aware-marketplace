@@ -15,6 +15,7 @@ it("marks the section the page belongs to, and Listings for the listing forms", 
     ["/artist/account", "/artist/account"],
     ["/exhibitions/manage", "/exhibitions/manage"],
     ["/exhibitions/manage/abc", "/exhibitions/manage"],
+    ["/exhibitions/invitations", "/exhibitions/manage"],
   ];
   for (const [path, href] of cases) expect(activeArtistHref(path)).toBe(href);
 });

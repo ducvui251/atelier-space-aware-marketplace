@@ -47,6 +47,7 @@ import { resolveSceneStyle } from "@/components/spatial/scene-style";
 import { EXHIBITION_ROOM_OPTIONS, getExhibitionRoomName, getExhibitionRoomOption } from "@/components/exhibitions/exhibition-room-options";
 import { wallLength } from "@/components/spatial/door-geometry";
 import { SURFACE_WALLPAPERS, surfaceWallpaperTextureSource } from "@/components/spatial/surface-textures";
+import { usePortalContainer } from "@/components/ui/portal-container";
 
 interface ExhibitionEditorProps {
   id: string;
@@ -145,7 +146,7 @@ const STAIR_OPTIONS = [
 
 function WorkflowNavigation({ activeStep, busy, onSelect }: { activeStep: number; busy: boolean; onSelect: (step: number) => void }) {
   return (
-    <nav aria-label="Exhibition workflow" className="grid grid-cols-5 gap-1 border-b border-slate-200 p-2">
+    <nav aria-label="Exhibition workflow" className="grid grid-cols-5 gap-1 border-b border-border p-2">
       {WORKFLOW_STEPS.map((label, index) => {
         const Icon = WORKFLOW_ICONS[index];
         return (
@@ -155,7 +156,7 @@ function WorkflowNavigation({ activeStep, busy, onSelect }: { activeStep: number
           onClick={() => onSelect(index)}
           disabled={busy}
           aria-current={index === activeStep ? "step" : undefined}
-          className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-md px-1 py-2 text-center text-[10px] leading-tight transition-colors ${index === activeStep ? "bg-[#36a2f6] font-semibold text-white shadow-sm" : "text-slate-500 hover:bg-slate-200 hover:text-slate-900"}`}
+          className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-md px-1 py-2 text-center text-[10px] leading-tight transition-colors ${index === activeStep ? "bg-[#36a2f6] font-semibold text-white shadow-sm" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
         >
           <Icon className="size-5" strokeWidth={1.8} />
           <span>{label}</span>
@@ -210,6 +211,7 @@ function IntensityField({ label, value, max, onChange }: { label: string; value:
 }
 
 export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
+  const portalContainer = usePortalContainer(); // dialogs and menus open inside the workspace theme
   const router = useRouter();
   const { currentUser } = useAuth();
   const [state, dispatch] = useReducer(editorReducer, undefined, () => createInitialEditorState());
@@ -780,30 +782,30 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
   }
 
   return (
-    <section className="fixed inset-0 z-[100] flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#999ba1] text-slate-900">
+    <section className="fixed inset-0 z-[100] flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#999ba1] text-foreground">
       <div className={`flex h-9 shrink-0 items-center justify-center gap-3 bg-[#11143d] px-3 text-xs text-white ${previewMode ? "hidden" : ""}`}>
         <span className="font-semibold tracking-wide">EXHIBITION STUDIO</span>
         <span className="text-white/50">·</span>
         <span role={error ? "alert" : "status"} className="truncate text-white/75" title={error ?? undefined}>{busy ? "Saving…" : error ? error : dirty ? "Changes pending" : savedMessage ?? "Draft workspace"}</span>
       </div>
-      <header className={`z-10 flex min-h-[68px] shrink-0 flex-wrap items-center gap-3 border-b border-black/10 bg-[#f3f3f5] px-3 py-2 shadow-sm sm:px-5 ${previewMode ? "hidden" : ""}`}>
-        <Button type="button" size="icon" variant="ghost" aria-label="Back to exhibitions" disabled={busy} onClick={() => void leaveEditor()} className="text-slate-700 hover:bg-slate-200">
+      <header className={`z-10 flex min-h-[68px] shrink-0 flex-wrap items-center gap-3 border-b border-border bg-background px-3 py-2 shadow-sm sm:px-5 ${previewMode ? "hidden" : ""}`}>
+        <Button type="button" size="icon" variant="ghost" aria-label="Back to exhibitions" disabled={busy} onClick={() => void leaveEditor()} className="text-foreground hover:bg-muted">
           <ArrowLeft className="size-4" />
         </Button>
-        <div className="flex items-center gap-2 border-r border-slate-300 pr-4">
+        <div className="flex items-center gap-2 border-r border-border pr-4">
           <span className="grid size-9 place-items-center rounded-lg bg-[#168fe2] text-white"><Box className="size-5" /></span>
-          <span className="text-lg font-semibold tracking-tight text-slate-800">atelier</span>
+          <span className="text-lg font-semibold tracking-tight text-foreground">atelier</span>
         </div>
         <div className="flex min-w-0 flex-1 items-center justify-center gap-2 sm:flex-none">
-          <div className="flex min-w-0 max-w-64 items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 shadow-inner">
-            <span className="truncate text-sm font-medium text-slate-800">{exhibitionTitle}</span>
-            <Badge variant="outline" className="shrink-0 border-amber-300 bg-amber-50 px-1.5 py-0 text-[10px] text-amber-700">{exhibition?.status ?? "Draft"}</Badge>
+          <div className="flex min-w-0 max-w-64 items-center gap-2 rounded-md border border-border bg-background px-3 py-2 shadow-inner">
+            <span className="truncate text-sm font-medium text-foreground">{exhibitionTitle}</span>
+            <Badge variant="outline" className="shrink-0 border-warning-foreground bg-amber-50 px-1.5 py-0 text-[10px] text-warning-foreground">{exhibition?.status ?? "Draft"}</Badge>
           </div>
         </div>
         <div className="ml-auto flex items-center gap-2">
-          <Button variant="outline" size="sm" disabled={!state.past.length} onClick={() => dispatch({ type: "undo" })} aria-label="Undo" className="border-slate-300 bg-white text-slate-700"><Undo2 className="size-4" /></Button>
-          <Button variant="outline" size="sm" disabled={!state.future.length} onClick={() => dispatch({ type: "redo" })} aria-label="Redo" className="border-slate-300 bg-white text-slate-700"><Redo2 className="size-4" /></Button>
-          <Button variant="outline" size="sm" onClick={() => setPreviewMode(true)} className="border-slate-300 bg-white text-slate-700"><Eye className="size-4" />Preview</Button>
+          <Button variant="outline" size="sm" disabled={!state.past.length} onClick={() => dispatch({ type: "undo" })} aria-label="Undo" className="border-border bg-background text-foreground"><Undo2 className="size-4" /></Button>
+          <Button variant="outline" size="sm" disabled={!state.future.length} onClick={() => dispatch({ type: "redo" })} aria-label="Redo" className="border-border bg-background text-foreground"><Redo2 className="size-4" /></Button>
+          <Button variant="outline" size="sm" onClick={() => setPreviewMode(true)} className="border-border bg-background text-foreground"><Eye className="size-4" />Preview</Button>
           <Button size="sm" disabled={busy || !dirty} onClick={() => void saveScene()} className="bg-[#168fe2] text-white hover:bg-[#087bc8]"><Save className="size-4" />{busy ? "Saving…" : "Save"}</Button>
         </div>
       </header>
@@ -817,7 +819,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
           canvas={
             <>
 
-            {!previewMode ? <div className="pointer-events-none absolute left-4 top-4 rounded-md border border-border bg-surface/90 px-3 py-2 text-caption text-muted-foreground">
+            {!previewMode ? <div className="pointer-events-none absolute left-4 top-4 on-canvas rounded-md border border-border bg-surface/90 px-3 py-2 text-caption text-muted-foreground">
               <p>{state.tool === "wall" ? "Click and drag on the grid or a wall endpoint to connect walls" : state.tool === "door" ? "Select a door type, then click a wall to place it" : state.tool === "window" ? "Select a wall to add a window" : state.tool === "stair" ? "Click the grid to place stairs" : "Select an object to edit it ? W: Move ? E: Rotate"}{state.pendingWallStart ? " · Release to create the wall" : ""}</p>
               <p className="mt-1">Left click select · Alt+left-drag orbit · middle-drag pan · right mouse + W/A/S/D fly · Q down / E up · Shift for 2× speed</p>
             </div> : null}
@@ -870,7 +872,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
               <Badge variant="outline" className="capitalize">{exhibition?.status ?? "draft"}</Badge>
             </div>
 
-            <div className="mt-4 grid grid-cols-2 rounded-md border border-slate-300 bg-white p-1" role="tablist" aria-label="Space setup mode">
+            <div className="mt-4 grid grid-cols-2 rounded-md border border-border bg-background p-1" role="tablist" aria-label="Space setup mode">
               {(["premade", "custom"] as const).map((mode) => <button key={mode} type="button" role="tab" aria-selected={defineSpaceMode === mode} onClick={() => {
                 if (mode === "custom" && getExhibitionRoomOption(exhibition?.roomTemplateId)?.modelFile) {
                   setConfirmReplaceChecked(false);
@@ -878,7 +880,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
                 } else {
                   setDefineSpaceMode(mode);
                 }
-              }} className={`rounded px-3 py-2 text-caption ${defineSpaceMode === mode ? "bg-[#11143d] text-white" : "text-slate-600 hover:bg-slate-100"}`}>{mode === "premade" ? "Select Pre-made" : "Create Custom"}</button>)}
+              }} className={`rounded px-3 py-2 text-caption ${defineSpaceMode === mode ? "bg-[#11143d] text-white" : "text-muted-foreground hover:bg-muted"}`}>{mode === "premade" ? "Select Pre-made" : "Create Custom"}</button>)}
             </div>
 
             {defineSpaceMode === "premade" ? (
@@ -893,8 +895,8 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
                 <div className="grid grid-cols-2 gap-2">
                   {PREMADE_STRUCTURE_MODELS.map((model) => {
                     const selected = exhibition?.roomTemplateId === model.id;
-                    return <button key={model.id} type="button" aria-pressed={selected} disabled={busy} onClick={() => { setSelectedPremadeModel(model); setConfirmingRoomReplacement(false); }} className={`overflow-hidden rounded-lg border text-left transition-colors disabled:opacity-50 ${selected ? "border-sky-500 ring-2 ring-sky-300" : "border-slate-200 hover:border-sky-300"}`}>
-                      {model.thumbnailFile ? <span className="relative block h-24 bg-slate-100"><Image src={`/pre-made-models/${model.thumbnailFile}`} alt="" fill sizes="180px" className="object-cover" /></span> : null}
+                    return <button key={model.id} type="button" aria-pressed={selected} disabled={busy} onClick={() => { setSelectedPremadeModel(model); setConfirmingRoomReplacement(false); }} className={`overflow-hidden rounded-lg border text-left transition-colors disabled:opacity-50 ${selected ? "border-foreground ring-2 ring-foreground" : "border-border hover:border-foreground"}`}>
+                      {model.thumbnailFile ? <span className="relative block h-24 bg-muted"><Image src={`/pre-made-models/${model.thumbnailFile}`} alt="" fill sizes="180px" className="object-cover" /></span> : null}
                       <span className="block p-2"><span className="block text-body-sm font-medium text-foreground">{model.name}</span><span className="mt-1 block text-caption text-muted-foreground">{model.description}</span></span>
                     </button>;
                   })}
@@ -914,7 +916,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
               </div>
               <Button className="mt-3" size="sm" variant="outline" aria-pressed={state.tool === "select"} onClick={() => selectTool("select")}>Select objects (V)</Button>
               <div className="mt-4 grid grid-cols-4 gap-1" role="tablist" aria-label="Space components">
-                {(["walls", "doors", "windows", "stairs"] as const).map((component) => <button key={component} type="button" role="tab" aria-selected={customComponent === component} onClick={() => { setCustomComponent(component); selectTool("select"); }} className={`rounded-md border px-1 py-2 text-caption capitalize ${customComponent === component ? "border-sky-400 bg-sky-50 text-sky-800" : "border-slate-200 bg-white text-slate-600"}`}>{component}</button>)}
+                {(["walls", "doors", "windows", "stairs"] as const).map((component) => <button key={component} type="button" role="tab" aria-selected={customComponent === component} onClick={() => { setCustomComponent(component); selectTool("select"); }} className={`rounded-md border px-1 py-2 text-caption capitalize ${customComponent === component ? "border-foreground bg-muted text-foreground" : "border-border bg-background text-muted-foreground"}`}>{component}</button>)}
               </div>
 
             {customComponent === "doors" ? (
@@ -938,20 +940,20 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
               </div>
             ) : null}
 
-            {customComponent === "doors" && activeDoors.length ? <div className="mt-3 grid gap-1">{activeDoors.map((door) => <button key={door.id} type="button" aria-pressed={selectedDoor?.id === door.id} onClick={() => selectStructure("door", door.id)} className="rounded border border-slate-200 bg-white p-2 text-left text-caption capitalize">{door.type} | Wall {activeWalls.findIndex((wall) => wall.id === door.wallId) + 1}</button>)}</div> : null}
+            {customComponent === "doors" && activeDoors.length ? <div className="mt-3 grid gap-1">{activeDoors.map((door) => <button key={door.id} type="button" aria-pressed={selectedDoor?.id === door.id} onClick={() => selectStructure("door", door.id)} className="rounded border border-border bg-background p-2 text-left text-caption capitalize">{door.type} | Wall {activeWalls.findIndex((wall) => wall.id === door.wallId) + 1}</button>)}</div> : null}
 
             {customComponent === "walls" ? (
               <div className="mt-3 grid grid-cols-2 gap-2">
-                <button type="button" aria-pressed={state.tool === "wall"} onClick={() => selectTool("wall")} className={`rounded-lg border bg-white p-3 text-left ${state.tool === "wall" ? "border-sky-400 ring-1 ring-sky-400" : "border-slate-200"}`}><Plus className="size-4 text-sky-600" /><span className="mt-2 block text-body-sm font-medium">Draw wall</span><span className="text-caption text-muted-foreground">0.5 m snap</span></button>
+                <button type="button" aria-pressed={state.tool === "wall"} onClick={() => selectTool("wall")} className={`rounded-lg border bg-background p-3 text-left ${state.tool === "wall" ? "border-foreground ring-1 ring-foreground" : "border-border"}`}><Plus className="size-4 text-foreground" /><span className="mt-2 block text-body-sm font-medium">Draw wall</span><span className="text-caption text-muted-foreground">0.5 m snap</span></button>
               </div>
             ) : null}
 
             {customComponent === "windows" ? (
-              <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
+              <div className="mt-3 rounded-lg border border-border bg-background p-3">
                 <p className="text-caption text-muted-foreground">Select a window type, then click a wall to place it.</p>
                 <div className="mt-3 grid grid-cols-3 gap-2">
                   {WINDOW_OPTIONS.map((option) => (
-                    <button key={option.type} type="button" aria-pressed={windowType === option.type && state.tool === "window"} onClick={() => { setWindowType(option.type); selectTool("window"); }} className={`rounded-md border p-2 text-center ${windowType === option.type && state.tool === "window" ? "border-sky-400 ring-2 ring-sky-400" : "border-slate-200"}`}>
+                    <button key={option.type} type="button" aria-pressed={windowType === option.type && state.tool === "window"} onClick={() => { setWindowType(option.type); selectTool("window"); }} className={`rounded-md border p-2 text-center ${windowType === option.type && state.tool === "window" ? "border-foreground ring-2 ring-foreground" : "border-border"}`}>
                       <svg aria-hidden="true" viewBox="0 0 64 52" className="mx-auto h-12 w-14">
                         <path d="M9 8h46v38H9z" fill="#f1f2f3" stroke="#cbd5e1" />
                         <rect x={option.type === "panoramic" ? 15 : option.type === "top" ? 19 : 25} y={option.type === "top" ? 12 : option.type === "panoramic" ? 20 : 17} width={option.type === "panoramic" ? 34 : option.type === "top" ? 26 : 14} height={option.type === "top" ? 8 : option.type === "panoramic" ? 15 : 20} fill="#cbdde4" stroke="#a98f75" strokeWidth="2" />
@@ -960,21 +962,21 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
                     </button>
                   ))}
                 </div>
-                {activeWindows.length ? <div className="mt-3 grid gap-1 border-t border-slate-200 pt-2">{activeWindows.map((window) => <div key={window.id} className="flex items-center justify-between text-caption"><button type="button" aria-pressed={selectedWindow?.id === window.id} onClick={() => selectStructure("window", window.id)} className="capitalize text-slate-700">{window.type} · Wall {activeWalls.findIndex((wall) => wall.id === window.wallId) + 1}</button><button type="button" aria-label={`Remove ${window.type} window`} onClick={() => dispatch({ type: "delete-window", windowId: window.id })} className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Trash2 className="size-4" /></button></div>)}</div> : null}
+                {activeWindows.length ? <div className="mt-3 grid gap-1 border-t border-border pt-2">{activeWindows.map((window) => <div key={window.id} className="flex items-center justify-between text-caption"><button type="button" aria-pressed={selectedWindow?.id === window.id} onClick={() => selectStructure("window", window.id)} className="capitalize text-foreground">{window.type} · Wall {activeWalls.findIndex((wall) => wall.id === window.wallId) + 1}</button><button type="button" aria-label={`Remove ${window.type} window`} onClick={() => dispatch({ type: "delete-window", windowId: window.id })} className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"><Trash2 className="size-4" /></button></div>)}</div> : null}
               </div>
             ) : null}
             {customComponent === "stairs" ? (
-              <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
+              <div className="mt-3 rounded-lg border border-border bg-background p-3">
                 <p className="text-caption text-muted-foreground">Select a stair type, then click the grid to place it.</p>
                 <div className="mt-3 grid grid-cols-3 gap-2">
                   {STAIR_OPTIONS.map((option) => (
-                    <button key={option.type} type="button" aria-pressed={stairType === option.type && state.tool === "stair"} onClick={() => { setStairType(option.type); selectTool("stair"); }} className={`rounded-md border p-2 text-center ${stairType === option.type && state.tool === "stair" ? "border-sky-400 ring-2 ring-sky-400" : "border-slate-200"}`}>
+                    <button key={option.type} type="button" aria-pressed={stairType === option.type && state.tool === "stair"} onClick={() => { setStairType(option.type); selectTool("stair"); }} className={`rounded-md border p-2 text-center ${stairType === option.type && state.tool === "stair" ? "border-foreground ring-2 ring-foreground" : "border-border"}`}>
                       <svg aria-hidden="true" viewBox="0 0 100 72" className="mx-auto h-12 w-16"><path d={option.path} fill="none" stroke="#8798a5" strokeWidth="6" strokeLinejoin="round" strokeLinecap="round" /></svg>
                       <span className="mt-1 block text-caption">{option.name}</span>
                     </button>
                   ))}
                 </div>
-                {activeStairs.length ? <div className="mt-3 grid gap-1 border-t border-slate-200 pt-2">{activeStairs.map((stair) => <div key={stair.id} className="flex items-center justify-between text-caption"><button type="button" aria-pressed={selectedStair?.id === stair.id} onClick={() => selectStructure("stair", stair.id)} className="capitalize text-slate-700">{STAIR_OPTIONS.find((option) => option.type === stair.type)?.name ?? stair.type}</button><button type="button" aria-label={`Remove ${stair.type} stairs`} onClick={() => dispatch({ type: "delete-stair", stairId: stair.id })} className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Trash2 className="size-4" /></button></div>)}</div> : null}
+                {activeStairs.length ? <div className="mt-3 grid gap-1 border-t border-border pt-2">{activeStairs.map((stair) => <div key={stair.id} className="flex items-center justify-between text-caption"><button type="button" aria-pressed={selectedStair?.id === stair.id} onClick={() => selectStructure("stair", stair.id)} className="capitalize text-foreground">{STAIR_OPTIONS.find((option) => option.type === stair.type)?.name ?? stair.type}</button><button type="button" aria-label={`Remove ${stair.type} stairs`} onClick={() => dispatch({ type: "delete-stair", stairId: stair.id })} className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"><Trash2 className="size-4" /></button></div>)}</div> : null}
               </div>
             ) : null}
 
@@ -1251,22 +1253,22 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
             setConfirmReplaceChecked(false);
           }}
         >
-          <DialogPrimitive.Portal>
+          <DialogPrimitive.Portal container={portalContainer}>
             <DialogPrimitive.Overlay className="fixed inset-0 z-[120] bg-slate-950/60 backdrop-blur-[2px]" />
-            <DialogPrimitive.Content className="fixed left-1/2 top-1/2 z-[121] max-h-[92dvh] w-[min(92vw,900px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl sm:p-7">
-              <DialogPrimitive.Close className="absolute right-4 top-4 grid size-9 place-items-center rounded-md text-slate-500 hover:bg-slate-100" aria-label={confirmingRoomReplacement || confirmingCustomReplacement ? "Close room replacement confirmation" : "Close room details"}>
+            <DialogPrimitive.Content className="fixed left-1/2 top-1/2 z-[121] max-h-[92dvh] w-[min(92vw,900px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-border bg-background p-5 text-foreground shadow-2xl sm:p-7">
+              <DialogPrimitive.Close className="absolute right-4 top-4 grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-muted" aria-label={confirmingRoomReplacement || confirmingCustomReplacement ? "Close room replacement confirmation" : "Close room details"}>
                 <X className="size-5" />
               </DialogPrimitive.Close>
               {confirmingRoomReplacement || confirmingCustomReplacement ? (
                 <>
-                  <DialogPrimitive.Title className="pr-10 text-xl font-semibold text-rose-950 sm:text-2xl">{confirmingCustomReplacement ? "Delete the pre-made room?" : "Replace your current room?"}</DialogPrimitive.Title>
-                  <DialogPrimitive.Description className="mt-4 max-w-2xl text-sm leading-6 text-slate-700">
+                  <DialogPrimitive.Title className="pr-10 text-xl font-semibold text-destructive-foreground sm:text-2xl">{confirmingCustomReplacement ? "Delete the pre-made room?" : "Replace your current room?"}</DialogPrimitive.Title>
+                  <DialogPrimitive.Description className="mt-4 max-w-2xl text-sm leading-6 text-foreground">
                     {confirmingCustomReplacement
                       ? "This permanently removes the current pre-made room and its layout, custom walls and finishes, doors, windows, stairs, uploaded images, tour paths, and placed artworks. You will start with an empty floor and can draw your own walls. This cannot be undone."
                       : "Replacing it permanently removes the current room layout, custom walls and finishes, doors, windows, stairs, uploaded images, tour paths, and placed artworks. This cannot be undone."}
                   </DialogPrimitive.Description>
-                  {error ? <p role="alert" className="mt-3 text-sm text-rose-700">{error}</p> : null}
-                  <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800">
+                  {error ? <p role="alert" className="mt-3 text-sm text-destructive-foreground">{error}</p> : null}
+                  <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-md border border-border bg-muted p-3 text-sm text-foreground">
                     <input type="checkbox" className="mt-0.5 size-4 accent-sky-600" checked={confirmReplaceChecked} onChange={(event) => setConfirmReplaceChecked(event.target.checked)} />
                     <span>{confirmingCustomReplacement ? "I understand this will permanently delete the pre-made room and its content." : "I understand this will permanently delete my current room and its content."}</span>
                   </label>
@@ -1282,21 +1284,21 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
                 </>
               ) : selectedPremadeModel ? (
                 <>
-                  <DialogPrimitive.Title className="pr-10 text-2xl font-semibold text-sky-600">Space details</DialogPrimitive.Title>
+                  <DialogPrimitive.Title className="pr-10 text-2xl font-semibold text-foreground">Space details</DialogPrimitive.Title>
                   <div className="mt-4 grid gap-6 md:grid-cols-[1.25fr_1fr]">
-                    <div className="relative aspect-[16/10] overflow-hidden rounded-lg bg-slate-100">
+                    <div className="relative aspect-[16/10] overflow-hidden rounded-lg bg-muted">
                       {selectedPremadeModel.thumbnailFile ? (
                         <Image src={`/pre-made-models/${selectedPremadeModel.thumbnailFile}`} alt={`${selectedPremadeModel.name} room preview`} fill priority sizes="(max-width: 768px) 90vw, 55vw" className="object-cover" />
                       ) : null}
                     </div>
                     <div className="flex flex-col">
                       <h2 className="text-lg font-semibold">{selectedPremadeModel.name}</h2>
-                      <DialogPrimitive.Description className="mt-3 text-sm leading-6 text-slate-700"><span className="font-medium">Description:</span> {selectedPremadeModel.description}</DialogPrimitive.Description>
+                      <DialogPrimitive.Description className="mt-3 text-sm leading-6 text-foreground"><span className="font-medium">Description:</span> {selectedPremadeModel.description}</DialogPrimitive.Description>
                       <div className="mt-auto pt-6">
                         <h3 className="text-sm font-semibold">Available sizes</h3>
-                        <div className="mt-2 rounded-md border border-sky-400 p-3">
+                        <div className="mt-2 rounded-md border border-foreground p-3">
                           <p className="font-medium">Default</p>
-                          {selectedPremadeModel.dimensionsMeters ? <p className="mt-1 text-sm text-slate-600">{selectedPremadeModel.dimensionsMeters[0]} × {selectedPremadeModel.dimensionsMeters[1]} × {selectedPremadeModel.dimensionsMeters[2]} m</p> : null}
+                          {selectedPremadeModel.dimensionsMeters ? <p className="mt-1 text-sm text-muted-foreground">{selectedPremadeModel.dimensionsMeters[0]} × {selectedPremadeModel.dimensionsMeters[1]} × {selectedPremadeModel.dimensionsMeters[2]} m</p> : null}
                         </div>
                       </div>
                     </div>
@@ -1442,7 +1444,7 @@ function ShapeStyleStep({
       canvas={
         <>
 
-        {wallpaperBrush && !previewMode ? <div className="pointer-events-none absolute left-4 top-4 flex items-center gap-2 rounded-md border border-sky-300/40 bg-slate-900/80 px-3 py-2 text-xs text-white shadow-lg"><Brush className="size-4 text-sky-300" />Wallpaper brush active · Click a wall to paint both sides</div> : <div className="pointer-events-none absolute left-4 top-4 rounded-md border border-white/30 bg-slate-900/70 px-3 py-2 text-xs text-white shadow-lg">Orbit, pan, and zoom to preview your room style.</div>}
+        {wallpaperBrush && !previewMode ? <div className="pointer-events-none absolute left-4 top-4 flex items-center gap-2 rounded-md border border-foreground/40 bg-slate-900/80 px-3 py-2 text-xs text-white shadow-lg"><Brush className="size-4 text-foreground" />Wallpaper brush active · Click a wall to paint both sides</div> : <div className="pointer-events-none absolute left-4 top-4 rounded-md border border-white/30 bg-slate-900/70 px-3 py-2 text-xs text-white shadow-lg">Orbit, pan, and zoom to preview your room style.</div>}
         {previewMode ? <button type="button" onClick={onExitPreview} className="absolute right-4 top-4 rounded-full bg-slate-900/80 px-4 py-2 text-sm font-medium text-white shadow-lg">Exit preview</button> : null}
         {!previewMode ? <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-full border border-white/10 bg-[#38393e]/90 px-4 py-3 text-white shadow-xl backdrop-blur">
           <Grid2X2 className="size-4 text-white/70" />
@@ -1476,27 +1478,27 @@ function ShapeStyleStep({
           onMoveWallEndpoint={() => undefined}
           onEndWallEndpointDrag={() => undefined}
         />}>
-        <nav aria-label="Style categories" className="grid grid-cols-4 gap-1 border-b border-slate-300 bg-[#e6e7ea] p-2">
-          {["Environment", "Building blocks", "Decorations", "Surfaces"].map((item) => <button key={item} type="button" aria-pressed={category === item} onClick={() => setCategory(item)} className={`rounded-md px-1 py-2 text-[10px] leading-tight ${category === item ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:bg-white/60"}`}>{item}</button>)}
+        <nav aria-label="Style categories" className="grid grid-cols-4 gap-1 border-b border-border bg-muted p-2">
+          {["Environment", "Building blocks", "Decorations", "Surfaces"].map((item) => <button key={item} type="button" aria-pressed={category === item} onClick={() => setCategory(item)} className={`rounded-md px-1 py-2 text-[10px] leading-tight ${category === item ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:bg-white/60"}`}>{item}</button>)}
         </nav>
-        <div className="p-4 text-slate-700">
+        <div className="p-4 text-foreground">
           {category === "Environment" ? <div className="grid gap-4">
-            <div><h2 className="text-base font-semibold text-slate-900">Environment</h2><p className="mt-1 text-xs text-slate-500">Set the space background and gallery lighting.</p></div>
-            <div className="grid grid-cols-2 gap-2">{environmentPresets.map((preset) => <button key={preset.name} type="button" onClick={() => onChange({ environmentColor: preset.color, lightColor: preset.light, ambientLightIntensity: preset.ambient, directionalLightIntensity: preset.key })} className="flex items-center gap-2 rounded-md border border-slate-200 bg-white p-2 text-left text-xs text-slate-700 hover:border-sky-400"><span className="size-7 rounded-full border border-slate-200" style={{ backgroundColor: preset.color }} />{preset.name}</button>)}</div>
-            <div className="grid gap-4 rounded-lg border border-slate-200 bg-white p-3"><ColorField label="Environment color" value={style.environmentColor} onChange={(environmentColor) => onChange({ environmentColor })} /><ColorField label="Light color" value={style.lightColor} onChange={(lightColor) => onChange({ lightColor })} /><IntensityField label="Ambient light" value={style.ambientLightIntensity} max={4} onChange={(ambientLightIntensity) => onChange({ ambientLightIntensity })} /><IntensityField label="Key light" value={style.directionalLightIntensity} max={8} onChange={(directionalLightIntensity) => onChange({ directionalLightIntensity })} /></div>
+            <div><h2 className="text-base font-semibold text-foreground">Environment</h2><p className="mt-1 text-xs text-muted-foreground">Set the space background and gallery lighting.</p></div>
+            <div className="grid grid-cols-2 gap-2">{environmentPresets.map((preset) => <button key={preset.name} type="button" onClick={() => onChange({ environmentColor: preset.color, lightColor: preset.light, ambientLightIntensity: preset.ambient, directionalLightIntensity: preset.key })} className="flex items-center gap-2 rounded-md border border-border bg-background p-2 text-left text-xs text-foreground hover:border-foreground"><span className="size-7 rounded-full border border-border" style={{ backgroundColor: preset.color }} />{preset.name}</button>)}</div>
+            <div className="grid gap-4 rounded-lg border border-border bg-background p-3"><ColorField label="Environment color" value={style.environmentColor} onChange={(environmentColor) => onChange({ environmentColor })} /><ColorField label="Light color" value={style.lightColor} onChange={(lightColor) => onChange({ lightColor })} /><IntensityField label="Ambient light" value={style.ambientLightIntensity} max={4} onChange={(ambientLightIntensity) => onChange({ ambientLightIntensity })} /><IntensityField label="Key light" value={style.directionalLightIntensity} max={8} onChange={(directionalLightIntensity) => onChange({ directionalLightIntensity })} /></div>
           </div> : null}
 
-          {category === "Building blocks" ? <div className="grid gap-4"><div><h2 className="text-base font-semibold text-slate-900">Building blocks</h2><p className="mt-1 text-xs text-slate-500">Choose the gallery architecture and room finishes.</p></div><label className="grid gap-1 text-xs text-slate-600"><span>Gallery architecture</span><select className="h-10 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-800" value={roomTemplateId} aria-label="Gallery architecture" onChange={(event) => onRoomTemplateChange(event.target.value as ExhibitionRoomTemplateId)}>{EXHIBITION_ROOM_OPTIONS.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label><div className="rounded-lg border border-slate-200 bg-white p-3"><ColorField label="Ceiling color" value={style.ceilingColor} onChange={(ceilingColor) => onChange({ ceilingColor })} /></div><p className="text-xs text-slate-500">{walls.length} walls · {doors.length} doors · {roofLoops.length} enclosed rooms</p></div> : null}
+          {category === "Building blocks" ? <div className="grid gap-4"><div><h2 className="text-base font-semibold text-foreground">Building blocks</h2><p className="mt-1 text-xs text-muted-foreground">Choose the gallery architecture and room finishes.</p></div><label className="grid gap-1 text-xs text-muted-foreground"><span>Gallery architecture</span><select className="h-10 rounded-md border border-border bg-background px-3 text-sm text-foreground" value={roomTemplateId} aria-label="Gallery architecture" onChange={(event) => onRoomTemplateChange(event.target.value as ExhibitionRoomTemplateId)}>{EXHIBITION_ROOM_OPTIONS.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label><div className="rounded-lg border border-border bg-background p-3"><ColorField label="Ceiling color" value={style.ceilingColor} onChange={(ceilingColor) => onChange({ ceilingColor })} /></div><p className="text-xs text-muted-foreground">{walls.length} walls · {doors.length} doors · {roofLoops.length} enclosed rooms</p></div> : null}
 
-          {category === "Decorations" ? <div className="rounded-lg border border-slate-200 bg-white p-4"><h2 className="text-base font-semibold text-slate-900">Decorations</h2><p className="mt-1 text-xs text-slate-500">Decorative objects and placement controls will appear here.</p><div className="my-5 grid size-14 place-items-center rounded-xl bg-sky-50 text-sky-600"><CirclePlus className="size-7" /></div><p className="text-sm text-slate-700">Decoration library coming soon</p><p className="mt-1 text-xs text-slate-500">Share the decoration examples and placement behavior you want, and I will build this panel around them.</p></div> : null}
+          {category === "Decorations" ? <div className="rounded-lg border border-border bg-background p-4"><h2 className="text-base font-semibold text-foreground">Decorations</h2><p className="mt-1 text-xs text-muted-foreground">Decorative objects and placement controls will appear here.</p><div className="my-5 grid size-14 place-items-center rounded-xl bg-muted text-foreground"><CirclePlus className="size-7" /></div><p className="text-sm text-foreground">Decoration library coming soon</p><p className="mt-1 text-xs text-muted-foreground">Share the decoration examples and placement behavior you want, and I will build this panel around them.</p></div> : null}
 
           {category === "Surfaces" ? <>
-            <nav aria-label="Surface tools" className="grid grid-cols-4 gap-1 rounded-lg bg-[#e4e5e8] p-1">{["Material", "Wallpaper", "Tint", "Eraser"].map((item) => <button key={item} type="button" aria-pressed={surfaceTool === item} onClick={() => setSurfaceTool(item)} className={`rounded-md px-1 py-2 text-xs ${surfaceTool === item ? "bg-white font-medium text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>{item}</button>)}</nav>
-            <div className="mt-4 grid grid-cols-3 gap-2">{(["wall", "floor", "ceiling"] as const).map((target) => <button key={target} type="button" aria-pressed={surfaceTarget === target} onClick={() => setSurfaceTarget(target)} className={`rounded-md border px-2 py-2 text-xs ${surfaceTarget === target ? "border-sky-400 bg-sky-50 font-medium text-sky-800" : "border-slate-200 bg-white text-slate-600"}`}>{target[0].toUpperCase() + target.slice(1)}</button>)}</div>
+            <nav aria-label="Surface tools" className="grid grid-cols-4 gap-1 rounded-lg bg-muted p-1">{["Material", "Wallpaper", "Tint", "Eraser"].map((item) => <button key={item} type="button" aria-pressed={surfaceTool === item} onClick={() => setSurfaceTool(item)} className={`rounded-md px-1 py-2 text-xs ${surfaceTool === item ? "bg-background font-medium text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>{item}</button>)}</nav>
+            <div className="mt-4 grid grid-cols-3 gap-2">{(["wall", "floor", "ceiling"] as const).map((target) => <button key={target} type="button" aria-pressed={surfaceTarget === target} onClick={() => setSurfaceTarget(target)} className={`rounded-md border px-2 py-2 text-xs ${surfaceTarget === target ? "border-foreground bg-muted font-medium text-foreground" : "border-border bg-background text-muted-foreground"}`}>{target[0].toUpperCase() + target.slice(1)}</button>)}</div>
             <div className="mt-4">
-              {surfaceTool === "Material" ? <div><p className="text-sm font-medium text-slate-800">Choose a material for the {selectedSurface.label.toLowerCase()}</p><div className="mt-3 grid grid-cols-3 gap-2">{materialOptions.map((option) => <button key={option.value} type="button" aria-pressed={(style[selectedSurface.material] ?? "matte") === option.value} aria-label={`Apply ${option.label} material to ${selectedSurface.label.toLowerCase()}`} onClick={() => onChange({ [selectedSurface.material]: option.value })} className={`grid justify-items-center gap-2 rounded-md border bg-white p-3 text-xs text-slate-700 ${(style[selectedSurface.material] ?? "matte") === option.value ? "border-sky-400 ring-1 ring-sky-400" : "border-slate-200"}`}><span className={`size-10 rounded-full border border-black/10 ${option.value === "matte" ? "bg-[radial-gradient(circle_at_35%_30%,#f8f8f8,#b8b8b8_70%)]" : option.value === "satin" ? "bg-[radial-gradient(circle_at_30%_25%,#ffffff,#9ca3af_45%,#475569)]" : "bg-[radial-gradient(circle_at_30%_25%,#ffffff,#d1d5db_28%,#334155_72%)]"}`} />{option.label}</button>)}</div></div> : null}
-              {surfaceTool === "Wallpaper" ? <div><p className="text-sm font-medium text-slate-800">{surfaceTarget === "wall" ? "Choose a wallpaper, then click walls to paint both sides" : `Choose a wallpaper to apply to the ${selectedSurface.label.toLowerCase()}`}</p><div className="mt-3 grid grid-cols-4 gap-2">{SURFACE_WALLPAPERS.map((wallpaper) => { const selectedWallpaper = surfaceTarget === "wall" ? wallpaperBrush ?? style[selectedSurface.wallpaper] : style[selectedSurface.wallpaper]; return <button key={wallpaper.id} type="button" aria-label={surfaceTarget === "wall" ? `Select ${wallpaper.name} wallpaper brush` : `Apply ${wallpaper.name} wallpaper to ${selectedSurface.label.toLowerCase()}`} aria-pressed={selectedWallpaper === wallpaper.id} title={wallpaper.name} onClick={() => chooseWallpaper(wallpaper.id)} className={`aspect-square rounded-md border bg-cover bg-center ${selectedWallpaper === wallpaper.id ? "border-sky-500 ring-2 ring-sky-400" : "border-slate-200"}`} style={{ backgroundColor: wallpaper.color, backgroundImage: `url("${surfaceWallpaperTextureSource(wallpaper.id)}")` }} />;})}</div><input ref={wallpaperInputRef} type="file" accept={IMAGE_UPLOAD_ALLOWED_MIME_TYPES.join(",")} className="hidden" onChange={(event) => { void uploadWallpaper(event.currentTarget.files?.[0]); event.currentTarget.value = ""; }} /><button type="button" disabled={wallpaperBusy} onClick={() => wallpaperInputRef.current?.click()} className="mt-3 grid size-9 place-items-center rounded bg-[#168fe2] text-2xl leading-none text-white disabled:opacity-50" aria-label="Upload wallpaper">{wallpaperBusy ? "…" : "+"}</button>{typeof (wallpaperBrush ?? style[selectedSurface.wallpaper]) === "string" && !SURFACE_WALLPAPERS.some((wallpaper) => wallpaper.id === (wallpaperBrush ?? style[selectedSurface.wallpaper])) ? <p className="mt-2 truncate text-xs text-slate-500">Custom wallpaper selected</p> : null}{wallpaperError ? <p role="alert" className="mt-2 text-xs text-red-700">{wallpaperError}</p> : null}</div> : null}
-              {surfaceTool === "Tint" ? <div><p className="text-sm font-medium text-slate-800">Choose a tint for a surface</p><div className="mt-3 grid grid-cols-7 gap-2">{tintColors.map((color) => <button key={color} type="button" aria-label={`Apply ${color} tint to ${selectedSurface.label.toLowerCase()}`} title={color} onClick={() => onChange({ [selectedSurface.color]: color })} className={`aspect-square rounded-md border border-slate-300 shadow-sm ${style[selectedSurface.color] === color ? "ring-2 ring-sky-500 ring-offset-1" : ""}`} style={{ backgroundColor: color }} />)}</div><div className="mt-4 rounded-lg border border-slate-200 bg-white p-3"><ColorField label={`${selectedSurface.label} tint`} value={style[selectedSurface.color]} onChange={(color) => onChange({ [selectedSurface.color]: color })} /></div></div> : null}
+              {surfaceTool === "Material" ? <div><p className="text-sm font-medium text-foreground">Choose a material for the {selectedSurface.label.toLowerCase()}</p><div className="mt-3 grid grid-cols-3 gap-2">{materialOptions.map((option) => <button key={option.value} type="button" aria-pressed={(style[selectedSurface.material] ?? "matte") === option.value} aria-label={`Apply ${option.label} material to ${selectedSurface.label.toLowerCase()}`} onClick={() => onChange({ [selectedSurface.material]: option.value })} className={`grid justify-items-center gap-2 rounded-md border bg-background p-3 text-xs text-foreground ${(style[selectedSurface.material] ?? "matte") === option.value ? "border-foreground ring-1 ring-foreground" : "border-border"}`}><span className={`size-10 rounded-full border border-border ${option.value === "matte" ? "bg-[radial-gradient(circle_at_35%_30%,#f8f8f8,#b8b8b8_70%)]" : option.value === "satin" ? "bg-[radial-gradient(circle_at_30%_25%,#ffffff,#9ca3af_45%,#475569)]" : "bg-[radial-gradient(circle_at_30%_25%,#ffffff,#d1d5db_28%,#334155_72%)]"}`} />{option.label}</button>)}</div></div> : null}
+              {surfaceTool === "Wallpaper" ? <div><p className="text-sm font-medium text-foreground">{surfaceTarget === "wall" ? "Choose a wallpaper, then click walls to paint both sides" : `Choose a wallpaper to apply to the ${selectedSurface.label.toLowerCase()}`}</p><div className="mt-3 grid grid-cols-4 gap-2">{SURFACE_WALLPAPERS.map((wallpaper) => { const selectedWallpaper = surfaceTarget === "wall" ? wallpaperBrush ?? style[selectedSurface.wallpaper] : style[selectedSurface.wallpaper]; return <button key={wallpaper.id} type="button" aria-label={surfaceTarget === "wall" ? `Select ${wallpaper.name} wallpaper brush` : `Apply ${wallpaper.name} wallpaper to ${selectedSurface.label.toLowerCase()}`} aria-pressed={selectedWallpaper === wallpaper.id} title={wallpaper.name} onClick={() => chooseWallpaper(wallpaper.id)} className={`aspect-square rounded-md border bg-cover bg-center ${selectedWallpaper === wallpaper.id ? "border-foreground ring-2 ring-foreground" : "border-border"}`} style={{ backgroundColor: wallpaper.color, backgroundImage: `url("${surfaceWallpaperTextureSource(wallpaper.id)}")` }} />;})}</div><input ref={wallpaperInputRef} type="file" accept={IMAGE_UPLOAD_ALLOWED_MIME_TYPES.join(",")} className="hidden" onChange={(event) => { void uploadWallpaper(event.currentTarget.files?.[0]); event.currentTarget.value = ""; }} /><button type="button" disabled={wallpaperBusy} onClick={() => wallpaperInputRef.current?.click()} className="mt-3 grid size-9 place-items-center rounded bg-[#168fe2] text-2xl leading-none text-white disabled:opacity-50" aria-label="Upload wallpaper">{wallpaperBusy ? "…" : "+"}</button>{typeof (wallpaperBrush ?? style[selectedSurface.wallpaper]) === "string" && !SURFACE_WALLPAPERS.some((wallpaper) => wallpaper.id === (wallpaperBrush ?? style[selectedSurface.wallpaper])) ? <p className="mt-2 truncate text-xs text-muted-foreground">Custom wallpaper selected</p> : null}{wallpaperError ? <p role="alert" className="mt-2 text-xs text-destructive-foreground">{wallpaperError}</p> : null}</div> : null}
+              {surfaceTool === "Tint" ? <div><p className="text-sm font-medium text-foreground">Choose a tint for a surface</p><div className="mt-3 grid grid-cols-7 gap-2">{tintColors.map((color) => <button key={color} type="button" aria-label={`Apply ${color} tint to ${selectedSurface.label.toLowerCase()}`} title={color} onClick={() => onChange({ [selectedSurface.color]: color })} className={`aspect-square rounded-md border border-border shadow-sm ${style[selectedSurface.color] === color ? "ring-2 ring-foreground ring-offset-1" : ""}`} style={{ backgroundColor: color }} />)}</div><div className="mt-4 rounded-lg border border-border bg-background p-3"><ColorField label={`${selectedSurface.label} tint`} value={style[selectedSurface.color]} onChange={(color) => onChange({ [selectedSurface.color]: color })} /></div></div> : null}
               {surfaceTool === "Eraser" ? <div className="rounded-lg bg-[#7c8795] p-3 text-white"><p className="text-sm">Select what the Eraser clears off a surface</p><div className="mt-3 grid gap-3">{([{ key: "tint", label: "Tint" }, { key: "wallpaper", label: "Wallpaper" }, { key: "material", label: "Material" }] as const).map(({ key, label }) => <label key={key} className="flex cursor-pointer items-center gap-2 text-xs"><input type="checkbox" checked={eraseProperties[key]} onChange={(event) => setEraseProperties((current) => ({ ...current, [key]: event.target.checked }))} className="size-4 accent-sky-500" />{label}</label>)}</div><Button className="mt-4 w-full bg-[#168fe2] text-white hover:bg-[#087bc8]" disabled={!Object.values(eraseProperties).some(Boolean)} onClick={clearSurface}>Clear selected {selectedSurface.label.toLowerCase()}</Button></div> : null}
             </div>
           </> : null}
@@ -1506,6 +1508,7 @@ function ShapeStyleStep({
 }
 
 function PublishStep({ spawnError, exhibition, artworkCount, onPublished }: { spawnError: string | null; exhibition: Exhibition | null; artworkCount: number; onPublished: (exhibition: Exhibition) => void }) {
+  const portalContainer = usePortalContainer();
   const [title, setTitle] = useState(exhibition?.title ?? "");
   const [slug, setSlug] = useState(exhibition?.slug ?? "");
   const [description, setDescription] = useState(exhibition?.description ?? "");
@@ -1544,7 +1547,7 @@ function PublishStep({ spawnError, exhibition, artworkCount, onPublished }: { sp
 
   return (
     <div className="grid gap-5 p-4 sm:p-6 lg:max-w-xl">
-      {spawnError ? <p role="alert" className="text-sm text-red-700">{spawnError} Adjust it in Create Paths → Viewer Start before publishing.</p> : null}
+      {spawnError ? <p role="alert" className="text-sm text-destructive-foreground">{spawnError} Adjust it in Create Paths → Viewer Start before publishing.</p> : null}
       <div className="flex items-center justify-between">
         <div>
           <h2 className="font-medium text-foreground">Publish & Share</h2>
@@ -1595,7 +1598,7 @@ function PublishStep({ spawnError, exhibition, artworkCount, onPublished }: { sp
             <PublishMenu.Trigger asChild>
               <Button disabled={busy || !title.trim() || !slug}>{busy ? "Publishing…" : "Publish"}</Button>
             </PublishMenu.Trigger>
-            <PublishMenu.Portal>
+            <PublishMenu.Portal container={portalContainer}>
               <PublishMenu.Content side="top" align="end" sideOffset={8} collisionPadding={12} aria-label="Publish audience" className="z-[150] min-w-48 rounded-lg border border-border bg-surface p-1.5 text-foreground shadow-xl">
                 {publishOptions(exhibition.type!).map(option => (
                   <PublishMenu.Item key={option.status} disabled={busy || exhibition.status === option.status} onSelect={() => void save({ title: title.trim(), slug, description, status: option.status }, option.message)} className="cursor-pointer rounded-md px-3 py-2 text-sm outline-none data-[highlighted]:bg-muted data-[disabled]:cursor-default data-[disabled]:opacity-50">

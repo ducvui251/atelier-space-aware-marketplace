@@ -814,7 +814,7 @@ html[data-scrolling] :is([data-stage="hero"], [data-stage="sheet"]) :is(.stage-s
 [data-stage="work"] .modal-overlay {
   background-color: rgb(0 0 0 / 0.6);
 }
-/* anything that floats over other content (chart tooltip, sticky table head) is solid in the work theme, like the popups */
-[data-stage="work"] .chart-float {
+/* anything that floats over other content (chart tooltip, sticky table head, labels over the 3D canvas) is solid in the work theme, like the popups */
+[data-stage="work"] :is(.chart-float, .on-canvas) {
   background-color: var(--glass-popup);
 }

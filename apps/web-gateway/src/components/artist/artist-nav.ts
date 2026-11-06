@@ -12,7 +12,8 @@ export const ARTIST_NAV: ArtistNavItem[] = [
 ];
 
 /** The sidebar row to mark current: the longest matching prefix; listing forms belong to Listings. */
-export function activeArtistHref(pathname: string): string {
-  const match = ARTIST_NAV.filter((item) => item.href !== "/artist" && (pathname === item.href || pathname.startsWith(`${item.href}/`))).sort((a, b) => b.href.length - a.href.length)[0];
+export function activeArtistHref(rawPath: string): string {
+  const pathname = rawPath === "/exhibitions/invitations" ? "/exhibitions/manage" : rawPath; // invitations are part of Exhibitions
+  const match =ARTIST_NAV.filter((item) => item.href !== "/artist" && (pathname === item.href || pathname.startsWith(`${item.href}/`))).sort((a, b) => b.href.length - a.href.length)[0];
   return match?.href ?? "/artist";
 }

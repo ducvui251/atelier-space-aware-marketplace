@@ -18,6 +18,7 @@ export function SiteChrome({ header, footer, children }: { header: React.ReactNo
   if (pathname.startsWith("/exhibitions/contribute/")) return <>{children}</>;
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return <>{children}</>;
   if (pathname === "/artist" || pathname.startsWith("/artist/")) return <>{children}</>; // the artist workspace ships its own shell (ArtistShell)
+  if (pathname === "/exhibitions/manage" || pathname.startsWith("/exhibitions/manage/") || pathname === "/exhibitions/invitations") return <>{children}</>; // so do the artist's exhibition pages (their layouts)
   const isStage = roomIndexForPath(pathname) !== null;
   const landing = isGlassLanding(pathname); // an exhibition page: glass theme on its own photo, no hero and no walk
   const backdrop = glassPageBackdrop(pathname); // a detail/cart/login page: glass theme on its group's photo, no hero and no walk

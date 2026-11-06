@@ -7,11 +7,10 @@ import { ExternalLink, LogOut, Menu } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { WORDMARK } from "@/constants/nav";
 import { useAuth } from "@/lib/client/hooks";
-import { glassVars } from "@/lib/stage/stage-glass";
 import { AdminNotificationsMenu } from "@/components/layout/AdminNotificationsMenu";
-import { PortalContainerProvider } from "@/components/ui/portal-container";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { ARTIST_NAV, activeArtistHref } from "./artist-nav";
+import { WorkSurface } from "./WorkSurface";
 
 const rowBase = "focus-ring relative flex h-11 w-full items-center gap-3 rounded-md px-3 text-left text-body-sm transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98]";
 
@@ -111,14 +110,11 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
  */
 export function ArtistShell({ children }: { children: React.ReactNode }) {
   const { currentUser, ready } = useAuth();
-  const [root, setRoot] = React.useState<HTMLElement | null>(null);
   const [open, setOpen] = React.useState(false);
   const isArtist = currentUser?.role === "artist";
-  const frame = "min-h-screen bg-background text-foreground";
 
   return (
-    <div ref={setRoot} data-stage="work" style={glassVars() as React.CSSProperties} className={frame}>
-      <PortalContainerProvider container={root}>
+    <WorkSurface>
         {!ready ? (
           // hold the sidebar footprint while the session resolves so the page does not jump
           <div className="min-h-screen lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
@@ -160,7 +156,6 @@ export function ArtistShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         )}
-      </PortalContainerProvider>
-    </div>
+    </WorkSurface>
   );
 }
