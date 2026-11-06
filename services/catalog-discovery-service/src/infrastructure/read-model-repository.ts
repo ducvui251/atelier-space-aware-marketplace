@@ -1,9 +1,16 @@
 import type { Artwork } from "@atelier/contracts";
 import { query, transaction, type PoolClient } from "@atelier/persistence";
+import { cachedLoader } from "./read-model-cache.ts";
 
-export async function listReadModel(): Promise<Artwork[]> {
+// Every catalog page used to re-read and re-parse all ~4,900 rows. Reads now share one load for a few seconds; every write below
+// drops it, and the short TTL covers a write another instance made. Callers must not mutate the returned list.
+const readModel = cachedLoader(async () => {
   const rows = await query<{ payload: Artwork }>(`select payload from catalog_discovery.artwork_read_models order by (payload->>'title'), (payload->>'id')`);
   return rows.map((row) => row.payload);
+}, 5_000);
+
+export function listReadModel(): Promise<Artwork[]> {
+  return readModel.get();
 }
 
 /**
@@ -30,6 +37,7 @@ export async function syncReadModel(artworks: Artwork[], existingClient?: PoolCl
       await client.query(`delete from catalog_discovery.artwork_read_models`);
     }
   }, existingClient);
+  readModel.invalidate();
 }
 
 /**
@@ -46,6 +54,7 @@ export async function upsertReadModelArtwork(artwork: Artwork, client?: PoolClie
     [artwork.id, JSON.stringify(artwork)],
     client,
   );
+  readModel.invalidate();
 }
 
 /**
@@ -57,6 +66,7 @@ export async function upsertReadModelArtwork(artwork: Artwork, client?: PoolClie
  */
 export async function removeReadModelArtwork(artworkId: string, client?: PoolClient): Promise<void> {
   await query(`delete from catalog_discovery.artwork_read_models where id::text = $1`, [artworkId], client);
+  readModel.invalidate();
 }
 
 /** Update denormalized names using the canonical profile fetched under the refresh lock. */
@@ -67,4 +77,5 @@ export async function updateReadModelArtist(artistId: string, displayName: strin
      where payload->>'artistId' = $1`,
     [artistId, displayName], client,
   );
+  readModel.invalidate();
 }
