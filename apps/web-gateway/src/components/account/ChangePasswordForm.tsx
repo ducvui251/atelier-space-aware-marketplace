@@ -4,7 +4,8 @@ import * as React from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Field } from "./AccountForm";
+import Link from "next/link";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { apiFetch, requestError } from "@/lib/client/api";
@@ -14,7 +15,7 @@ import { cn } from "@/lib/utils";
 const passwordSchema = z
   .object({
     currentPassword: z.string().min(1, "Enter your current password"),
-    newPassword: z.string().min(8, "New password must be at least 8 characters"),
+    newPassword: z.string().min(8, "New password must be at least 8 characters").max(72, "New password must be at most 72 characters"),
     confirmPassword: z.string(),
   })
   .refine((value) => value.newPassword !== value.currentPassword, { path: ["newPassword"], message: "New password must be different from the current one" })
@@ -63,9 +64,18 @@ export function ChangePasswordForm() {
           </p>
         ) : null}
 
-        <Field label="Current password" error={errors.currentPassword?.message}>
-          <Input type="password" autoComplete="current-password" {...register("currentPassword")} className={cn(errors.currentPassword && "border-destructive")} />
-        </Field>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="current-password" className="text-label text-foreground">Current password</label>
+          <Input id="current-password" type="password" autoComplete="current-password" {...register("currentPassword")} className={cn(errors.currentPassword && "border-destructive")} />
+          {errors.currentPassword ? (
+            <p role="alert" className="text-caption text-destructive">
+              {errors.currentPassword.message}
+            </p>
+          ) : null}
+          <Link href="/forgot-password" className="focus-ring self-end rounded-sm text-caption text-muted-foreground underline underline-offset-4 hover:text-foreground">
+            Forgot password?
+          </Link>
+        </div>
         <Field label="New password" error={errors.newPassword?.message}>
           <Input type="password" autoComplete="new-password" {...register("newPassword")} className={cn(errors.newPassword && "border-destructive")} />
         </Field>

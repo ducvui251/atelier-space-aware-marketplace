@@ -28,13 +28,19 @@ export async function POST(request: NextRequest) {
     const { error } = await supabase.auth.updateUser({ password: newPassword });
     if (error) {
       if (!error.status || error.status >= 500) throw error;
-      return errorResponse(error.message, 400); // e.g. Supabase's own password policy, or the same password as before
+      // e.g. Supabase's own password policy, or the same password as before. The code is spent by now, so say so.
+      return errorResponse(`${error.message.replace(/\.$/, "")}. This code has been used, so request a new one to try again.`, 400);
     }
 
+    // A reset is the usual answer to a suspected break-in: if the sign-out of every device fails, the page must not claim it worked.
+    let signedOutEverywhere = true;
     try {
-      await supabase.auth.signOut({ scope: "global" });
-    } catch {} // the password is already changed; other devices keep working until their tokens expire
-    return json({ success: true });
+      const { error: signOutError } = await supabase.auth.signOut({ scope: "global" });
+      if (signOutError) signedOutEverywhere = false;
+    } catch {
+      signedOutEverywhere = false;
+    }
+    return json({ success: true, signedOutEverywhere });
   } catch {
     return errorResponse("Authentication service unavailable", 503);
   }

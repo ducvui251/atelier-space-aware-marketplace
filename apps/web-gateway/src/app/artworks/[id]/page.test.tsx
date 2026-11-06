@@ -25,12 +25,19 @@ it("keeps the artwork detail available when the optional related-artwork request
   expect(page.props.related).toEqual([]);
 });
 
-it("preserves the existing shared-style available-artwork order and three-item limit", async () => {
-  const candidate = (id: string, availability = "available", style = ["Landscape"]) => ({ id, availability, style });
-  const expected = [candidate("one"), candidate("two"), candidate("three")];
-  clients.listArtworks.mockResolvedValue([candidate("source"), candidate("sold", "sold"), candidate("other", "available", ["Abstract"]), ...expected, candidate("four")]);
+it("asks only for four available works of the same styles (not the whole catalog), drops itself and shows three", async () => {
+  const candidate = (id: string) => ({ id, availability: "available", style: ["Landscape"] });
+  clients.listArtworks.mockResolvedValue([candidate("source"), candidate("one"), candidate("two"), candidate("three")]);
   const page = await ArtworkDetailPage({ params: Promise.resolve({ id: source.id }) });
-  expect(page.props.related).toEqual(expected);
+  expect(clients.listArtworks).toHaveBeenCalledWith({ availability: "available", style: ["Landscape"], limit: 4 });
+  expect(page.props.related).toEqual([candidate("one"), candidate("two"), candidate("three")]);
+});
+
+it("has no related works, and asks for none, when the artwork has no style", async () => {
+  clients.findArtwork.mockResolvedValue({ ...source, style: [] });
+  const page = await ArtworkDetailPage({ params: Promise.resolve({ id: source.id }) });
+  expect(clients.listArtworks).not.toHaveBeenCalled();
+  expect(page.props.related).toEqual([]);
 });
 
 it("does not mask unexpected application errors or primary artwork failures", async () => {

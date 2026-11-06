@@ -50,7 +50,7 @@ export function ArtworkSpotlight({ artwork, onClose }: ArtworkSpotlightProps) {
                     <dd className="text-right text-foreground">{artwork.widthCm} × {artwork.heightCm} cm</dd>
                   </div>
                   <div className="flex items-center justify-between gap-4">
-                    <dt className="text-muted-foreground">Medium</dt>
+                    <dt className="text-muted-foreground">Artwork type</dt>
                     <dd className="text-right text-foreground">{artwork.medium}</dd>
                   </div>
                   <div className="flex items-center justify-between gap-4">

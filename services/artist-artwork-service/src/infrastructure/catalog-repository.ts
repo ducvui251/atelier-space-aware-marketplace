@@ -125,8 +125,17 @@ function mapArtist(row: ArtistRow): Artist {
  * do their job. Callers that need an artist's own full listing use
  * listPersistedArtistArtworks below instead.
  */
-export async function listPersistedArtworks(options: { includeAllStatuses?: boolean } = {}): Promise<Artwork[]> {
-  return (await query<ArtworkRow>(`${artworkSql} ${publicArtworkWhere(options)}`)).map(mapArtwork);
+export async function listPersistedArtworks(options: { includeAllStatuses?: boolean; limit?: number; availability?: Artwork["availability"]; styles?: string[] } = {}): Promise<Artwork[]> {
+  const params: unknown[] = [];
+  const extra: string[] = [];
+  if (options.availability) { params.push(options.availability); extra.push(`a.availability = $${params.length}`); }
+  if (options.styles?.length) { params.push(options.styles); extra.push(`a.styles ?| $${params.length}::text[]`); }
+  const base = publicArtworkWhere(options);
+  const filter = extra.length ? `${base ? " and " : " where "}${extra.join(" and ")}` : "";
+  let limit = "";
+  // The list has never had an ORDER BY, so it came back in table order; with a limit the planner may pick another scan, so pin that order.
+  if (options.limit) { params.push(options.limit); limit = ` order by a.ctid limit $${params.length}`; }
+  return (await query<ArtworkRow>(`${artworkSql} ${base}${filter}${limit}`, params)).map(mapArtwork);
 }
 
 /**

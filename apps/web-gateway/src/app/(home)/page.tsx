@@ -15,7 +15,7 @@ import { DISCOVER_GRID, DISCOVER_SECTION } from "@/components/home/carousel";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { listCollections } from "@/lib/gateway/clients/catalog.client";
-import { listArtists, listArtworks } from "@/lib/gateway/clients/artwork.client";
+import { listArtists, listArtworks, listArtworksByIds } from "@/lib/gateway/clients/artwork.client";
 import { readTopViewed, resolveTopViewed } from "@/lib/gateway/top-viewed";
 import { cn } from "@/lib/utils";
 import type { Artist, Artwork, Collection } from "@/types";
@@ -23,15 +23,16 @@ import type { Artist, Artwork, Collection } from "@/types";
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  // four reads in parallel; the one catalog list feeds the Featured grid, the ranked ids' lookup and the carousel's fallback
-  const [catalog, ranked, collections, artists] = await Promise.all([
-    listArtworks().catch(() => [] as Artwork[]),
+  // four reads in parallel; only the 10 available works the Featured grid and the carousel fallback need (not the whole catalog)
+  const [pool, ranked, collections, artists] = await Promise.all([
+    listArtworks({ availability: "available", limit: 10 }).catch(() => [] as Artwork[]),
     readTopViewed(), // never rejects: null on any failure
     listCollections().catch(() => [] as Collection[]),
     listArtists().catch(() => [] as Artist[]),
   ]);
-  const pool = catalog.filter((a) => a.availability === "available").slice(0, 10);
-  const top = resolveTopViewed(ranked, catalog, 10, pool);
+  // the ranked ids are looked up by id (one small query) instead of searching a full catalog list
+  const rankedWorks = ranked?.length ? await listArtworksByIds(ranked.map((r) => r.artworkId)).catch(() => [] as Artwork[]) : [];
+  const top = resolveTopViewed(ranked, rankedWorks, 10, pool);
   const featured = pool.slice(0, 6);
   const live = top.some((i) => i.views !== null); // a real ranking, not the featured fallback
 

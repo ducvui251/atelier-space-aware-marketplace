@@ -283,3 +283,32 @@ The Windows demo runner requires Git Bash at `C:/Program Files/Git/bin/bash.exe`
 Deploy: `node scripts/release.mjs deploy MANIFEST .runtime-logs/releases EXISTING_PROJECT https://your-host`. The workspace graph includes transitive consumers; shared build/config/migration changes expand the set. Runtime environment changes also select the affected service. The merged manifest keeps old digests for unaffected services. Deployment checks dependencies, applies migrations, and runs `up -d --no-deps --no-build` only for selected application services. Gates compare running image IDs with digests and verify readiness, internal business reads and public HTTPS. Failure restores old images AND runtime config, verifies rollback, and still exits nonzero. DB/broker/artwork volumes are not restarted or replaced by application releases. If adopting an already enabled observability profile, set `ATELIER_RELEASE_OBSERVABILITY=true`; later releases preserve that profile automatically. Keep its Grafana password available for Compose interpolation.
 
 Check bindings with `node scripts/audit-production-ports.mjs EXISTING_PROJECT`: only Gateway on `127.0.0.1:3000`, no published DB/broker/service ports. Cloudflare Tunnel uses that loopback origin. Separately inspect the Azure NIC's effective NSG, including subnet rules, with `az network nic list-effective-nsg --resource-group RESOURCE_GROUP --name NIC_NAME`. Restrict SSH to approved admin IPs; deny public 3000/4101–4108/5432/5672/15672/13300/4318/9464. Review `ss -ltnp` and OS firewall rules on the VPS. Local Compose tests cannot certify Azure NSG, Cloudflare Tunnel or public HTTPS.
+
+## Auth settings the code relies on (Supabase)
+
+Passwords live only in Supabase Auth. The gateway (`apps/web-gateway/src/app/api/auth/*`) assumes the settings below; the code
+cannot enforce them, so check them when a project is created or moved. For local `supabase start` they are in
+`supabase-local/supabase/config.toml` and `supabase-local/supabase/templates/`; for a hosted project they are in the dashboard.
+
+| Setting (dashboard path) | Value | Why |
+| --- | --- | --- |
+| Authentication → Emails → SMTP Settings | custom SMTP enabled | the built-in sender only reaches project members and is heavily rate-limited; templates are locked without it |
+| Authentication → Emails → Templates → Reset password | body contains `{{ .Token }}` (see `templates/recovery.html`) | "Forgot password" asks for a CODE; the default template sends only a link and the user would wait for a code that never comes |
+| Authentication → Emails → Notifications → Password changed | enabled | the owner learns of a takeover |
+| Authentication → Sign In / Providers → Email → OTP length | 8 (the form accepts 6 to 10 digits) | a numeric code is guessable; the public anon key lets anyone call Supabase's verify endpoint directly, past the gateway's limits |
+| Same → OTP expiration | 3600 seconds (1 hour; 900 is stricter) | long enough for a slow e-mail; with 8 digits the extra time gives a guesser almost nothing. The e-mail template must say the same |
+| Authentication → Sign In / Providers → Email → Secure password change | on | a stolen session cannot set a new password without having signed in lately; the change route sets it through a session made seconds earlier by checking the current password, so it keeps working |
+| Authentication → Sign In / Providers → Password: minimum length | 8 | the app's own rule (signup, change, reset) |
+| Authentication → Rate Limits | keep the defaults or lower | all Supabase calls leave from the gateway's one address, so its per-IP limits are shared by every visitor |
+| Authentication → Attack Protection → CAPTCHA | recommended | the strongest guard for the reset code; the gateway routes would then have to pass a `captchaToken` |
+
+## What the gateway does and does not cover
+
+- Per-visitor and per-account limits are in memory and per instance (`src/lib/server/rate-limit.ts`): they reset on a restart and do not
+  add up across instances. The map holds at most 10,000 keys. The visitor's address is `cf-connecting-ip`, else the LAST
+  `x-forwarded-for` entry, so port 3000 must stay reachable only through the tunnel/proxy (it is bound to 127.0.0.1).
+- "Forgot password" answers the same whether or not the address has an account, including when Supabase answers 429 ("too soon").
+- After a reset every session of the account is revoked; after a change every other session is. If that sign-out fails the reset
+  answer says so (`signedOutEverywhere: false`) and the page tells the person.
+- Known and accepted: the per-address counters (3 forgot / 5 reset per 10 minutes) let someone lock a victim out of a reset for a few
+  minutes by spending them; an attacker can still call Supabase's own endpoints directly, which only its settings above can limit.

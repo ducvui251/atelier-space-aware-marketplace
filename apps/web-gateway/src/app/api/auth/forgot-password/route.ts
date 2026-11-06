@@ -22,10 +22,9 @@ export async function POST(request: NextRequest) {
 
   try {
     const { error } = await createVerifier().auth.resetPasswordForEmail(email);
-    if (error) {
-      if (error.status === 429) return errorResponse("Too many requests. Try again in a few minutes.", 429);
-      throw error;
-    }
+    // Supabase answers 429 ("too soon after the last e-mail") only for an address that HAS an account; an unknown one always gets
+    // 200. Passing that on would let two quick requests tell who is registered, so it is answered like success. A real outage still is one.
+    if (error && error.status !== 429) throw error;
     return json({ success: true });
   } catch {
     return errorResponse("We couldn't send the code right now. Please try again in a few minutes.", 503);

@@ -1,14 +1,16 @@
 import type { FitzArtworkImportRequest } from "@atelier/contracts";
 import { query, transaction } from "@atelier/persistence";
 import { writeOutboxEvent } from "@atelier/events";
-import { findPersistedArtwork } from "./catalog-repository.ts";
+import { findPersistedArtwork, listPersistedArtworksByIds } from "./catalog-repository.ts";
 
 export async function listImportedArtworks(sources: readonly string[] = ["fitzwilliam"]) {
   const rows = await query<{ id: string; source_key: string }>(
     "select id::text, source_key from artist_artwork.artworks where source_key like any($1::text[]) and verification_status='verified' order by source_key",
     [sources.map(source => `${source}:%`)],
   );
-  return Promise.all(rows.map(async (row) => ({ sourceKey: row.source_key, artwork: await findPersistedArtwork(row.id) })));
+  // One query for all of them (was one query per row); includeAllStatuses keeps the same no-filter behaviour as findPersistedArtwork.
+  const byId = new Map((await listPersistedArtworksByIds(rows.map((row) => row.id), { includeAllStatuses: true })).map((artwork) => [artwork.id, artwork]));
+  return rows.map((row) => ({ sourceKey: row.source_key, artwork: byId.get(row.id) ?? null }));
 }
 
 /** Source keys deduplicate retries; import updates never reset inventory or review state. */

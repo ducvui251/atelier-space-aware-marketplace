@@ -53,7 +53,7 @@ export function ArtworkDetailBody({ artwork }: { artwork: Artwork }) {
       ) : null}
 
       <div className="mt-5 grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
-        <Field label="Medium">{artwork.medium || "—"}</Field>
+        <Field label="Artwork type">{artwork.medium || "—"}</Field>
         <Field label="Edition">{artwork.editionType === "limited-edition" ? "Limited edition" : "Original"}</Field>
         <Field label="Dimensions">{artwork.widthCm} × {artwork.heightCm} cm</Field>
         <Field label="Year">{artwork.year || "—"}</Field>

@@ -110,7 +110,7 @@ async function bandBackgrounds(id: string, { w, h, copyW }: (typeof VIEWPORTS)[n
 
 // Known shortfalls at the scrim caps (foot .88, mid .55 at 50%): the top band of the phone copy region, where the
 // scrim has already faded. Pinned to the measured ratio, so a worse (or better) photo or scrim turns them red;
-// re-measure these when the final photos land. Measured ratios: key = room|viewport|band index.
+// re-measure these when a room photo or the scrim changes. Measured ratios: key = room|viewport|band index.
 const SHORT: Record<string, number> = {
   "home|phone 375x812|0": 4.398,
   "artists|phone 375x812|0": 4.493,

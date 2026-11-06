@@ -20,7 +20,7 @@ beforeEach(() => {
 it("checks the code, sets the new password and signs every device out", async () => {
   const response = await post({ ...reset, email: "  Vui1@Gmail.com ", code: " 123456 " });
   expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ success: true });
+  expect(await response.json()).toEqual({ success: true, signedOutEverywhere: true });
   expect(verifyOtp).toHaveBeenCalledWith({ email: "vui1@gmail.com", token: "123456", type: "recovery" });
   expect(updateUser).toHaveBeenCalledWith({ password: "a-better-one" });
   expect(signOut).toHaveBeenCalledWith({ scope: "global" });
@@ -49,17 +49,31 @@ it("limits tries per visitor and per address, so a six-digit code cannot be gues
   expect(verifyOtp).not.toHaveBeenCalled();
 });
 
-it("passes on Supabase's reason when it refuses the new password, and reports an outage as 503", async () => {
+it("passes on Supabase's reason when it refuses the new password, and says the code is used up so the person asks for a new one", async () => {
   updateUser.mockResolvedValue({ error: { message: "New password should be different from the old password.", status: 422 } });
   const refused = await post(reset);
   expect(refused.status).toBe(400);
-  expect((await refused.json()).error).toBe("New password should be different from the old password.");
+  const message = (await refused.json()).error as string;
+  expect(message).toContain("New password should be different from the old password");
+  expect(message).toMatch(/code .*used.*new one/i);
+});
 
+it("reports an outage as 503", async () => {
   verifyOtp.mockRejectedValue(new Error("fetch failed"));
   expect((await post(reset)).status).toBe(503);
 });
 
-it("still succeeds when signing the devices out fails, since the password is already changed", async () => {
+it("still succeeds when signing the devices out fails, since the password is already changed, but says it did not sign them out", async () => {
   signOut.mockRejectedValue(new Error("network"));
-  expect((await post(reset)).status).toBe(200);
+  const response = await post(reset);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ success: true, signedOutEverywhere: false });
+
+  signOut.mockResolvedValue({ error: { message: "boom", status: 500 } });
+  expect(await (await post(reset)).json()).toEqual({ success: true, signedOutEverywhere: false });
+});
+
+it("takes a code pasted with a space or a dash", async () => {
+  expect((await post({ ...reset, code: "123 456" })).status).toBe(200);
+  expect(verifyOtp).toHaveBeenLastCalledWith({ email: "vui1@gmail.com", token: "123456", type: "recovery" });
 });

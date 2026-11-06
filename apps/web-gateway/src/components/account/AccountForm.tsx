@@ -10,6 +10,7 @@ import { useAuth } from "@/lib/client/hooks";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Field } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 
 const accountSchema = z.object({
@@ -31,8 +32,11 @@ const accountSchema = z.object({
 
 type AccountFormValues = z.infer<typeof accountSchema>;
 
-/** `aside` goes in the right-hand column (under the artist's avatar when there is one), beside the profile. */
-export function AccountForm({ aside }: { aside?: React.ReactNode } = {}) {
+/**
+ * `aside` goes in the right-hand column beside the profile for a buyer. An artist's profile form is long and the avatar already
+ * takes the right column, so there it goes under the form: beside a form that tall it would float half way down, away from both.
+ */
+export function AccountForm({ aside: asideForUsers }: { aside?: React.ReactNode } = {}) {
   const { currentUser, currentArtist, updateProfile, refreshUser } = useAuth();
   const [savedMessage, setSavedMessage] = React.useState<string | null>(null);
   const [formError, setFormError] = React.useState<string | null>(null);
@@ -58,6 +62,8 @@ export function AccountForm({ aside }: { aside?: React.ReactNode } = {}) {
   });
 
   if (!currentUser) return null;
+  // The extra section (Change password) is for people with an ordinary account; an admin does not get it here.
+  const aside = currentUser.role === "admin" ? null : asideForUsers;
 
   async function onSubmit(values: AccountFormValues) {
     setSavedMessage(null);
@@ -91,7 +97,7 @@ export function AccountForm({ aside }: { aside?: React.ReactNode } = {}) {
 
   return (
     <div className={cn("grid gap-10", (avatar || aside) && "lg:grid-cols-2")}>
-      <div className={cn(avatar && aside && "lg:row-span-2")}>
+      <div>
         <h1 className="font-display text-h2 text-foreground">Your account</h1>
         <div className="mt-3 flex items-center gap-2">
           <Badge variant="outline" className="capitalize">
@@ -197,35 +203,11 @@ export function AccountForm({ aside }: { aside?: React.ReactNode } = {}) {
             Save changes
           </Button>
         </form>
+        {avatar && aside ? <div className="mt-12">{aside}</div> : null}
       </div>
 
       {avatar}
-      {aside}
-    </div>
-  );
-}
-
-export function Field({
-  label,
-  error,
-  children,
-}: {
-  label: string;
-  error?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      {/* the label wraps its control, so it names it */}
-      <label className="flex flex-col gap-1.5">
-        <span className="text-label text-foreground">{label}</span>
-        {children}
-      </label>
-      {error ? (
-        <p role="alert" className="text-caption text-destructive">
-          {error}
-        </p>
-      ) : null}
+      {avatar ? null : aside}
     </div>
   );
 }
