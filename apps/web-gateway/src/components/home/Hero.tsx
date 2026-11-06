@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { listArtworks } from "@/lib/gateway/clients/artwork.client";
 
 export async function Hero() {
-  const artworks = await listArtworks().catch(() => []);
+  const artworks = await listArtworks({ limit: 2 }).catch(() => []); // only the second one is shown
   const heroArtwork = artworks[1];
 
   return (

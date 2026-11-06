@@ -17,12 +17,12 @@ describe("MusicPicker", () => {
   });
 
   it("shows the current track on the button, or the none option when there is no choice", () => {
-    expect(html("b")).toMatch(/aria-label="Music"[^>]*>Nocturne/);
-    expect(html(null)).toMatch(/aria-label="Music"[^>]*>Use homepage music/);
+    expect(html("b")).toMatch(/aria-label="Music"[^>]*>(?:<span[^>]*>)?Nocturne/);
+    expect(html(null)).toMatch(/aria-label="Music"[^>]*>(?:<span[^>]*>)?Use homepage music/);
   });
 
   it("treats a track that no longer exists as no choice", () => {
-    expect(html("gone")).toMatch(/aria-label="Music"[^>]*>Use homepage music/);
+    expect(html("gone")).toMatch(/aria-label="Music"[^>]*>(?:<span[^>]*>)?Use homepage music/);
   });
 
   it("can be disabled", () => {

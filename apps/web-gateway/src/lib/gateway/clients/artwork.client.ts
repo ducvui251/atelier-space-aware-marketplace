@@ -15,9 +15,20 @@ interface PagedListResponse<T> extends ListResponse<T> {
   hasNextPage?: boolean;
 }
 
-/** Public reads: prices include any live storewide sale. */
-export async function listArtworks(): Promise<Artwork[]> {
-  const result = await requestService<ListResponse<Artwork>>("artist-artwork", "/v1/artist-artwork/artworks?pricing=effective");
+/** Public reads: prices include any live storewide sale. Pass options to read a handful instead of the whole catalog. */
+export async function listArtworks(options: { limit?: number; availability?: Artwork["availability"]; style?: string[] } = {}): Promise<Artwork[]> {
+  const params = new URLSearchParams({ pricing: "effective" });
+  if (options.limit) params.set("limit", String(options.limit));
+  if (options.availability) params.set("availability", options.availability);
+  if (options.style?.length) params.set("style", options.style.join(","));
+  const result = await requestService<ListResponse<Artwork>>("artist-artwork", `/v1/artist-artwork/artworks?${params}`);
+  return result.items;
+}
+
+/** Just these artworks (at most 100), verified only, with the live sale price. */
+export async function listArtworksByIds(ids: string[]): Promise<Artwork[]> {
+  if (!ids.length) return [];
+  const result = await requestService<ListResponse<Artwork>>("artist-artwork", `/v1/artist-artwork/artworks?pricing=effective&ids=${ids.join(",")}`);
   return result.items;
 }
 

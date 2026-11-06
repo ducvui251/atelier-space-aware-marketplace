@@ -15,7 +15,7 @@ describe("MusicConfigCard", () => {
   it("shows the homepage choice and the library with sizes in MB", () => {
     const out = html();
     expect(out).toContain("Homepage music");
-    expect(out).toMatch(/aria-label="Music"[^>]*>Bach Air/);
+    expect(out).toMatch(/aria-label="Music"[^>]*>(?:<span[^>]*>)?Bach Air/);
     expect(out).toContain("7.2 MB");
     expect(out).toContain("Nocturne");
   });

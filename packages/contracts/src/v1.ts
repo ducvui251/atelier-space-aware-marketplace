@@ -72,6 +72,14 @@ export const ArtworkSearchQuerySchema = z.object({
 
 // Checkout and shipping quote ask for just the cart's artworks instead of the whole
 // catalogue. Empty segments are ignored; at most 100 ids per request.
+// The full-list read can be narrowed instead of pulling the whole catalogue: the home page wants a handful of
+// available works and the detail page a few that share a style. Omitted = everything, as before.
+export const ArtworkListQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  availability: z.enum(["available", "reserved", "sold"]).optional(),
+  style: z.string().transform((v) => v.split(",").map((s) => s.trim()).filter(Boolean)).optional(),
+});
+
 export const ArtworkIdsQuerySchema = z.object({
   ids: z.string().min(1).transform((v) => v.split(",").filter(Boolean)).pipe(z.array(z.string().uuid()).min(1).max(100)),
 });

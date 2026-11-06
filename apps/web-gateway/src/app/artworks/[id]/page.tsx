@@ -42,15 +42,11 @@ export default async function ArtworkDetailPage({
   if (!artwork || artwork.verificationStatus !== "verified") notFound();
 
   const artist = await findArtist(artwork.artistId);
-  const related = (await listArtworks().catch((error: unknown) => {
+  // Asks only for available works that share a style (one more than needed, in case this artwork is among them), not the whole catalog.
+  const related = (artwork.style.length === 0 ? [] : await listArtworks({ availability: "available", style: artwork.style, limit: 4 }).catch((error: unknown) => {
     if (error instanceof ServiceClientError && error.status >= 500) return [];
     throw error;
-  })).filter(
-    (item) =>
-      item.id !== artwork.id &&
-      item.availability === "available" &&
-      item.style.some((style) => artwork.style.includes(style)),
-  ).slice(0, 3);
+  })).filter((item) => item.id !== artwork.id).slice(0, 3);
 
   return <ArtworkDetailClient artwork={artwork} artist={artist} related={related} />;
 }

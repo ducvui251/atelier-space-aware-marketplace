@@ -1,5 +1,5 @@
 import { verifyActor } from "@atelier/config/principal";
-import { ArtistArtworkListQuerySchema, ArtworkIdsQuerySchema } from "@atelier/contracts";
+import { ArtistArtworkListQuerySchema, ArtworkIdsQuerySchema, ArtworkListQuerySchema } from "@atelier/contracts";
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import { requestInternalService } from "@atelier/config/service-client";
 import { createLogger } from "@atelier/config/logger";
@@ -59,7 +59,9 @@ const routes: Record<string, ServiceRouteHandler> = {
       const found = await listPersistedArtworksByIds(parsed.data.ids, { includeAllStatuses });
       return writeServiceJson(response, 200, { items: await withSale(found, url) }, correlationId);
     }
-    const items = await listPersistedArtworks({ includeAllStatuses });
+    const narrow = parseBody(ArtworkListQuerySchema, Object.fromEntries(url.searchParams.entries()));
+    if (!narrow.success) return validationError(response, correlationId, narrow);
+    const items = await listPersistedArtworks({ includeAllStatuses, limit: narrow.data.limit, availability: narrow.data.availability, styles: narrow.data.style });
     return writeServiceJson(response, 200, { items: await withSale(items, url) }, correlationId);
   },
   "GET /v1/artist-artwork/verification-counts": async ({ response, correlationId }) => {
