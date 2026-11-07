@@ -17,12 +17,15 @@ export const GLASS = {
   subduedAlpha: 0.6,
   success: "198 216 198", // the paper sage and ochre, lifted to read on the dark glass
   warning: "230 201 138",
+  danger: "240 163 155", // the work theme error and rejected ink: a red that stays apart from the warning ochre, 4.5:1 on the ink
   softAlpha: 0.16, // success/warning badge fill
   dimRgb: SCRIM_STOPS.rgb.join(" "), // one light fall-off with the hero scrim; also the dark ink on cream fills
   dimAlphaMax: 0.82,
   photoBlurPx: 6,
   headerAlpha: 0.72, // the sheet-mode header: dark glass, 4.5:1 for its muted links even over a white artwork
   headerBlurPx: 16,
+  popupRgb: "40 34 30", // the work theme dropdowns, menus and dialogs: a solid step above the ink, never translucent (the page would show through the text)
+  fieldBorderAlpha: 0.4, // the work theme input and dropdown border: 3:1 against its card (non-text contrast); the 0.16 hairline is for panels
 };
 
 export function glassVars(): Record<`--glass-${string}`, string> {
@@ -47,6 +50,10 @@ export function glassVars(): Record<`--glass-${string}`, string> {
     "--glass-photo-blur": `${g.photoBlurPx}px`,
     "--glass-header": `rgb(${g.dimRgb} / ${g.headerAlpha})`,
     "--glass-header-blur": `${g.headerBlurPx}px`,
+    "--glass-popup": `rgb(${g.popupRgb})`,
+    "--glass-field-border":`rgb(${g.tint} / ${g.fieldBorderAlpha})`,
+    "--glass-danger": `rgb(${g.danger})`,
+    "--glass-danger-soft": `rgb(${g.danger} / ${g.softAlpha})`,
   };
 }
 

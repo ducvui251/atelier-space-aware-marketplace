@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Lock } from "lucide-react";
+import { BackToListings } from "@/components/artist/BackToListings";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { ArtworkForm, type ArtworkFormInput } from "@/components/artwork/ArtworkForm";
@@ -44,7 +45,8 @@ function NewArtworkView() {
 
   return (
     <>
-      <h1 className="font-display text-h2 text-foreground">New listing</h1>
+      <BackToListings />
+      <h1 className="mt-6 font-display text-h2 text-foreground">New listing</h1>
       <p className="mt-3 max-w-xl text-body text-muted-foreground">
         Your artwork will be <strong>pending</strong> until an admin reviews it.
       </p>

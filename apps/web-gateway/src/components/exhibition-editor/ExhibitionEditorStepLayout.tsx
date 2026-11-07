@@ -23,7 +23,7 @@ function Layout({ viewport, canvas, workflowNavigation, previewMode = false, ful
         {canvas}
       </main>
       {!previewMode ? (
-        <aside className="flex min-h-0 flex-col border-t border-slate-300 bg-[#f1f2f4] lg:border-l lg:border-t-0">
+        <aside className="flex min-h-0 flex-col border-t border-border bg-background lg:border-l lg:border-t-0">
           {workflowNavigation}
           <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
         </aside>

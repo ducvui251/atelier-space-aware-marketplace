@@ -31,7 +31,7 @@ export function RejectedView({ reason, form, busy, error, onChange, onSend }: {
       </p>
       <p className="mt-2 text-body-sm text-muted-foreground">
         Update your details below and send the profile back. Until it is approved, exhibitions, analytics, orders and new listings stay locked.
-        Your name and photo are edited in <Link href="/account" className="focus-ring font-medium text-foreground underline">your account</Link>.
+        Your name and photo are edited in <Link href="/artist/account" className="focus-ring font-medium text-foreground underline">your account</Link>.
       </p>
 
       <div className="mt-5 grid gap-4">

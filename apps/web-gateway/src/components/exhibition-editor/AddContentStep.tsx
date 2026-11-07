@@ -786,7 +786,7 @@ export function AddContentStep({
               type="button"
               size="icon"
               variant="outline"
-              className="pointer-events-auto bg-surface/90"
+              className="on-canvas pointer-events-auto bg-surface/90"
               aria-label={isPreviewFullscreen ? "Exit fullscreen preview" : "Open fullscreen preview"}
               title={isPreviewFullscreen ? "Exit fullscreen preview" : "Fullscreen preview"}
               onClick={() => setIsPreviewFullscreen((value) => !value)}
@@ -794,7 +794,7 @@ export function AddContentStep({
               {isPreviewFullscreen ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
             </Button>
           </div>
-          <div className="pointer-events-none absolute bottom-3 left-3 rounded bg-surface/90 px-2.5 py-1.5 text-caption text-muted-foreground">
+          <div className="on-canvas pointer-events-none absolute bottom-3 left-3 rounded bg-surface/90 px-2.5 py-1.5 text-caption text-muted-foreground">
             {isPickingRotationPivot ? "Click a point in the editor to set the rotation center · Esc to cancel" : "Left click select · Alt+left-drag orbit · middle-drag pan · right mouse + W/A/S/D fly · Q down / E up · hold Shift for 2× speed · scroll to zoom"}
           </div>
         </div>

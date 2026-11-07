@@ -71,14 +71,24 @@ export async function findArtist(id: string): Promise<Artist | null> {
   try { return await requestService<Artist>("artist-artwork", `/v1/artist-artwork/artists/${encodeURIComponent(id)}`); } catch (error) { if (error instanceof ServiceClientError && error.status === 404) return null; throw error; }
 }
 
-export async function listArtistArtworks(artistId: string, options: { page?: number; limit?: number; q?: string; status?: "pending" | "verified" | "rejected"; timeoutMs?: number; correlationId?: string } = {}) {
-  const { page, limit, q, status, ...requestOptions } = options;
+export async function listArtistArtworks(artistId: string, options: { page?: number; limit?: number; q?: string; status?: "pending" | "verified" | "rejected"; placement?: "in" | "out"; placedIds?: string[]; timeoutMs?: number; correlationId?: string } = {}) {
+  const { page, limit, q, status, placement, placedIds, ...requestOptions } = options;
   const params = new URLSearchParams({ artistId });
   if (page !== undefined) params.set("page", String(page));
   if (limit !== undefined) params.set("limit", String(limit));
   if (q) params.set("q", q);
   if (status) params.set("status", status);
+  if (placement) {
+    params.set("placement", placement);
+    params.set("placedIds", (placedIds ?? []).join(","));
+  }
   return requestService<PagedListResponse<Artwork>>("artist-artwork", `/v1/artist-artwork/artist/artworks?${params.toString()}`, requestOptions);
+}
+
+/** Every artwork id this artist owns, in any state. */
+export async function listArtistArtworkIds(artistId: string): Promise<string[]> {
+  const { ids } = await requestService<{ ids: string[] }>("artist-artwork", `/v1/artist-artwork/artist/artwork-ids?artistId=${encodeURIComponent(artistId)}`);
+  return ids;
 }
 
 export async function createArtwork(input: Record<string, unknown>, actor: Actor) {

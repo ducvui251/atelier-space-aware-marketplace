@@ -257,7 +257,7 @@ export async function listPersistedArtistArtworkIds(artistId: string): Promise<s
 }
 
 /** The artist-scoped WHERE shared by the count and the rows; the artist scope is always `$1`. */
-export function buildArtistArtworkWhere(artistId: string, options: { q?: string; status?: "pending" | "verified" | "rejected" }): { where: string; params: unknown[] } {
+export function buildArtistArtworkWhere(artistId: string, options: { q?: string; status?: "pending" | "verified" | "rejected"; placement?: "in" | "out"; placedIds?: string[] }): { where: string; params: unknown[] } {
   const q = options.q?.trim();
   const params: unknown[] = [artistId];
   let where = `a.artist_id = $1::uuid`;
@@ -269,10 +269,15 @@ export function buildArtistArtworkWhere(artistId: string, options: { q?: string;
     params.push(options.status);
     where += ` and a.verification_status = $${params.length}`;
   }
+  if (options.placement) {
+    // an empty list is fine: "in" then matches nothing and "out" matches everything
+    params.push(options.placedIds ?? []);
+    where += ` and ${options.placement === "out" ? "not " : ""}(a.id = any($${params.length}::uuid[]))`;
+  }
   return { where, params };
 }
 
-export async function listPersistedArtistArtworks(artistId: string, options: { page?: number; limit?: number; q?: string; status?: "pending" | "verified" | "rejected" } = {}): Promise<{ items: Artwork[]; total: number } & Partial<ArtistArtworkPaginationMetadata>> {
+export async function listPersistedArtistArtworks(artistId: string, options: { page?: number; limit?: number; q?: string; status?: "pending" | "verified" | "rejected"; placement?: "in" | "out"; placedIds?: string[] } = {}): Promise<{ items: Artwork[]; total: number } & Partial<ArtistArtworkPaginationMetadata>> {
   const { where, params } = buildArtistArtworkWhere(artistId, options);
 
   const countRows = await query<{ count: string }>(`select count(*)::text as count from artist_artwork.artworks a where ${where}`, params);

@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import type { AccountProfile, UserRole } from "@/types";
 import { createClient } from "@/lib/supabase/server";
 import { requestService } from "@/lib/gateway/http-client";
+import { cachedVerification } from "@/lib/server/verified-user-cache";
 
 function bearerToken(request: NextRequest | Request): string | null {
   const header = request.headers.get("authorization") ?? "";
@@ -17,7 +18,10 @@ export async function getAuthUser(request: NextRequest | Request, options: { all
   try {
     const supabase = await createClient();
     const token = bearerToken(request);
-    const result = token ? await supabase.auth.getUser(token) : await supabase.auth.getUser();
+    // The browser sends its session in cookies; read the access token from them (no network) so the verification below
+    // can be shared between the several API calls one page load makes (see verified-user-cache).
+    const accessToken = token ?? (await supabase.auth.getSession()).data.session?.access_token ?? null;
+    const result = accessToken ? await cachedVerification(accessToken, () => supabase.auth.getUser(accessToken)) : await supabase.auth.getUser();
     if (result.error && options.throwOnServiceError && (!result.error.status || result.error.status >= 500)) throw result.error;
     if (result.error || !result.data.user?.id || !result.data.user.email) return null;
     const authUser = result.data.user;

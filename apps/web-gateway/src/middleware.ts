@@ -35,7 +35,10 @@ export async function middleware(request: NextRequest) {
         },
       },
     });
-    await supabase.auth.getUser();
+    // Refreshes an expired session (the cookies are forwarded above). getClaims checks the token's signature locally
+    // against Supabase's cached public keys, so this costs no network call; getUser asked the hosted server on every
+    // request, and the route's own getAuthUser does that again where it needs the server's word (see auth.ts).
+    await supabase.auth.getClaims();
   }
   for (const [key, value] of Object.entries(corsHeaders())) {
     response.headers.set(key, value);

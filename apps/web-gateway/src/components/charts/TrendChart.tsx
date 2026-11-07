@@ -152,7 +152,7 @@ export function TrendChart({ series, currency, from, to, label, period = "day" }
                       {/* The bar is always full height and only revealed from the baseline up (clip-path is paint-only, so
                           growing and morphing never trigger layout, and the rounded top stays crisp). */}
                       <div
-                        className="relative h-full w-full bg-primary"
+                        className="chart-bar relative h-full w-full"
                         style={{
                           clipPath: grown && point.amount > 0 ? `inset(calc(100% - max(2px, ${heightPct}%)) 0 0 0 round 3px 3px 0 0)` : "inset(100% 0 0 0)",
                           opacity: OPACITY[state],
@@ -176,7 +176,7 @@ export function TrendChart({ series, currency, from, to, label, period = "day" }
               {activePoint ? (
                 <div
                   aria-hidden
-                  className="pointer-events-none absolute top-1 z-10 -translate-x-1/2 rounded-md border border-border bg-surface px-2.5 py-1.5 text-caption shadow-md"
+                  className="chart-float pointer-events-none absolute top-1 z-10 -translate-x-1/2 rounded-md border border-border bg-surface px-2.5 py-1.5 text-caption shadow-md"
                   style={{ left: tooltipLeft }}
                 >
                   <p className="text-muted-foreground">{period === "week" ? "Week of " : ""}{dateLabel(activePoint.period, period)}</p>
@@ -199,7 +199,7 @@ export function TrendChart({ series, currency, from, to, label, period = "day" }
         <div className="max-h-64 overflow-y-auto rounded-lg border border-border">
           <table className="w-full text-body-sm">
             <caption className="sr-only">{summary}</caption>
-            <thead className="sticky top-0 bg-muted text-caption text-muted-foreground">
+            <thead className="chart-float sticky top-0 bg-muted text-caption text-muted-foreground">
               <tr>
                 <th scope="col" className="px-4 py-2 text-left font-medium">Date (UTC)</th>
                 <th scope="col" className="px-4 py-2 text-right font-medium">{label}</th>

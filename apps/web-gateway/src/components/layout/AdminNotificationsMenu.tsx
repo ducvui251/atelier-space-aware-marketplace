@@ -6,6 +6,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { AlertTriangle, Bell, CheckCheck, CheckCircle2, ImageIcon, Package, UserPlus } from "lucide-react";
 import type { AdminNotification } from "@atelier/contracts";
 import { useApiResource } from "@/lib/client/hooks";
+import { usePortalContainer } from "@/components/ui/portal-container";
 import { apiFetch } from "@/lib/client/api";
 import { formatRelativeTime } from "@/lib/utils";
 import { cn } from "@/lib/utils";
@@ -116,11 +117,11 @@ export function AdminNotificationsMenu({ basePath = "/api/admin/notifications", 
           ) : null}
         </button>
       </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
+      <DropdownMenu.Portal container={usePortalContainer()}>
         <DropdownMenu.Content
           align="end"
           sideOffset={8}
-          className="z-50 max-h-[26rem] w-80 overflow-y-auto rounded-md border border-border bg-surface p-1.5 shadow-md"
+          className="z-50 max-h-[26rem] w-80 origin-[var(--radix-dropdown-menu-content-transform-origin)] overflow-y-auto rounded-md border border-border bg-surface p-1.5 shadow-md duration-150 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95"
         >
           <div className="flex items-center justify-between px-2.5 py-2">
             <p className="text-body-sm font-medium text-foreground">Notifications</p>

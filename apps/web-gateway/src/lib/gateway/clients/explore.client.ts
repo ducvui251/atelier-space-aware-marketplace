@@ -42,3 +42,9 @@ export async function getExploreStatus(ids: string[]): Promise<ExploreStatus[]> 
     return result.items;
   }
 }
+
+/** Every artwork that hangs in a published, non-private exhibition (saved placements only; model-room runtime links are not in this list). */
+export async function getFeaturedArtworkIds(): Promise<string[]> {
+  const { artworkIds } = await requestService<{ artworkIds: string[] }>("room-preview", "/v1/room-preview/explore/featured");
+  return artworkIds;
+}

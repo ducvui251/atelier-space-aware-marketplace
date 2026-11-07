@@ -95,7 +95,7 @@ it.each(STAGE_ROOMS.map((r, i) => [r.route, i] as const))("%s: View full page ju
 });
 
 it("non-stage routes: data-stage off, no hero copy, no photo, plain main", () => {
-  const html = render("/artist/orders");
+  const html = render("/exhibitions/demo"); // the demo walk: neither a stage room nor a glass page
   expect(html).not.toMatch(/stage-content|View full page/);
   expect(html).toContain('data-stage="off"');
   for (const room of STAGE_ROOMS) expect(html).not.toContain(room.title);
@@ -131,24 +131,28 @@ it.each([
   expect(html).toMatch(/<div class="glass-backdrop" aria-hidden="true"><picture>.*<img[^>]*alt=""/);
 });
 
-it("the artist and admin areas stay paper, with no backdrop", () => {
-  for (const p of ["/artist/orders", "/admin"]) {
+it("the artist and admin areas ship their own shells: no storefront header or footer, no stage, no backdrop", () => {
+  for (const p of ["/artist", "/artist/orders", "/artist/artworks/new", "/artist/account", "/exhibitions/manage", "/exhibitions/manage/abc", "/exhibitions/invitations", "/admin"]) {
     const html = render(p);
     expect(html).not.toContain("glass-backdrop");
-    if (p === "/admin") expect(html).not.toContain("data-stage"); // /admin ships its own shell
-    else expect(html).toContain('data-stage="off"');
+    expect(html).not.toContain("data-stage"); // each shell sets its own (ArtistShell: work)
+    expect(html).not.toContain("<header>");
+    expect(html).not.toContain("<footer>");
+    expect(html).toContain("sheet content");
   }
+});
+
+it("a path that only starts like the artist area (/artists) is still a storefront page", () => {
+  expect(render("/artists")).toContain("<header>head</header>");
 });
 
 it("the exhibition landing draws its own backdrop, not SiteChrome's", () => {
   expect(render("/exhibitions/vr")).not.toContain("glass-backdrop");
 });
 
-it("the manage pages and the demo stay paper", () => {
-  for (const p of ["/exhibitions/manage", "/exhibitions/demo"]) {
-    const html = render(p);
-    expect(html).toContain('data-stage="off"');
-    expect(html).toContain('<main class="flex-1">');
-  }
+it("the exhibition demo stays paper, with the storefront chrome", () => {
+  const html = render("/exhibitions/demo");
+  expect(html).toContain('data-stage="off"');
+  expect(html).toContain('<main class="flex-1">');
 });
 

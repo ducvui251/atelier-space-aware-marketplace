@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ChipPicker } from "@/components/ui/chip-picker";
 import { FilterSelect } from "@/components/ui/filter-select";
+import { Field as BaseField } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 
 export interface ArtworkFormInput {
@@ -261,7 +262,7 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
           grid layout, so the two divs below become direct grid children. */}
       <fieldset disabled={readOnly} className="contents">
       <div className="flex max-w-2xl flex-col gap-4">
-      <Field label="How was this made? *" error={errors.creationMethod?.message}>
+      <Field group label="How was this made? *" error={errors.creationMethod?.message}>
         <FilterSelect
           ariaLabel="How was this made"
           value={creationMethod}
@@ -322,7 +323,7 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
           </p>
         </div>
         {isAiGenerated ? null : (
-          <Field label="Edition *" error={errors.editionType?.message}>
+          <Field group label="Edition *" error={errors.editionType?.message}>
             <FilterSelect
               ariaLabel="Edition"
               value={editionType}
@@ -336,7 +337,7 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
         )}
       </div>
 
-      <Field label={`Dominant colors * (found from your image; up to ${MAX_DOMINANT_COLORS})`} error={errors.dominantColors?.message}>
+      <Field group label={`Dominant colors * (found from your image; up to ${MAX_DOMINANT_COLORS})`} error={errors.dominantColors?.message}>
         <ChipPicker
           label="Dominant colors"
           options={COLOR_PALETTE.map(([name, hex]) => ({ value: name, swatch: hex }))}
@@ -347,7 +348,7 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
         />
       </Field>
 
-      <Field label="Artwork type * (pick all that apply)" error={errors.style?.message}>
+      <Field group label="Artwork type * (pick all that apply)" error={errors.style?.message}>
         <ChipPicker
           label="Artwork type"
           options={groups.technique.map((value) => ({ value }))}
@@ -357,7 +358,7 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
         />
       </Field>
 
-      <Field label="Subject (optional)">
+      <Field group label="Subject (optional)">
         <ChipPicker
           label="Subject"
           options={groups.subject.map((value) => ({ value }))}
@@ -373,7 +374,7 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
             <Field label="Packed weight (grams)" error={errors.packageWeightGrams?.message}>
               <Input type="number" step="0.01" {...register("packageWeightGrams")} placeholder="e.g. 1500" />
             </Field>
-            <Field label="Shipping method *" error={errors.shippingMethod?.message}>
+            <Field group label="Shipping method *" error={errors.shippingMethod?.message}>
               <FilterSelect
                 ariaLabel="Shipping method"
                 value={shippingMethod}
@@ -410,13 +411,13 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
         {/* Gallery frame: a blank "canvas" placeholder sits inside the
             frame until the artist picks a file, so the new image slots
             into the same frame rather than appearing in a bare box. */}
-        <div className="w-96 shrink-0 rounded-sm border-[8px] border-accent bg-accent p-1.5 shadow-md">
+        <div className="w-full max-w-96 shrink-0 rounded-sm border-[8px] border-accent bg-accent p-1.5 shadow-md">
           <div className="relative aspect-[3/4] overflow-hidden bg-surface p-1.5">
             <div className="relative h-full w-full overflow-hidden rounded-[1px] bg-muted">
               {watch("imageUrl") ? (
                 <Image src={watch("imageUrl")} alt="Artwork preview" fill sizes="384px" className="object-cover" />
               ) : (
-                <div className="absolute inset-0 bg-gradient-to-br from-[#efe5d6] via-[#cdb89a] to-[#9c7a56]">
+                <div className="absolute inset-0 bg-gradient-to-br from-muted via-border to-border-strong">
                   <div className="absolute inset-0 bg-gradient-to-tr from-primary/25 via-transparent to-transparent" />
                 </div>
               )}
@@ -466,18 +467,16 @@ export function ArtworkAiCheckResult({ result }: { result: { score?: number; met
   );
 }
 
-function Field({
-  label,
-  error,
-  children,
-}: {
-  label: string;
-  error?: string;
-  children: React.ReactNode;
-}) {
+/**
+ * A plain control is named by wrapping it in its label (the shared Field). A group of buttons (chips, dropdown) is not
+ * wrapped, or a click on the label would press its first button: it is a labelled group instead.
+ */
+function Field({ label, error, children, group }: { label: string; error?: string; children: React.ReactNode; group?: boolean }) {
+  const id = React.useId();
+  if (!group) return <BaseField label={label} error={error}>{children}</BaseField>;
   return (
-    <div className="flex flex-col gap-1.5">
-      <label className="text-label text-foreground">{label}</label>
+    <div role="group" aria-labelledby={id} className="flex flex-col gap-1.5">
+      <span id={id} className="text-label text-foreground">{label}</span>
       {children}
       {error ? (
         <p role="alert" className="text-caption text-destructive">

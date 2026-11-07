@@ -8,6 +8,7 @@ import { ArtworkForm, type ArtworkFormInput } from "@/components/artwork/Artwork
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { PackageSearch } from "lucide-react";
+import { BackToListings } from "@/components/artist/BackToListings";
 import { useAuth, useApiResource } from "@/lib/client/hooks";
 import { apiFetch, ApiError } from "@/lib/client/api";
 import type { Artwork } from "@/types";
@@ -46,7 +47,8 @@ function EditArtworkView() {
 
   return (
     <>
-      <h1 className="font-display text-h2 text-foreground">Edit listing</h1>
+      <BackToListings />
+      <h1 className="mt-6 font-display text-h2 text-foreground">Edit listing</h1>
       <p className="mt-3 max-w-xl text-body text-muted-foreground">
         Editing this artwork&apos;s details resets it to <strong>pending</strong> for re-review.
       </p>

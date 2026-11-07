@@ -28,24 +28,31 @@ type ArtistOrder = Order & { shipment: Shipment | null; paymentStatus: string | 
 
 function ShipForm({ orderId, onShipped }: { orderId: string; onShipped: () => void }) {
   const [submitting, setSubmitting] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
 
   async function submit() {
     setSubmitting(true);
+    setError(null);
     try {
       // The server assigns the carrier and tracking number itself (a
       // simulated waybill for now, a real carrier API later) — the artist
       // no longer types in a tracking number by hand.
       await apiFetch(`/api/artist/orders/${encodeURIComponent(orderId)}/ship`, { method: "POST", body: JSON.stringify({}) });
       onShipped();
+    } catch {
+      setError("Couldn't mark this order as shipped. Try again.");
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <Button size="sm" disabled={submitting} onClick={submit}>
-      {submitting ? "Generating waybill…" : "Mark as shipped"}
-    </Button>
+    <div className="flex flex-col items-start gap-1.5 sm:items-end">
+      <Button size="sm" disabled={submitting} onClick={submit}>
+        {submitting ? "Generating waybill…" : "Mark as shipped"}
+      </Button>
+      {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
+    </div>
   );
 }
 
@@ -67,7 +74,7 @@ function ArtistOrderRow({ order, onChanged, selection }: { order: ArtistOrder; o
       <div className="relative size-32 shrink-0 overflow-hidden rounded-md bg-muted">
         <ArtworkImage src={artwork?.imageUrl ?? ""} alt={artwork?.title ?? ""} fill sizes="128px" className="object-cover" />
       </div>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-[12rem] flex-1">
         <p className="text-h3 font-medium text-foreground">{artwork?.title ?? order.artworkId}</p>
         <p className="mt-1 text-body text-muted-foreground">
           #{order.id.slice(0, 6).toUpperCase()} · {formatPrice(order.totalAmount, order.currency)} · {new Date(order.createdAt).toLocaleDateString("en-US")}

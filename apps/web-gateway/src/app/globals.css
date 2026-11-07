@@ -746,3 +746,75 @@ html[data-scrolling] :is([data-stage="hero"], [data-stage="sheet"]) :is(.stage-s
   to { clip-path: inset(0); transform: none; }
 }
 
+
+/* Work theme: the artist workspace (ArtistShell sets data-stage="work" and glassVars()). The same warm-glass tokens on the flat
+   ink instead of a photo: glass here ranks panels and blurs nothing, so there is no backdrop-filter (a long table would cost
+   paint for no effect). Portals join this scope through PortalContainerProvider. Token values are --glass-* variables only. */
+[data-stage="work"] {
+  --background: var(--glass-ink);
+  --foreground: var(--glass-text);
+  --muted-foreground: var(--glass-text-muted);
+  --subdued: var(--glass-text-subdued);
+  --border: var(--glass-border);
+  --border-strong: var(--glass-field-border);
+  --surface: var(--glass-surface);
+  --surface-strong: var(--glass-surface);
+  --muted: var(--glass-highlight);
+  --ring: var(--glass-text);
+  --inverse: var(--glass-ink);
+  --selection: var(--primary);
+  --success-foreground: var(--glass-success);
+  --success-soft: var(--glass-success-soft);
+  --warning-foreground: var(--glass-warning);
+  --warning-soft: var(--glass-warning-soft);
+  --destructive: var(--glass-danger);
+  --destructive-foreground: var(--glass-danger);
+  --destructive-soft: var(--glass-danger-soft);
+  background-color: var(--glass-ink);
+  color: var(--glass-text);
+  color-scheme: dark;
+}
+[data-stage="work"] :is([class^="bg-surface"], [class*=" bg-surface"]) {
+  box-shadow: var(--glass-shadow);
+}
+/* a field edge is a control boundary: it gets the 3:1 border, not the panel hairline */
+[data-stage="work"] :is(input, textarea, select):not([type="checkbox"], [type="radio"], [type="file"], [type="range"], .border-destructive),
+[data-stage="work"] button[aria-haspopup="menu"] {
+  border-color: var(--glass-field-border);
+}
+[data-stage="work"] option {
+  background-color: var(--glass-ink);
+}
+
+/* the trend chart bars: oxblood on paper, the cream text ink in the work theme (oxblood is 2:1 on the ink) */
+.chart-bar {
+  background-color: var(--primary);
+}
+[data-stage="work"] .chart-bar {
+  background-color: var(--glass-text);
+}
+/* a token with an opacity modifier (bg-muted/40) multiplies the glass alpha into nothing: in the work theme it is the token itself */
+[data-stage="work"] :is([class^="bg-muted/"], [class*=" bg-muted/"]) {
+  background-color: var(--glass-highlight);
+}
+[data-stage="work"] :is([class^="bg-warning-soft/"], [class*=" bg-warning-soft/"]) {
+  background-color: var(--glass-warning-soft);
+}
+/* dropdowns, menus and dialogs open over the page content: a solid colour, never the 7% glass the page shows through */
+[data-stage="work"] :is([role="menu"], [role="listbox"], [role="dialog"]) {
+  background-color: var(--glass-popup);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+/* the dim behind a dialog: paper dims with the foreground (dark ink), but here the foreground is cream, which would haze the page grey */
+.modal-overlay {
+  /* a caller can ask for less dim with an arbitrary-property utility; this rule sits outside the utilities layer, so it must not set the strength itself */
+  background-color: color-mix(in srgb, var(--foreground) var(--overlay, 40%), transparent);
+}
+[data-stage="work"] .modal-overlay {
+  background-color: rgb(0 0 0 / 0.6);
+}
+/* anything that floats over other content (chart tooltip, sticky table head, labels over the 3D canvas) is solid in the work theme, like the popups */
+[data-stage="work"] :is(.chart-float, .on-canvas) {
+  background-color: var(--glass-popup);
+}

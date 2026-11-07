@@ -222,7 +222,7 @@ export function ExhibitionCreationStudio({ mode }: { mode: "premade" | "custom" 
                     className={`grid gap-2 rounded-lg border p-3 text-left transition-colors ${selected ? "border-primary bg-primary/5" : "border-border hover:bg-muted/40"}`}
                     onClick={() => choosePremade(option.id)}
                   >
-                    <span aria-hidden="true" className="relative flex h-16 overflow-hidden rounded-md border border-border bg-slate-100">
+                    <span aria-hidden="true" className="relative flex h-16 overflow-hidden rounded-md border border-border bg-muted">
                       {option.thumbnailFile ? <Image src={`/pre-made-models/${option.thumbnailFile}`} alt="" fill sizes="320px" className="object-cover" /> : option.swatches.map((swatch, index) => <span key={`${option.id}-${index}`} className={`flex-1 ${swatch}`} />)}
                     </span>
                     <span className="text-body-sm font-medium text-foreground">{option.name}</span>

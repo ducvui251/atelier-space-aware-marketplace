@@ -38,7 +38,7 @@ describe("RejectedView", () => {
 
   it("points to the account page for name and photo and shows an error when sending failed", () => {
     const html = view({ error: "portfolioUrl must be a valid URL" });
-    expect(html).toMatch(/<a[^>]*href="\/account"/);
+    expect(html).toMatch(/<a[^>]*href="\/artist\/account"/);
     expect(html).toContain("portfolioUrl must be a valid URL");
   });
 });
