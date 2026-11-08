@@ -1,7 +1,8 @@
 import * as React from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ExhibitionSceneLevel, ExhibitionSceneLight } from "@atelier/contracts";
-import { PlacedLights, placedLightCandidates, worldPlacedLights } from "./PlacedLights";
+import { Vector3 } from "three";
+import { PlacedLights, placedLightCandidates, poolPlacedLights, worldPlacedLights } from "./PlacedLights";
 
 const hooks = vi.hoisted(() => ({ cells: new Map<string, unknown[]>(), key: "", index: 0 }));
 vi.mock("react", async original => ({
@@ -71,6 +72,21 @@ it("a switched-off placed light is not assigned a pooled light, except in the ed
   const world = worldPlacedLights([spot("a"), point("b")], levels);
   expect(placedLightCandidates(world, new Set(["a"]), false).map((entry) => entry.light.id)).toEqual(["b"]);
   expect(placedLightCandidates(world, new Set(["a"]), true).map((entry) => entry.light.id)).toEqual(["a", "b"]);
+});
+
+it("lights every placed light that fits the pool however far the camera is (editor overview, gizmo's local frame)", () => {
+  const far = worldPlacedLights([{ ...spot("a"), position: [30, 2, 30] }], levels);
+  const chosen = poolPlacedLights(far, new Vector3(0, 40, 90), new Vector3(0, 0, -1), 8);
+  expect(chosen).toHaveLength(1);
+  expect(chosen[0].intensity).toBe(5);
+  expect(chosen[0].distance).toBe(8);
+});
+
+it("gives the pool's slots to the nearest lights when there are more lights than slots", () => {
+  const row = worldPlacedLights(Array.from({ length: 10 }, (_, i) => ({ ...spot(`s${i}`), position: [0, 2, -(i + 1) * 5] as [number, number, number] })), levels);
+  const chosen = poolPlacedLights(row, new Vector3(0, 5, 0), new Vector3(0, 0, -1), 8);
+  expect(chosen).toHaveLength(8);
+  expect(chosen.map((light) => light.position.z)).toEqual([-5, -10, -15, -20, -25, -30, -35, -40]);
 });
 
 it("places lights relative to their level and aims spots along their local -Z axis", () => {

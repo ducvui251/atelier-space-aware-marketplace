@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, type MutableRefObject } from "react";
-import { Euler, Vector3, type Camera } from "three";
+import { Euler, Vector3 } from "three";
 import type { ExhibitionSceneLight, ExhibitionSceneLevel } from "@atelier/contracts";
 import type { ThreeEvent } from "@react-three/fiber";
 import { rankNearestLights } from "./light-pool";
@@ -31,8 +31,13 @@ export function placedLightCandidates(lights: WorldPlacedLight[], switchedOff: R
   return editor ? lights : lights.filter((entry) => !switchedOff.has(entry.light.id));
 }
 
-function pooled(entries: WorldPlacedLight[], camera: Camera, direction: Vector3, limit: number): PooledLight[] {
-  return rankNearestLights(entries, camera.position, direction, { limit }).map(({ item }) => ({
+/**
+ * The pool's slots go to the nearest lights (ahead of the camera first), with no distance cut:
+ * placed lights can reach 30 m and the editor orbits far away, so a light that fits the pool is
+ * always lit. Only when there are more lights than slots do the farthest go dark.
+ */
+export function poolPlacedLights(entries: WorldPlacedLight[], cameraPosition: Vector3, cameraDirection: Vector3, limit: number): PooledLight[] {
+  return rankNearestLights(entries, cameraPosition, cameraDirection, { limit, maxDistanceSq: Infinity }).map(({ item }) => ({
     position: item.position, target: item.target, angle: 0.65, distance: item.light.distance, intensity: item.light.intensity, color: item.light.color,
   }));
 }
@@ -46,9 +51,9 @@ export function PlacedLights({ lights = [], levels = [], editor = false, interac
   return <group name="Placed exhibition lights">
     {world.map((entry) => <PlacedLight key={entry.light.id} entry={entry} editor={editor} interactive={interactive} onSelect={onSelect} switches={switches} />)}
     <LightPool name="Placed spot lights" kind="spot" penumbra={0.75} size={Math.min(SPOT_POOL_SIZE, spots.length)} version={version}
-      select={(camera, direction) => pooled(placedLightCandidates(spots, switches.off, editor), camera, direction, SPOT_POOL_SIZE)} />
+      select={(camera, direction) => poolPlacedLights(placedLightCandidates(spots, switches.off, editor), camera.position, direction, SPOT_POOL_SIZE)} />
     <LightPool name="Placed point lights" kind="point" size={Math.min(POINT_POOL_SIZE, points.length)} version={version}
-      select={(camera, direction) => pooled(placedLightCandidates(points, switches.off, editor), camera, direction, POINT_POOL_SIZE)} />
+      select={(camera, direction) => poolPlacedLights(placedLightCandidates(points, switches.off, editor), camera.position, direction, POINT_POOL_SIZE)} />
   </group>;
 }
 
