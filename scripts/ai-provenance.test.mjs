@@ -5,6 +5,8 @@ import { statusForScore, updateFor } from "./ai-provenance.mjs";
 const ID = "11111111-1111-4111-8111-111111111111";
 
 test("a score at or above the threshold is detected, below it clean", () => {
+  assert.equal(statusForScore(0.5), "detected");
+  assert.equal(statusForScore(0.499), "clean");
   assert.equal(statusForScore(0.8, 0.8), "detected");
   assert.equal(statusForScore(0.95, 0.8), "detected");
   assert.equal(statusForScore(0.79, 0.8), "clean");

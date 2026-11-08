@@ -4,6 +4,21 @@ import { DEFAULT_GUIDED_CAMERA_HEIGHT, ExhibitionSceneDocumentSchema } from "@at
 import { clampPointToWorkspace, createDefaultScene, createInitialEditorState, createSceneFromExhibition, editorReducer, initialEditorCameraPose, snapPoint } from "./editor-state";
 import { getExhibitionRoomOption, getExhibitionViewerSpawn } from "../exhibitions/exhibition-room-options";
 
+it("keeps placed lights in undo history and removes them with their level", () => {
+  let state = createInitialEditorState(createDefaultScene());
+  state = editorReducer(state, { type: "add-level" });
+  const levelId = state.scene.activeLevelId;
+  const light = { id: "lamp", levelId, type: "fixture" as const, position: [1, 2.5, 1] as [number, number, number], color: "#fff2df", intensity: 5, distance: 10 };
+  state = editorReducer(state, { type: "update-lights", lights: [light] });
+  expect(state.scene.lights).toEqual([light]);
+  state = editorReducer(state, { type: "undo" });
+  expect(state.scene.lights ?? []).toEqual([]);
+  state = editorReducer(state, { type: "redo" });
+  expect(state.scene.lights).toEqual([light]);
+  state = editorReducer(state, { type: "remove-active-level" });
+  expect(state.scene.lights).toEqual([]);
+});
+
 describe("Exhibition Editor state", () => {
   it("defaults to placeholders and preserves the curated artwork choice through saving and undo", () => {
     const state = createInitialEditorState();

@@ -140,6 +140,18 @@ export interface ExhibitionSceneWall extends SceneWall {
 
 export type ExhibitionSurfaceMaterial = "matte" | "satin" | "polished";
 
+export interface ExhibitionSceneLight {
+  id: string;
+  levelId: string;
+  type: "fixture" | "source";
+  position: [number, number, number];
+  /** Euler angles in radians; the light shines along its local -Z axis. */
+  rotation?: [number, number, number];
+  color: string;
+  intensity: number;
+  distance: number;
+}
+
 export interface ExhibitionSceneStyle {
   wallColor: string;
   floorColor: string;
@@ -250,6 +262,7 @@ export interface ExhibitionSceneDocument {
   stairs?: ExhibitionSceneStair[];
   style?: ExhibitionSceneStyle;
   imagePlacements?: ExhibitionSceneImagePlacement[];
+  lights?: ExhibitionSceneLight[];
   guidedPaths?: ExhibitionSceneGuidedPath[];
   viewerSpawn?: ExhibitionViewerSpawn;
 }

@@ -4,9 +4,10 @@ import { Component, useCallback, useEffect, useMemo, useRef, useState, type Reac
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Billboard, Grid, Line, OrbitControls, Text, TransformControls, View, PerspectiveCamera } from "@react-three/drei";
 import * as THREE from "three";
-import { DEFAULT_GUIDED_CAMERA_HEIGHT, MIN_GUIDED_CAMERA_HEIGHT, MAX_GUIDED_CAMERA_HEIGHT, type ExhibitionSceneDocument, type ExhibitionSceneDoor, type ExhibitionSceneLevel, type ExhibitionSceneStair, type ExhibitionSceneStyle, type ExhibitionSceneWall, type ExhibitionSceneWindow, type SceneWall } from "@atelier/contracts";
+import { DEFAULT_GUIDED_CAMERA_HEIGHT, MIN_GUIDED_CAMERA_HEIGHT, MAX_GUIDED_CAMERA_HEIGHT, type ExhibitionSceneDocument, type ExhibitionSceneDoor, type ExhibitionSceneLevel, type ExhibitionSceneLight, type ExhibitionSceneStair, type ExhibitionSceneStyle, type ExhibitionSceneWall, type ExhibitionSceneWindow, type SceneWall } from "@atelier/contracts";
 import type { ThreeEvent } from "@react-three/fiber";
 import { ExhibitionSceneRenderer } from "@/components/spatial/ExhibitionSceneRenderer";
+import { PlacedLights } from "@/components/spatial/exhibition/PlacedLights";
 import type { DerivedRoofLoop } from "@/components/spatial/roof-geometry";
 import type { EditorCameraPose, EditorTool, WallEndpoint } from "./editor-state";
 import { clampPointToWorkspace, EDITOR_WORKSPACE_SIZE, snapPoint } from "./editor-state";
@@ -37,6 +38,11 @@ interface ExhibitionEditorViewportProps {
   rotationPivotPlanePoint?: [number, number, number];
   onRotationPivotPick?: (point: [number, number, number]) => void;
   groundPlacementEnabled?: boolean;
+  showLightMarkers?: boolean;
+  selectedLightId?: string | null;
+  lightTransformMode?: "translate" | "rotate";
+  onSelectLight?: (id: string) => void;
+  onLightTransform?: (id: string, position: [number, number, number], rotation: [number, number, number]) => void;
   guidedPoints?: { id: string; pathId: string; title: string; order: number; position: [number, number]; selected?: boolean }[];
   guidedCameraPoint?: { id: string; title: string; position: [number, number]; yaw: number; pitch: number; roll: number; height: number };
   guidedCameraRotationRef?: { current: { pointId: string; yaw: number; pitch: number; roll: number; height: number; position: [number, number] } };
@@ -67,6 +73,25 @@ interface ExhibitionEditorViewportProps {
   onBeginWallEndpointDrag: (wallId: string, endpoint: WallEndpoint) => void;
   onMoveWallEndpoint: (wallId: string, endpoint: WallEndpoint, point: [number, number]) => void;
   onEndWallEndpointDrag: () => void;
+}
+
+function LightTransformGizmo({ light, level, mode, onCommit }: { light: ExhibitionSceneLight; level: ExhibitionSceneLevel; mode: "translate" | "rotate"; onCommit: NonNullable<ExhibitionEditorViewportProps["onLightTransform"]> }) {
+  const group = useRef<THREE.Group>(null!);
+  const changed = useRef(false);
+  const shown: ExhibitionSceneLight = { ...light, position: [0, 0, 0], rotation: [0, 0, 0] };
+  return <TransformControls object={group} mode={mode} space="world" size={0.8} rotationSnap={Math.PI / 180}
+    onMouseDown={() => { changed.current = false; }}
+    onObjectChange={() => { changed.current = true; }}
+    onMouseUp={() => {
+      if (!changed.current || !group.current) return;
+      const p = group.current.position; const r = group.current.rotation;
+      onCommit(light.id, [THREE.MathUtils.clamp(p.x, -25, 25), THREE.MathUtils.clamp(p.y - level.elevation, 0, 20), THREE.MathUtils.clamp(p.z, -25, 25)], [r.x, r.y, r.z]);
+      changed.current = false;
+    }}>
+    <group ref={group} position={[light.position[0], level.elevation + light.position[1], light.position[2]]} rotation={light.rotation ?? [0, 0, 0]}>
+      <PlacedLights lights={[shown]} levels={[{ ...level, elevation: 0 }]} editor />
+    </group>
+  </TransformControls>;
 }
 
 type PointerCaptureTarget = EventTarget & {
@@ -427,6 +452,7 @@ function GuidedCameraPreview({
         roofLoops={roofLoops}
         showCeilings={false}
       />
+      <PlacedLights lights={scene?.lights} levels={scene?.levels} interactive={false} />
       {sceneContent}
     </>
   );
@@ -635,6 +661,11 @@ function ExhibitionEditorScene({
   rotationPivotPlanePoint,
   onRotationPivotPick,
   groundPlacementEnabled = false,
+  showLightMarkers = true,
+  selectedLightId,
+  lightTransformMode = "translate",
+  onSelectLight,
+  onLightTransform,
   guidedPoints = [],
   guidedCameraPoint,
   guidedCameraRotationRef,
@@ -892,6 +923,8 @@ function ExhibitionEditorScene({
         onBeginWallEndpointDrag={readOnly ? undefined : beginEndpointDrag}
       />
       </group>
+      <PlacedLights lights={scene?.lights?.filter((light) => !showLightMarkers || light.id !== selectedLightId)} levels={scene?.levels} editor={showLightMarkers} interactive={false} onSelect={onSelectLight} />
+      {showLightMarkers && selectedLightId && onLightTransform ? (() => { const light = scene?.lights?.find((item) => item.id === selectedLightId); const lightLevel = scene?.levels.find((item) => item.id === light?.levelId); return light && lightLevel ? <LightTransformGizmo key={light.id} light={light} level={lightLevel} mode={lightTransformMode} onCommit={onLightTransform} /> : null; })() : null}
       {showWorkspaceGrid ? <><Grid
         args={[EDITOR_WORKSPACE_SIZE, EDITOR_WORKSPACE_SIZE]}
         position={[0, level.elevation, 0]}

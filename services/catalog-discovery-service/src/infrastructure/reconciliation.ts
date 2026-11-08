@@ -18,6 +18,11 @@ export function parseSourceSnapshot(body: unknown): Artwork[] {
   return sourceSnapshotSchema.parse(body).items.filter((artwork) => artwork.verificationStatus === "verified" && !isAiLabelled(artwork)) as Artwork[];
 }
 
+/** AI display works use a separate source and never enter the shop read model. */
+export function parseAiSnapshot(body: unknown): Artwork[] {
+  return sourceSnapshotSchema.parse(body).items.filter((artwork) => artwork.verificationStatus === "verified" && artwork.aiDetectionStatus !== "prompt_mismatch" && isAiLabelled(artwork)) as Artwork[];
+}
+
 export async function lockArtworkRefresh(client: PoolClient): Promise<void> {
   await client.query("select pg_advisory_xact_lock($1, $2)", [...RECONCILIATION_LOCK]);
 }

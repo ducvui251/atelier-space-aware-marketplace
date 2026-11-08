@@ -13,7 +13,7 @@ import { join } from "node:path";
 const IMAGE_ROOT = process.env.IMAGE_ROOT ?? "/app/apps/web-gateway/public";
 const DETECTOR_URL = (process.env.AI_DETECTOR_URL ?? "http://ai-classification-service:4109").replace(/\/$/, "");
 // Keep in step with DEFAULT_AI_DETECT_THRESHOLD in packages/contracts/src/ai-detection.ts.
-const THRESHOLD = Number(process.env.AI_DETECT_THRESHOLD ?? 0.8);
+const THRESHOLD = Number(process.env.AI_DETECT_THRESHOLD ?? 0.5);
 
 /** Same rule as decideAiDetection for a work that was never scanned: declared human or AI-assisted, so only the score matters. */
 export function statusForScore(score, threshold = THRESHOLD) {

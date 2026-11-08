@@ -13,7 +13,8 @@ from PIL import Image
 
 logger = logging.getLogger("detector")
 
-DEFAULT_DETECTOR_MODEL = "OwensLab/commfor-model-384"
+DEFAULT_DETECTOR_MODEL = "Organika/sdxl-detector"
+COMMUNITY_FORENSICS_MODEL = "OwensLab/commfor-model-384"
 
 
 def load_community_forensics(model_name: str) -> Callable[[Image.Image], float]:
@@ -71,7 +72,7 @@ class AiImageDetector:
 
     def load_model(self) -> None:
         try:
-            if self.model_name == DEFAULT_DETECTOR_MODEL and self._pipeline_factory is None:
+            if self.model_name == COMMUNITY_FORENSICS_MODEL and self._pipeline_factory is None:
                 self._predict = load_community_forensics(self.model_name)
                 self.is_ready = True
                 return

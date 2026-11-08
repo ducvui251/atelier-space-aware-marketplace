@@ -45,6 +45,7 @@ export function SharedEditorLayout({ children, previewMode = false, onExitPrevie
           showCeilings: true, readOnly: true, tool: "select", selectedWallId: null,
           selectedStructure: null, wallTransformMode: undefined, onPaintWallpaper: undefined,
           guidedCameraPoint: undefined, guidedPoints: [], groundPlacementEnabled: false,
+          showLightMarkers: false,
           rotationPivotPicking: false, onWallPointerDown: undefined, onWallPointerMove: undefined,
           onDeselect: undefined, onGroundPointerDown: () => false,
           onGroundPointerUp: () => undefined, onGroundPointerCancel: () => undefined,

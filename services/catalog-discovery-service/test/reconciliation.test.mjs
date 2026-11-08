@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
 import { ArtworkCreateRequestSchema } from "@atelier/contracts";
-import { createReconciler, parseSourceSnapshot } from "../src/infrastructure/reconciliation.ts";
+import { createReconciler, parseAiSnapshot, parseSourceSnapshot } from "../src/infrastructure/reconciliation.ts";
 
 test("invalid source records fail before filtering can turn them into an empty replacement", () => {
   assert.throws(() => parseSourceSnapshot({ items: [{ id: "11111111-1111-4111-8111-111111111111", title: "Incomplete" }] }));
@@ -107,4 +107,6 @@ test("AI-labelled works never enter the shop's read model, but a cleared one doe
     ai("66666666-6666-4666-8666-666666666666", { aiDetectionStatus: "cleared", creationMethod: "human" }),
   ];
   assert.deepEqual(parseSourceSnapshot({ items }).map((artwork) => artwork.id), [base.id, "66666666-6666-4666-8666-666666666666"]);
+  assert.deepEqual(parseAiSnapshot({ items }).map((artwork) => artwork.id), ["33333333-3333-4333-8333-333333333333", "44444444-4444-4444-8444-444444444444", "55555555-5555-4555-8555-555555555555"]);
+  assert.deepEqual(parseAiSnapshot({ items: [{ ...items[1], verificationStatus: "pending" }, { ...items[1], aiDetectionStatus: "prompt_mismatch" }] }), []);
 });
