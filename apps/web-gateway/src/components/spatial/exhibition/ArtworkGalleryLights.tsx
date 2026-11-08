@@ -8,6 +8,7 @@ import { getGalleryArtworkSlot } from "@atelier/contracts";
 import type { PlacedArtwork } from "./ExhibitionLiveScene";
 import { artworkLightLayout, hasStackedArtworks, type ArtworkLightingMode } from "./artwork-light-layout";
 import { isClickDelta } from "./viewer-input";
+import { rankNearestLights } from "./light-pool";
 
 const UP = new Vector3(0, 1, 0);
 
@@ -37,20 +38,16 @@ function ArtworkLightSources({ layouts }: { layouts: ReturnType<typeof artworkLi
     if (clock.elapsedTime - lastUpdate.current < 0.15) return;
     lastUpdate.current = clock.elapsedTime;
     camera.getWorldDirection(direction);
-    const nearest = layouts.map(layout => {
-      const offset = layout.target.clone().sub(camera.position);
-      const distance = offset.lengthSq();
-      return { layout, distance, priority: distance * (offset.normalize().dot(direction) > 0 ? 1 : 5) };
-    }).filter(item => item.distance < 225).sort((a, b) => a.priority - b.priority).slice(0, 8);
+    const nearest = rankNearestLights(layouts, camera.position, direction);
     lights.current.forEach((light, index) => {
       if (!light) return;
-      const item = nearest[index];
-      light.intensity = item ? item.layout.intensity * Math.min(1, (225 - item.distance) / 56) : 0;
-      if (!item) return;
-      light.position.copy(item.layout.position);
-      light.angle = item.layout.angle;
-      light.distance = item.layout.distance;
-      targets[index].position.copy(item.layout.target);
+      const entry = nearest[index];
+      light.intensity = entry ? entry.item.intensity * Math.min(1, (225 - entry.distanceSq) / 56) : 0;
+      if (!entry) return;
+      light.position.copy(entry.item.position);
+      light.angle = entry.item.angle;
+      light.distance = entry.item.distance;
+      targets[index].position.copy(entry.item.target);
       targets[index].updateMatrixWorld();
     });
   });
