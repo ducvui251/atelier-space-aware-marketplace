@@ -24,6 +24,8 @@ export const GLASS = {
   photoBlurPx: 6,
   headerAlpha: 0.72, // the sheet-mode header: dark glass, 4.5:1 for its muted links even over a white artwork
   headerBlurPx: 16,
+  accent: "226 140 128", // the work theme ink for oxblood used as text or a border: a lifted oxblood, 4.5:1 on the ink, a card and a popup
+  primary: "162 74 65", // the work theme primary fill (Approve, New listing...): cream text on it 4.5:1, the button 3:1 on the ink
   popupRgb: "40 34 30", // the work theme dropdowns, menus and dialogs: a solid step above the ink, never translucent (the page would show through the text)
   fieldBorderAlpha: 0.4, // the work theme input and dropdown border: 3:1 against its card (non-text contrast); the 0.16 hairline is for panels
 };
@@ -50,8 +52,10 @@ export function glassVars(): Record<`--glass-${string}`, string> {
     "--glass-photo-blur": `${g.photoBlurPx}px`,
     "--glass-header": `rgb(${g.dimRgb} / ${g.headerAlpha})`,
     "--glass-header-blur": `${g.headerBlurPx}px`,
+    "--glass-accent": `rgb(${g.accent})`,
+    "--glass-primary": `rgb(${g.primary})`,
     "--glass-popup": `rgb(${g.popupRgb})`,
-    "--glass-field-border":`rgb(${g.tint} / ${g.fieldBorderAlpha})`,
+    "--glass-field-border": `rgb(${g.tint} / ${g.fieldBorderAlpha})`,
     "--glass-danger": `rgb(${g.danger})`,
     "--glass-danger-soft": `rgb(${g.danger} / ${g.softAlpha})`,
   };

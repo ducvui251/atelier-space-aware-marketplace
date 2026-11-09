@@ -763,10 +763,15 @@ html[data-scrolling] :is([data-stage="hero"], [data-stage="sheet"]) :is(.stage-s
   --ring: var(--glass-text);
   --inverse: var(--glass-ink);
   --selection: var(--primary);
+  --primary: var(--glass-primary);
+  --success: var(--glass-success);
   --success-foreground: var(--glass-success);
   --success-soft: var(--glass-success-soft);
+  --warning: var(--glass-warning);
   --warning-foreground: var(--glass-warning);
   --warning-soft: var(--glass-warning-soft);
+  --accent-soft: var(--glass-highlight);
+  --accent-foreground: var(--glass-text);
   --destructive: var(--glass-danger);
   --destructive-foreground: var(--glass-danger);
   --destructive-soft: var(--glass-danger-soft);
@@ -817,4 +822,29 @@ html[data-scrolling] :is([data-stage="hero"], [data-stage="sheet"]) :is(.stage-s
 /* anything that floats over other content (chart tooltip, sticky table head, labels over the 3D canvas) is solid in the work theme, like the popups */
 [data-stage="work"] :is(.chart-float, .on-canvas) {
   background-color: var(--glass-popup);
+}
+
+/* Admin screens on the work theme. Oxblood is 2:1 on the ink: as text or a border it takes the lifted accent ink, as a chart
+   mark (line, dot, area) it is the cream the artist chart bars use. Opacity hovers and the secondary button hover would
+   multiply the glass alpha away or flash beige, so they get a glass highlight (on hover only). */
+[data-stage="work"] :is(.text-primary, .hover\:text-primary:hover) {
+  color: var(--glass-accent);
+}
+[data-stage="work"] :is(.border-primary, .hover\:border-primary:hover) {
+  border-color: var(--glass-accent);
+}
+[data-stage="work"] .stroke-primary {
+  stroke: var(--glass-text);
+}
+[data-stage="work"] .fill-primary {
+  fill: var(--glass-text);
+}
+[data-stage="work"] .fill-primary\/10 {
+  fill: color-mix(in srgb, var(--glass-text) 10%, transparent);
+}
+[data-stage="work"] .stroke-primary\/40 {
+  stroke: color-mix(in srgb, var(--glass-text) 40%, transparent);
+}
+[data-stage="work"] :is([class*="hover:bg-muted/"], [class*="hover:bg-accent/"]):hover {
+  background-color: color-mix(in srgb, var(--glass-text) 16%, transparent);
 }

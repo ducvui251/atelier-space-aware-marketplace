@@ -42,8 +42,8 @@ export function AiGalleryConfigForm({ config, busy, error, message, onToggle, on
           onClick={onToggle}
           className="focus-ring -m-2 flex h-11 w-16 shrink-0 items-center justify-center rounded-md"
         >
-          <span className={cn("relative h-7 w-12 rounded-full transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]", config.autoCreate ? "bg-primary" : "bg-border-strong")}>
-            <span className={cn("absolute left-0.5 top-0.5 size-6 rounded-full bg-surface shadow-xs transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]", config.autoCreate && "translate-x-5")} />
+          <span className={cn("relative h-7 w-12 rounded-full transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]", config.autoCreate ? "bg-foreground" : "bg-muted")}>
+            <span className={cn("absolute left-0.5 top-0.5 size-6 rounded-full transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]", config.autoCreate ? "translate-x-5 bg-background" : "bg-foreground")} />
           </span>
         </button>
       </div>

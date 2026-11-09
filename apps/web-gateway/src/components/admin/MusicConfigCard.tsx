@@ -78,7 +78,7 @@ export function MusicConfigCard({ music, onSaved }: { music: { homeTrackId: stri
                 <span className="text-caption tabular-nums text-muted-foreground">{megabytes(track.sizeBytes)}</span>
                 {confirming === track.id ? (
                   <>
-                    <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void remove(track.id)}>{busy === "delete" ? "Deleting" : "Delete for good"}</Button>
+                    <Button size="sm" variant="outline" className="text-destructive-foreground" disabled={busy !== null} onClick={() => void remove(track.id)}>{busy === "delete" ? "Deleting" : "Delete for good"}</Button>
                     <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setConfirming(null)}>Cancel</Button>
                   </>
                 ) : (

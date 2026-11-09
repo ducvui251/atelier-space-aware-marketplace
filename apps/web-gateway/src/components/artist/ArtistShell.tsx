@@ -26,7 +26,9 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
   React.useLayoutEffect(() => {
     const measure = () => {
       const el = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
-      setPos(el && el.offsetHeight > 0 ? { y: el.offsetTop, h: el.offsetHeight } : null);
+      const next = el && el.offsetHeight > 0 ? { y: el.offsetTop, h: el.offsetHeight } : null;
+      // keep the same object when nothing moved, so a stream of resize events does not re-render
+      setPos((prev) => (prev && next && prev.y === next.y && prev.h === next.h ? prev : next));
     };
     measure();
     // the sidebar is display:none below lg (size 0), so measure again when the window grows into it

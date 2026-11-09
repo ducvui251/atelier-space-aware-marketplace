@@ -1,5 +1,6 @@
 "use client";
 
+import { usePortalContainer } from "@/components/ui/portal-container";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -57,6 +58,7 @@ export function ExhibitionKindChoice({ creating, error, onChoose, includeAi = fa
 
 /** "New exhibition" for the admin dashboard: pick the kind, an empty draft is made and its editor opens. */
 export function NewExhibitionButton() {
+  const portalContainer = usePortalContainer(); // dialogs open inside the themed workspace
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
   const [creating, setCreating] = React.useState(false);
@@ -84,8 +86,8 @@ export function NewExhibitionButton() {
         <Plus className="size-4" /> New exhibition
       </Button>
       <Dialog.Root open={open} onOpenChange={(next) => { if (!creating) setOpen(next); }}>
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-foreground/40 backdrop-blur-[2px]" />
+        <Dialog.Portal container={portalContainer}>
+          <Dialog.Overlay className="modal-overlay fixed inset-0 z-50 backdrop-blur-[2px]" />
           <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[92vh] w-[min(94vw,640px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-border bg-surface p-6 shadow-lg">
             <Dialog.Title className="font-display text-h3 text-foreground">New exhibition</Dialog.Title>
             <Dialog.Description className="mt-2 text-body-sm text-muted-foreground">Choose how the exhibition will be filled. You can name and publish it in the editor.</Dialog.Description>

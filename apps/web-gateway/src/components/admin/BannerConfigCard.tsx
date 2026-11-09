@@ -45,8 +45,8 @@ export function BannerConfigCard({ banner, suggestion, onSaved }: { banner: { te
           onClick={() => { setEnabled((value) => !value); setSaved(false); }}
           className="focus-ring -m-2 flex h-11 w-16 shrink-0 items-center justify-center rounded-md"
         >
-          <span className={cn("relative h-7 w-12 rounded-full transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]", enabled ? "bg-primary" : "bg-border-strong")}>
-            <span className={cn("absolute left-0.5 top-0.5 size-6 rounded-full bg-surface shadow-xs transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]", enabled && "translate-x-5")} />
+          <span className={cn("relative h-7 w-12 rounded-full transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]", enabled ? "bg-foreground" : "bg-muted")}>
+            <span className={cn("absolute left-0.5 top-0.5 size-6 rounded-full transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]", enabled ? "translate-x-5 bg-background" : "bg-foreground")} />
           </span>
         </button>
       </div>
@@ -66,7 +66,8 @@ export function BannerConfigCard({ banner, suggestion, onSaved }: { banner: { te
       ) : null}
 
       <p className="mt-5 text-caption text-muted-foreground">Preview</p>
-      <div className={cn("mt-2 flex min-h-11 items-center justify-center rounded-md bg-primary px-4 text-center text-body-sm text-primary-foreground transition-opacity duration-150", !enabled && "opacity-40")}>
+      {/* the strip below is the storefront banner: it keeps the paper oxblood, not the lifted work-theme primary, so the preview shows what buyers see */}
+      <div className={cn("mt-2 flex min-h-11 items-center justify-center rounded-md bg-[#7a3832] px-4 text-center text-body-sm text-primary-foreground transition-opacity duration-150", !enabled && "opacity-40")}>
         <p className="text-pretty">{text || "Your announcement appears here"}</p>
       </div>
 
