@@ -1,4 +1,5 @@
 // Generated from the compressed, blanked GLBs by scripts/generate-new-gallery-slots.mjs.
+// Hand-corrected fixes live in scripts/slot-audit/slot-fixes.json. After regenerating, refresh the baseline for the regenerated galleries (node scripts/slot-audit/apply-fixes.mjs --refresh-baseline <gallery ...>) and rerun node scripts/slot-audit/apply-fixes.mjs.
 import type { GalleryArtworkSlot } from './gallery-artwork-slots.ts';
 
 export const NEW_GALLERY_ARTWORK_SLOTS: Record<string, readonly GalleryArtworkSlot[]> = {
