@@ -21,7 +21,7 @@ export function isMadeWithAi(artwork: { creationMethod?: CreationMethod; aiMetad
 }
 
 /** Defaults; both are re-tuned from the evaluation set and overridable by env in the services that call `decideAiDetection`. */
-export const DEFAULT_AI_DETECT_THRESHOLD = 0.8;
+export const DEFAULT_AI_DETECT_THRESHOLD = 0.5;
 export const DEFAULT_AI_PROMPT_MATCH_THRESHOLD = 0.6;
 
 export interface AiDetectionInput {

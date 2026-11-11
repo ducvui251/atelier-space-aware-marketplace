@@ -17,6 +17,8 @@ import { getGalleryArtworkSlot, gallerySlotTransform } from "@atelier/contracts"
 import { GalleryPanelGeometry } from "../GalleryPanelGeometry";
 import { isClickDelta } from "./viewer-input";
 import { ArtworkGalleryLights } from "./ArtworkGalleryLights";
+import { PlacedLights } from "./PlacedLights";
+import { PerfProbe } from "./PerfProbe";
 
 const METERS_PER_CM = 0.01;
 const DEGREES_TO_RADIANS = Math.PI / 180;
@@ -201,6 +203,8 @@ export function ExhibitionLiveScene({
         </mesh>;
       })}
       <ArtworkGalleryLights artworks={placedArtworks} elevation={levelElevation} interactive={ready && !paused && !cameraTarget} />
+      <PlacedLights lights={scene?.lights} levels={scene?.levels} interactive={ready && !paused && !cameraTarget} />
+      <PerfProbe />
       {placedArtworks.map(({ placement, artwork, embedded }) => embedded ? (
         <mesh
           key={placement.id}

@@ -13,7 +13,7 @@ import { findCollectionBySlug, listCollectionArtworkIds, listCollections } from 
 import { getActiveSale } from "./infrastructure/active-sale.ts";
 import { getFeaturedArtworkIds } from "./infrastructure/explore-featured.ts";
 import { listReadModel, removeReadModelArtwork, upsertReadModelArtwork } from "./infrastructure/read-model-repository.ts";
-import { createReconciler, lastSuccessfulSync, lockArtworkRefresh, parseSourceSnapshot } from "./infrastructure/reconciliation.ts";
+import { createReconciler, lastSuccessfulSync, lockArtworkRefresh, parseAiSnapshot, parseSourceSnapshot } from "./infrastructure/reconciliation.ts";
 
 async function sourceArtworks(): Promise<Artwork[]> {
   const baseUrl = process.env.ARTIST_ARTWORK_SERVICE_URL ?? "http://localhost:4103";
@@ -23,6 +23,16 @@ async function sourceArtworks(): Promise<Artwork[]> {
   });
   if (!response.ok) throw new Error(`Artist artwork service returned ${response.status}`);
   return parseSourceSnapshot(await response.json());
+}
+
+async function sourceAiArtworks(): Promise<Artwork[]> {
+  const baseUrl = process.env.ARTIST_ARTWORK_SERVICE_URL ?? "http://localhost:4103";
+  const response = await fetch(`${baseUrl.replace(/\/$/, "")}/v1/artist-artwork/artworks/ai-labelled`, {
+    signal: AbortSignal.timeout(15_000),
+    headers: process.env.ATELIER_INTERNAL_SERVICE_TOKEN ? { "x-service-token": process.env.ATELIER_INTERNAL_SERVICE_TOKEN } : {},
+  });
+  if (!response.ok) throw new Error(`Artist artwork service returned ${response.status}`);
+  return parseAiSnapshot(await response.json());
 }
 
 async function sourceArtwork(id: string): Promise<Artwork | null> {
@@ -94,7 +104,7 @@ const routes: Record<string, ServiceRouteHandler> = {
     // Explore: exhibition artworks first (stable), applied before slicing so pages stay exact.
     // The featured lookup runs in parallel with the read model so a slow room-preview adds no extra wait.
     const featured = parsed.data.exploreFirst || parsed.data.inExhibition ? getFeaturedArtworkIds() : undefined;
-    const found = searchArtworks(await readModelWithSale(), parsed.data);
+    const found = searchArtworks(await (parsed.data.kind === "ai" ? sourceAiArtworks() : readModelWithSale()), parsed.data);
     // inExhibition keeps only those works (an unreachable room-preview answers none, so the list is empty, not wrong).
     const featuredIds = featured ? await featured : undefined;
     const matched = !featuredIds ? found : parsed.data.inExhibition ? found.filter((artwork) => featuredIds.has(artwork.id)) : pinFirst(found, featuredIds);

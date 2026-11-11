@@ -1,15 +1,24 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type MutableRefObject } from "react";
 import { useCursor } from "@react-three/drei";
-import { useFrame, type ThreeEvent } from "@react-three/fiber";
-import { Object3D, Quaternion, Vector3, type SpotLight } from "three";
+import type { ThreeEvent } from "@react-three/fiber";
+import { Quaternion, Vector3, type Camera } from "three";
 import { getGalleryArtworkSlot } from "@atelier/contracts";
 import type { PlacedArtwork } from "./ExhibitionLiveScene";
 import { artworkLightLayout, hasStackedArtworks, type ArtworkLightingMode } from "./artwork-light-layout";
 import { isClickDelta } from "./viewer-input";
+import { rankNearestLights } from "./light-pool";
+import { LightPool, type PooledLight } from "./LightPool";
 
 const UP = new Vector3(0, 1, 0);
+/** Real GPU lights shared by the switched-on fixtures, and by the always-on sources. */
+const LAMP_POOL_SIZE = 8;
+const SOURCE_POOL_SIZE = 8;
+
+type LightLayout = ReturnType<typeof artworkLightLayout> & { placementId: string };
+/** Which fixtures visitors have switched on; read by the lamp pool, written by each lamp. */
+interface LampSwitches { on: Set<string>; version: MutableRefObject<number> }
 
 /** Each fixture has its own visitor-controlled switch, initially off. */
 export function ArtworkGalleryLights({ artworks, elevation = 0, interactive = true, mode = "auto", modesByWallId }: { artworks: PlacedArtwork[]; elevation?: number; interactive?: boolean; mode?: ArtworkLightingMode | "auto"; modesByWallId?: Readonly<Record<string, ArtworkLightingMode>> }) {
@@ -20,57 +29,45 @@ export function ArtworkGalleryLights({ artworks, elevation = 0, interactive = tr
     const resolvedMode = modesByWallId?.[placement.wallId ?? ""] ?? (mode === "auto" ? slot && hasStackedArtworks(slot, slots) ? "source" : "fixture" : mode);
     return slot ? [{ ...artworkLightLayout({ ...slot, center: [placement.positionX, placement.positionY, placement.positionZ] }, elevation), mode: resolvedMode, artworkId: artwork.id, placementId: placement.id }] : [];
   }); }, [artworks, elevation, mode, modesByWallId]);
+  const version = useRef(0);
+  const switches = useMemo<LampSwitches>(() => ({ on: new Set(), version }), []);
   if (!layouts.length) return null;
+  const fixtures = layouts.filter(layout => layout.mode === "fixture");
   return <group name="Artwork gallery lighting">
-    {layouts.map(layout => layout.mode === "fixture" ? <ArtworkLamp key={layout.placementId} layout={layout} interactive={interactive} /> : null)}
+    {layouts.map(layout => layout.mode === "fixture" ? <ArtworkLamp key={layout.placementId} layout={layout} interactive={interactive} switches={switches} /> : null)}
     <ArtworkLightSources layouts={layouts.filter(layout => layout.mode === "source")} />
+    <SwitchedLampPool layouts={fixtures} switches={switches} />
   </group>;
+}
+
+/** Fades a light out over its last 7.5 m of reach, so pool hand-overs never pop. */
+function fadedSpots(layouts: LightLayout[], camera: Camera, direction: Vector3): PooledLight[] {
+  return rankNearestLights(layouts, camera.position, direction).map(({ item, distanceSq }) => ({ ...item, intensity: item.intensity * Math.min(1, (225 - distanceSq) / 56) }));
 }
 
 /** Always enabled, without meshes or hit targets. Bound the GPU light count in dense rooms. */
-function ArtworkLightSources({ layouts }: { layouts: ReturnType<typeof artworkLightLayout>[] }) {
-  const targets = useMemo(() => Array.from({ length: 8 }, () => new Object3D()), []);
-  const lights = useRef<(SpotLight | null)[]>([]);
-  const lastUpdate = useRef(-Infinity);
-  const direction = useMemo(() => new Vector3(), []);
-  useFrame(({ camera, clock }) => {
-    if (clock.elapsedTime - lastUpdate.current < 0.15) return;
-    lastUpdate.current = clock.elapsedTime;
-    camera.getWorldDirection(direction);
-    const nearest = layouts.map(layout => {
-      const offset = layout.target.clone().sub(camera.position);
-      const distance = offset.lengthSq();
-      return { layout, distance, priority: distance * (offset.normalize().dot(direction) > 0 ? 1 : 5) };
-    }).filter(item => item.distance < 225).sort((a, b) => a.priority - b.priority).slice(0, 8);
-    lights.current.forEach((light, index) => {
-      if (!light) return;
-      const item = nearest[index];
-      light.intensity = item ? item.layout.intensity * Math.min(1, (225 - item.distance) / 56) : 0;
-      if (!item) return;
-      light.position.copy(item.layout.position);
-      light.angle = item.layout.angle;
-      light.distance = item.layout.distance;
-      targets[index].position.copy(item.layout.target);
-      targets[index].updateMatrixWorld();
-    });
-  });
+function ArtworkLightSources({ layouts }: { layouts: LightLayout[] }) {
   if (!layouts.length) return null;
-  return <group name="Always-on artwork light sources">
-    {targets.map((target, index) => <group key={index}>
-      <primitive object={target} />
-      <spotLight ref={light => { lights.current[index] = light; }} target={target} color="#ffe0ae" intensity={0} penumbra={0.75} decay={2} castShadow={false} />
-    </group>)}
-  </group>;
+  return <LightPool name="Always-on artwork light sources" size={SOURCE_POOL_SIZE} penumbra={0.75} select={(camera, direction) => fadedSpots(layouts, camera, direction)} />;
 }
 
-function ArtworkLamp({ layout, interactive }: { layout: ReturnType<typeof artworkLightLayout>; interactive: boolean }) {
+/** The nearest switched-on fixtures get a real light; switching changes which, never how many. */
+function SwitchedLampPool({ layouts, switches }: { layouts: LightLayout[]; switches: LampSwitches }) {
+  return <LightPool name="Switched artwork lamps" size={Math.min(LAMP_POOL_SIZE, layouts.length)} penumbra={0.65} version={switches.version}
+    select={(camera, direction) => fadedSpots(layouts.filter(layout => switches.on.has(layout.placementId)), camera, direction)} />;
+}
+
+function ArtworkLamp({ layout, interactive, switches }: { layout: LightLayout; interactive: boolean; switches: LampSwitches }) {
   const [on, setOn] = useState(false);
   const [hovered, setHovered] = useState(false);
-  const target = useMemo(() => new Object3D(), []);
   useCursor(interactive && hovered);
   function toggle(event: ThreeEvent<MouseEvent>) {
     event.stopPropagation();
-    if (interactive && isClickDelta(event.delta)) setOn(value => !value);
+    if (!interactive || !isClickDelta(event.delta)) return;
+    const next = !on;
+    setOn(next);
+    if (next) switches.on.add(layout.placementId); else switches.on.delete(layout.placementId);
+    switches.version.current += 1;
   }
       const direction = layout.target.clone().sub(layout.position).normalize();
       const arm = layout.position.clone().sub(layout.mount);
@@ -93,9 +90,5 @@ function ArtworkLamp({ layout, interactive }: { layout: ReturnType<typeof artwor
           <circleGeometry args={[0.043, 10]} />
           <meshBasicMaterial color={on ? "#ffe4b0" : hovered && interactive ? "#969084" : "#57534c"} toneMapped={false} />
         </mesh>
-        {on && <>
-          <primitive object={target} position={layout.target} />
-          <spotLight position={layout.position} target={target} color="#ffe0ae" intensity={layout.intensity} angle={layout.angle} distance={layout.distance} penumbra={0.65} decay={2} castShadow={false} />
-        </>}
       </group>;
 }

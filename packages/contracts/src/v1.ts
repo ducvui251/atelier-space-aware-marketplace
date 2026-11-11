@@ -915,6 +915,7 @@ export const ExhibitionSceneDocumentSchema = z.object({
   stairs: z.array(exhibitionSceneStairSchema).max(100).optional(),
   style: exhibitionSceneStyleSchema.optional(),
   imagePlacements: z.array(exhibitionSceneImagePlacementSchema).max(200).optional(),
+  lights: z.array(z.object({ id: z.string().trim().min(1).max(64), levelId: z.string().trim().min(1).max(64), type: z.enum(["fixture", "source"]), position: z.tuple([z.number().finite().min(-25).max(25), z.number().finite().min(0).max(20), z.number().finite().min(-25).max(25)]), rotation: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]).optional(), color: exhibitionSceneColorSchema, intensity: z.number().finite().min(0).max(50), distance: z.number().finite().min(0.1).max(30) }).strict()).max(32).optional(),
   guidedPaths: z.array(exhibitionSceneGuidedPathSchema).max(30).optional(),
   viewerSpawn: exhibitionSceneGuidedPointSchema.pick({ cameraHeight: true, cameraPitch: true, cameraYaw: true, cameraRoll: true }).extend({
     levelId: z.string().trim().min(1).max(64),
@@ -922,6 +923,9 @@ export const ExhibitionSceneDocumentSchema = z.object({
   }).strict().optional(),
 }).strict().superRefine((scene, context) => {
   const levelIds = new Set(scene.levels.map((level) => level.id));
+  scene.lights?.forEach((light, index) => {
+    if (!levelIds.has(light.levelId)) context.addIssue({ code: "custom", path: ["lights", index, "levelId"], message: "Light must reference a level" });
+  });
   if (scene.viewerSpawn && !levelIds.has(scene.viewerSpawn.levelId)) {
     context.addIssue({ code: "custom", path: ["viewerSpawn", "levelId"], message: "Viewer start must reference a level" });
   }

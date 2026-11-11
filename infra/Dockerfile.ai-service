@@ -26,7 +26,7 @@ RUN python -c "from transformers import CLIPProcessor, CLIPModel; \
 COPY services/ai-classification-service/src ./src
 
 # Cache the detector at build time. Override with AI_DETECTOR_MODEL.
-ARG AI_DETECTOR_MODEL=OwensLab/commfor-model-384
+ARG AI_DETECTOR_MODEL=Organika/sdxl-detector
 ENV AI_DETECTOR_MODEL=${AI_DETECTOR_MODEL}
 RUN python -c "from src.detector import AiImageDetector; AiImageDetector().load_model()"
 

@@ -14,6 +14,10 @@ describe("decideAiDetection", () => {
     expect(decideAiDetection({ creationMethod: "human", score: 0.95 })).toBe("detected");
     expect(decideAiDetection({ creationMethod: "ai_assisted", score: 0.8 })).toBe("detected");
   });
+  it("uses 50 percent as the inclusive default threshold", () => {
+    expect(decideAiDetection({ creationMethod: "human", score: 0.5 })).toBe("detected");
+    expect(decideAiDetection({ creationMethod: "human", score: 0.499 })).toBe("clean");
+  });
   it("leaves a low-scoring human work clean, and an unscanned one unset", () => {
     expect(decideAiDetection({ creationMethod: "human", score: 0.2 })).toBe("clean");
     expect(decideAiDetection({ creationMethod: "human" })).toBe("none");
