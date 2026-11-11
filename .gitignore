@@ -78,3 +78,7 @@ __pycache__/
 
 # Where scripts/pull-vps-data.sh connects (host and key path); never commit
 /.vps.env
+
+# Slot audit screenshots and findings; Playwright MCP scratch
+/.slot-audit/
+/.playwright-mcp/
