@@ -1,5 +1,6 @@
 "use client";
 
+import { usePortalContainer } from "@/components/ui/portal-container";
 import * as React from "react";
 import Link from "next/link";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
@@ -130,11 +131,12 @@ export function AdminArtworkModal({ artwork, open, onOpenChange, review, onChang
   /** The list should reload (an artwork was deleted). */
   onChanged: () => void;
 }) {
+  const portalContainer = usePortalContainer(); // dialogs open inside the themed workspace
   if (!artwork) return null;
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-foreground/40 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0" />
+      <DialogPrimitive.Portal container={portalContainer}>
+        <DialogPrimitive.Overlay className="modal-overlay fixed inset-0 z-50 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0" />
         <DialogPrimitive.Content className="fixed left-1/2 top-1/2 z-50 max-h-[85vh] w-[min(94vw,640px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-border bg-surface p-6 shadow-lg data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0">
           <DialogPrimitive.Title className="sr-only">{artwork.title}</DialogPrimitive.Title>
           <DialogPrimitive.Description className="sr-only">Artwork details and admin actions</DialogPrimitive.Description>

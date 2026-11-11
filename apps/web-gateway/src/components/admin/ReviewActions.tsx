@@ -39,7 +39,7 @@ export function ReviewActionsView({ state, leading, onApprove, onStartReject, on
           <Button size="sm" disabled={busy !== null} onClick={onApprove}>
             {busy === "approve" ? "Approving…" : "Approve"}
           </Button>
-          <Button size="sm" variant="outline" disabled={busy !== null} onClick={onStartReject}>
+          <Button size="sm" variant="outline" className="text-destructive-foreground" disabled={busy !== null} onClick={onStartReject}>
             Reject
           </Button>
         </div>

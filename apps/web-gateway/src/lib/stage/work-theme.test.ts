@@ -36,6 +36,18 @@ describe("work theme contrast (flat ink, no photo)", () => {
     expect(contrastRatio(blend(TINT, POPUP, GLASS.borderAlpha), POPUP)).toBeGreaterThan(1.3); // its hairline edge shows
   });
 
+  it("the lifted accent ink reads as text on the ink, a card and a popup, and is a red apart from the ochre", () => {
+    const ACCENT = rgb(GLASS.accent);
+    for (const bg of [INK, card, nested, POPUP]) expect(contrastRatio(ACCENT, bg)).toBeGreaterThanOrEqual(AA);
+    expect(ACCENT[1] / ACCENT[0]).toBeLessThan(0.75);
+  });
+
+  it("the lifted primary fill keeps cream text at 4.5:1 and stands off the ink as a control (3:1)", () => {
+    const PRIMARY = rgb(GLASS.primary);
+    expect(contrastRatio(TEXT, PRIMARY)).toBeGreaterThanOrEqual(AA);
+    expect(contrastRatio(PRIMARY, INK)).toBeGreaterThanOrEqual(3);
+  });
+
   it("danger is a red apart from the warning ochre, so Rejected never looks like Pending", () => {
     expect(DANGER[1] / DANGER[0]).toBeLessThan(0.75);
     expect(WARNING[1] / WARNING[0]).toBeGreaterThan(0.8);
@@ -46,6 +58,24 @@ describe("work theme wiring", () => {
   const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
   const start = css.indexOf('[data-stage="work"] {');
   const block = start < 0 ? "" : css.slice(start, css.indexOf("}", start));
+
+  it("covers what the admin screens use: oxblood as text or border takes the accent ink, as a chart mark it is cream, bare success/warning/accent tokens are remapped, opacity hovers become a glass highlight", () => {
+    for (const token of ["--primary: var(--glass-primary)", "--success: var(--glass-success)", "--warning: var(--glass-warning)", "--accent-soft: var(--glass-highlight)", "--accent-foreground: var(--glass-text)"]) expect(block).toContain(token);
+    expect(css).toMatch(/\[data-stage="work"\] :is\(\.text-primary, \.hover\\:text-primary:hover\)\s*\{\s*color: var\(--glass-accent\)/);
+    expect(css).toMatch(/\[data-stage="work"\] :is\(\.border-primary, \.hover\\:border-primary:hover\)\s*\{\s*border-color: var\(--glass-accent\)/);
+    expect(css).toMatch(/\[data-stage="work"\] \.stroke-primary\s*\{\s*stroke: var\(--glass-text\)/);
+    expect(css).toMatch(/\[data-stage="work"\] \.fill-primary\s*\{\s*fill: var\(--glass-text\)/);
+    expect(css).toMatch(/\[data-stage="work"\] \.fill-primary\\\/10\s*\{\s*fill: color-mix\(in srgb, var\(--glass-text\) 10%/);
+    expect(css).toMatch(/\[data-stage="work"\] \.stroke-primary\\\/40\s*\{\s*stroke: color-mix\(in srgb, var\(--glass-text\) 40%/);
+    // scoped: storefront pages use hover:bg-muted/NN too and must not be repainted
+    expect(css).toMatch(/\[data-stage="work"\] :is\(\[class\*="hover:bg-muted\/"\], \[class\*="hover:bg-accent\/"\]\):hover\s*\{\s*background-color/);
+  });
+
+  it("emits the accent and primary inks", () => {
+    const vars = glassVars();
+    expect(vars["--glass-accent"]).toBe(`rgb(${GLASS.accent})`);
+    expect(vars["--glass-primary"]).toBe(`rgb(${GLASS.primary})`);
+  });
 
   it("emits the field border and danger inks", () => {
     const vars = glassVars();

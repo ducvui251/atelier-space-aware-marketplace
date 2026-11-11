@@ -74,7 +74,7 @@ export function OrderActionsView({ caps, state, onMode, onAddress, onCancelOrder
       ) : (
         <div className="flex flex-wrap gap-2">
           {caps.editAddress ? <Button size="sm" variant="secondary" onClick={() => onMode("edit-address")}>Edit address</Button> : null}
-          {caps.cancel ? <Button size="sm" variant="outline" onClick={() => onMode("confirm-cancel")}>Cancel order</Button> : null}
+          {caps.cancel ? <Button size="sm" variant="outline" className="text-destructive-foreground" onClick={() => onMode("confirm-cancel")}>Cancel order</Button> : null}
           {caps.delete ? <Button size="sm" variant="ghost" className="text-destructive-foreground" onClick={() => onMode("confirm-delete")}>Delete order</Button> : null}
         </div>
       )}

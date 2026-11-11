@@ -2,9 +2,9 @@
 
 import * as React from "react";
 import type { AccountProfile, Artist, Artwork } from "@/types";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { apiFetch, ApiError } from "./api";
-import { signOut } from "./sign-out";
+import { createDeferredClear, signOut } from "./sign-out";
 
 type ActionResult = { success: true; role?: string } | { error: string };
 
@@ -151,16 +151,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [refreshUser],
   );
 
+  // The signed-in screens stay up until /login has actually arrived (see createDeferredClear), so signing out never
+  // flashes the "Sign in required" gate of the page being left.
+  const sessionClear = React.useRef<ReturnType<typeof createDeferredClear> | null>(null);
+  if (!sessionClear.current) {
+    sessionClear.current = createDeferredClear(() => {
+      setCurrentUser(null);
+      setCurrentArtist(null);
+      setCartItems([]);
+      setSavedItems([]);
+      setFollowedArtistIds([]);
+      setFollowsLoaded(false);
+    });
+  }
+  const pathname = usePathname();
+  React.useLayoutEffect(() => sessionClear.current?.onPath(pathname), [pathname]);
+
   const logout = React.useCallback(
-    () =>
-      signOut(() => apiFetch("/api/auth/logout", { method: "POST" }), (href) => router.replace(href)).then(() => {
-        setCurrentUser(null);
-        setCurrentArtist(null);
-        setCartItems([]);
-        setSavedItems([]);
-        setFollowedArtistIds([]);
-        setFollowsLoaded(false);
-      }),
+    () => signOut(() => apiFetch("/api/auth/logout", { method: "POST" }), (href) => {
+      sessionClear.current?.start();
+      router.replace(href);
+    }),
     [router],
   );
 

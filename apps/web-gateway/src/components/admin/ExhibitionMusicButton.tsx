@@ -1,5 +1,6 @@
 "use client";
 
+import { usePortalContainer } from "@/components/ui/portal-container";
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Music2, X } from "lucide-react";
@@ -11,6 +12,7 @@ import { useApiResource } from "@/lib/client/hooks";
 
 /** "Music" next to View live: pick the track this exhibition plays, or fall back to the homepage track. */
 export function ExhibitionMusicButton({ exhibition, onChanged, variant = "secondary" }: { exhibition: Exhibition; onChanged: () => void; variant?: "secondary" | "outline" }) {
+  const portalContainer = usePortalContainer(); // dialogs open inside the themed workspace
   const [open, setOpen] = React.useState(false);
   const [value, setValue] = React.useState<string | null>(exhibition.musicTrackId ?? null);
   const [busy, setBusy] = React.useState(false);
@@ -43,8 +45,8 @@ export function ExhibitionMusicButton({ exhibition, onChanged, variant = "second
           <Music2 className="size-3.5" aria-hidden /> Music
         </Button>
       </DialogPrimitive.Trigger>
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-foreground/40" />
+      <DialogPrimitive.Portal container={portalContainer}>
+        <DialogPrimitive.Overlay className="modal-overlay fixed inset-0 z-50" />
         <DialogPrimitive.Content className="fixed left-1/2 top-1/2 z-50 w-[min(92vw,420px)] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-surface p-6 shadow-lg">
           <DialogPrimitive.Title className="text-h3 font-medium text-foreground">Exhibition music</DialogPrimitive.Title>
           <DialogPrimitive.Description className="mt-1 text-body-sm text-muted-foreground">Plays while visitors are in “{exhibition.title}”.</DialogPrimitive.Description>

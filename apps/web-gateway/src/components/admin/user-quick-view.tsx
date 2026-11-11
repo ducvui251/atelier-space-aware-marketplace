@@ -1,5 +1,6 @@
 "use client";
 
+import { usePortalContainer } from "@/components/ui/portal-container";
 import * as React from "react";
 import Link from "next/link";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
@@ -101,7 +102,7 @@ export function UserQuickBody({ user, onChanged, Title = "h2", Description = "p"
           </div>
         ) : (
           <div className="flex gap-2">
-            <Button variant="outline" className="flex-1" onClick={() => setMode(suspended ? "unlock" : "lock")}>
+            <Button variant="outline" className={suspended ? "flex-1" : "flex-1 text-destructive-foreground"} onClick={() => setMode(suspended ? "unlock" : "lock")}>
               {suspended ? "Unlock profile" : "Lock profile"}
             </Button>
             <Button asChild className="flex-1">
@@ -117,10 +118,11 @@ export function UserQuickBody({ user, onChanged, Title = "h2", Description = "p"
 
 /** The popup the users list opens when a row is picked. `onChanged` runs after a lock/unlock succeeded (the list reloads, the popup closes). */
 export function UserQuickView({ user, onClose, onChanged }: { user: AdminUserRow | null; onClose: () => void; onChanged: () => void }) {
+  const portalContainer = usePortalContainer(); // dialogs open inside the themed workspace
   return (
     <DialogPrimitive.Root open={user !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-foreground/40 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0" />
+      <DialogPrimitive.Portal container={portalContainer}>
+        <DialogPrimitive.Overlay className="modal-overlay fixed inset-0 z-50 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0" />
         <DialogPrimitive.Content className="fixed left-1/2 top-1/2 z-50 max-h-[85vh] w-[min(94vw,460px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-border bg-surface p-6 shadow-lg data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0">
           <DialogPrimitive.Close className="focus-ring absolute right-3 top-3 flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted">
             <X className="size-4" />

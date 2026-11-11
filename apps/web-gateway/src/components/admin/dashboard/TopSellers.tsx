@@ -25,7 +25,7 @@ export function TopSellersList({ mode, data }: { mode: Mode; data: Sellers }) {
             <p className="truncate text-body-sm text-foreground" title={row.name}>{row.name}</p>
             {row.sub ? <p className="truncate text-caption text-muted-foreground">{row.sub}</p> : null}
             <div className="mt-1 h-1.5 rounded-full bg-muted">
-              <div className="h-1.5 rounded-full bg-primary" style={{ width: `${(row.revenue / best) * 100}%` }} />
+              <div className="chart-bar h-1.5 rounded-full" style={{ width: `${(row.revenue / best) * 100}%` }} />
             </div>
           </div>
           <div className="text-right">

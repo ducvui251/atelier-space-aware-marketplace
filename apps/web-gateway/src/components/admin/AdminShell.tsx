@@ -10,6 +10,7 @@ import { WORDMARK } from "@/constants/nav";
 import { useAuth, useApiResource } from "@/lib/client/hooks";
 import { AdminNotificationsMenu } from "@/components/layout/AdminNotificationsMenu";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { WorkSurface } from "@/components/artist/WorkSurface";
 import { ADMIN_NAV_GROUPS, activeNavHref } from "./admin-nav";
 
 function SidebarBody({ stats, onNavigate }: { stats: AdminStats | null; onNavigate?: () => void }) {
@@ -30,8 +31,16 @@ function SidebarBody({ stats, onNavigate }: { stats: AdminStats | null; onNaviga
   // The highlight is one element that slides to the active row (spatial continuity),
   // measured from the DOM so it follows any row height.
   React.useLayoutEffect(() => {
-    const el = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
-    setPos(el ? { y: el.offsetTop, h: el.offsetHeight } : null);
+    const measure = () => {
+      const el = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
+      const next = el && el.offsetHeight > 0 ? { y: el.offsetTop, h: el.offsetHeight } : null;
+      // keep the same object when nothing moved, so a stream of resize events does not re-render
+      setPos((prev) => (prev && next && prev.y === next.y && prev.h === next.h ? prev : next));
+    };
+    measure();
+    // the sidebar is display:none below lg (size 0), so measure again when the window grows into it
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
   }, [current, open]);
   // Skip the slide on first paint so it doesn't fly in from the top.
   React.useEffect(() => {
@@ -51,7 +60,7 @@ function SidebarBody({ stats, onNavigate }: { stats: AdminStats | null; onNaviga
       <nav ref={navRef} aria-label="Admin" className="relative flex-1 overflow-y-auto px-3 pb-4">
         <span
           aria-hidden
-          className="pointer-events-none absolute left-3 right-3 top-0 rounded-md bg-surface shadow-xs"
+          className="pointer-events-none absolute left-3 right-3 top-0 rounded-md bg-muted"
           style={{
             height: pos?.h ?? 0,
             transform: `translateY(${pos?.y ?? 0}px)`,
@@ -81,7 +90,7 @@ function SidebarBody({ stats, onNavigate }: { stats: AdminStats | null; onNaviga
                         onClick={() => setOpen((cur) => (cur.includes(href) ? cur.filter((h) => h !== href) : [...cur, href]))}
                         className={rowClass}
                       >
-                        <Icon className={cn("size-[18px] shrink-0 transition-colors duration-150", active && "text-primary")} aria-hidden />
+                        <Icon className={cn("size-[18px] shrink-0 transition-colors duration-150", active && "text-foreground")} aria-hidden />
                         <span className="truncate">{label}</span>
                         <ChevronDown className={cn("ml-auto size-4 shrink-0 transition-transform duration-200", expanded && "rotate-180")} aria-hidden />
                       </button>
@@ -113,7 +122,7 @@ function SidebarBody({ stats, onNavigate }: { stats: AdminStats | null; onNaviga
                 return (
                   <li key={href}>
                     <Link href={href} onClick={onNavigate} aria-current={active ? "page" : undefined} className={rowClass}>
-                      <Icon className={cn("size-[18px] shrink-0 transition-colors duration-150", active && "text-primary")} aria-hidden />
+                      <Icon className={cn("size-[18px] shrink-0 transition-colors duration-150", active && "text-foreground")} aria-hidden />
                       <span className="truncate">{label}</span>
                       {count > 0 ? (
                         <span
@@ -134,7 +143,7 @@ function SidebarBody({ stats, onNavigate }: { stats: AdminStats | null; onNaviga
 
       <div className="border-t border-border p-3">
         <div className="flex items-center gap-3 px-2 py-2">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-body-sm font-medium text-accent-foreground" aria-hidden>
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-body-sm font-medium text-foreground" aria-hidden>
             {(currentUser?.fullName || currentUser?.email || "A").charAt(0).toUpperCase()}
           </span>
           <div className="min-w-0">
@@ -184,26 +193,29 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   // Hold the sidebar's footprint while the session resolves so the page doesn't jump.
   if (!ready) {
     return (
-      <div className="min-h-screen bg-background lg:grid lg:grid-cols-[256px_minmax(0,1fr)]">
-        <aside className="hidden border-r border-border bg-surface-strong lg:block" />
-      </div>
+      <WorkSurface>
+        <div className="min-h-screen lg:grid lg:grid-cols-[256px_minmax(0,1fr)]">
+          <aside className="hidden border-r border-border bg-surface-strong lg:block" />
+        </div>
+      </WorkSurface>
     );
   }
 
   // Signed out or not an admin: no sidebar, the page's own role gate explains why.
   if (!isAdmin) {
     return (
-      <div className="min-h-screen bg-background">
+      <WorkSurface>
         <div className="container-page flex h-16 items-center">
           <Link href="/" className="focus-ring rounded-sm font-serif-display text-2xl text-foreground">{WORDMARK}</Link>
         </div>
-        {children}
-      </div>
+        <main>{children}</main>
+      </WorkSurface>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background lg:grid lg:grid-cols-[256px_minmax(0,1fr)]">
+    <WorkSurface>
+    <div className="min-h-screen lg:grid lg:grid-cols-[256px_minmax(0,1fr)]">
       <aside className="sticky top-0 hidden h-dvh border-r border-border bg-surface-strong lg:block">
         <React.Suspense fallback={null}>
           <SidebarBody stats={stats} />
@@ -211,7 +223,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border/70 bg-background/85 px-4 backdrop-blur-sm lg:justify-end lg:px-8">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-background px-4 lg:justify-end lg:px-8">
           <div className="flex items-center gap-2 lg:hidden">
             <Sheet open={open} onOpenChange={setOpen}>
               <SheetTrigger asChild>
@@ -234,8 +246,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
           <AdminNotificationsMenu />
         </header>
-        <div className="flex-1">{children}</div>
+        <main className="flex-1">{children}</main>
       </div>
     </div>
+    </WorkSurface>
   );
 }

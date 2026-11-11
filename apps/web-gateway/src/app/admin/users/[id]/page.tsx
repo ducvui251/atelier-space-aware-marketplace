@@ -308,7 +308,7 @@ function UserDetailView() {
             role="tab"
             aria-selected={tab === t.key}
             onClick={() => setTab(t.key)}
-            className={cn("focus-ring rounded-full border px-5 py-2.5 text-body transition-colors", tab === t.key ? "border-foreground bg-foreground text-background" : "border-border bg-surface text-foreground hover:bg-muted")}
+            className={cn("focus-ring rounded-full border px-5 py-2.5 text-body transition-colors", tab === t.key ? "border-foreground bg-foreground text-inverse" : "border-border bg-surface text-foreground hover:bg-muted")}
           >
             {t.label}
           </button>

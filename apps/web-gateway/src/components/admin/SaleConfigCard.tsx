@@ -80,7 +80,7 @@ export function SaleConfigCard({ overview, onSaved }: { overview: PricingOvervie
         </span>
       </div>
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-3">
+      <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-3">
         <Field label="Discount (%)" error={attempted ? errors.percent : undefined}>
           <Input inputMode="decimal" value={values.percent} onChange={set("percent")} aria-invalid={Boolean(attempted && errors.percent)} />
         </Field>
