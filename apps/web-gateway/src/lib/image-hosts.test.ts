@@ -10,3 +10,7 @@ it("serves a self-hosted image as is, and refuses a host the optimizer would rej
   expect(textureImageUrl("/img/met-import/a.jpg")).toBe("/img/met-import/a.jpg");
   expect(textureImageUrl("https://example.com/a.jpg")).toBeUndefined();
 });
+
+it("serves the dev slot-audit calibration image as is", () => {
+  expect(textureImageUrl("/slot-audit/calibration.png")).toBe("/slot-audit/calibration.png");
+});

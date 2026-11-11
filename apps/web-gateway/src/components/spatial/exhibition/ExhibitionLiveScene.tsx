@@ -4,7 +4,7 @@ import { getGroupExhibitionSlots, groupSlotWallId } from "@atelier/contracts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { VIEWER_RADIUS, type ExhibitionSceneDocument, type Artwork, type ExhibitionViewerSpawn, type ExhibitionPlacement, type ExhibitionSceneDoor, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneStair, type ExhibitionSceneStyle, type ExhibitionSceneWindow, type SceneWall } from "@atelier/contracts";
 import { ViewerPointerLockControls } from "./ViewerPointerLockControls";
-import { useThree } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { ROOM_DEPTH, ROOM_WIDTH, RoomEnvironment } from "../RoomEnvironment";
 import { ArtworkMesh } from "../ArtworkMesh";
 import { Player } from "./Player";
@@ -64,6 +64,28 @@ interface ExhibitionLiveSceneProps {
   immersive?: boolean;
   /** Filled with a function that transitions to a viewing spot (used by the Works list). */
   walkApi?: { current: ((request: WalkRequest) => void) | null };
+  /** Dev slot audit: a fixed camera, set every frame, in place of the visitor's movement and look controls. */
+  cameraOverride?: CameraOverride;
+}
+
+export interface CameraOverride {
+  position: [number, number, number];
+  target: [number, number, number];
+  near: number;
+}
+
+function FixedCamera({ position, target, near }: CameraOverride) {
+  const camera = useThree((state) => state.camera);
+  useEffect(() => {
+    const previousNear = camera.near;
+    return () => { camera.near = previousNear; camera.updateProjectionMatrix(); };
+  }, [camera]);
+  useFrame(() => {
+    camera.position.set(...position);
+    camera.lookAt(...target);
+    if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
+  });
+  return null;
 }
 
 /**
@@ -96,6 +118,7 @@ export function ExhibitionLiveScene({
   immersive = false,
   walkApi,
   selectedArtworkId = null,
+  cameraOverride,
 }: ExhibitionLiveSceneProps) {
   const [openDoorIds, setOpenDoorIds] = useState<Set<string>>(() => new Set());
   const [locked, setLocked] = useState(false);
@@ -160,6 +183,7 @@ export function ExhibitionLiveScene({
 
   return (
     <>
+      {cameraOverride ? <FixedCamera {...cameraOverride} /> : <>
       {ready && immersive && !cameraTarget ? (
         <ViewerPointerLockControls
           onLock={() => { setLocked(true); onLockChange?.(true); }}
@@ -171,6 +195,7 @@ export function ExhibitionLiveScene({
 
       <Player scene={scene} onLevelChange={setVisitorLevelId} spawn={viewerSpawn} paused={!ready || paused || Boolean(cameraTarget)} elevation={levelElevation} roomWidth={resolvedRoomWidth} roomDepth={resolvedRoomDepth} wallSegments={visitorWalls} doors={visitorDoors} openDoorIds={openDoorIds} modelWalls={modelWalls} walk={walk} firstFrameYaw={firstFrameYaw} bounds={walkBounds} />
       <ViewerInputController useModelFloor={!scene?.stairs?.length} enabled={ready && !paused && !cameraTarget && !immersive} elevation={visitorElevation} walk={walk} limits={limits} />
+      </>}
 
       <RoomEnvironment
         neutralPaintings={publicExhibition || !scene?.builtinArtworks}
