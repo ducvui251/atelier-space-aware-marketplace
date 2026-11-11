@@ -52,11 +52,11 @@ function ComplaintActions({ complaint, onChanged }: { complaint: Complaint; onCh
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-2">
-        <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Resolution note" className="h-9 max-w-xs flex-1" />
+        <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Resolution note" className="h-9 min-w-[200px] max-w-xs flex-1" />
         <Button size="sm" disabled={submitting} onClick={() => resolve("resolved")}>
           {submitting ? "Saving…" : dispute ? "Clear: made by hand" : "Mark resolved"}
         </Button>
-        <Button size="sm" variant="outline" disabled={submitting} onClick={() => resolve("rejected")}>
+        <Button size="sm" variant="outline" className={dispute ? undefined : "text-destructive-foreground"} disabled={submitting} onClick={() => resolve("rejected")}>
           {dispute ? "Keep AI label" : "Reject"}
         </Button>
       </div>

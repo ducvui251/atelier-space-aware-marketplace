@@ -40,7 +40,7 @@ function ArtworkRow({
       <button
         type="button"
         onClick={onOpen}
-        className="focus-ring flex min-w-[220px] flex-1 items-center gap-4 rounded-md text-left"
+        className="focus-ring flex min-w-[220px] flex-1 flex-wrap items-center gap-x-4 gap-y-2 rounded-md text-left"
       >
         <div className="relative size-16 shrink-0 overflow-hidden rounded-md bg-muted">
           <ArtworkImage src={artwork.imageUrl} alt={artwork.title} fill sizes="64px" className="object-cover" />

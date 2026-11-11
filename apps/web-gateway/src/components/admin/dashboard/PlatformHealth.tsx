@@ -21,9 +21,9 @@ function VerificationBar({ counts }: { counts: Counts }) {
         Artwork verification{reviewed > 0 ? <span className="text-foreground">{` · ${((verified / reviewed) * 100).toFixed(1)}% approved`}</span> : null}
       </p>
       <div role="img" aria-label={`Artwork verification: ${verified} verified, ${pending} pending, ${rejected} rejected`} className="mt-2 flex h-2.5 gap-0.5">
-        {verified > 0 ? <span className="rounded-l-sm bg-primary" style={{ flex: verified }} /> : null}
+        {verified > 0 ? <span className="rounded-l-sm bg-success-foreground" style={{ flex: verified }} /> : null}
         {pending > 0 ? <span className="bg-warning" style={{ flex: pending, minWidth: 6 }} /> : null}
-        {rejected > 0 ? <span className="rounded-r-sm bg-muted-foreground/50" style={{ flex: rejected, minWidth: 6 }} /> : null}
+        {rejected > 0 ? <span className="rounded-r-sm bg-destructive-foreground" style={{ flex: rejected, minWidth: 6 }} /> : null}
       </div>
       <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
         {legend.map(({ status, count, Icon }) => (
@@ -42,9 +42,9 @@ function VerificationBar({ counts }: { counts: Counts }) {
 const RADIUS = 24;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 const DONUT = [
-  { status: "open", stroke: "stroke-primary" },
-  { status: "resolved", stroke: "stroke-primary/40" },
-  { status: "rejected", stroke: "stroke-muted-foreground/50" },
+  { status: "open", stroke: "stroke-warning-foreground" },
+  { status: "resolved", stroke: "stroke-success-foreground" },
+  { status: "rejected", stroke: "stroke-destructive-foreground" },
 ] as const;
 
 function ComplaintDonut({ counts }: { counts: Counts }) {

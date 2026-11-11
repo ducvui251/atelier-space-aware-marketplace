@@ -73,7 +73,7 @@ export function RevenueCompareView({ current, previous, currency, active }: { cu
         )}
       </svg>
       {point ? (
-        <div aria-hidden className="pointer-events-none absolute top-0 z-10 -translate-x-1/2 rounded-md border border-border bg-surface px-2.5 py-1.5 text-caption shadow-md" style={{ left: `${tipLeft}%` }}>
+        <div aria-hidden className="chart-float pointer-events-none absolute top-0 z-10 -translate-x-1/2 rounded-md border border-border bg-surface px-2.5 py-1.5 text-caption shadow-md" style={{ left: `${tipLeft}%` }}>
           <p className="text-muted-foreground">{dateLabel(point.period)}</p>
           <p className="font-medium tabular-nums text-foreground">{formatPrice(point.amount, currency)}</p>
           {before ? <p className="tabular-nums text-muted-foreground">{`Before: ${formatPrice(before.amount, currency)}`}</p> : null}
@@ -160,7 +160,7 @@ export function RevenueCompare({ trend, index = 0 }: { trend: NonNullable<AdminS
         <RevenueCompareView current={current} previous={previous} currency={trend.currency} active={active} />
       </div>
       <div className="mt-2 flex gap-4 text-caption text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-0.5 w-4 bg-primary" />This period</span>
+        <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-0.5 w-4 bg-foreground" />This period</span>
         <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-0 w-4 border-t border-dashed border-muted-foreground" />Previous period</span>
       </div>
     </div>
