@@ -7,7 +7,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { applyFix, fixError } from './apply-fix.mjs';
+import { applyFix, fixError, round } from './apply-fix.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const contracts = path.resolve(here, '../../packages/contracts/src');
@@ -46,7 +46,6 @@ function parse(file) {
   return { file, lines, galleries };
 }
 
-const round = value => Array.isArray(value) ? value.map(round) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, round(item)])) : typeof value === 'number' ? Number(value.toFixed(6)) || 0 : value;
 const files = options.targets.map(parse);
 const locate = gallery => files.find(file => file.galleries.has(gallery));
 

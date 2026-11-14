@@ -81,3 +81,6 @@ export function fixError(slot, fix) {
   if (fix.outline !== undefined && (!Array.isArray(fix.outline) || fix.outline.length < 3 || !fix.outline.every(pair))) return 'outline must be at least three [x, y] points';
   return null;
 }
+
+// Rounds every number to 6 decimals, the precision the slot data files are written with.
+export const round = value => Array.isArray(value) ? value.map(round) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, round(item)])) : typeof value === 'number' ? Number(value.toFixed(6)) || 0 : value;
