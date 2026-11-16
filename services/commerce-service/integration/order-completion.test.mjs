@@ -34,8 +34,10 @@ test("shipped orders complete by the buyer or by the sweep exactly once; a retur
   assert.equal(await completedEvents(recent), 1, "two confirmations, one event");
   assert.equal(await confirmReceived(recent, randomUUID(), correlationId), null);
 
-  assert.equal((await applyReturnDecision(paused, true))?.returnStatus, "approved");
-  assert.equal(await applyReturnDecision(paused, false), null, "decided once");
+  assert.equal((await applyReturnDecision(paused, true))?.order?.returnStatus, "approved");
+  assert.equal((await applyReturnDecision(paused, true))?.order?.returnStatus, "approved", "the same answer twice changes nothing");
+  assert.deepEqual(await applyReturnDecision(paused, false), { refusal: "DECIDED_DIFFERENTLY" }, "decided once");
+  assert.deepEqual(await applyReturnDecision(randomUUID(), true), { refusal: "NO_REQUEST" });
   assert.deepEqual(await requestReturn(paused, buyerId, "again", correlationId), { refusal: "ALREADY_REQUESTED" });
   assert.equal(await completedEvents(paused), 0, "an approved return never auto-completes");
 });
