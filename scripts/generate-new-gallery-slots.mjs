@@ -1,5 +1,8 @@
 // Run with Node's --experimental-strip-types and an installation of
 // @gltf-transform/cli@4.4.0 as the first argument. Reads the actual runtime GLBs.
+// Overwrites new-gallery-artwork-slots.ts. Hand-corrected fixes live in scripts/slot-audit/slot-fixes.json.
+// After regenerating, refresh the baseline for the regenerated galleries
+// (node scripts/slot-audit/apply-fixes.mjs --refresh-baseline <gallery ...>) and rerun node scripts/slot-audit/apply-fixes.mjs.
 import { createRequire } from 'node:module';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -55,7 +58,7 @@ for(const option of NEW_PREMADE_GALLERY_MODELS){
  galleries[option.id]=slots;console.log(option.id+': '+slots.length+' slots');
 }
 const lines=Object.entries(galleries).map(([id,slots])=>`  ${JSON.stringify(id)}: [\n${slots.map(slot=>'    '+JSON.stringify(slot)+',').join('\n')}\n  ],`).join('\n');
-await writeFile('packages/contracts/src/new-gallery-artwork-slots.ts',`// Generated from the compressed, blanked GLBs by scripts/generate-new-gallery-slots.mjs.\nimport type { GalleryArtworkSlot } from './gallery-artwork-slots.ts';\n\nexport const NEW_GALLERY_ARTWORK_SLOTS: Record<string, readonly GalleryArtworkSlot[]> = {\n${lines}\n};\n`);
+await writeFile('packages/contracts/src/new-gallery-artwork-slots.ts',`// Generated from the compressed, blanked GLBs by scripts/generate-new-gallery-slots.mjs.\n// Hand-corrected fixes live in scripts/slot-audit/slot-fixes.json. After regenerating, refresh the baseline for the regenerated galleries (node scripts/slot-audit/apply-fixes.mjs --refresh-baseline <gallery ...>) and rerun node scripts/slot-audit/apply-fixes.mjs.\nimport type { GalleryArtworkSlot } from './gallery-artwork-slots.ts';\n\nexport const NEW_GALLERY_ARTWORK_SLOTS: Record<string, readonly GalleryArtworkSlot[]> = {\n${lines}\n};\n`);
 const manifestPath='apps/web-gateway/public/pre-made-models/models.json';
 const manifest=JSON.parse(await readFile(manifestPath,'utf8'));
 manifest.preparedModels=NEW_PREMADE_GALLERY_MODELS.map(model=>({id:model.id,title:model.name,file:model.modelFile,thumbnailFile:model.thumbnailFile,dimensionsMeters:model.dimensionsMeters,artworkSlots:galleries[model.id].length,notes:'Blank artwork canvases; original furniture and frames retained. KTX2 ETC1S quality 128 with mipmaps; Draco position 16 bits, normal and UV 14 bits.'}));

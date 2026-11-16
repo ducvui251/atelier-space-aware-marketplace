@@ -39,6 +39,8 @@ export function displayableImageUrl(url: string | undefined | null): string {
 // close at 1080 again; the old jank came from per-frame work, not from this size.
 const TEXTURE_WIDTH = 1080;
 
+export const SLOT_AUDIT_CALIBRATION_IMAGE = "/slot-audit/calibration.png";
+
 /**
  * Same-origin URL for loading an artwork image as a WebGL texture, or
  * undefined when the host isn't servable (the 3D scene then renders a plain
@@ -53,6 +55,8 @@ const TEXTURE_WIDTH = 1080;
  * no CORS at all, and reuses the host allowlist above.
  */
 export function textureImageUrl(url: string | undefined | null): string | undefined {
+  // The dev-only slot audit page (/exhibitions/slot-audit) fills every slot with this self-hosted image.
+  if (url === SLOT_AUDIT_CALIBRATION_IMAGE) return url;
   if (!url || !isDisplayableImageUrl(url)) return undefined;
   if (url.startsWith("/")) return url;
   return `/_next/image?url=${encodeURIComponent(url)}&w=${TEXTURE_WIDTH}&q=85`;

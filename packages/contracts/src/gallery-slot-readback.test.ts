@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { ExhibitionSceneDocumentSchema, GALLERY_ARTWORK_SLOTS, gallerySlotTransform } from "./index";
+import { ExhibitionSceneDocumentSchema, GALLERY_ARTWORK_SLOTS, gallerySlotPlacementError, gallerySlotTransform } from "./index";
 
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock("../../persistence/src/index", () => ({ query }));
@@ -25,4 +25,13 @@ it("reads saved device uploads at corrected slot dimensions without adding scale
   expect(saved).toMatchObject({ id: "uploaded", widthMeters: 0.36, heightMeters: 0.38, positionY: 0.86408 });
   expect(saved).not.toHaveProperty("scale");
   expect(ExhibitionSceneDocumentSchema.safeParse(result?.scene).success).toBe(true);
+});
+
+it("a saved placement follows its slot and stays valid", async () => {
+  query.mockResolvedValueOnce([
+    { id: "morning", artwork_id: "art", wall_id: "premade-the-morning-room-0", position_x: "9", position_y: "9", position_z: "9", rotation_x: "5", rotation_y: "5", rotation_z: "5", scale: "2", placement_order: null },
+  ]);
+  const [mapped] = await listExhibitionPlacements("exhibition");
+  expect(mapped).toMatchObject({ id: "morning", wallId: "premade-the-morning-room-0", ...gallerySlotTransform(GALLERY_ARTWORK_SLOTS["the-morning-room"][0]) });
+  expect(gallerySlotPlacementError("the-morning-room", mapped, [mapped])).toBeNull();
 });
