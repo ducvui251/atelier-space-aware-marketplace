@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import type { MusicTrack, PricingOverview } from "@atelier/contracts";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { RequireRole } from "@/components/auth/RequireRole";
@@ -25,8 +26,8 @@ function ConfigContent() {
 
   return (
     <>
-      <h1 className="font-display text-h2 text-foreground">Config</h1>
-      <p className="mt-2 max-w-2xl text-body text-muted-foreground">Settings that change what buyers see. Every change is recorded.</p>
+      <AdminPageTitle>Config</AdminPageTitle>
+      <p className="max-w-2xl text-body text-muted-foreground">Settings that change what buyers see. Every change is recorded.</p>
 
       {error ? (
         <div className="mt-6 flex items-center justify-between gap-3 rounded-md border border-destructive bg-destructive-soft px-4 py-3 text-body-sm text-destructive-foreground">

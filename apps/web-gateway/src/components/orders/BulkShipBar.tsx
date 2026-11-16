@@ -46,7 +46,7 @@ export function BulkShipBarView({ selected, total, allOnPageSelected, state, onT
       {state.confirming && !busy ? (
         <div className="mt-3 rounded-md border border-border bg-surface px-3 py-3">
           <p className="text-body-sm text-foreground">
-            {state.confirming === "all" ? `Mark all ${orders(count)} as shipped?` : `Mark ${orders(count)} as shipped?`} Each order gets a tracking id and becomes completed.
+            {state.confirming === "all" ? `Mark all ${orders(count)} as shipped?` : `Mark ${orders(count)} as shipped?`} Each order gets a tracking id and moves to Shipped.
           </p>
           <div className="mt-2 flex gap-2">
             <Button size="sm" onClick={onConfirm}>Yes, mark as shipped</Button>

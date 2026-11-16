@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { ORDER_AUTO_COMPLETE_HOURS, RETURN_WINDOW_DAYS } from "./index.ts";
 import {
+  OrderReturnRequestSchema,
+  ReturnDecisionRequestSchema,
   AccountSyncRequestSchema,
   ChangePasswordRequestSchema,
   ForgotPasswordRequestSchema,
@@ -726,5 +729,26 @@ describe("ForgotPasswordRequestSchema / ResetPasswordRequestSchema", () => {
     expect(ResetPasswordRequestSchema.parse({ ...ok, code: " 123456 " }).code).toBe("123456");
     for (const code of ["", "12345", "12a456", "12345678901"]) expect(ResetPasswordRequestSchema.safeParse({ ...ok, code }).success).toBe(false);
     expect(ResetPasswordRequestSchema.safeParse({ ...ok, newPassword: "short" }).success).toBe(false);
+  });
+});
+
+describe("order completion and returns", () => {
+  it("pins the two windows from the spec", () => {
+    expect(ORDER_AUTO_COMPLETE_HOURS).toBe(48);
+    expect(RETURN_WINDOW_DAYS).toBe(7);
+  });
+  it("a return request needs the buyer and a reason of 1 to 2000 characters", () => {
+    expect(OrderReturnRequestSchema.safeParse({ buyerId: uuid1, reason: "arrived cracked" }).success).toBe(true);
+    expect(OrderReturnRequestSchema.safeParse({ buyerId: uuid1, reason: "   " }).success).toBe(false);
+    expect(OrderReturnRequestSchema.safeParse({ buyerId: uuid1, reason: "x".repeat(2001) }).success).toBe(false);
+    expect(OrderReturnRequestSchema.safeParse({ buyerId: uuid1, reason: "x".repeat(2000) }).success).toBe(true);
+  });
+  it("a return decision is an explicit yes or no", () => {
+    expect(ReturnDecisionRequestSchema.safeParse({ approved: false }).success).toBe(true);
+    expect(ReturnDecisionRequestSchema.safeParse({}).success).toBe(false);
+  });
+  it("a return cannot be filed as a complaint: it comes from the order's own request, never from the complaint API", () => {
+    expect(CreateComplaintRequestSchema.safeParse({ reporterId: uuid1, orderId: uuid2, reason: "cracked", kind: "return" }).success).toBe(false);
+    expect(CreateComplaintRequestSchema.safeParse({ reporterId: uuid1, orderId: uuid2, reason: "cracked", kind: "report" }).success).toBe(true);
   });
 });

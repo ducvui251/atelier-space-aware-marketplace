@@ -14,8 +14,7 @@ export default function AccountPage() {
   return (
     <PageContainer className="py-16">
       <RequireRole role={["buyer", "artist", "admin"]}>
-        <AccountForm aside={<ChangePasswordForm />} />
-        <AddressBook />
+        <AccountForm passwordPanel={<ChangePasswordForm />} aside={<AddressBook />} />
       </RequireRole>
     </PageContainer>
   );

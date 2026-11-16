@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { PageContainer } from "@/components/layout/PageContainer";
@@ -48,8 +49,8 @@ function EditArtworkView() {
   return (
     <>
       <BackToListings />
-      <h1 className="mt-6 font-display text-h2 text-foreground">Edit listing</h1>
-      <p className="mt-3 max-w-xl text-body text-muted-foreground">
+      <AdminPageTitle>Edit listing</AdminPageTitle>
+      <p className="mt-6 max-w-xl text-body text-muted-foreground">
         Editing this artwork&apos;s details resets it to <strong>pending</strong> for re-review.
       </p>
 

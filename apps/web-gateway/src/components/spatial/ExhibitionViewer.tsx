@@ -6,6 +6,7 @@ import type { ExhibitionSceneDocument, Artwork, ExhibitionViewerSpawn, Exhibitio
 import { useProgress } from "@react-three/drei";
 import { ExhibitionLoading, SceneReady, ExhibitionLoadBoundary } from "./exhibition/ExhibitionLoading";
 import { SpatialCanvas } from "./SpatialCanvas";
+import { entryActions } from "@/lib/entry/entry-store";
 import { ExhibitionLiveScene, type GuidedTourTarget, type PlacedArtwork } from "./exhibition/ExhibitionLiveScene";
 import { ArtworkSpotlight } from "./exhibition/ArtworkSpotlight";
 import { ViewerHud } from "./exhibition/ViewerHud";
@@ -43,6 +44,11 @@ export function ExhibitionViewer({ publicExhibition, scene, viewerSpawn, title, 
   const [sceneReady, setSceneReady] = useState(false);
   const [exploreReady, setExploreReady] = useState(false);
   const handleSceneReady = useCallback(() => setSceneReady(true), []);
+  // The walk-in picture (if the visitor came through one) waits for these: how far the room's files have come, then "standing".
+  const loadProgress = useProgress((state) => state.progress);
+  useEffect(() => entryActions.progress(loadProgress), [loadProgress]);
+  useEffect(() => { if (sceneReady) entryActions.ready(); }, [sceneReady]);
+  useEffect(() => { if (loadFailed) entryActions.end(); }, [loadFailed]); // the failure card (Try again) must be seen
   useEffect(() => {
     if (!sceneReady) return;
     const timer = window.setTimeout(() => setExploreReady(true), 550);

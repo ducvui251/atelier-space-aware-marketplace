@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
@@ -435,11 +436,9 @@ function ArtistAnalyticsView() {
         Back to dashboard
       </Link>
 
+      <AdminPageTitle>Analytics</AdminPageTitle>
       <p className="eyebrow mt-6">Artist dashboard</p>
-      <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="font-display text-h2 text-foreground">Analytics</h1>
-        </div>
+      <div className="mt-2 flex flex-wrap items-start justify-end gap-4">
         <div className="flex flex-wrap gap-4">
         <FilterSelect
           label="Date range"

@@ -50,9 +50,9 @@ export function ChangePasswordForm() {
 
   return (
     <section aria-labelledby="password-title">
-      <h2 id="password-title" className="font-display text-h2 text-foreground">Change password</h2>
+      <h2 id="password-title" className="font-display text-h3 text-foreground">Change password</h2>
       <p className="mt-1 text-body-sm text-muted-foreground">Other devices where you are signed in will be signed out.</p>
-      <form onSubmit={handleSubmit(onSubmit)} className="mt-6 flex max-w-lg flex-col gap-4">
+      <form onSubmit={handleSubmit(onSubmit)} className="mt-5 flex max-w-lg flex-col gap-4">
         {formError ? (
           <p role="alert" className="rounded-md border border-destructive bg-destructive-soft px-3 py-2 text-body-sm text-destructive-foreground">
             {formError}

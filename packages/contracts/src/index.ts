@@ -360,9 +360,18 @@ export interface AccountProfile {
 }
 
 export type OrderStatus = "pending" | "confirmed" | "paid" | "shipped" | "completed" | "cancelled";
+/** A shipped order the buyer has not confirmed completes by itself after this many hours; a return may be asked for this many days after it completed. */
+export const ORDER_AUTO_COMPLETE_HOURS = 48;
+export const RETURN_WINDOW_DAYS = 7;
+/** requested = waiting for an admin; approved/rejected = the admin's decision (the refund itself is done in Stripe). */
+export type ReturnStatus = "requested" | "approved" | "rejected";
 export interface Order {
   id: string; buyerId: string; artworkId: string; editionType: EditionType;
   totalAmount: number; currency: string; status: OrderStatus; createdAt: string;
+  /** When the artist shipped it (set once), when it completed, and where a return request stands; each absent until it applies. */
+  shippedAt?: string; completedAt?: string; returnStatus?: ReturnStatus;
+  /** When a shipped order completes by itself, by the server's own setting (absent once it is not shipped, or while a return is waiting or approved). */
+  autoCompletesAt?: string;
   shippingAddress: { fullName: string; address: string; city: string; phone: string; postalCode?: string; country?: string; state?: string };
 }
 export type PaymentMethod = "card" | "wallet";
@@ -438,8 +447,8 @@ export interface AdminStats {
 export interface TrendPoint { period: string; amount: number; orders: number }
 export interface AdminQueue { pending: number; oldestAt: string | null }
 export type ComplaintStatus = "open" | "resolved" | "rejected";
-/** "ai_flag_dispute" is an artist contesting the system's AI label on their own work; everything else is a "report". */
-export type ComplaintKind = "report" | "ai_flag_dispute";
+/** "ai_flag_dispute" is an artist contesting the system's AI label on their own work; "return" is a buyer asking to send an order back; everything else is a "report". */
+export type ComplaintKind = "report" | "ai_flag_dispute" | "return";
 export interface Complaint { id: string; orderId?: string; artworkId?: string; reporterId: string; reason: string; status: ComplaintStatus; resolutionNote?: string; kind?: ComplaintKind; aiScore?: number; aiModel?: string; }
 
 /**

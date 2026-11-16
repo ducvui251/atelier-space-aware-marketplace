@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import * as React from "react";
 import Link from "next/link";
 import { AlertTriangle, ArrowLeft, GalleryVerticalEnd } from "lucide-react";
@@ -14,8 +15,20 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SearchInput } from "@/components/discovery/SearchInput";
 import { ExhibitionModal, statusBadgeVariant } from "@/components/admin/ExhibitionDetail";
 import { NewExhibitionButton } from "@/components/admin/NewExhibition";
+import { ArtworkImage } from "@/components/artwork/ArtworkImage";
 import { useApiResource } from "@/lib/client/hooks";
+import type { Artwork } from "@/types";
 import { EXHIBITION_STATUS_FILTERS, exhibitionStatusLabel, filterExhibitions, type ExhibitionStatusFilter } from "@/lib/admin-exhibitions";
+
+/** A small picture of the exhibition: its first hung artwork (what the public cards use), or a gallery icon when it has none yet. */
+function ExhibitionThumb({ artworkId, title }: { artworkId?: string; title: string }) {
+  const { data: artwork } = useApiResource<Artwork>(artworkId ? `/api/artworks/${encodeURIComponent(artworkId)}` : null);
+  return (
+    <div className="relative flex size-10 items-center justify-center overflow-hidden rounded bg-muted text-muted-foreground">
+      {artwork?.imageUrl ? <ArtworkImage src={artwork.imageUrl} alt={title} fill sizes="40px" className="object-cover" /> : <GalleryVerticalEnd className="size-4" aria-hidden />}
+    </div>
+  );
+}
 
 /** Every exhibition on the site, inside the admin area: look at one, publish or unpublish it, delete it. */
 function AdminExhibitionsView() {
@@ -36,8 +49,8 @@ function AdminExhibitionsView() {
 
       <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-h2 text-foreground">Exhibitions</h1>
-          <p className="mt-1 text-body-sm text-muted-foreground">{shown.length} of {all.length} exhibition{all.length === 1 ? "" : "s"} · select one for details</p>
+          <AdminPageTitle>Exhibitions</AdminPageTitle>
+          <p className="text-body-sm text-muted-foreground">{shown.length} of {all.length} exhibition{all.length === 1 ? "" : "s"} · select one for details</p>
         </div>
         <div className="flex flex-wrap items-end gap-3">
           <NewExhibitionButton />
@@ -69,8 +82,9 @@ function AdminExhibitionsView() {
                 <button
                   type="button"
                   onClick={() => setOpenId(exhibition.id)}
-                  className="focus-ring grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border bg-surface px-4 py-2.5 text-left transition-colors hover:border-border-strong hover:bg-muted/40 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_88px_110px]"
+                  className="focus-ring grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border bg-surface px-3 py-2 text-left transition-colors hover:border-border-strong hover:bg-muted/40 sm:grid-cols-[40px_minmax(0,1.6fr)_minmax(0,1fr)_88px_110px]"
                 >
+                  <ExhibitionThumb artworkId={exhibition.previewArtworkId} title={exhibition.title} />
                   <div className="min-w-0">
                     <p className="truncate text-body-sm font-medium text-foreground">{exhibition.title}</p>
                     <p className="truncate text-caption text-muted-foreground">/exhibitions/{exhibition.slug}</p>

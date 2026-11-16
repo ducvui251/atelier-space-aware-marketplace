@@ -9,12 +9,15 @@ import { WORDMARK } from "@/constants/nav";
 import { useAuth } from "@/lib/client/hooks";
 import { AdminNotificationsMenu } from "@/components/layout/AdminNotificationsMenu";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { AdminTitleSlot } from "@/components/admin/AdminPageTitle";
+import type { AdminTheme } from "@/lib/admin-theme";
 import { ARTIST_NAV, activeArtistHref } from "./artist-nav";
 import { WorkSurface } from "./WorkSurface";
+import { ThemeSwitch, useWorkTheme } from "./WorkTheme";
 
 const rowBase = "focus-ring relative flex h-11 w-full items-center gap-3 rounded-md px-3 text-left text-body-sm transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98]";
 
-function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
+function SidebarBody({ theme, onToggleTheme, onNavigate }: { theme: AdminTheme; onToggleTheme: () => void; onNavigate?: () => void }) {
   const pathname = usePathname();
   const { currentUser, logout } = useAuth();
   const current = activeArtistHref(pathname);
@@ -43,11 +46,15 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="px-5 pb-4 pt-6">
-        <Link href="/artist" onClick={onNavigate} className="focus-ring block w-fit rounded-sm">
-          <span className="font-serif-display text-2xl text-foreground">{WORDMARK}</span>
-        </Link>
-        <p className="mt-1 text-caption text-muted-foreground">Artist workspace</p>
+      {/* Same height as the page header beside it (h-16), so the two bottom borders run level. */}
+      <div className="mb-4 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border px-5">
+        <div>
+          <Link href="/artist" onClick={onNavigate} className="focus-ring block w-fit rounded-sm">
+            <span className="font-serif-display text-2xl leading-none text-foreground">{WORDMARK}</span>
+          </Link>
+          <p className="mt-1 text-caption leading-none text-muted-foreground">Artist workspace</p>
+        </div>
+        <ThemeSwitch theme={theme} onToggle={onToggleTheme} />
       </div>
 
       <nav ref={navRef} aria-label="Artist" className="relative flex-1 overflow-y-auto px-3 pb-4">
@@ -110,13 +117,15 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
  * Everything under /artist: a left sidebar, a top bar with the notification bell, and the page. It wears the work theme
  * (flat-ink glass, see globals.css) and hands its own element to Radix so popups and sheets inherit that theme.
  */
-export function ArtistShell({ children }: { children: React.ReactNode }) {
+export function ArtistShell({ children, initialTheme = "dark" }: { children: React.ReactNode; initialTheme?: AdminTheme }) {
   const { currentUser, ready } = useAuth();
   const [open, setOpen] = React.useState(false);
+  const [titleSlot, setTitleSlot] = React.useState<HTMLElement | null>(null);
+  const [theme, toggleTheme] = useWorkTheme(initialTheme);
   const isArtist = currentUser?.role === "artist";
 
   return (
-    <WorkSurface>
+    <WorkSurface theme={theme}>
         {!ready ? (
           // hold the sidebar footprint while the session resolves so the page does not jump
           <div className="min-h-screen lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
@@ -134,27 +143,27 @@ export function ArtistShell({ children }: { children: React.ReactNode }) {
         ) : (
           <div className="min-h-screen lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
             <aside className="sticky top-0 hidden h-dvh border-r border-border bg-surface-strong lg:block">
-              <SidebarBody />
+              <SidebarBody theme={theme} onToggleTheme={toggleTheme} />
             </aside>
             <div className="flex min-w-0 flex-col">
-              <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-background px-4 lg:justify-end lg:px-8">
-                <div className="flex items-center gap-2 lg:hidden">
+              <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border bg-background px-4 lg:px-8">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
                   <Sheet open={open} onOpenChange={setOpen}>
                     <SheetTrigger asChild>
-                      <button type="button" aria-label="Open artist menu" className="focus-ring flex size-11 items-center justify-center rounded-md text-foreground transition-colors hover:bg-muted">
+                      <button type="button" aria-label="Open artist menu" className="focus-ring flex size-11 shrink-0 items-center justify-center rounded-md text-foreground transition-colors hover:bg-muted lg:hidden">
                         <Menu className="size-5" />
                       </button>
                     </SheetTrigger>
                     <SheetContent side="left" className="w-[280px] bg-surface-strong p-0">
                       <SheetTitle className="sr-only">Artist menu</SheetTitle>
-                      <SidebarBody onNavigate={() => setOpen(false)} />
+                      <SidebarBody theme={theme} onToggleTheme={toggleTheme} onNavigate={() => setOpen(false)} />
                     </SheetContent>
                   </Sheet>
-                  <span className="font-serif-display text-xl text-foreground">{WORDMARK}</span>
+                  <div ref={setTitleSlot} className="min-w-0 flex-1" />
                 </div>
                 <AdminNotificationsMenu basePath="/api/notifications" fallbackLink="/artist" />
               </header>
-              <main className="flex-1">{children}</main>
+              <main className="flex-1"><AdminTitleSlot.Provider value={titleSlot}>{children}</AdminTitleSlot.Provider></main>
             </div>
           </div>
         )}

@@ -431,6 +431,16 @@ export const ConfirmReceivedRequestSchema = z.object({
   buyerId: z.string().uuid(),
 });
 
+export const OrderReturnRequestSchema = z.object({
+  buyerId: z.string().uuid(),
+  reason: z.string().trim().min(1).max(2000),
+});
+
+/** The admin's answer to a return request; Admin sends it to Commerce when a "return" complaint is resolved (true) or rejected (false). */
+export const ReturnDecisionRequestSchema = z.object({
+  approved: z.boolean(),
+});
+
 export const OrderReviewRequestSchema = z.object({
   buyerId: z.string().uuid(),
   rating: z.coerce.number().int().min(1).max(5),
@@ -1146,7 +1156,7 @@ export const CreateComplaintRequestSchema = z
     // A link the admin may open from the complaint popup: web addresses only.
     evidenceUrl: z.string().trim().max(500).refine((value) => !value || /^https?:\/\//i.test(value), "evidenceUrl must be an http(s) address").optional(),
     /** An artist's dispute of an AI label carries what the detector said, so the admin sees it next to the artist's reason. */
-    kind: z.enum(["report", "ai_flag_dispute"]).optional(),
+    kind: z.enum(["report", "ai_flag_dispute"]).optional(), // a "return" is never filed here: Commerce's ReturnRequested event opens it
     aiScore: z.number().min(0).max(1).optional(),
     aiModel: z.string().trim().max(100).optional(),
   })
@@ -1267,6 +1277,8 @@ export type AdminArtworksQuery = z.infer<typeof AdminArtworksQuerySchema>;
 export type AdminArtistsQuery = z.infer<typeof AdminArtistsQuerySchema>;
 export type ConfirmReceivedRequest = z.infer<typeof ConfirmReceivedRequestSchema>;
 export type OrderReviewRequest = z.infer<typeof OrderReviewRequestSchema>;
+export type OrderReturnRequest = z.infer<typeof OrderReturnRequestSchema>;
+export type ReturnDecisionRequest = z.infer<typeof ReturnDecisionRequestSchema>;
 export type ToggleSavedRequest = z.infer<typeof ToggleSavedRequestSchema>;
 export type ToggleFollowRequest = z.infer<typeof ToggleFollowRequestSchema>;
 export type ArtworkVerificationReviewRequest = z.infer<typeof ArtworkVerificationReviewRequestSchema>;

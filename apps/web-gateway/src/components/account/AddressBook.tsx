@@ -176,7 +176,7 @@ export function AddressBook() {
   }
 
   return (
-    <section aria-labelledby="addresses-title" className="mt-12">
+    <section aria-labelledby="addresses-title">
       <h2 id="addresses-title" className="font-display text-h2 text-foreground">Delivery addresses</h2>
       <p className="mt-1 mb-4 text-body-sm text-muted-foreground">Saved addresses are offered at checkout, so you do not retype them.</p>
       {loading ? (

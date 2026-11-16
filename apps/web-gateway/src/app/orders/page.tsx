@@ -4,26 +4,28 @@ import * as React from "react";
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { AlertTriangle, PackageOpen, Star } from "lucide-react";
+import { AlertTriangle, PackageOpen } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { cn, formatPrice } from "@/lib/utils";
+import { formatPrice } from "@/lib/utils";
 import { useApiResource } from "@/lib/client/hooks";
 import { apiFetch, requestError } from "@/lib/client/api";
 import { OrderFilterBar } from "@/components/orders/OrderFilterBar";
 import { ArtworkImage } from "@/components/artwork/ArtworkImage";
 import { complaintByOrder } from "@/lib/complaint-status";
-import { BUYER_STATUS, buyerOrderActions, buyerOrderCounts, filterBuyerOrders, normalizeBuyerOrders, type OrderFilter } from "@/lib/order-stage";
+import { buyerOrderActions, buyerOrderCounts, buyerStatusOf, filterBuyerOrders, normalizeBuyerOrders, type OrderFilter } from "@/lib/order-stage";
 import { ShipmentLine } from "@/components/orders/ShipmentLine";
+import { OrderCompletion, OrderCompletionActions, OrderCompletionLines } from "@/components/orders/OrderCompletion";
+import { ReviewForm } from "@/components/orders/ReviewForm";
 import { Pagination } from "@/components/ui/pagination";
 import { paginate } from "@/lib/paginate";
 import type { Artwork, Order, Shipment } from "@/types";
 
-type BuyerOrder = Order & { shipment: Shipment | null };
+type BuyerOrder = Order & { shipment: Shipment | null; paymentStatus?: string | null };
 type Report = { status: string; note?: string };
 type Complaints = { items: { id: string; orderId?: string | null; status: "open" | "resolved" | "rejected"; resolutionNote?: string | null }[] };
 
@@ -32,73 +34,6 @@ const REPORT_STATUS: Record<string, { label: string; variant: "warning" | "succe
   resolved: { label: "Resolved", variant: "success" },
   rejected: { label: "Rejected", variant: "neutral" },
 };
-
-function ReviewForm({ orderId }: { orderId: string }) {
-  const [rating, setRating] = React.useState(5);
-  const [comment, setComment] = React.useState("");
-  const [submitted, setSubmitted] = React.useState(false);
-  const [submitting, setSubmitting] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-
-  if (submitted) {
-    return <p className="text-caption text-success-foreground">Thanks for your review!</p>;
-  }
-
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-1">
-        {[1, 2, 3, 4, 5].map((value) => (
-          <button
-            key={value}
-            type="button"
-            aria-label={`${value} stars`}
-            onClick={() => setRating(value)}
-            className="focus-ring"
-          >
-            <Star
-              className={cn(
-                "size-5",
-                value <= rating ? "fill-warning text-warning" : "text-subdued",
-              )}
-            />
-          </button>
-        ))}
-      </div>
-      <textarea
-        value={comment}
-        onChange={(e) => setComment(e.target.value)}
-        rows={2}
-        placeholder="Your comment (optional)"
-        className="focus-ring w-full rounded-md border border-border bg-surface px-3 py-2 text-body-sm text-foreground placeholder:text-subdued"
-      />
-      <Button
-        size="sm"
-        className="w-fit"
-        disabled={submitting}
-        onClick={async () => {
-          if (submitting) return;
-          setSubmitting(true);
-          try {
-            const failed = await requestError(
-              apiFetch(`/api/orders/${encodeURIComponent(orderId)}/reviews`, {
-                method: "POST",
-                body: JSON.stringify({ rating, comment: comment || undefined }),
-              }),
-              "Couldn't send your review. Please try again.",
-            );
-            setError(failed);
-            if (!failed) setSubmitted(true);
-          } finally {
-            setSubmitting(false);
-          }
-        }}
-      >
-        {submitting ? "Submitting…" : "Submit review"}
-      </Button>
-      {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
-    </div>
-  );
-}
 
 function ComplaintForm({ orderId, onSubmitted }: { orderId: string; onSubmitted: () => void }) {
   const [reason, setReason] = React.useState("");
@@ -161,7 +96,7 @@ function ComplaintForm({ orderId, onSubmitted }: { orderId: string; onSubmitted:
   );
 }
 
-function OrderRow({ order, report, onReported }: { order: BuyerOrder; report?: Report; onReported: () => void }) {
+function OrderRow({ order, report, onReported, onChanged }: { order: BuyerOrder; report?: Report; onReported: () => void; onChanged: () => void }) {
   const { data: artwork } = useApiResource<Artwork>(`/api/artworks/${encodeURIComponent(order.artworkId)}`);
   const [resuming, setResuming] = React.useState(false);
   const [actionError, setActionError] = React.useState<string | null>(null);
@@ -178,7 +113,18 @@ function OrderRow({ order, report, onReported }: { order: BuyerOrder; report?: R
     }
   }
 
-  const actions = buyerOrderActions(order.status, report?.status === "open");
+  const actions = buyerOrderActions(order, report?.status === "open");
+  // Continue checkout and Report a problem go in the same row as the order's own buttons.
+  const otherActions = (
+    <>
+      {actions.continueCheckout ? (
+        <Button size="sm" disabled={resuming} onClick={continueCheckout}>
+          {resuming ? "Opening checkout…" : "Continue checkout"}
+        </Button>
+      ) : null}
+      {actions.report ? <ComplaintForm orderId={order.id} onSubmitted={onReported} /> : null}
+    </>
+  );
 
   return (
     <div className="rounded-lg border border-border bg-surface p-5">
@@ -193,19 +139,13 @@ function OrderRow({ order, report, onReported }: { order: BuyerOrder; report?: R
             {new Date(order.createdAt).toLocaleDateString("en-US")}
           </p>
         </div>
-        <Badge variant={BUYER_STATUS[order.status].variant} className="shrink-0">{BUYER_STATUS[order.status].label}</Badge>
+        <Badge variant={buyerStatusOf(order).variant} className="shrink-0">{buyerStatusOf(order).label}</Badge>
       </div>
 
       <ShipmentLine status={order.status} shipment={order.shipment} />
-
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        {actions.continueCheckout ? (
-          <Button size="sm" disabled={resuming} onClick={continueCheckout}>
-            {resuming ? "Opening checkout…" : "Continue checkout"}
-          </Button>
-        ) : null}
-        {actions.report ? <ComplaintForm orderId={order.id} onSubmitted={onReported} /> : null}
-      </div>
+      {actions.review ? <OrderCompletionLines order={order} /> : (
+        <OrderCompletion order={order} reportOpen={report?.status === "open"} onChanged={onChanged}>{otherActions}</OrderCompletion>
+      )}
       {report ? (
         <p className="mt-3 text-body-sm text-muted-foreground">
           Report: <Badge variant={REPORT_STATUS[report.status]?.variant ?? "neutral"}>{REPORT_STATUS[report.status]?.label ?? report.status}</Badge>
@@ -215,8 +155,12 @@ function OrderRow({ order, report, onReported }: { order: BuyerOrder; report?: R
       {actionError ? <p role="alert" className="mt-2 text-caption text-destructive">{actionError}</p> : null}
 
       {actions.review ? (
-        <div className="mt-4 border-t border-border pt-4">
-          <ReviewForm orderId={order.id} />
+        <div className="mt-6 border-t border-border pt-5">
+          <p className="mb-3 text-body-sm font-medium text-foreground">How was your order?</p>
+          <ReviewForm
+            orderId={order.id}
+            actions={<OrderCompletionActions order={order} reportOpen={report?.status === "open"} onChanged={onChanged}>{otherActions}</OrderCompletionActions>}
+          />
         </div>
       ) : null}
     </div>
@@ -294,7 +238,7 @@ function OrdersView() {
           ) : (
             <div className="flex flex-col gap-4">
               {pageOrders.map((order) => (
-                <OrderRow key={order.id} order={order} report={reports.get(order.id)} onReported={refreshComplaints} />
+                <OrderRow key={order.id} order={order} report={reports.get(order.id)} onReported={refreshComplaints} onChanged={() => { refresh(); refreshComplaints(); }} />
               ))}
               <div className="mt-2">
                 <p className="mb-3 text-center text-caption text-muted-foreground">

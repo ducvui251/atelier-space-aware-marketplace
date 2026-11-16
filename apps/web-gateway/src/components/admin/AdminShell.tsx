@@ -11,9 +11,12 @@ import { useAuth, useApiResource } from "@/lib/client/hooks";
 import { AdminNotificationsMenu } from "@/components/layout/AdminNotificationsMenu";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { WorkSurface } from "@/components/artist/WorkSurface";
+import { ThemeSwitch, useWorkTheme } from "@/components/artist/WorkTheme";
+import type { AdminTheme } from "@/lib/admin-theme";
 import { ADMIN_NAV_GROUPS, activeNavHref } from "./admin-nav";
+import { AdminTitleSlot } from "./AdminPageTitle";
 
-function SidebarBody({ stats, onNavigate }: { stats: AdminStats | null; onNavigate?: () => void }) {
+function SidebarBody({ stats, theme, onToggleTheme, onNavigate }: { stats: AdminStats | null; theme: AdminTheme; onToggleTheme: () => void; onNavigate?: () => void }) {
   const pathname = usePathname();
   const { currentUser, logout } = useAuth();
   const role = useSearchParams().get("role");
@@ -50,11 +53,15 @@ function SidebarBody({ stats, onNavigate }: { stats: AdminStats | null; onNaviga
 
   return (
     <div className="flex h-full flex-col">
-      <div className="px-5 pb-4 pt-6">
-        <Link href="/admin" onClick={onNavigate} className="focus-ring block w-fit rounded-sm">
-          <span className="font-serif-display text-2xl text-foreground">{WORDMARK}</span>
-        </Link>
-        <p className="mt-1 text-caption text-muted-foreground">Admin</p>
+      {/* Same height as the page header beside it (h-16), so the two bottom borders run level. */}
+      <div className="mb-4 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border px-5">
+        <div>
+          <Link href="/admin" onClick={onNavigate} className="focus-ring block w-fit rounded-sm">
+            <span className="font-serif-display text-2xl leading-none text-foreground">{WORDMARK}</span>
+          </Link>
+          <p className="mt-1 text-caption leading-none text-muted-foreground">Admin</p>
+        </div>
+        <ThemeSwitch theme={theme} onToggle={onToggleTheme} />
       </div>
 
       <nav ref={navRef} aria-label="Admin" className="relative flex-1 overflow-y-auto px-3 pb-4">
@@ -173,8 +180,9 @@ function SidebarBody({ stats, onNavigate }: { stats: AdminStats | null; onNaviga
   );
 }
 
-export function AdminShell({ children }: { children: React.ReactNode }) {
+export function AdminShell({ children, initialTheme = "dark" }: { children: React.ReactNode; initialTheme?: AdminTheme }) {
   const { currentUser, ready } = useAuth();
+  const [theme, toggleTheme] = useWorkTheme(initialTheme);
   const isAdmin = currentUser?.role === "admin";
   const { data: stats, refresh } = useApiResource<AdminStats>(isAdmin ? "/api/admin/stats" : null);
   const pathname = usePathname();
@@ -189,11 +197,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
   const [open, setOpen] = React.useState(false);
+  const [titleSlot, setTitleSlot] = React.useState<HTMLElement | null>(null);
 
   // Hold the sidebar's footprint while the session resolves so the page doesn't jump.
   if (!ready) {
     return (
-      <WorkSurface>
+      <WorkSurface theme={theme}>
         <div className="min-h-screen lg:grid lg:grid-cols-[256px_minmax(0,1fr)]">
           <aside className="hidden border-r border-border bg-surface-strong lg:block" />
         </div>
@@ -204,7 +213,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   // Signed out or not an admin: no sidebar, the page's own role gate explains why.
   if (!isAdmin) {
     return (
-      <WorkSurface>
+      <WorkSurface theme={theme}>
         <div className="container-page flex h-16 items-center">
           <Link href="/" className="focus-ring rounded-sm font-serif-display text-2xl text-foreground">{WORDMARK}</Link>
         </div>
@@ -214,23 +223,23 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <WorkSurface>
+    <WorkSurface theme={theme}>
     <div className="min-h-screen lg:grid lg:grid-cols-[256px_minmax(0,1fr)]">
       <aside className="sticky top-0 hidden h-dvh border-r border-border bg-surface-strong lg:block">
         <React.Suspense fallback={null}>
-          <SidebarBody stats={stats} />
+          <SidebarBody stats={stats} theme={theme} onToggleTheme={toggleTheme} />
         </React.Suspense>
       </aside>
 
       <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-background px-4 lg:justify-end lg:px-8">
-          <div className="flex items-center gap-2 lg:hidden">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border bg-background px-4 lg:px-8">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <Sheet open={open} onOpenChange={setOpen}>
               <SheetTrigger asChild>
                 <button
                   type="button"
                   aria-label="Open admin menu"
-                  className="focus-ring flex size-11 items-center justify-center rounded-md text-foreground transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-muted active:scale-[0.97]"
+                  className="focus-ring flex size-11 shrink-0 items-center justify-center rounded-md text-foreground lg:hidden transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-muted active:scale-[0.97]"
                 >
                   <Menu className="size-5" />
                 </button>
@@ -238,15 +247,15 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <SheetContent side="left" className="w-[280px] bg-surface-strong p-0">
                 <SheetTitle className="sr-only">Admin menu</SheetTitle>
                 <React.Suspense fallback={null}>
-                  <SidebarBody stats={stats} onNavigate={() => setOpen(false)} />
+                  <SidebarBody stats={stats} theme={theme} onToggleTheme={toggleTheme} onNavigate={() => setOpen(false)} />
                 </React.Suspense>
               </SheetContent>
             </Sheet>
-            <span className="font-serif-display text-xl text-foreground">{WORDMARK}</span>
+            <div ref={setTitleSlot} className="min-w-0 flex-1" />
           </div>
           <AdminNotificationsMenu />
         </header>
-        <main className="flex-1">{children}</main>
+        <main className="flex-1"><AdminTitleSlot.Provider value={titleSlot}>{children}</AdminTitleSlot.Provider></main>
       </div>
     </div>
     </WorkSurface>

@@ -58,6 +58,8 @@ import {
   CheckoutConfirmRequestSchema,
   CheckoutRequestSchema,
   ConfirmReceivedRequestSchema,
+  OrderReturnRequestSchema,
+  ReturnDecisionRequestSchema,
   CreateBuyerRoomRequestSchema,
   ComplaintResolvedNotifyRequestSchema,
   ComplaintsByReporterQuerySchema,
@@ -187,6 +189,8 @@ export const ROUTES: RouteDefinition[] = [
   { method: "POST", path: "/v1/commerce/orders/{id}/ship", service: "commerce", summary: "Mark an order shipped (artist-owned)", auth: "internal", requestSchema: ShipOrderRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401, 403] },
   { method: "GET", path: "/v1/commerce/orders/{id}/tracking", service: "commerce", summary: "Live tracking status from Shippo for a shipped order (buyer- or artist-owned)", auth: "internal", successStatus: 200, errorStatuses: [400, 401, 404] },
   { method: "POST", path: "/v1/commerce/orders/{id}/confirm-received", service: "commerce", summary: "Buyer confirms receipt of a shipped order", auth: "internal", requestSchema: ConfirmReceivedRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401, 409] },
+  { method: "POST", path: "/v1/commerce/orders/{id}/returns", service: "commerce", summary: "Buyer asks to return a shipped or recently completed order", auth: "internal", requestSchema: OrderReturnRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401, 403, 404, 409] },
+  { method: "POST", path: "/v1/commerce/orders/{id}/return-decision", service: "commerce", summary: "Admin approves or rejects a requested return", auth: "internal", requestSchema: ReturnDecisionRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401, 404, 409] },
   { method: "POST", path: "/v1/commerce/orders/{id}/reviews", service: "commerce", summary: "Leave a review on a completed order", auth: "internal", requestSchema: OrderReviewRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401, 409] },
 
   // recommendation

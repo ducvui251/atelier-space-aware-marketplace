@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  autoCompleteAt,
   BUYER_STATUS,
+  buyerOrderActions,
   buyerOrderCounts,
+  buyerStatusOf,
   dedupeBuyerOrders,
   filterBuyerOrders,
   orderFilterOf,
+  RETURN_STATUS_LABEL,
   stageOf,
   treatExpiredAsCancelled,
   UNPAID_ORDER_WINDOW_MINUTES,
@@ -23,7 +27,7 @@ describe("buyer status mapping", () => {
     expect(BUYER_STATUS.pending).toEqual({ label: "Awaiting payment", variant: "warning" });
     expect(BUYER_STATUS.confirmed).toEqual({ label: "Awaiting payment", variant: "warning" });
     expect(BUYER_STATUS.paid).toEqual({ label: "To ship", variant: "warning" });
-    expect(BUYER_STATUS.shipped).toEqual({ label: "Completed", variant: "success" }); // shipping completes an order now; old rows read the same
+    expect(BUYER_STATUS.shipped).toEqual({ label: "Shipped", variant: "accent" }); // waiting for the buyer, or 48 h
     expect(BUYER_STATUS.completed).toEqual({ label: "Completed", variant: "success" });
     expect(BUYER_STATUS.cancelled).toEqual({ label: "Cancelled", variant: "neutral" });
   });
@@ -31,7 +35,7 @@ describe("buyer status mapping", () => {
     expect(orderFilterOf("pending")).toBe("awaiting");
     expect(orderFilterOf("confirmed")).toBe("awaiting");
     expect(orderFilterOf("paid")).toBe("toShip");
-    expect(orderFilterOf("shipped")).toBe("completed");
+    expect(orderFilterOf("shipped")).toBe("shipped");
     expect(orderFilterOf("completed")).toBe("completed");
     expect(orderFilterOf("cancelled")).toBe("cancelled");
   });
@@ -44,7 +48,8 @@ describe("filterBuyerOrders / buyerOrderCounts", () => {
     ["all", ["p", "c", "pd", "s", "d", "x"]],
     ["awaiting", ["p", "c"]],
     ["toShip", ["pd"]],
-    ["completed", ["s", "d"]],
+    ["shipped", ["s"]],
+    ["completed", ["d"]],
     ["cancelled", ["x"]],
     ["reported", ["s", "d"]],
   ];
@@ -52,7 +57,7 @@ describe("filterBuyerOrders / buyerOrderCounts", () => {
     expect(ids(filterBuyerOrders(list, f, reported))).toEqual(expected);
   });
   it("counts each filter", () => {
-    expect(buyerOrderCounts(list, reported)).toEqual({ all: 6, awaiting: 2, toShip: 1, completed: 2, cancelled: 1, reported: 2 });
+    expect(buyerOrderCounts(list, reported)).toEqual({ all: 6, awaiting: 2, toShip: 1, shipped: 1, completed: 1, cancelled: 1, reported: 2 });
   });
 });
 
@@ -139,5 +144,85 @@ describe("normalizeBuyerOrders", () => {
   it("returns the orders unchanged otherwise (no helper field added)", () => {
     const [first] = normalizeBuyerOrders([order("a", "pending", ago(1))]);
     expect(Object.keys(first).sort()).toEqual(["artworkId", "buyerId", "createdAt", "id", "status"]);
+  });
+});
+
+describe("stages", () => {
+  it("a shipped order is Shipped, not Completed; a completed one is Completed", () => {
+    expect(stageOf({ status: "shipped", paymentStatus: "success" })).toBe("shipped");
+    expect(stageOf({ status: "completed", paymentStatus: "success" })).toBe("completed");
+    expect(stageOf({ status: "paid", paymentStatus: "success" })).toBe("toShip");
+    expect(stageOf({ status: "shipped", paymentStatus: "refunded" })).toBe("refunded");
+  });
+});
+
+describe("buyerOrderActions", () => {
+  const NOW = Date.parse("2026-11-15T12:00:00Z");
+  const daysAgo = (d: number) => new Date(NOW - d * 86_400_000).toISOString();
+  const none = { continueCheckout: false, markReceived: false, review: false, report: false, requestReturn: false };
+
+  it("an unpaid order can only continue checkout", () => {
+    expect(buyerOrderActions({ status: "pending" }, false, NOW)).toEqual({ ...none, continueCheckout: true });
+    expect(buyerOrderActions({ status: "confirmed" }, false, NOW)).toEqual(none);
+  });
+  it("a paid order that has not shipped offers nothing", () => {
+    expect(buyerOrderActions({ status: "paid" }, false, NOW)).toEqual(none);
+  });
+  it("a shipped order can be marked received, reported or returned, but not reviewed yet", () => {
+    expect(buyerOrderActions({ status: "shipped" }, false, NOW)).toEqual({ ...none, markReceived: true, report: true, requestReturn: true });
+  });
+  it("a completed order can be reviewed and reported, and returned for 7 days", () => {
+    expect(buyerOrderActions({ status: "completed", completedAt: daysAgo(3) }, false, NOW)).toEqual({ ...none, review: true, report: true, requestReturn: true });
+    expect(buyerOrderActions({ status: "completed", completedAt: daysAgo(8) }, false, NOW).requestReturn).toBe(false);
+    expect(buyerOrderActions({ status: "completed" }, false, NOW).requestReturn).toBe(false);
+  });
+  it("an order in a return (waiting or approved) cannot also be marked received; a declined one can", () => {
+    for (const returnStatus of ["requested", "approved"] as const) expect(buyerOrderActions({ status: "shipped", returnStatus }, false, NOW).markReceived).toBe(false);
+    expect(buyerOrderActions({ status: "shipped", returnStatus: "rejected" }, false, NOW).markReceived).toBe(true);
+  });
+  it("an open report hides Report; any return request hides Request return", () => {
+    expect(buyerOrderActions({ status: "shipped" }, true, NOW).report).toBe(false);
+    for (const returnStatus of ["requested", "approved", "rejected"] as const) {
+      expect(buyerOrderActions({ status: "shipped", returnStatus }, false, NOW).requestReturn).toBe(false);
+    }
+  });
+});
+
+describe("autoCompleteAt", () => {
+  it("is the time the server says the order completes by itself, and unknown without one", () => {
+    expect(autoCompleteAt({ autoCompletesAt: "2026-11-12T00:00:00.000Z" })?.toISOString()).toBe("2026-11-12T00:00:00.000Z");
+    expect(autoCompleteAt({})).toBeNull();
+    expect(autoCompleteAt({ autoCompletesAt: "not a date" })).toBeNull();
+  });
+  it("is not shown while a return is waiting or approved, nor for a refunded order, even if a stale value arrives", () => {
+    const autoCompletesAt = "2026-11-12T00:00:00.000Z";
+    expect(autoCompleteAt({ autoCompletesAt, returnStatus: "requested" })).toBeNull();
+    expect(autoCompleteAt({ autoCompletesAt, returnStatus: "approved" })).toBeNull();
+    expect(autoCompleteAt({ autoCompletesAt, paymentStatus: "refunded" })).toBeNull();
+    expect(autoCompleteAt({ autoCompletesAt, returnStatus: "rejected" })?.toISOString()).toBe(autoCompletesAt);
+  });
+});
+
+describe("a refunded order", () => {
+  it("reads Refunded to the buyer whatever its status, and every other order reads as before", () => {
+    expect(buyerStatusOf({ status: "shipped", paymentStatus: "refunded" })).toEqual({ label: "Refunded", variant: "destructive" });
+    expect(buyerStatusOf({ status: "completed", paymentStatus: "refunded" })).toEqual({ label: "Refunded", variant: "destructive" });
+    expect(buyerStatusOf({ status: "shipped", paymentStatus: "success" })).toEqual(BUYER_STATUS.shipped);
+    expect(buyerStatusOf({ status: "paid" })).toEqual(BUYER_STATUS.paid);
+  });
+  it("offers no Mark as received, return or review, but can still be reported", () => {
+    const a = buyerOrderActions({ status: "shipped", paymentStatus: "refunded" }, false, Date.parse("2026-11-15T12:00:00Z"));
+    expect(a).toMatchObject({ markReceived: false, requestReturn: false, review: false, report: true });
+    expect(buyerOrderActions({ status: "completed", completedAt: "2026-11-14T00:00:00Z", paymentStatus: "refunded" }, false, Date.parse("2026-11-15T12:00:00Z"))).toMatchObject({ review: false, requestReturn: false });
+  });
+});
+
+describe("return status wording", () => {
+  it("says where a return request stands in plain words", () => {
+    expect(RETURN_STATUS_LABEL).toEqual({
+      requested: "Return requested",
+      approved: "Return approved. The refund is on its way.",
+      rejected: "Return declined",
+    });
   });
 });

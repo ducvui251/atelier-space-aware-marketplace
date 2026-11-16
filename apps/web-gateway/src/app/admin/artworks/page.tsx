@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import * as React from "react";
 import { Suspense } from "react";
 import Link from "next/link";
@@ -93,8 +94,8 @@ function AdminArtworksView() {
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-h2 text-foreground">Artworks</h1>
-          <p className="mt-1 text-body-sm text-muted-foreground">{total} artwork{total === 1 ? "" : "s"}{status !== "all" ? ` · ${status}` : ""} · select one for details</p>
+          <AdminPageTitle>Artworks</AdminPageTitle>
+          <p className="text-body-sm text-muted-foreground">{total} artwork{total === 1 ? "" : "s"}{status !== "all" ? ` · ${status}` : ""} · select one for details</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Input

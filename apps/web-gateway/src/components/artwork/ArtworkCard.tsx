@@ -17,10 +17,12 @@ interface ArtworkCardProps {
   artwork: Artwork;
   priority?: boolean;
   className?: string;
+  /** Same picture frame whatever the work's orientation. */
+  uniform?: boolean;
   explore?: { slug: string; exhibitions?: { slug: string; title: string; thumbnailUrl?: string }[] };
 }
 
-export function ArtworkCard({ artwork, priority, className, explore }: ArtworkCardProps) {
+export function ArtworkCard({ artwork, priority, className, uniform, explore }: ArtworkCardProps) {
   const { isSaved, toggleSaved } = useSaved();
   const live = artwork;
   const verified = live.verificationStatus === "verified";
@@ -35,7 +37,8 @@ export function ArtworkCard({ artwork, priority, className, explore }: ArtworkCa
       <div
         className={cn(
           "relative w-full overflow-hidden rounded-lg bg-muted",
-          artworkAspect(live.orientation),
+          // `uniform` (the home's featured row) frames every work the same, cropping to fit, so a row never has one taller card
+          uniform ? artworkAspect("portrait") : artworkAspect(live.orientation),
         )}
       >
         <ArtworkImage
@@ -58,8 +61,9 @@ export function ArtworkCard({ artwork, priority, className, explore }: ArtworkCa
       </div>
 
       <div className="mt-4 flex flex-col gap-0.5">
-        <h3 className="font-display text-h3 text-foreground">{live.title}</h3>
-        <p className="text-body-sm text-muted-foreground">{live.artist}</p>
+        {/* uniform: the title always takes two lines of room (and no more), so a long title never makes its card taller */}
+        <h3 className={cn("font-display text-h3 text-foreground", uniform && "line-clamp-2 min-h-[2lh]")}>{live.title}</h3>
+        <p className={cn("text-body-sm text-muted-foreground", uniform && "truncate")}>{live.artist}</p>
         <div className="mt-1.5">
           <PriceDisplay price={live.price} currency={live.currency} originalPrice={live.originalPrice} discountPercent={live.discountPercent} />
         </div>

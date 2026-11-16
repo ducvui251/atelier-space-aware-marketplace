@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import * as React from "react";
 import Link from "next/link";
 import { ImageOff, Lock } from "lucide-react";
@@ -85,8 +86,8 @@ function ArtistDashboard() {
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="font-display text-h2 text-foreground">Your listings</h1>
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-muted-foreground">
+          <AdminPageTitle>Your listings</AdminPageTitle>
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-muted-foreground">
             <span className="truncate">{currentArtist.displayName}</span>
             <Badge variant={verificationVariant(currentArtist.verificationStatus)}>{verificationLabel(currentArtist.verificationStatus)}</Badge>
             {isVerified && !loading && !error ? <span>{total} work{total === 1 ? "" : "s"}</span> : null}

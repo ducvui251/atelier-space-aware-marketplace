@@ -64,6 +64,23 @@ it("pins a compact primary Explore link on the meta row, without the old row spa
   for (const c of ["bottom-0", "mt-3", "h-9", "px-4"]) expect(cls).not.toContain(c);
 });
 
+const frame = (art: Partial<Artwork>, uniform?: boolean) =>
+  renderToStaticMarkup(<ArtworkCard artwork={{ ...artwork, ...art } as Artwork} uniform={uniform} />).match(/class="relative w-full overflow-hidden rounded-lg bg-muted ([^"]*)"/)?.[1];
+
+it("uniform frames every work alike, whatever its orientation; without it the frame follows the orientation", () => {
+  const frames = (["portrait", "landscape", "square"] as const).map((orientation) => frame({ orientation }, true));
+  expect(new Set(frames).size).toBe(1);
+  expect(frames[0]).toBe("aspect-[9/11]");
+  expect(new Set((["portrait", "landscape", "square"] as const).map((orientation) => frame({ orientation }))).size).toBe(3);
+});
+
+it("uniform reserves two title lines and clips a longer title and artist, so card heights match", () => {
+  const out = renderToStaticMarkup(<ArtworkCard artwork={{ ...artwork, title: "A very long title ".repeat(8) } as Artwork} uniform />);
+  expect(out).toMatch(/<h3 class="[^"]*line-clamp-2 min-h-\[2lh\]/);
+  expect(out).toMatch(/<p class="[^"]*truncate[^"]*">Ada/);
+  expect(html()).not.toContain("line-clamp-2");
+});
+
 it("the wrapper hugs its content (self-start, relative) only when explore is set", () => {
   const wrapper = /^<div class="([^"]*)"/;
   expect(classes(html({ slug: "s" }), wrapper)).toEqual(expect.arrayContaining(["self-start", "relative"]));

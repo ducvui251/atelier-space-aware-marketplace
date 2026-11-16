@@ -1,17 +1,18 @@
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import { AdminNotificationCreateSchema, MusicTrackCreateSchema, OrderAddressUpdateRequestSchema, SiteMusicSchema, SiteBannerUpdateSchema, AdminArtistsQuerySchema, AdminArtworksQuerySchema, AdminOrdersQuerySchema, AdminUserListQuerySchema, ReactivateUserRequestSchema, SuspendUserRequestSchema, CreateComplaintRequestSchema, ComplaintsByReporterQuerySchema, ResolveComplaintRequestSchema, parseBody } from "@atelier/contracts";
-import { ArtworkPublishedPayloadSchema, ArtworkResubmittedPayloadSchema, OrderCreatedPayloadSchema, OrderShippedPayloadSchema, PaymentFailedPayloadSchema, PaymentSucceededPayloadSchema } from "@atelier/contracts/events";
+import { ArtworkPublishedPayloadSchema, ArtworkResubmittedPayloadSchema, OrderCompletedPayloadSchema, OrderCreatedPayloadSchema, OrderShippedPayloadSchema, ReturnRequestedPayloadSchema, PaymentFailedPayloadSchema, PaymentSucceededPayloadSchema } from "@atelier/contracts/events";
 import { consumeEvents, type ConsumedEvent } from "@atelier/events";
 import { ping, type PoolClient } from "@atelier/persistence";
 import { InternalServiceError, requestInternalService } from "@atelier/config/service-client";
 import { health } from "./health.ts";
 import { notifyReporter } from "./infrastructure/complaint-notify.ts";
+import { decideReturn, openReturnComplaint } from "./infrastructure/return-complaints.ts";
 import { removeArtwork } from "./infrastructure/artwork-removal.ts";
 import { buildComplaintDetail } from "./infrastructure/complaint-detail.ts";
 import { buildUserDetail, buildUserList, changeSuspension } from "./infrastructure/user-directory.ts";
 import { getSiteBanner, saveSiteBanner } from "./infrastructure/site-settings.ts";
 import { createTrack, deleteTrack, getHomeMusic, listTracks, setHomeMusic } from "./infrastructure/music-library.ts";
-import { createComplaint, dropOrderFeedRow, findComplaint, getAdminArtists, getAdminArtwork, getAdminArtworks, getAdminOrders, getStats, insertNotification, listComplaints, listComplaintsByReporter, listNotifications, markAllNotificationsRead, markNotificationRead, markOrderFeedFailed, markOrderFeedPaid, markOrderFeedShipped, resolveComplaint, upsertOrderFeedCreated } from "./infrastructure/admin-repository.ts";
+import { createComplaint, dropOrderFeedRow, findComplaint, getAdminArtists, getAdminArtwork, getAdminArtworks, getAdminOrders, getStats, insertNotification, listComplaints, listComplaintsByReporter, listNotifications, markAllNotificationsRead, markNotificationRead, markOrderFeedFailed, markOrderFeedPaid, markOrderFeedShipped, markOrderFeedCompleted, resolveComplaint, upsertOrderFeedCreated } from "./infrastructure/admin-repository.ts";
 
 async function source<T>(path: string): Promise<T> {
   const baseUrl = process.env.ARTIST_ARTWORK_SERVICE_URL ?? "http://localhost:4103";
@@ -95,6 +96,12 @@ const routes: Record<string, ServiceRouteHandler> = {
           return writeServiceError(response, 502, { code: "DEPENDENCY_UNAVAILABLE", message: "The artwork's AI label could not be updated, so the dispute is still open", correlationId, retryable: true });
         }
       }
+    }
+    // A buyer's return request is settled with Commerce first (approved or not); if Commerce cannot be told, the complaint stays open.
+    const decision = await decideReturn(existing, parsed.data.status, correlationId);
+    if (decision === "decided") return writeServiceError(response, 409, { code: "CONFLICT", message: "This return has already been decided", correlationId, retryable: false });
+    if (decision === "unavailable") {
+      return writeServiceError(response, 502, { code: "DEPENDENCY_UNAVAILABLE", message: "The order could not be told about the decision, so the return request is still open", correlationId, retryable: true });
     }
     const complaint = await resolveComplaint(complaintId, parsed.data.status, parsed.data.note);
     if (complaint) await notifyReporter(complaint);
@@ -263,6 +270,16 @@ async function handleAdminEvent(event: ConsumedEvent, client: PoolClient): Promi
     if (shipped.success) await markOrderFeedShipped(shipped.data, client);
     return;
   }
+  if (event.type === "OrderCompleted") {
+    const completed = OrderCompletedPayloadSchema.safeParse(event.payload);
+    if (completed.success) await markOrderFeedCompleted(completed.data, client);
+    return;
+  }
+  if (event.type === "ReturnRequested") {
+    const requested = ReturnRequestedPayloadSchema.safeParse(event.payload);
+    if (requested.success) await openReturnComplaint(requested.data, client);
+    return;
+  }
   if (event.type === "PaymentFailed") {
     const failed = PaymentFailedPayloadSchema.safeParse(event.payload);
     if (failed.success) await markOrderFeedFailed(failed.data, client);
@@ -304,7 +321,7 @@ if (process.env.EVENT_BROKER_URL) {
     brokerUrl: process.env.EVENT_BROKER_URL,
     exchange: process.env.EVENT_EXCHANGE ?? "atelier.events.v1",
     queue: "atelier.admin.v1",
-    routingKeys: ["order.created", "payment.succeeded", "payment.failed", "order.shipped", "artwork.published", "artwork.resubmitted", "exhibition.filled"],
+    routingKeys: ["order.created", "payment.succeeded", "payment.failed", "order.shipped", "order.completed", "return.requested", "artwork.published", "artwork.resubmitted", "exhibition.filled"],
     dedupSchema: "admin",
     handler: handleAdminEvent,
   }).catch(() => undefined);

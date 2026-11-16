@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import * as React from "react";
 import { Suspense } from "react";
 import Link from "next/link";
@@ -99,9 +100,7 @@ function PendingArtworksQueue() {
         Back to admin overview
       </Link>
 
-      <h1 className="mt-6 font-display text-h2 text-foreground">
-        Artworks pending review {loading ? "" : `(${pendingArtworks.length})`}
-      </h1>
+      <AdminPageTitle>Artworks pending review {loading ? "" : `(${pendingArtworks.length})`}</AdminPageTitle>
 
       {error ? (
         <div className="mt-6 flex items-center justify-between gap-3 rounded-md border border-destructive bg-destructive-soft px-4 py-3 text-body-sm text-destructive-foreground">

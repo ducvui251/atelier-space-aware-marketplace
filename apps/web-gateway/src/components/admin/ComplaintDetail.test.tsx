@@ -18,6 +18,11 @@ const detail: ComplaintDetailData = {
 const html = (d: ComplaintDetailData) => renderToStaticMarkup(<ComplaintDetailBody detail={d} />);
 
 describe("ComplaintDetailBody", () => {
+  it("a return request is headed Return requested; an ordinary report is not", () => {
+    expect(html({ ...detail, complaint: { ...detail.complaint, kind: "return" } })).toContain("Return requested");
+    expect(html(detail)).not.toContain("Return requested");
+  });
+
   it("names the reporter, the buyer and the seller artist with email and a link to their profile", () => {
     const out = html(detail);
     for (const text of ["Reporter One", "reporter.one@example.org", "Buyer Name", "Maria Wood", "maria.wood@example.org"]) expect(out).toContain(text);

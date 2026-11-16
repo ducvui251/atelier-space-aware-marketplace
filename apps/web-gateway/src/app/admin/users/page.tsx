@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import * as React from "react";
 import { Suspense } from "react";
 import Link from "next/link";
@@ -151,14 +152,14 @@ function AdminUsersView() {
         Back to admin overview
       </Link>
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
-        <h1 className="font-display text-h2 text-foreground">{tab === "artist" ? "Artists" : "Customers"}</h1>
-        {tab === "artist" ? (
+      <AdminPageTitle>{tab === "artist" ? "Artists" : "Customers"}</AdminPageTitle>
+      {tab === "artist" ? (
+        <div className="mt-6 flex justify-end">
           <Link href="/admin/artists/pending" className="focus-ring rounded-full border border-border bg-surface px-4 py-2 text-body-sm text-foreground transition-colors hover:bg-muted">
             Pending approval
           </Link>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       <UsersView key={tab} tab={tab} initialStatus={searchParams.get("status") ?? "all"} />
     </>
