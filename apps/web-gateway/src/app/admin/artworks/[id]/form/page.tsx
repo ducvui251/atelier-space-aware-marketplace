@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, PackageSearch } from "lucide-react";
@@ -34,8 +35,8 @@ function ArtworkFormView() {
         Back to review popup
       </Link>
 
-      <h1 className="mt-6 font-display text-h2 text-foreground">{loading ? "Artwork form" : artwork?.title ?? "Artwork form"}</h1>
-      <p className="mt-1 text-body-sm text-muted-foreground">Exactly as the artist submitted it — read-only.</p>
+      <AdminPageTitle>{loading ? "Artwork form" : artwork?.title ?? "Artwork form"}</AdminPageTitle>
+      <p className="mt-6 text-body-sm text-muted-foreground">Exactly as the artist submitted it — read-only.</p>
 
       {loading ? (
         <div className="mt-8 flex flex-col gap-3">

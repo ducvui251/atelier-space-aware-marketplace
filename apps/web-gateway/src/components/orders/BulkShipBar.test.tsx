@@ -35,7 +35,8 @@ describe("BulkShipBarView", () => {
   it("asks before shipping, naming how many orders and what happens to them", () => {
     const html = view({ selected: 2, total: 8, state: { confirming: "selected" } });
     expect(html).toContain("Mark 2 orders as shipped?");
-    expect(html).toContain("completed");
+    expect(html).toContain("Each order gets a tracking id and moves to Shipped.");
+    expect(html).not.toContain("completed");
     expect(html).toContain(">Yes, mark as shipped<");
     expect(view({ selected: 2, total: 8, state: { confirming: "all" } })).toContain("Mark all 8 orders as shipped?");
     expect(view({ selected: 1, total: 1, state: { confirming: "selected" } })).toContain("Mark 1 order as shipped?");

@@ -96,13 +96,14 @@ export async function listComplaintsByReporter(reporterAuthId: string): Promise<
   return rows.map(mapComplaint);
 }
 
-export async function createComplaint(input: { authUserId: string; orderId?: string; artworkId?: string; reason: string; evidenceUrl?: string; kind?: "report" | "ai_flag_dispute"; aiScore?: number; aiModel?: string }): Promise<Complaint> {
+export async function createComplaint(input: { authUserId: string; orderId?: string; artworkId?: string; reason: string; evidenceUrl?: string; kind?: "report" | "ai_flag_dispute" | "return"; aiScore?: number; aiModel?: string }, client?: PoolClient): Promise<Complaint> {
   const kind = input.kind ?? "report";
   const rows = await query<ComplaintRow>(
     `insert into admin.complaints (order_id, artwork_id, reporter_id, reason, evidence_url, kind, ai_score, ai_model)
      values ($2::uuid, $3::uuid, $1::uuid, $4, $5, $6, $7, $8)
      returning ${COMPLAINT_COLUMNS}`,
     [input.authUserId, input.orderId ?? null, input.artworkId ?? null, input.reason, input.evidenceUrl ?? null, kind, input.aiScore ?? null, input.aiModel ?? null],
+    client,
   );
   // No event round-trip needed here — Admin already owns this row (same
   // request, same schema), unlike ArtworkPublished/ArtworkResubmitted which
@@ -110,10 +111,10 @@ export async function createComplaint(input: { authUserId: string; orderId?: str
   const reasonPreview = input.reason.length > 80 ? `${input.reason.slice(0, 80)}…` : input.reason;
   await insertNotification({
     type: "ComplaintOpened",
-    title: kind === "ai_flag_dispute" ? "AI label disputed" : input.artworkId && !input.orderId ? "Item reported" : "New complaint",
+    title: kind === "ai_flag_dispute" ? "AI label disputed" : kind === "return" ? "Return requested" : input.artworkId && !input.orderId ? "Item reported" : "New complaint",
     body: reasonPreview,
     link: "/admin/complaints",
-  });
+  }, client);
   return mapComplaint(rows[0]);
 }
 
@@ -160,7 +161,12 @@ export async function markOrderFeedPaid(input: { orderId: string; buyerId: strin
  * real out-of-order-delivery case to defend against here.
  */
 export async function markOrderFeedShipped(input: { orderId: string }, client?: PoolClient): Promise<void> {
-  await query(`update admin.order_feed set status = 'shipped', updated_at = now() where order_id = $1::uuid`, [input.orderId], client);
+  await query(`update admin.order_feed set status = 'shipped', updated_at = now() where order_id = $1::uuid and status <> 'completed'`, [input.orderId], client);
+}
+
+/** Driven by Commerce's OrderCompleted (the buyer confirmed, or the 48 h sweep): the feed no longer reads "shipped" for a completed order. */
+export async function markOrderFeedCompleted(input: { orderId: string }, client?: PoolClient): Promise<void> {
+  await query(`update admin.order_feed set status = 'completed', updated_at = now() where order_id = $1::uuid`, [input.orderId], client);
 }
 
 /**

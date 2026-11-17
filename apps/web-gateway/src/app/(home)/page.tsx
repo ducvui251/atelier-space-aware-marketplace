@@ -91,7 +91,7 @@ export default async function HomePage() {
           {featured.length > 0 ? (
             <Grid columns={3} className="mt-10">
               {featured.map((artwork, idx) => (
-                <ArtworkCard key={artwork.id} artwork={artwork} priority={idx < 3} />
+                <ArtworkCard key={artwork.id} artwork={artwork} priority={idx < 3} uniform />
               ))}
             </Grid>
           ) : (

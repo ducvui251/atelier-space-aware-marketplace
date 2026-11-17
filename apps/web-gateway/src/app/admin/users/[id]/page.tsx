@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -268,13 +269,16 @@ function UserDetailView() {
       {back}
       <div className="mt-6 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="font-display text-h2 text-foreground">{user.fullName}</h1>
-            <Badge variant={userStatusVariant(status)} className="capitalize">
-              {status}
-            </Badge>
-          </div>
-          <p className="mt-1 text-body-sm text-muted-foreground">
+          <AdminPageTitle
+            badge={
+              <Badge variant={userStatusVariant(status)} className="capitalize">
+                {status}
+              </Badge>
+            }
+          >
+            {user.fullName}
+          </AdminPageTitle>
+          <p className="text-body-sm text-muted-foreground">
             {user.email} · {user.role === "artist" ? "Artist" : user.role === "admin" ? "Admin" : "Customer"} · Joined {joinedOn(user.createdAt)}
           </p>
         </div>

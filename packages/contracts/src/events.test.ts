@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ArtistVerifiedPayloadSchema, ArtworkVerifiedPayloadSchema, DomainEventTypeSchema, OrderCreatedPayloadSchema, OrderShippedPayloadSchema, PaymentFailedPayloadSchema, PaymentSucceededPayloadSchema } from "./events.ts";
+import { ArtistVerifiedPayloadSchema, ArtworkVerifiedPayloadSchema, DomainEventTypeSchema, OrderCompletedPayloadSchema, OrderCreatedPayloadSchema, ReturnRequestedPayloadSchema, OrderShippedPayloadSchema, PaymentFailedPayloadSchema, PaymentSucceededPayloadSchema } from "./events.ts";
 
 const uuid1 = "00000000-0000-4000-8000-000000000001";
 const uuid2 = "00000000-0000-4000-8000-000000000002";
@@ -77,5 +77,21 @@ describe("OrderShippedPayloadSchema", () => {
 
   it("rejects a missing field", () => {
     expect(OrderShippedPayloadSchema.safeParse({ orderId: uuid1, carrier: "GHN", trackingNumber: "GHN123" }).success).toBe(false);
+  });
+});
+
+describe("OrderCompleted and ReturnRequested", () => {
+  it("are domain event types", () => {
+    expect(DomainEventTypeSchema.safeParse("OrderCompleted").success).toBe(true);
+    expect(DomainEventTypeSchema.safeParse("ReturnRequested").success).toBe(true);
+  });
+  it("OrderCompleted says who completed it: the buyer or the system", () => {
+    expect(OrderCompletedPayloadSchema.safeParse({ orderId: uuid1, completedBy: "system" }).success).toBe(true);
+    expect(OrderCompletedPayloadSchema.safeParse({ orderId: uuid1, completedBy: "buyer" }).success).toBe(true);
+    expect(OrderCompletedPayloadSchema.safeParse({ orderId: uuid1, completedBy: "admin" }).success).toBe(false);
+  });
+  it("ReturnRequested needs the order, the buyer and the reason", () => {
+    expect(ReturnRequestedPayloadSchema.safeParse({ orderId: uuid1, buyerId: uuid2, reason: "cracked" }).success).toBe(true);
+    expect(ReturnRequestedPayloadSchema.safeParse({ orderId: uuid1, buyerId: uuid2 }).success).toBe(false);
   });
 });

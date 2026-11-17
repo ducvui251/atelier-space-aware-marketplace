@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import { usePortalContainer } from "@/components/ui/portal-container";
 import * as React from "react";
 import { Suspense } from "react";
@@ -26,11 +27,12 @@ import { DateRangeFilter, DateRangeNote, dayRangeInstants, useDateRange } from "
 
 type AdminOrder = Order & { shipment: Shipment | null };
 
-const STATUS_OPTIONS = ["all", "pending", "confirmed", "paid", "completed", "cancelled"] as const; // shipping completes an order, so there is no separate shipped list
+const STATUS_OPTIONS = ["all", "pending", "confirmed", "paid", "shipped", "completed", "cancelled"] as const;
 const PAGE_SIZE = 25;
 
-function statusVariant(status: Order["status"]): "outline" | "warning" | "success" | "destructive" {
+function statusVariant(status: Order["status"]): "outline" | "warning" | "success" | "destructive" | "accent" {
   if (status === "cancelled") return "destructive";
+  if (status === "shipped") return "accent";
   if (status === "completed") return "success";
   if (status === "pending" || status === "confirmed") return "warning";
   return "outline";
@@ -257,8 +259,8 @@ function AdminOrdersView() {
 
       <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-h2 text-foreground">Orders</h1>
-          <p className="mt-1 text-body-sm text-muted-foreground">{total} order{total === 1 ? "" : "s"}{status !== "all" ? ` · ${status}` : ""}{search ? ` · matching “${search}”` : ""} · select an order to manage it</p>
+          <AdminPageTitle>Orders</AdminPageTitle>
+          <p className="text-body-sm text-muted-foreground">{total} order{total === 1 ? "" : "s"}{status !== "all" ? ` · ${status}` : ""}{search ? ` · matching “${search}”` : ""} · select an order to manage it</p>
         </div>
         <div className="flex flex-wrap items-end justify-end gap-3">
           <div className="flex w-64 flex-col gap-1.5">

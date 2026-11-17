@@ -1,3 +1,4 @@
+import { RETURN_WINDOW_DAYS, type ReturnStatus } from "@atelier/contracts";
 import type { Order } from "@/types";
 import { latestUnpaidOnly } from "@/lib/utils";
 
@@ -19,7 +20,7 @@ export function stageOf(o: Pick<Order, "status"> & { paymentStatus: string | nul
   if (o.paymentStatus === "refunded") return "refunded";
   if (o.status === "cancelled") return "cancelled";
   if (o.status === "paid") return "toShip";
-  if (o.status === "shipped") return "completed"; // shipping completes an order; rows still in the old status read the same
+  if (o.status === "shipped") return "shipped"; // waiting for the buyer to confirm, or for the 48 h
   if (o.status === "completed") return "completed";
   return o.paymentStatus === "success" ? "pendingPayment" : "unpaid";
 }
@@ -29,17 +30,22 @@ export const BUYER_STATUS: Record<Order["status"], { label: string; variant: "wa
   pending: { label: "Awaiting payment", variant: "warning" },
   confirmed: { label: "Awaiting payment", variant: "warning" },
   paid: { label: "To ship", variant: "warning" },
-  shipped: { label: "Completed", variant: "success" }, // shipping completes an order; rows still in the old status read the same
+  shipped: { label: "Shipped", variant: "accent" }, // waiting for the buyer to confirm, or for the 48 h
   completed: { label: "Completed", variant: "success" },
   cancelled: { label: "Cancelled", variant: "neutral" },
 };
 
-export type OrderFilter = "all" | "awaiting" | "toShip" | "completed" | "cancelled" | "reported";
+/** What the buyer's status badge says: a refunded payment reads Refunded whatever the order's own status. */
+export function buyerStatusOf(order: { status: Order["status"]; paymentStatus?: string | null }): { label: string; variant: "warning" | "accent" | "success" | "neutral" | "destructive" } {
+  return order.paymentStatus === "refunded" ? { label: "Refunded", variant: "destructive" } : BUYER_STATUS[order.status];
+}
+
+export type OrderFilter = "all" | "awaiting" | "toShip" | "shipped" | "completed" | "cancelled" | "reported";
 
 export function orderFilterOf(status: Order["status"]): Exclude<OrderFilter, "all" | "reported"> {
   if (status === "pending" || status === "confirmed") return "awaiting";
   if (status === "paid") return "toShip";
-  return status === "shipped" ? "completed" : status;
+  return status;
 }
 
 export function filterBuyerOrders<T extends { id: string; status: Order["status"] }>(
@@ -56,7 +62,7 @@ export function buyerOrderCounts<T extends { id: string; status: Order["status"]
   orders: T[],
   reportedOrderIds: ReadonlySet<string>,
 ): Record<OrderFilter, number> {
-  const counts: Record<OrderFilter, number> = { all: 0, awaiting: 0, toShip: 0, completed: 0, cancelled: 0, reported: 0 };
+  const counts: Record<OrderFilter, number> = { all: 0, awaiting: 0, toShip: 0, shipped: 0, completed: 0, cancelled: 0, reported: 0 };
   for (const f of Object.keys(counts) as OrderFilter[]) counts[f] = filterBuyerOrders(orders, f, reportedOrderIds).length;
   return counts;
 }
@@ -87,11 +93,44 @@ export function treatExpiredAsCancelled<T extends { status: string; createdAt: s
   });
 }
 
-/** What the buyer can still do with an order, by status. Shipping completes an order, so review and report open at once. */
-export function buyerOrderActions(status: Order["status"], reportOpen: boolean): { continueCheckout: boolean; review: boolean; report: boolean } {
-  const done = status === "completed" || status === "shipped";
-  return { continueCheckout: status === "pending", review: done, report: done && !reportOpen };
+/**
+ * What the buyer can still do with an order. A shipped order waits for "Mark as received" (or 48 hours); review opens once it
+ * has completed; a return may be asked for while it is shipped and for the return window after it completed, once.
+ */
+export function buyerOrderActions(
+  order: { status: Order["status"]; completedAt?: string; returnStatus?: ReturnStatus; paymentStatus?: string | null },
+  reportOpen: boolean,
+  now: number = Date.now(),
+): { continueCheckout: boolean; markReceived: boolean; review: boolean; report: boolean; requestReturn: boolean } {
+  const refunded = order.paymentStatus === "refunded"; // the money went back: nothing left to confirm, review or return
+  const shipped = order.status === "shipped" && !refunded;
+  const completed = order.status === "completed" && !refunded;
+  const completedAt = order.completedAt ? Date.parse(order.completedAt) : NaN;
+  const insideReturnWindow = completed && !Number.isNaN(completedAt) && now - completedAt <= RETURN_WINDOW_DAYS * 86_400_000;
+  return {
+    continueCheckout: order.status === "pending",
+    markReceived: shipped && order.returnStatus !== "requested" && order.returnStatus !== "approved",
+    review: completed,
+    report: (order.status === "shipped" || order.status === "completed") && !reportOpen,
+    requestReturn: order.returnStatus === undefined && (shipped || insideReturnWindow),
+  };
 }
+
+/**
+ * When a shipped order completes by itself, as the server says (its own window): null when it gives none, and never shown while
+ * a return is waiting or approved or the payment was refunded, even if a stale value arrives.
+ */
+export function autoCompleteAt(order: { autoCompletesAt?: string; returnStatus?: ReturnStatus; paymentStatus?: string | null }): Date | null {
+  if (order.returnStatus === "requested" || order.returnStatus === "approved" || order.paymentStatus === "refunded") return null;
+  const at = order.autoCompletesAt ? Date.parse(order.autoCompletesAt) : NaN;
+  return Number.isNaN(at) ? null : new Date(at);
+}
+
+export const RETURN_STATUS_LABEL: Record<ReturnStatus, string> = {
+  requested: "Return requested",
+  approved: "Return approved. The refund is on its way.",
+  rejected: "Return declined",
+};
 
 /**
  * What the buyer's Orders page shows: repeated checkout attempts collapse to the newest one; paid, shipped and completed

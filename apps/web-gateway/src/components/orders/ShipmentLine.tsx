@@ -3,7 +3,7 @@ import type { Order, Shipment } from "@/types";
 
 /**
  * The shipping line of a buyer's order: "Preparing" while the artist has not shipped yet, then the carrier and the
- * tracking id as plain text. There is no tracking panel any more: shipping completes the order.
+ * tracking id as plain text. There is no tracking panel; what the buyer does next (Mark as received, return) is OrderCompletion.
  */
 export function ShipmentLine({ status, shipment }: { status: Order["status"]; shipment: Shipment | null | undefined }) {
   if (shipment?.trackingNumber) {

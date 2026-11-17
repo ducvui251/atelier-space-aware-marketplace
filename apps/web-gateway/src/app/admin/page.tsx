@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import Link from "next/link";
 import { Users } from "lucide-react";
 import type { AdminStats } from "@atelier/contracts";
@@ -80,8 +81,8 @@ function AdminOverview() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-display text-h2 text-foreground">Admin overview</h1>
+      <AdminPageTitle>Admin overview</AdminPageTitle>
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <Link href="/admin/users" className="focus-ring inline-flex items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-body-sm text-foreground transition-colors hover:bg-muted">
           <Users className="size-4" aria-hidden />
           Manage users

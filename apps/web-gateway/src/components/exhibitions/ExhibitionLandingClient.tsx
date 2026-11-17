@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { isGroupExhibition, type Exhibition, type ExhibitionPlacement } from "@atelier/contracts";
@@ -16,6 +16,8 @@ import { displayableImageUrl } from "@/lib/image-hosts";
 import { GlassBackdrop } from "@/components/stage/GlassBackdrop";
 import { PublicContributions } from "./PublicContributions";
 import { useLiveExhibition } from "./use-live-exhibition";
+import { entryActions, entryStore, OPEN_MS } from "@/lib/entry/entry-store";
+import { roomStillUrl } from "@/lib/entry/room-still";
 
 interface ExhibitionLandingClientProps {
   exhibition: Exhibition;
@@ -46,6 +48,19 @@ export function ExhibitionLandingClient({ exhibition: initialExhibition, placeme
   const [entered, setEntered] = useState(shouldAutoEnter(focusSpawn, enter));
   const [mounted, setMounted] = useState(false); // the viewer is portalled to <body>, which the server cannot render
   useEffect(() => setMounted(true), []);
+  // Building the 3D scene blocks the main thread, which stalls the walk-in picture's opening animation for seconds. So during a walk-in
+  // the viewer mounts only once the picture has finished opening; a direct visit (no walk-in) has nothing to wait for.
+  const entry = useSyncExternalStore(entryStore.subscribe, entryStore.getSnapshot, entryStore.getServerSnapshot);
+  const [opened, setOpened] = useState(() => !entryStore.getSnapshot().active);
+  useEffect(() => {
+    const wait = entry.active ? entry.beganAt + (matchMedia("(prefers-reduced-motion: reduce)").matches ? 150 : OPEN_MS + 100) - Date.now() : 0;
+    if (wait <= 0) { setOpened(true); return; }
+    setOpened(false);
+    const timer = window.setTimeout(() => setOpened(true), wait);
+    return () => window.clearTimeout(timer);
+  }, [entry.active, entry.key, entry.beganAt]);
+  // A walk-in that lands on a page with no room to enter (nothing to auto-enter) lets its picture go and shows the page.
+  useEffect(() => { if (!entered || connection === "unavailable") entryActions.end(); }, [entered, connection]);
   const viewerSpawn = focused ? focusSpawn : normalSpawn;
   const activeLevel = findLevel(viewerSpawn?.levelId ?? exhibition.scene?.activeLevelId);
   const sceneWalls = activeLevel
@@ -67,10 +82,25 @@ export function ExhibitionLandingClient({ exhibition: initialExhibition, placeme
 
   if (isGroupExhibition(initialExhibition.type) && connection === "unavailable") return <PageContainer className="py-12"><p role="alert">This exhibition is no longer available to your account. Return to the exhibitions page to explore other galleries.</p></PageContainer>;
 
+  // "Enter Exhibition" here walks in like the cards do (the room's picture grows from this page's picture), instead of the old loading card.
+  const enterRoom = () => {
+    const box = document.querySelector("[data-entry-image]")?.getBoundingClientRect();
+    entryActions.begin({
+      href: `${location.pathname}${location.search}`,
+      title: exhibition.title,
+      imageUrl: roomStillUrl(thumbnail),
+      count: artworkCount,
+      placeholderUrl: document.querySelector("[data-entry-image] img")?.getAttribute("src") || undefined,
+      from: box ? { left: box.left, top: box.top, width: box.width, height: box.height } : null,
+      escape: () => setEntered(false),
+    });
+    setEntered(true); // the viewer itself waits for the picture to finish opening (see `opened` above)
+  };
+
   if (entered) {
     // Portalled out of the page: inside the glass sheet (its own stacking context) the footer would paint over the viewer.
     // z-45: over the sticky header (40), under dialogs (50) and the door's white-out (70).
-    if (!mounted) return null;
+    if (!mounted || !opened) return null;
     return createPortal(
       <div className="fixed inset-0 z-[45]">
         {isGroupExhibition(exhibition.type) && <p role="status" className="pointer-events-none absolute bottom-4 left-1/2 z-10 -translate-x-1/2 rounded-full bg-black/65 px-3 py-1 text-xs text-white">{connection === "reconnecting" ? "Reconnecting — gallery updates paused" : "Live gallery · updates automatically"}</p>}
@@ -119,7 +149,7 @@ export function ExhibitionLandingClient({ exhibition: initialExhibition, placeme
           <p className="mt-4 text-body-sm text-muted-foreground">
             {artworkCount} {artworkCount === 1 ? "artwork" : "artworks"}
           </p>
-          <Button size="lg" className="mt-6" onClick={() => setEntered(true)}>
+          <Button size="lg" className="mt-6" onClick={enterRoom}>
             Enter Exhibition
           </Button>
           {isGroupExhibition(exhibition.type) && <div className="mt-6 border-t border-border pt-5">
@@ -133,7 +163,7 @@ export function ExhibitionLandingClient({ exhibition: initialExhibition, placeme
             </details>}
           </div>}
         </div>
-        <div className="landing-rise landing-wipe relative aspect-[4/3] overflow-hidden rounded-xl border border-border" style={{ "--landing-delay": "300ms" } as React.CSSProperties}>
+        <div data-entry-image className="landing-rise landing-wipe relative aspect-[4/3] overflow-hidden rounded-xl border border-border" style={{ "--landing-delay": "300ms" } as React.CSSProperties}>
           <ArtworkImage src={previewImageUrl} alt={exhibition.title} fill priority sizes="(min-width: 768px) 50vw, 100vw" />
         </div>
       </div>

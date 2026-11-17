@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Lock } from "lucide-react";
@@ -46,8 +47,8 @@ function NewArtworkView() {
   return (
     <>
       <BackToListings />
-      <h1 className="mt-6 font-display text-h2 text-foreground">New listing</h1>
-      <p className="mt-3 max-w-xl text-body text-muted-foreground">
+      <AdminPageTitle>New listing</AdminPageTitle>
+      <p className="mt-6 max-w-xl text-body text-muted-foreground">
         Your artwork will be <strong>pending</strong> until an admin reviews it.
       </p>
 

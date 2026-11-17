@@ -16,6 +16,8 @@ export const DomainEventTypeSchema = z.enum([
   "PaymentSucceeded",
   "PaymentFailed",
   "OrderShipped",
+  "OrderCompleted",
+  "ReturnRequested",
   "ComplaintOpened",
 ]);
 
@@ -143,6 +145,19 @@ export const OrderShippedPayloadSchema = z.object({
   trackingNumber: z.string(),
 });
 
+// Commerce (buyer pressed "Mark as received", or the 48 h sweep) -> Admin (marks admin.order_feed completed).
+export const OrderCompletedPayloadSchema = z.object({
+  orderId: z.string().uuid(),
+  completedBy: z.enum(["buyer", "system"]),
+});
+
+// Commerce (buyer asked to return an order) -> Admin (opens a complaint of kind "return" for an admin to decide).
+export const ReturnRequestedPayloadSchema = z.object({
+  orderId: z.string().uuid(),
+  buyerId: z.string().uuid(),
+  reason: z.string(),
+});
+
 // Phase 6 (G-04) — driven by Stripe's payment_intent.payment_failed webhook,
 // the only genuine trigger for this event (there is no "payment failed"
 // signal in the poll-confirm path, which only distinguishes not-yet-paid
@@ -165,4 +180,6 @@ export type ArtworkReservedPayload = z.infer<typeof ArtworkReservedPayloadSchema
 export type OrderCreatedPayload = z.infer<typeof OrderCreatedPayloadSchema>;
 export type PaymentSucceededPayload = z.infer<typeof PaymentSucceededPayloadSchema>;
 export type OrderShippedPayload = z.infer<typeof OrderShippedPayloadSchema>;
+export type OrderCompletedPayload = z.infer<typeof OrderCompletedPayloadSchema>;
+export type ReturnRequestedPayload = z.infer<typeof ReturnRequestedPayloadSchema>;
 export type PaymentFailedPayload = z.infer<typeof PaymentFailedPayloadSchema>;

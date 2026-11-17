@@ -4,7 +4,8 @@ import * as React from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Info } from "lucide-react";
+import { ChevronDown, Info } from "lucide-react";
+import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import { ArtistAvatarUpload } from "./ArtistAvatarUpload";
 import { useAuth } from "@/lib/client/hooks";
 import { Input } from "@/components/ui/input";
@@ -33,13 +34,18 @@ const accountSchema = z.object({
 type AccountFormValues = z.infer<typeof accountSchema>;
 
 /**
- * `aside` goes in the right-hand column beside the profile for a buyer. An artist's profile form is long and the avatar already
- * takes the right column, so there it goes under the form: beside a form that tall it would float half way down, away from both.
+ * `passwordPanel` (the change-password form) is behind a "Change password" button next to Save changes and drops down under the
+ * buttons; an admin does not get it. `aside` (the delivery addresses) goes in the right-hand column beside the profile for a buyer.
+ * An artist's profile form is long and the avatar already takes the right column, so there it goes full width under both:
+ * beside a form that tall it would float half way down, away from both.
  */
-export function AccountForm({ aside: asideForUsers }: { aside?: React.ReactNode } = {}) {
+export function AccountForm({ aside, passwordPanel }: { aside?: React.ReactNode; passwordPanel?: React.ReactNode } = {}) {
   const { currentUser, currentArtist, updateProfile, refreshUser } = useAuth();
   const [savedMessage, setSavedMessage] = React.useState<string | null>(null);
   const [formError, setFormError] = React.useState<string | null>(null);
+  // Where the Change password panel floats (fixed to the viewport, so opening it never lengthens the page); null = closed.
+  const [passwordAt, setPasswordAt] = React.useState<React.CSSProperties | null>(null);
+  const passwordOpen = passwordAt !== null;
 
   const {
     register,
@@ -61,9 +67,38 @@ export function AccountForm({ aside: asideForUsers }: { aside?: React.ReactNode 
     },
   });
 
+  // Opens under the button (or above it when there is more room there), never taller than the space it has.
+  function togglePassword(button: HTMLElement) {
+    if (passwordOpen) return setPasswordAt(null);
+    const r = button.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom - 24;
+    const left = Math.max(16, Math.min(r.left, window.innerWidth - 512 - 16));
+    setPasswordAt(below >= 380 || below >= r.top - 24 ? { left, top: r.bottom + 12, maxHeight: below } : { left, bottom: window.innerHeight - r.top + 12, maxHeight: r.top - 24 });
+  }
+
+  // Escape, a press anywhere outside the panel and its button, or scrolling/resizing the page closes it (a fixed panel would drift off its button).
+  React.useEffect(() => {
+    if (!passwordOpen) return;
+    const close = () => setPasswordAt(null);
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && close();
+    const onPress = (event: PointerEvent) => {
+      if (!(event.target as Element).closest("#change-password-panel, [aria-controls='change-password-panel']")) close();
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPress);
+    window.addEventListener("scroll", close);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPress);
+      window.removeEventListener("scroll", close);
+      window.removeEventListener("resize", close);
+    };
+  }, [passwordOpen]);
+
   if (!currentUser) return null;
-  // The extra section (Change password) is for people with an ordinary account; an admin does not get it here.
-  const aside = currentUser.role === "admin" ? null : asideForUsers;
+  // Change password is for people with an ordinary account; an admin does not get it here.
+  const password = currentUser.role === "admin" ? null : passwordPanel;
 
   async function onSubmit(values: AccountFormValues) {
     setSavedMessage(null);
@@ -96,9 +131,11 @@ export function AccountForm({ aside: asideForUsers }: { aside?: React.ReactNode 
   ) : null;
 
   return (
+    <>
     <div className={cn("grid gap-10", (avatar || aside) && "lg:grid-cols-2")}>
       <div>
-        <h1 className="font-display text-h2 text-foreground">Your account</h1>
+        {/* in the artist workspace this goes up into the header; on the storefront's /account (no shell) it stays here */}
+        <AdminPageTitle inlineClassName="font-display text-h2 text-foreground">Your account</AdminPageTitle>
         <div className="mt-3 flex items-center gap-2">
           <Badge variant="outline" className="capitalize">
             {currentUser.role}
@@ -199,15 +236,34 @@ export function AccountForm({ aside: asideForUsers }: { aside?: React.ReactNode 
             </>
           ) : null}
 
-          <Button type="submit" className="mt-2 w-fit">
-            Save changes
-          </Button>
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <Button type="submit">Save changes</Button>
+            {password ? (
+              <Button type="button" variant="outline" aria-expanded={passwordOpen} aria-controls="change-password-panel" onClick={(event) => togglePassword(event.currentTarget)}>
+                Change password
+                <ChevronDown className={cn("size-4 transition-transform duration-150", passwordOpen && "rotate-180")} aria-hidden />
+              </Button>
+            ) : null}
+          </div>
         </form>
-        {avatar && aside ? <div className="mt-12">{aside}</div> : null}
+        {/* Fixed to the viewport, so it floats over what is below instead of pushing it: opening it never lengthens the page (no scrollbar appears, nothing jumps). */}
+        {password && passwordAt ? (
+          <div
+            id="change-password-panel"
+            role="dialog"
+            aria-label="Change password"
+            style={passwordAt}
+            className="fixed z-50 w-[min(32rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-border bg-surface p-5 shadow-lg backdrop-blur-xl animate-in fade-in-0 duration-200"
+          >
+            {password}
+          </div>
+        ) : null}
       </div>
 
       {avatar}
       {avatar ? null : aside}
     </div>
+    {avatar && aside ? <div className="mt-12">{aside}</div> : null}
+    </>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import * as React from "react";
 import Link from "next/link";
 import { ArrowLeft, UserCheck } from "lucide-react";
@@ -36,9 +37,7 @@ function PendingArtistsQueue() {
         Back to admin overview
       </Link>
 
-      <h1 className="mt-6 font-display text-h2 text-foreground">
-        Artists pending review {loading ? "" : `(${pendingArtists.length})`}
-      </h1>
+      <AdminPageTitle>Artists pending review {loading ? "" : `(${pendingArtists.length})`}</AdminPageTitle>
 
       {error ? (
         <div className="mt-6 flex items-center justify-between gap-3 rounded-md border border-destructive bg-destructive-soft px-4 py-3 text-body-sm text-destructive-foreground">

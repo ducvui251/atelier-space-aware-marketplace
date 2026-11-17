@@ -8,6 +8,7 @@ import { SiteChrome } from "@/components/layout/SiteChrome";
 import { NavigationProgress } from "@/components/layout/NavigationProgress";
 import { AppProvider } from "@/lib/client/AppProvider";
 import { SuspendedNotice } from "@/components/auth/SuspendedNotice";
+import { EntryThreshold } from "@/components/exhibitions/EntryThreshold";
 
 // The site font (body, headings and the ATELIER logo).
 const body = Arimo({
@@ -40,6 +41,7 @@ export default function RootLayout({
           </SiteChrome>
           <SuspendedNotice />
         </AppProvider>
+        <EntryThreshold />
       </body>
     </html>
   );

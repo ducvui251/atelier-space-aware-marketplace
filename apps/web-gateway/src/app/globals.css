@@ -303,6 +303,19 @@
   .banner-marquee-track { animation: none; }
 }
 
+/* The admin's light/dark switch cross-fades the whole page with a view transition (only used there). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.6s;
+  animation-timing-function: ease-in-out;
+}
+
+/* Fallback without View Transitions: the switch adds .theme-fading to <html> for 0.6 s: every colour eases between themes.
+   The switch itself is left out so its knob keeps its own quick slide. */
+.theme-fading :not([role="switch"], [role="switch"] *) {
+  transition: background-color 0.6s ease, color 0.6s ease, border-color 0.6s ease, fill 0.6s ease, stroke 0.6s ease, box-shadow 0.6s ease, outline-color 0.6s ease;
+}
+
 @keyframes fade-in {
   from { opacity: 0; }
   to { opacity: 1; }

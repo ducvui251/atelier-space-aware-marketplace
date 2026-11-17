@@ -1,6 +1,7 @@
 "use client";
 
-import { Component, useRef, type ReactNode } from "react";
+import { Component, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { entryStore } from "@/lib/entry/entry-store";
 import { useFrame } from "@react-three/fiber";
 import { useProgress } from "@react-three/drei";
 import { Box, Check, X } from "lucide-react";
@@ -21,10 +22,13 @@ export function SceneReady({ onReady, errorBaseline = 0, dataReady = true, requi
 
 export function ExhibitionLoading({ title, complete, onExit, errorBaseline = 0, failed: renderFailed = false, requireAllImages = false }: { title: string; complete: boolean; onExit: () => void; errorBaseline?: number; failed?: boolean; requireAllImages?: boolean }) {
   const { active, progress, errors, loaded, total } = useProgress();
+  const entering = useSyncExternalStore(entryStore.subscribe, () => entryStore.getSnapshot().active, () => false);
   const highest = useRef(0);
   highest.current = Math.max(highest.current, Math.min(99, progress));
   const value = complete ? 100 : highest.current;
   const failed = renderFailed || (requireAllImages ? errors.length : countFatalLoadErrors(errors)) > errorBaseline;
+  // During a walk-in the entry picture is the loading screen (see EntryThreshold); this card is only for a direct visit or a failure.
+  if (entering && !failed) return null;
   return (
     <div className="absolute inset-0 z-30 flex items-center justify-center overflow-hidden bg-[#11151c] text-white" aria-busy={!complete}>
       <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 h-[440px] w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-amber-100/5 blur-3xl" />

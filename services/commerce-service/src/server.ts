@@ -3,7 +3,7 @@ import { traced } from "@atelier/config/telemetry";
 import { createHash } from "node:crypto";
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import { createLogger } from "@atelier/config/logger";
-import { AccountUserIdsQuerySchema, AdminOrdersQuerySchema, OrderAddressUpdateRequestSchema, MAX_ANALYTICS_RANGE_DAYS, isRangeWithinDays, RevenueTrendQuerySchema, TopSellersQuerySchema, ArtistEarningsQuerySchema, ArtistTopArtworksQuerySchema, CartAddRequestSchema, CheckoutCancelRequestSchema, CheckoutConfirmRequestSchema, CheckoutRequestSchema, ConfirmReceivedRequestSchema, OrderReviewRequestSchema, ShipOrderRequestSchema, ShippingQuoteRequestSchema, StripeWebhookRelaySchema, parseBody, type Artwork } from "@atelier/contracts";
+import { AccountUserIdsQuerySchema, OrderReturnRequestSchema, ReturnDecisionRequestSchema, AdminOrdersQuerySchema, OrderAddressUpdateRequestSchema, MAX_ANALYTICS_RANGE_DAYS, isRangeWithinDays, RevenueTrendQuerySchema, TopSellersQuerySchema, ArtistEarningsQuerySchema, ArtistTopArtworksQuerySchema, CartAddRequestSchema, CheckoutCancelRequestSchema, CheckoutConfirmRequestSchema, CheckoutRequestSchema, ConfirmReceivedRequestSchema, OrderReviewRequestSchema, ShipOrderRequestSchema, ShippingQuoteRequestSchema, StripeWebhookRelaySchema, parseBody, type Artwork } from "@atelier/contracts";
 import { runOutboxPublisher } from "@atelier/events";
 import { verifyActor, type Actor } from "@atelier/config/principal";
 import { ping, transaction } from "@atelier/persistence";
@@ -17,7 +17,9 @@ import { addCartItem, listCart, removeCartItem } from "./infrastructure/cart-rep
 import { findStaleOpenCheckoutSessions, confirmCheckoutSession, findOpenCheckoutSessionByOrder, findOpenCheckoutSessionForBuyer, findPendingOrderArtworkIds, getCheckoutSession, getIdempotencyRecord, handleChargeRefunded, handlePaymentFailed, persistPendingCheckout, recordPaymentEvent, saveCheckoutSession, saveIdempotencyRecord } from "./infrastructure/commerce-repository.ts";
 import { CHECKOUT_WINDOW_MINUTES, getBuyerStats, getArtistEarnings, getArtistTopSellingArtworks, getArtworkOrderUsage, getCommerceStats, getRevenueTrend, getTopSellingArtworks, listAllOrdersForAdmin, listOrders, listOrdersByIds } from "./infrastructure/order-repository.ts";
 import { cancelOrderAsAdmin, deleteOrderAsAdmin, updateOrderAddress, type AdminOrderResult } from "./infrastructure/order-admin-repository.ts";
-import { confirmReceived, getOrderTrackingStatus, listArtistOrders, saveReview, shipOrder } from "./infrastructure/order-actions-repository.ts";
+import { applyReturnDecision, autoCompleteShippedOrders, confirmReceived, getOrderTrackingStatus, listArtistOrders, requestReturn, saveReview, shipOrder } from "./infrastructure/order-actions-repository.ts";
+import { sweepShippedOrders } from "./application/order-completion.ts";
+import { parseAutoCompleteHours, type ReturnRefusal } from "./domain/order-completion.ts";
 import { closeCheckoutSession, createCheckoutSession, retrieveCheckoutSession, retrievePaymentIntent } from "./infrastructure/stripe-client.ts";
 import { getArtistOrigin } from "./infrastructure/shipping-repository.ts";
 import { resolveShippingRate } from "./domain/shipping-rate.ts";
@@ -171,6 +173,12 @@ function authorizeWrite(context: Pick<Parameters<ServiceRouteHandler>[0], "reque
   }
   return actor;
 }
+
+const RETURN_REFUSAL_MESSAGE: Record<ReturnRefusal, string> = {
+  NOT_YET_SHIPPED: "A return can be requested once the order has shipped",
+  WINDOW_CLOSED: "The 7-day window for returning this order has closed",
+  ALREADY_REQUESTED: "A return has already been requested for this order",
+};
 
 export const routes: Record<string, ServiceRouteHandler> = {
   "GET /v1/commerce/cart": async ({ url, response, correlationId }) => {
@@ -573,8 +581,29 @@ export const routes: Record<string, ServiceRouteHandler> = {
     const parsed = parseBody(ConfirmReceivedRequestSchema, await readJson(request));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
     if (!authorizeWrite({ request, response, correlationId }, "buyer", parsed.data.buyerId)) return;
-    const order = await confirmReceived(url.pathname.split("/")[4] ?? "", parsed.data.buyerId);
+    const order = await confirmReceived(url.pathname.split("/")[4] ?? "", parsed.data.buyerId, correlationId);
     return order ? writeServiceJson(response, 200, order, correlationId) : writeServiceError(response, 409, { code: "CONFLICT", message: "Order must be shipped and belong to the buyer", correlationId, retryable: false });
+  },
+  "POST /v1/commerce/orders/:id/returns": async ({ request, url, response, correlationId }) => {
+    const parsed = parseBody(OrderReturnRequestSchema, await readJson(request));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    if (!authorizeWrite({ request, response, correlationId }, "buyer", parsed.data.buyerId)) return;
+    const result = await requestReturn(url.pathname.split("/")[4] ?? "", parsed.data.buyerId, parsed.data.reason, correlationId);
+    if ("order" in result) return writeServiceJson(response, 200, result.order, correlationId);
+    return result.refusal === "NOT_FOUND"
+      ? writeServiceError(response, 404, { code: "NOT_FOUND", message: "Order not found", correlationId, retryable: false })
+      : writeServiceError(response, 409, { code: result.refusal, message: RETURN_REFUSAL_MESSAGE[result.refusal], correlationId, retryable: false });
+  },
+  "POST /v1/commerce/orders/:id/return-decision": async ({ request, url, response, correlationId }) => {
+    const parsed = parseBody(ReturnDecisionRequestSchema, await readJson(request));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    const result = await applyReturnDecision(url.pathname.split("/")[4] ?? "", parsed.data.approved);
+    if ("order" in result) return writeServiceJson(response, 200, result.order, correlationId);
+    return writeServiceError(response, 409, {
+      code: result.refusal === "NO_REQUEST" ? "NO_RETURN_REQUEST" : "RETURN_ALREADY_DECIDED",
+      message: result.refusal === "NO_REQUEST" ? "No return is waiting for a decision" : "This return was already decided the other way",
+      correlationId, retryable: false,
+    });
   },
   "POST /v1/commerce/orders/:id/reviews": async ({ request, url, response, correlationId }) => {
     const parsed = parseBody(OrderReviewRequestSchema, await readJson(request));
@@ -634,6 +663,17 @@ export function startCommerceService() {
     }
   }
 
+  /** A shipped order the buyer never confirms completes by itself ORDER_AUTO_COMPLETE_HOURS (default 48) after it shipped. */
+  async function runShippedOrderSweep(): Promise<void> {
+    const correlationId = crypto.randomUUID();
+    try {
+      const result = await sweepShippedOrders({ complete: autoCompleteShippedOrders }, parseAutoCompleteHours(process.env.ORDER_AUTO_COMPLETE_HOURS), new Date(), correlationId);
+      if (result.completed > 0) logger.info("swept shipped orders", { correlationId, ...result });
+    } catch (error) {
+      logger.error("shipped order sweep failed", { correlationId, error: String(error) });
+    }
+  }
+
   async function runInventoryReconciliation() {
     try {
       for (const id of await findInventoryReconciliationSessions()) await synchronizeInventory(id, crypto.randomUUID());
@@ -643,4 +683,6 @@ export function startCommerceService() {
   setInterval(runInventoryReconciliation, 30_000);
   setTimeout(runAbandonedCheckoutSweep, 15_000);
   setInterval(runAbandonedCheckoutSweep, 60_000); // a minute, so an order is cancelled close to its 15-minute mark
+  setTimeout(runShippedOrderSweep, 20_000);
+  setInterval(runShippedOrderSweep, 60_000);
 }

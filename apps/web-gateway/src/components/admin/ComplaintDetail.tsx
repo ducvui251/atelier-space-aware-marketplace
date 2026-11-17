@@ -75,7 +75,7 @@ export function ComplaintDetailBody({ detail }: { detail: ComplaintDetailData })
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 pr-8">
-        <h2 className="text-h3 font-medium text-foreground">{order ? `Order ${order.id.slice(0, 8)}` : dispute ? "AI label disputed" : "Reported artwork"}</h2>
+        <h2 className="text-h3 font-medium text-foreground">{complaint.kind === "return" ? "Return requested" : order ? `Order ${order.id.slice(0, 8)}` : dispute ? "AI label disputed" : "Reported artwork"}</h2>
         <Badge variant={complaint.status === "open" ? "warning" : complaint.status === "resolved" ? "success" : "destructive"} className="capitalize">{complaint.status}</Badge>
       </div>
       {complaint.createdAt ? <p className="mt-0.5 text-caption text-muted-foreground">Filed {when(complaint.createdAt)}</p> : null}

@@ -7,6 +7,8 @@ import { ArrowDown, ArrowRight } from "lucide-react";
 import { STAGE_ROOMS, glassPageBackdrop, isGlassLanding, roomIndexForPath } from "@/lib/stage/stage-rooms";
 import { shouldResetScroll } from "@/lib/stage/scroll-policy";
 import { serverStageCopy, stageActions, stageStore } from "@/lib/stage/stage-store";
+import { entryActions, preloadImage } from "@/lib/entry/entry-store";
+import { GALLERY_STILL } from "@/lib/entry/room-still";
 import { useReveal } from "./use-reveal";
 
 /** On stage routes: a 100svh hero (copy over the photo), then the page on the glass sheet over the photo. Elsewhere: the plain main. */
@@ -18,7 +20,7 @@ export function StageMain({ children }: { children: React.ReactNode }) {
   const sheet = useRef<HTMLElement>(null);
   const isStage = room !== null;
   const isDoor = room !== null && STAGE_ROOMS[room].cta.href === null; // the exhibition door room
-  const latest = useRef<string | null>(null); // slug behind the door; null = none, still loading, or the lookup failed
+  const latest = useRef<{ slug: string; title: string; imageUrl: string; count?: number } | null>(null); // the room behind the door; null = none, still loading, or the lookup failed
   const prevPath = useRef<string | null>(null);
   const popTarget = useRef<string | null>(null);
   const { copyRoom, copyVisible } = useSyncExternalStore(stageStore.subscribe, stageStore.getCopy, serverStageCopy);
@@ -30,8 +32,9 @@ export function StageMain({ children }: { children: React.ReactNode }) {
     fetch("/api/exhibitions/latest", { signal: ac.signal })
       .then((r) => r.json())
       .then(
-        (d: { slug?: string | null }) => {
-          latest.current = d.slug ?? null;
+        (d: { slug?: string | null; title?: string; imageUrl?: string; count?: number }) => {
+          latest.current = d.slug ? { slug: d.slug, title: d.title ?? "", imageUrl: d.imageUrl || GALLERY_STILL, count: d.count } : null;
+          if (latest.current) preloadImage(latest.current.imageUrl); // the door shot takes seconds: the room's picture is in the cache before the white-out
         },
         () => {}, // offline or aborted: the button keeps pointing at the list
       );
@@ -40,14 +43,18 @@ export function StageMain({ children }: { children: React.ReactNode }) {
 
   // Door shot, then the viewer; with nothing to enter yet the list below is the way in (never a dead button).
   const enterExhibition = () => {
-    const slug = latest.current;
-    if (!slug) {
+    const door = latest.current;
+    if (!door) {
       sheet.current?.scrollIntoView(); // html is scroll-behavior: smooth, and reduced motion turns that off
       return;
     }
-    const href = `/exhibitions/${encodeURIComponent(slug)}?enter=1`; // straight into the 3D viewer
+    const href = `/exhibitions/${encodeURIComponent(door.slug)}?enter=1`; // straight into the 3D viewer
     router.prefetch(href);
-    (stageActions.enter ?? ((onVeil) => onVeil()))(() => router.push(href));
+    // Once the light beyond the door covers the page, the room's picture takes over from the white (it stays until the room stands).
+    (stageActions.enter ?? ((onVeil) => onVeil()))(() => {
+      entryActions.begin({ href, title: door.title, imageUrl: door.imageUrl, count: door.count });
+      router.push(href);
+    });
   };
 
   // Back/forward: remember where the traversal went (capture, so it is recorded before Next handles the same event).

@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -20,7 +21,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { BulkShipBarView, type BulkShipState } from "@/components/orders/BulkShipBar";
 import { shipInSequence } from "@/lib/bulk-ship";
 import { paginate } from "@/lib/paginate";
-import { STAGES, stageOf, treatExpiredAsCancelled, type Stage } from "@/lib/order-stage";
+import { autoCompleteAt, RETURN_STATUS_LABEL, STAGES, stageOf, treatExpiredAsCancelled, type Stage } from "@/lib/order-stage";
 import { TrackingPanel } from "@/components/orders/TrackingPanel";
 import type { Artwork, Order, Shipment } from "@/types";
 
@@ -97,6 +98,10 @@ function ArtistOrderRow({ order, onChanged, selection }: { order: ArtistOrder; o
             ) : null}
           </p>
         ) : null}
+        {order.status === "shipped" && autoCompleteAt(order) ? (
+          <p className="mt-2 text-body-sm text-muted-foreground">Waiting for the buyer to confirm. Completes automatically on {autoCompleteAt(order)!.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.</p>
+        ) : null}
+        {order.returnStatus ? <p className="mt-2 text-body-sm text-foreground">Buyer: {RETURN_STATUS_LABEL[order.returnStatus]}</p> : null}
         {order.shipment?.trackingNumber ? (
           <div className="mt-2">
             <TrackingPanel fetchUrl={`/api/artist/orders/${encodeURIComponent(order.id)}/tracking`} hasTrackingLink={Boolean(order.shipment?.trackingUrl)} />
@@ -179,9 +184,9 @@ function ArtistOrdersView() {
         <ArrowLeft className="size-4" />
         Back to dashboard
       </Link>
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-display text-h2 text-foreground">Your orders</h1>
-        {paymentFilter ? (
+      <AdminPageTitle>Your orders</AdminPageTitle>
+      {paymentFilter ? (
+        <div className="mt-6 flex justify-end">
           <Link
             href="/artist/orders"
             className="focus-ring inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-caption text-foreground transition-colors hover:bg-muted"
@@ -189,12 +194,12 @@ function ArtistOrdersView() {
             {PAYMENT_FILTER_LABEL[paymentFilter]}
             <X className="size-3.5" />
           </Link>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       <div className="mt-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div role="tablist" className="flex flex-wrap gap-2">
-          {(["all", "toShip", "completed", "unpaid", "cancelled"] as const).map((t) => (
+          {(["all", "toShip", "shipped", "completed", "unpaid", "cancelled"] as const).map((t) => (
             <button
               key={t}
               type="button"

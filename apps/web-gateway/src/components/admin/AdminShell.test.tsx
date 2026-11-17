@@ -75,6 +75,30 @@ describe("AdminShell on the work theme", () => {
     }
   });
 
+  it("has a theme switch: on, with the work theme, by default", () => {
+    const out = html();
+    expect(out).toMatch(/role="switch"[^>]*aria-checked="true"[^>]*aria-label="Dark theme"/);
+    expect(out).toContain('data-stage="work"');
+  });
+
+  it("puts the switch beside the wordmark in the sidebar, with a tooltip naming what a click does", () => {
+    const out = html();
+    expect(out).toMatch(/<aside[\s\S]*?ATELIER[\s\S]*?role="switch"/);
+    expect(out).not.toMatch(/<header[\s\S]*role="switch"/);
+    expect(out).toMatch(/role="tooltip"[^>]*>Switch to light</);
+    const light = renderToStaticMarkup(<AdminShell initialTheme="light"><p>x</p></AdminShell>);
+    expect(light).toMatch(/role="tooltip"[^>]*>Switch to dark</);
+  });
+
+  it("light drops the work theme (paper tokens) but keeps the sidebar, the page and the switch, now off", () => {
+    const out = renderToStaticMarkup(<AdminShell initialTheme="light"><p>page body</p></AdminShell>);
+    expect(out).not.toContain("data-stage");
+    expect(out).not.toContain("--glass-");
+    expect(out).toMatch(/role="switch"[^>]*aria-checked="false"/);
+    expect(out.match(/<aside/g)).toHaveLength(1);
+    expect(out).toContain("page body");
+  });
+
   it("holds the sidebar footprint, on the theme, while the session resolves", () => {
     mocks.auth.ready = false;
     const out = html();

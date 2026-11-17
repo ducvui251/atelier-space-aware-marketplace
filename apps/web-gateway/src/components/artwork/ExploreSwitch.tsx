@@ -8,6 +8,8 @@ import type { ExploreStatus } from "@atelier/contracts";
 import type { Artwork } from "@/types";
 import { useApiResource } from "@/lib/client/hooks";
 import { glassVars } from "@/lib/stage/stage-glass";
+import { entryActions } from "@/lib/entry/entry-store";
+import { roomStillFromThumbnail } from "@/lib/entry/room-still";
 import { cn } from "@/lib/utils";
 import { ArtworkImage } from "./ArtworkImage";
 
@@ -51,6 +53,18 @@ export function ExhibitionChooser({ artwork, exhibitions, className }: {
           {exhibitions.map(exhibition => (
             <li key={exhibition.slug}>
               <Link href={`/exhibitions/${encodeURIComponent(exhibition.slug)}?artwork=${encodeURIComponent(artwork.id)}`}
+                onClick={(event) => {
+                  // the picture the visitor just chose grows into the room (the link itself still navigates)
+                  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  const box = event.currentTarget.querySelector("span")?.getBoundingClientRect();
+                  entryActions.begin({
+                    href: event.currentTarget.getAttribute("href") ?? "",
+                    title: exhibition.title,
+                    imageUrl: roomStillFromThumbnail(exhibition.thumbnailUrl),
+                    placeholderUrl: event.currentTarget.querySelector("img")?.currentSrc || undefined,
+                    from: box ? { left: box.left, top: box.top, width: box.width, height: box.height } : null,
+                  });
+                }}
                 className="focus-ring group flex items-center gap-3 rounded-lg border border-border bg-[var(--glass-surface)] p-3 transition-colors hover:bg-muted sm:gap-4">
                 <span className="relative h-20 w-24 shrink-0 overflow-hidden rounded-md bg-muted sm:h-24 sm:w-32">
                   {exhibition.thumbnailUrl ? (
