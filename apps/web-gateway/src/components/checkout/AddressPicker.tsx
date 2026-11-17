@@ -15,8 +15,7 @@ export function AddressPickerView({ addresses, selected, onSelect }: { addresses
     </label>
   );
   return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="eyebrow mb-1">Deliver to</legend>
+    <fieldset aria-label="Deliver to" className="flex flex-col gap-2">
       {addresses.map((address) =>
         option(
           address.id,

@@ -148,6 +148,7 @@ function CheckoutView() {
   }
 
   const usingSaved = addresses.length > 0 && selected !== null && selected !== NEW_ADDRESS;
+  const deliverTo = !addressesPending && addresses.length > 0;
   const postalCode = watch("postalCode");
   const country = watch("country");
   const itemIds = React.useMemo(() => items.map((item) => item.id).join(","), [items]);
@@ -183,7 +184,7 @@ function CheckoutView() {
   const cartView = listState(cartLoading, items.length);
   if (cartView === "loading") {
     return (
-      <div role="status" aria-busy="true" className="grid gap-10 lg:grid-cols-[1fr_440px]">
+      <div role="status" aria-busy="true" className="grid gap-10 lg:grid-cols-2 lg:gap-14">
         <span className="sr-only">Loading checkout</span>
         <div className="flex flex-col gap-4">
           <Skeleton className="h-4 w-32" />
@@ -258,91 +259,98 @@ function CheckoutView() {
   }
 
   return (
-    <div className="grid gap-10 lg:grid-cols-[1fr_440px] lg:items-start">
-      <form onSubmit={handleSubmit(onSubmit)} className="flex max-w-2xl flex-col gap-10">
-        {cancelledNotice ? (
-          <p role="status" className="rounded-md border border-border bg-muted/50 px-3 py-2 text-body-sm text-muted-foreground">
-            Checkout cancelled — the artwork has been released.
-          </p>
-        ) : null}
+    <>
+      {cancelledNotice ? (
+        <p role="status" className="mb-8 rounded-md border border-border bg-muted/50 px-3 py-2 text-body-sm text-muted-foreground">
+          Checkout cancelled — the artwork has been released.
+        </p>
+      ) : null}
 
-        <section aria-labelledby="checkout-shipping" className="flex flex-col gap-4">
+      {/* The heading row sits above both columns, so the form and "Your order" start on the same line: the first address option. */}
+      <div className="grid gap-y-4 lg:grid-cols-2 lg:items-start lg:gap-x-14 lg:gap-y-0">
+        <div className={cn("flex flex-col gap-4 lg:col-start-1 lg:row-start-1", !deliverTo && "lg:pb-4")}>
           <h2 id="checkout-shipping" className="font-display text-h3 text-foreground">Shipping address</h2>
-          {addressesPending ? <AddressChoiceSkeleton /> : <AddressPickerView addresses={addresses} selected={selected ?? NEW_ADDRESS} onSelect={choose} />}
-          {addressesPending || usingSaved ? null : (
-            <>
-              <Field label="Full name" error={errors.fullName?.message}>
-                <Input {...register("fullName")} className={cn(errors.fullName && "border-destructive")} />
-              </Field>
-              <Field label="Address" error={errors.address?.message}>
-                <Input {...register("address")} className={cn(errors.address && "border-destructive")} />
-              </Field>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="City" error={errors.city?.message}>
-                  <Input {...register("city")} className={cn(errors.city && "border-destructive")} />
-                </Field>
-                <Field label="Postal code" error={errors.postalCode?.message}>
-                  <Input {...register("postalCode")} className={cn(errors.postalCode && "border-destructive")} />
-                </Field>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Country (2-letter code, e.g. US)" error={errors.country?.message}>
-                  <Input {...register("country")} maxLength={2} placeholder="US" className={cn(errors.country && "border-destructive")} />
-                </Field>
-                <Field label="State/province (if applicable)" error={errors.state?.message}>
-                  <Input {...register("state")} placeholder="e.g. CA" className={cn(errors.state && "border-destructive")} />
-                </Field>
-              </div>
-              <Field label="Phone number" error={errors.phone?.message}>
-                <Input {...register("phone")} className={cn(errors.phone && "border-destructive")} />
-              </Field>
-              {currentUser?.role === "buyer" ? (
-                <label className="flex items-center gap-2 text-body-sm text-foreground">
-                  <input type="checkbox" checked={saveNew} onChange={(event) => setSaveNew(event.target.checked)} className="size-4" />
-                  Save this address to my account
-                </label>
-              ) : null}
-            </>
-          )}
-        </section>
-
-        <section aria-labelledby="checkout-payment" className="flex flex-col gap-4 border-t border-border pt-8">
-          <h2 id="checkout-payment" className="font-display text-h3 text-foreground">Payment</h2>
-          <Field label="Method" error={errors.method?.message}>
-            <select
-              {...register("method")}
-              className="focus-ring h-11 w-full rounded-md border border-border bg-surface px-4 text-body text-foreground"
-            >
-              <option value="card">Credit / debit card</option>
-              <option value="wallet">E-wallet</option>
-            </select>
-          </Field>
-        </section>
-
-        {/* next to the button: the form is taller than a screen, an alert at its top went unseen */}
-        <div className="flex flex-col gap-4">
-          {formError ? (
-            <div
-              role="alert"
-              className="rounded-md border border-destructive bg-destructive-soft px-3 py-2 text-body-sm text-destructive-foreground"
-            >
-              <p>{formError}</p>
-              {checkoutConflict ? (
-                <Link href="/cart" className="mt-1 inline-block underline underline-offset-2">
-                  Review your cart before trying again
-                </Link>
-              ) : null}
-            </div>
-          ) : null}
-
-          <Button type="submit" size="lg" className="w-full sm:w-fit" disabled={submitting || addressesPending}>
-            {submitting ? "Processing…" : `Place order — ${formatPrice(orderTotal, items[0]?.currency ?? "USD")}`}
-          </Button>
+          {deliverTo ? <p className="eyebrow mb-1">Deliver to</p> : null}
         </div>
-      </form>
 
-      <OrderSummary items={items} shippingLabel={shippingLabel} orderTotal={orderTotal} />
-    </div>
+        <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-10 lg:col-start-1 lg:row-start-2">
+          <section aria-labelledby="checkout-shipping" className="flex flex-col gap-4">
+            {addressesPending ? <AddressChoiceSkeleton /> : <AddressPickerView addresses={addresses} selected={selected ?? NEW_ADDRESS} onSelect={choose} />}
+            {addressesPending || usingSaved ? null : (
+              <>
+                <Field label="Full name" error={errors.fullName?.message}>
+                  <Input {...register("fullName")} className={cn(errors.fullName && "border-destructive")} />
+                </Field>
+                <Field label="Address" error={errors.address?.message}>
+                  <Input {...register("address")} className={cn(errors.address && "border-destructive")} />
+                </Field>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="City" error={errors.city?.message}>
+                    <Input {...register("city")} className={cn(errors.city && "border-destructive")} />
+                  </Field>
+                  <Field label="Postal code" error={errors.postalCode?.message}>
+                    <Input {...register("postalCode")} className={cn(errors.postalCode && "border-destructive")} />
+                  </Field>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Country (2-letter code, e.g. US)" error={errors.country?.message}>
+                    <Input {...register("country")} maxLength={2} placeholder="US" className={cn(errors.country && "border-destructive")} />
+                  </Field>
+                  <Field label="State/province (if applicable)" error={errors.state?.message}>
+                    <Input {...register("state")} placeholder="e.g. CA" className={cn(errors.state && "border-destructive")} />
+                  </Field>
+                </div>
+                <Field label="Phone number" error={errors.phone?.message}>
+                  <Input {...register("phone")} className={cn(errors.phone && "border-destructive")} />
+                </Field>
+                {currentUser?.role === "buyer" ? (
+                  <label className="flex items-center gap-2 text-body-sm text-foreground">
+                    <input type="checkbox" checked={saveNew} onChange={(event) => setSaveNew(event.target.checked)} className="size-4" />
+                    Save this address to my account
+                  </label>
+                ) : null}
+              </>
+            )}
+          </section>
+
+          <section aria-labelledby="checkout-payment" className="flex flex-col gap-4 border-t border-border pt-8">
+            <h2 id="checkout-payment" className="font-display text-h3 text-foreground">Payment</h2>
+            <Field label="Method" error={errors.method?.message}>
+              <select
+                {...register("method")}
+                className="focus-ring h-11 w-full rounded-md border border-border bg-surface px-4 text-body text-foreground"
+              >
+                <option value="card">Credit / debit card</option>
+                <option value="wallet">E-wallet</option>
+              </select>
+            </Field>
+          </section>
+
+          {/* next to the button: the form is taller than a screen, an alert at its top went unseen */}
+          <div className="flex flex-col gap-4">
+            {formError ? (
+              <div
+                role="alert"
+                className="rounded-md border border-destructive bg-destructive-soft px-3 py-2 text-body-sm text-destructive-foreground"
+              >
+                <p>{formError}</p>
+                {checkoutConflict ? (
+                  <Link href="/cart" className="mt-1 inline-block underline underline-offset-2">
+                    Review your cart before trying again
+                  </Link>
+                ) : null}
+              </div>
+            ) : null}
+
+            <Button type="submit" size="lg" className="w-full sm:w-fit" disabled={submitting || addressesPending}>
+              {submitting ? "Processing…" : `Place order — ${formatPrice(orderTotal, items[0]?.currency ?? "USD")}`}
+            </Button>
+          </div>
+        </form>
+
+        <OrderSummary items={items} shippingLabel={shippingLabel} orderTotal={orderTotal} />
+      </div>
+    </>
   );
 }
 
