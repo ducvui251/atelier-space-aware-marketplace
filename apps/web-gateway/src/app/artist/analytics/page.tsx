@@ -1,12 +1,11 @@
 "use client";
 
 import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
-import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { ArrowLeft, ChevronDown, PackageOpen, WifiOff, X } from "lucide-react";
+import { ChevronDown, PackageOpen, WifiOff, X } from "lucide-react";
 import type { ArtistArtworkViews, ArtistAudience, ArtistEarnings } from "@atelier/contracts";
-import { PageContainer } from "@/components/layout/PageContainer";
+import { AdminFitPage, AdminScroll } from "@/components/admin/AdminFit";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { RequireVerifiedArtist } from "@/components/auth/RequireVerifiedArtist";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -90,7 +89,7 @@ function Delta({ pct }: { pct: number | null }) {
 
 function KpiCard({ label, value, onClick, delta, note }: { label: string; value: ReactNode; onClick?: () => void; delta?: number | null; note?: string }) {
   const content = (
-    <div className="h-full rounded-lg border border-border bg-surface p-5">
+    <div className="h-full rounded-lg border border-border bg-surface p-4">
       <p className="text-caption text-muted-foreground">{label}</p>
       <p className="mt-2 font-display text-h3 tabular-nums text-foreground">{value}</p>
       {delta !== undefined ? <Delta pct={delta} /> : null}
@@ -431,14 +430,8 @@ function ArtistAnalyticsView() {
 
   return (
     <>
-      <Link href="/artist" className="focus-ring inline-flex items-center gap-2 text-body-sm text-muted-foreground transition-colors hover:text-foreground">
-        <ArrowLeft className="size-4" />
-        Back to dashboard
-      </Link>
-
       <AdminPageTitle>Analytics</AdminPageTitle>
-      <p className="eyebrow mt-6">Artist dashboard</p>
-      <div className="mt-2 flex flex-wrap items-start justify-end gap-4">
+      <div className="flex shrink-0 flex-wrap items-start justify-end gap-4">
         <div className="flex flex-wrap gap-4">
         <FilterSelect
           label="Date range"
@@ -460,7 +453,7 @@ function ArtistAnalyticsView() {
       </div>
 
       {error ? (
-        <div className="mt-6 flex items-center justify-between gap-3 rounded-md border border-destructive bg-destructive-soft px-4 py-3 text-body-sm text-destructive-foreground">
+        <div className="mt-3 flex shrink-0 items-center justify-between gap-3 rounded-md border border-destructive bg-destructive-soft px-4 py-3 text-body-sm text-destructive-foreground">
           <span>Couldn&apos;t load analytics: {error}</span>
           <button type="button" onClick={refresh} className="focus-ring underline underline-offset-2">
             Retry
@@ -468,8 +461,9 @@ function ArtistAnalyticsView() {
         </div>
       ) : null}
 
+      <AdminScroll className="mt-4">
       {loading && !data ? (
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-[88px] w-full rounded-lg" />
           ))}
@@ -478,7 +472,8 @@ function ArtistAnalyticsView() {
         // While a new range or grouping loads, the previous figures stay on screen (dimmed) so the chart can move
         // from the old bars to the new ones instead of the whole page blanking out.
         <div aria-busy={loading} className={cn("transition-opacity duration-150 ease-out", loading && "opacity-60")}>
-          <div className="mt-8 grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-[2fr_3fr]">
+          <div className="grid gap-4 sm:grid-cols-2">
             <KpiCard
               label="Views"
               value={data.views.data ? <AnimatedValue value={data.views.data.totalViews} format={String} /> : "—"}
@@ -497,7 +492,7 @@ function ArtistAnalyticsView() {
             )}
           </div>
 
-          <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-3">
             {data.earnings.unavailable || !data.earnings.data ? (
               <UnavailableCard label="Earnings" />
             ) : (
@@ -522,8 +517,9 @@ function ArtistAnalyticsView() {
               </>
             )}
           </div>
+          </div>
 
-          <div className="mt-6 rounded-lg border border-border bg-surface p-5">
+          <div className="mt-4 rounded-lg border border-border bg-surface p-5">
             <p className="mb-4 text-caption text-muted-foreground">Revenue trend</p>
             {data.earnings.unavailable || !data.earnings.data ? (
               <UnavailableCard label="Revenue trend" />
@@ -539,7 +535,7 @@ function ArtistAnalyticsView() {
             )}
           </div>
 
-          <div className="mt-8">
+          <div className="mt-6">
             <p className="mb-3 text-caption text-muted-foreground">
               Artwork performance{data.artworkPerformance.data ? ` (${data.artworkPerformance.data.length} of ${data.artworkPerformance.total} artworks have activity)` : ""}
             </p>
@@ -602,6 +598,7 @@ function ArtistAnalyticsView() {
           </div>
         </div>
       ) : null}
+      </AdminScroll>
 
       <FollowersDialog from={current.from} to={current.to} open={followersOpen} onOpenChange={setFollowersOpen} />
       <ViewsDialog rows={data?.artworkPerformance.data ?? []} viewedTotal={data?.views.data?.viewedArtworks ?? 0} from={current.from} to={current.to} open={viewsOpen} onOpenChange={setViewsOpen} />
@@ -612,13 +609,13 @@ function ArtistAnalyticsView() {
 
 export default function ArtistAnalyticsPage() {
   return (
-    <PageContainer className="py-16">
+    <AdminFitPage>
       <RequireRole role="artist">
         <RequireVerifiedArtist>
           <ArtistAnalyticsView />
         </RequireVerifiedArtist>
       </RequireRole>
-    </PageContainer>
+    </AdminFitPage>
   );
 }
 

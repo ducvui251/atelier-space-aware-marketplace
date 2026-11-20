@@ -22,13 +22,13 @@ export function AttentionQueue({ queues, now, index = 0 }: { queues: Queues; now
   const busy = rows.filter((row) => row.pending > 0).sort((a, b) => waitingSince(a.oldestAt) - waitingSince(b.oldestAt));
   const clear = rows.filter((row) => row.pending === 0);
   return (
-    <div style={{ "--i": index } as React.CSSProperties} className="rise-in rounded-lg border border-border bg-surface p-5">
+    <div style={{ "--i": index } as React.CSSProperties} className="rise-in flex h-full min-h-0 flex-col rounded-lg border border-border bg-surface p-4">
       <p className="text-caption font-medium text-foreground">Needs your attention <span className="font-normal text-muted-foreground">· longest waiting first</span></p>
-      <ul className="mt-2 flex flex-col">
+      <ul className="mt-2 flex min-h-0 flex-1 flex-col justify-evenly">
         {busy.map((row) => {
           const label = waitingLabel(row.oldestAt, now);
           return (
-            <li key={row.key} className="flex items-center gap-3 border-t border-border py-2 first:border-t-0">
+            <li key={row.key} className="flex items-center gap-3 border-t border-border py-1.5 first:border-t-0">
               <AlertCircle aria-hidden className="size-4 shrink-0 text-warning" />
               <div className="min-w-0 flex-1">
                 <p className="text-body-sm text-foreground">
@@ -36,14 +36,14 @@ export function AttentionQueue({ queues, now, index = 0 }: { queues: Queues; now
                 </p>
                 {label ? <p className="text-caption text-muted-foreground">{`oldest ${label}`}</p> : null}
               </div>
-              <Link href={row.href} aria-label={`${row.action} ${row.noun[1]}`} className="focus-ring inline-flex min-h-11 items-center rounded-md border border-border-strong px-3 text-caption text-foreground transition-colors hover:bg-muted">
+              <Link href={row.href} aria-label={`${row.action} ${row.noun[1]}`} className="focus-ring inline-flex min-h-11 items-center rounded-md border border-border-strong px-3 lg:min-h-9 text-caption text-foreground transition-colors hover:bg-muted">
                 {row.action}
               </Link>
             </li>
           );
         })}
         {clear.map((row) => (
-          <li key={row.key} className="flex items-center gap-3 border-t border-border py-2 text-muted-foreground first:border-t-0">
+          <li key={row.key} className="flex items-center gap-3 border-t border-border py-1.5 text-muted-foreground first:border-t-0">
             <CheckCircle2 aria-hidden className="size-4 shrink-0" />
             <p className="min-w-0 flex-1 text-body-sm">{`0 ${row.noun[1]}`}</p>
             <span className="text-caption">all clear</span>

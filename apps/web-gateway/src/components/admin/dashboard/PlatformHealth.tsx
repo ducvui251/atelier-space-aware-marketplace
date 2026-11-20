@@ -28,7 +28,7 @@ function VerificationBar({ counts }: { counts: Counts }) {
       <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
         {legend.map(({ status, count, Icon }) => (
           <li key={status}>
-            <Link href={`/admin/artworks?status=${status}`} className="focus-ring inline-flex min-h-11 items-center gap-1 rounded text-caption text-muted-foreground hover:text-foreground">
+            <Link href={`/admin/artworks?status=${status}`} className="focus-ring inline-flex min-h-11 items-center gap-1 rounded text-caption lg:min-h-9 text-muted-foreground hover:text-foreground">
               <Icon aria-hidden className="size-3.5" />
               {`${thousands(count)} ${status}`}
             </Link>
@@ -87,7 +87,7 @@ function ComplaintDonut({ counts }: { counts: Counts }) {
         <ul className="mt-1 flex flex-wrap gap-x-4">
           {DONUT.map(({ status }) => (
             <li key={status}>
-              <Link href={`/admin/complaints?status=${status}`} className="focus-ring inline-flex min-h-11 items-center rounded text-caption text-muted-foreground hover:text-foreground">
+              <Link href={`/admin/complaints?status=${status}`} className="focus-ring inline-flex min-h-11 items-center rounded text-caption text-muted-foreground hover:text-foreground lg:min-h-9">
                 {`${n(counts, status)} ${status}`}
               </Link>
             </li>
@@ -100,12 +100,12 @@ function ComplaintDonut({ counts }: { counts: Counts }) {
 
 export function PlatformHealth({ verification, complaints, index = 0 }: { verification: { artists: Counts; artworks: Counts }; complaints: Counts; index?: number }) {
   return (
-    <div style={{ "--i": index } as React.CSSProperties} className="rise-in rounded-lg border border-border bg-surface p-5">
+    <div style={{ "--i": index } as React.CSSProperties} className="rise-in flex h-full min-h-0 flex-col rounded-lg border border-border bg-surface p-4">
       <p className="text-caption font-medium text-foreground">Platform health</p>
-      <div className="mt-3 flex flex-col gap-5">
+      <div className="mt-2 flex min-h-0 flex-1 flex-col justify-between gap-3">
         <VerificationBar counts={verification.artworks} />
         <ComplaintDonut counts={complaints} />
-        <Link href="/admin/artists?status=verified" className="focus-ring inline-flex min-h-11 w-fit items-center rounded text-caption text-muted-foreground hover:text-foreground">
+        <Link href="/admin/artists?status=verified" className="focus-ring inline-flex min-h-11 w-fit items-center rounded text-caption text-muted-foreground hover:text-foreground lg:min-h-9">
           {`Artists verified ${n(verification.artists, "verified")}`}
         </Link>
       </div>

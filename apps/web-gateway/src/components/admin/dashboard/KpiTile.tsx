@@ -27,9 +27,9 @@ export function KpiTile({
 }) {
   const Arrow = delta ? ARROW[delta.arrow] : null;
   const content = (
-    <div className="h-full rounded-lg border border-border bg-surface p-5">
+    <div className="h-full rounded-lg border border-border bg-surface p-4">
       <p className="text-caption text-muted-foreground">{label}</p>
-      <p className="mt-2 font-display text-h2 tabular-nums text-foreground">{value}</p>
+      <p className="font-display text-h2 tabular-nums text-foreground">{value}</p>
       {delta && Arrow ? (
         <p className="mt-1 flex items-center gap-1.5 text-caption text-muted-foreground">
           <Arrow aria-hidden className={cn("size-3.5 shrink-0", delta.good === true && "text-success", delta.good === false && "text-destructive")} />

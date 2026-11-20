@@ -87,10 +87,10 @@ function ListingRow({ artwork, exhibitions, onChanged, index }: { artwork: Artwo
 /** The artist's listings as a compact table: one line per work, what is wrong with it spelled out underneath. */
 export function ListingsTable({ items, exhibitionsByArtwork, onChanged }: { items: Artwork[]; exhibitionsByArtwork?: Record<string, ExhibitionRef[]>; onChanged: () => void }) {
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-surface">
+    <div className="overflow-clip rounded-lg border border-border bg-surface">
       <table className="w-full table-fixed text-body-sm">
         <caption className="sr-only">Your listings</caption>
-        <thead>
+        <thead className="sticky top-0 z-10 bg-surface-strong">
           <tr className="border-b border-border">
             <th scope="col" className={`${th} w-16`}><span className="sr-only">Image</span></th>
             <th scope="col" className={th}>Title</th>

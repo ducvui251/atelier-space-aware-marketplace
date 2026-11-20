@@ -4,7 +4,7 @@ import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import Link from "next/link";
 import { Users } from "lucide-react";
 import type { AdminStats } from "@atelier/contracts";
-import { PageContainer } from "@/components/layout/PageContainer";
+import { AdminFitPage, AdminScroll } from "@/components/admin/AdminFit";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { AnimatedValue } from "@/components/charts/AnimatedValue";
 import { AttentionQueue } from "@/components/admin/dashboard/AttentionQueue";
@@ -34,7 +34,7 @@ function KpiRow({ data }: { data: AdminStats }) {
   const previousRate = data.orderOutcomes ? cancellationRate(data.orderOutcomes.previous) : null;
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {current && previous && trend ? (
         <>
           <KpiTile
@@ -81,16 +81,19 @@ function AdminOverview() {
 
   return (
     <>
-      <AdminPageTitle>Admin overview</AdminPageTitle>
-      <div className="flex flex-wrap items-center justify-end gap-3">
-        <Link href="/admin/users" className="focus-ring inline-flex items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-body-sm text-foreground transition-colors hover:bg-muted">
-          <Users className="size-4" aria-hidden />
-          Manage users
-        </Link>
-      </div>
+      <AdminPageTitle
+        badge={
+          <Link href="/admin/users" className="focus-ring inline-flex shrink-0 items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5 text-body-sm text-foreground transition-colors hover:bg-muted">
+            <Users className="size-4" aria-hidden />
+            Manage users
+          </Link>
+        }
+      >
+        Admin overview
+      </AdminPageTitle>
 
       {error ? (
-        <div className="mt-6 flex items-center justify-between gap-3 rounded-md border border-destructive bg-destructive-soft px-4 py-3 text-body-sm text-destructive-foreground">
+        <div className="mb-3 flex shrink-0 items-center justify-between gap-3 rounded-md border border-destructive bg-destructive-soft px-4 py-3 text-body-sm text-destructive-foreground">
           <span>Couldn&apos;t load stats: {error}</span>
           <Button size="sm" variant="outline" onClick={refresh}>
             Retry
@@ -99,32 +102,32 @@ function AdminOverview() {
       ) : null}
 
       {loading ? (
-        <div className="mt-8 flex flex-col gap-4">
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[148px] w-full rounded-lg" />)}
+        <AdminScroll className="flex flex-col gap-3">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[112px] w-full rounded-lg" />)}
           </div>
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <Skeleton className="h-[320px] w-full rounded-lg" />
-            <Skeleton className="h-[320px] w-full rounded-lg" />
+          <div className="grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <Skeleton className="h-[270px] w-full rounded-lg" />
+            <Skeleton className="h-[270px] w-full rounded-lg" />
           </div>
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <Skeleton className="h-[220px] w-full rounded-lg" />
-            <Skeleton className="h-[220px] w-full rounded-lg" />
+          <div className="grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <Skeleton className="h-[190px] w-full rounded-lg" />
+            <Skeleton className="h-[190px] w-full rounded-lg" />
           </div>
-        </div>
+        </AdminScroll>
       ) : data ? (
-        <div className="mt-8 flex flex-col gap-4">
+        <AdminScroll className="flex flex-col gap-3">
           <KpiRow data={data} />
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="grid gap-3 xl:min-h-[250px] xl:flex-[3_1_0] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:grid-rows-[minmax(0,1fr)]">
             {data.revenueTrend ? <RevenueCompare trend={data.revenueTrend} index={4} /> : <Unavailable what="the revenue trend" />}
             <TopSellers data={data.topSellers} index={5} />
           </div>
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="grid gap-3 xl:min-h-[190px] xl:flex-[2_1_0] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:grid-rows-[minmax(0,1fr)]">
             {data.queues ? <AttentionQueue queues={data.queues} now={new Date()} index={6} /> : <Unavailable what="the work queue" />}
             {/* The queues block is missing exactly when the verification counts could not be read: don't draw zeros as if they were figures. */}
             {data.queues ? <PlatformHealth verification={data.verificationStatusCounts} complaints={data.complaintStatusCounts} index={7} /> : <Unavailable what="verification figures" />}
           </div>
-        </div>
+        </AdminScroll>
       ) : null}
     </>
   );
@@ -132,10 +135,10 @@ function AdminOverview() {
 
 export default function AdminPage() {
   return (
-    <PageContainer className="py-10">
+    <AdminFitPage>
       <RequireRole role="admin">
         <AdminOverview />
       </RequireRole>
-    </PageContainer>
+    </AdminFitPage>
   );
 }

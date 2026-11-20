@@ -5,8 +5,8 @@ import * as React from "react";
 import { Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Search, UserX } from "lucide-react";
-import { PageContainer } from "@/components/layout/PageContainer";
+import { AlertTriangle, Search, UserX } from "lucide-react";
+import { AdminFitPage, AdminScroll } from "@/components/admin/AdminFit";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -57,7 +57,7 @@ function UsersView({ tab, initialStatus }: { tab: Tab; initialStatus: string }) 
 
   return (
     <>
-      <div className="mt-6 flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-end gap-3">
         <label className="relative min-w-[220px] flex-1 sm:max-w-sm">
           <span className="sr-only">Search by name or email</span>
           <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -91,7 +91,7 @@ function UsersView({ tab, initialStatus }: { tab: Tab; initialStatus: string }) 
       )}
       <DateRangeNote from={from} to={to} count={total} noun={tab === "artist" ? "artist" : "customer"} />
 
-      <div className="mt-6">
+      <AdminScroll resetKey={page} className="mt-4">
         {loading ? (
           <div className="flex flex-col gap-3">
             {[0, 1, 2, 3].map((i) => (
@@ -113,7 +113,7 @@ function UsersView({ tab, initialStatus }: { tab: Tab; initialStatus: string }) 
             ))}
           </div>
         )}
-      </div>
+      </AdminScroll>
 
       <UserQuickView
         user={selected}
@@ -125,7 +125,7 @@ function UsersView({ tab, initialStatus }: { tab: Tab; initialStatus: string }) 
       />
 
       {!loading && !error && totalPages > 1 ? (
-        <div className="mt-6 flex items-center justify-center gap-3">
+        <div className="mt-3 flex shrink-0 items-center justify-center gap-3">
           <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
             Previous
           </Button>
@@ -147,14 +147,9 @@ function AdminUsersView() {
 
   return (
     <>
-      <Link href="/admin" className="focus-ring inline-flex items-center gap-2 text-body-sm text-muted-foreground transition-colors hover:text-foreground">
-        <ArrowLeft className="size-4" />
-        Back to admin overview
-      </Link>
-
       <AdminPageTitle>{tab === "artist" ? "Artists" : "Customers"}</AdminPageTitle>
       {tab === "artist" ? (
-        <div className="mt-6 flex justify-end">
+        <div className="mb-3 flex shrink-0 justify-end">
           <Link href="/admin/artists/pending" className="focus-ring rounded-full border border-border bg-surface px-4 py-2 text-body-sm text-foreground transition-colors hover:bg-muted">
             Pending approval
           </Link>
@@ -168,12 +163,12 @@ function AdminUsersView() {
 
 export default function AdminUsersPage() {
   return (
-    <PageContainer className="py-10">
+    <AdminFitPage>
       <RequireRole role="admin">
         <Suspense fallback={null}>
           <AdminUsersView />
         </Suspense>
       </RequireRole>
-    </PageContainer>
+    </AdminFitPage>
   );
 }

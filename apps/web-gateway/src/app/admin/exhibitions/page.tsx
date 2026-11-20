@@ -2,10 +2,9 @@
 
 import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import * as React from "react";
-import Link from "next/link";
-import { AlertTriangle, ArrowLeft, GalleryVerticalEnd } from "lucide-react";
+import { AlertTriangle, GalleryVerticalEnd } from "lucide-react";
 import type { Exhibition } from "@atelier/contracts";
-import { PageContainer } from "@/components/layout/PageContainer";
+import { AdminFitPage, AdminListHeader, AdminScroll, LIST_PANEL } from "@/components/admin/AdminFit";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,20 +14,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SearchInput } from "@/components/discovery/SearchInput";
 import { ExhibitionModal, statusBadgeVariant } from "@/components/admin/ExhibitionDetail";
 import { NewExhibitionButton } from "@/components/admin/NewExhibition";
-import { ArtworkImage } from "@/components/artwork/ArtworkImage";
+import { ExhibitionThumb } from "@/components/exhibitions/ExhibitionThumb";
 import { useApiResource } from "@/lib/client/hooks";
-import type { Artwork } from "@/types";
 import { EXHIBITION_STATUS_FILTERS, exhibitionStatusLabel, filterExhibitions, type ExhibitionStatusFilter } from "@/lib/admin-exhibitions";
-
-/** A small picture of the exhibition: its first hung artwork (what the public cards use), or a gallery icon when it has none yet. */
-function ExhibitionThumb({ artworkId, title }: { artworkId?: string; title: string }) {
-  const { data: artwork } = useApiResource<Artwork>(artworkId ? `/api/artworks/${encodeURIComponent(artworkId)}` : null);
-  return (
-    <div className="relative flex size-10 items-center justify-center overflow-hidden rounded bg-muted text-muted-foreground">
-      {artwork?.imageUrl ? <ArtworkImage src={artwork.imageUrl} alt={title} fill sizes="40px" className="object-cover" /> : <GalleryVerticalEnd className="size-4" aria-hidden />}
-    </div>
-  );
-}
 
 /** Every exhibition on the site, inside the admin area: look at one, publish or unpublish it, delete it. */
 function AdminExhibitionsView() {
@@ -42,12 +30,7 @@ function AdminExhibitionsView() {
 
   return (
     <>
-      <Link href="/admin" className="focus-ring inline-flex items-center gap-2 text-body-sm text-muted-foreground transition-colors hover:text-foreground">
-        <ArrowLeft className="size-4" />
-        Back to admin overview
-      </Link>
-
-      <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <AdminPageTitle>Exhibitions</AdminPageTitle>
           <p className="text-body-sm text-muted-foreground">{shown.length} of {all.length} exhibition{all.length === 1 ? "" : "s"} · select one for details</p>
@@ -68,7 +51,7 @@ function AdminExhibitionsView() {
         </div>
       </div>
 
-      <div className="mt-5">
+      <AdminScroll className={`mt-4 ${LIST_PANEL}`}>
         {loading ? (
           <div className="flex flex-col gap-1.5">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-14 w-full rounded-md" />)}</div>
         ) : error ? (
@@ -76,13 +59,15 @@ function AdminExhibitionsView() {
         ) : shown.length === 0 ? (
           <EmptyState icon={GalleryVerticalEnd} title="No exhibitions" description={all.length === 0 ? "Nothing has been created yet. Use New exhibition to start one." : "No exhibition matches this filter."} />
         ) : (
-          <ul className="flex flex-col gap-1.5">
+          <>
+          <AdminListHeader className="sm:grid sm:grid-cols-[44px_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,.7fr)_110px]" labels={[[""], ["Exhibition"], ["Type"], ["Works", "right"], ["Status"]]} />
+          <ul>
             {shown.map((exhibition) => (
               <li key={exhibition.id}>
                 <button
                   type="button"
                   onClick={() => setOpenId(exhibition.id)}
-                  className="focus-ring grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border bg-surface px-3 py-2 text-left transition-colors hover:border-border-strong hover:bg-muted/40 sm:grid-cols-[40px_minmax(0,1.6fr)_minmax(0,1fr)_88px_110px]"
+                  className="focus-ring grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-4 py-2.5 text-left transition-colors hover:bg-muted/40 sm:grid-cols-[44px_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,.7fr)_110px] sm:gap-4"
                 >
                   <ExhibitionThumb artworkId={exhibition.previewArtworkId} title={exhibition.title} />
                   <div className="min-w-0">
@@ -96,8 +81,9 @@ function AdminExhibitionsView() {
               </li>
             ))}
           </ul>
+          </>
         )}
-      </div>
+      </AdminScroll>
 
       <ExhibitionModal exhibition={open} onClose={() => setOpenId(null)} onChanged={refresh} />
     </>
@@ -106,10 +92,10 @@ function AdminExhibitionsView() {
 
 export default function AdminExhibitionsPage() {
   return (
-    <PageContainer className="py-8">
+    <AdminFitPage>
       <RequireRole role="admin">
         <AdminExhibitionsView />
       </RequireRole>
-    </PageContainer>
+    </AdminFitPage>
   );
 }

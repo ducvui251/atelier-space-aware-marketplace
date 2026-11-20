@@ -2,11 +2,11 @@ import { ExhibitionManager } from "@/components/exhibitions/ExhibitionManager";
 import { AdminToDashboard } from "@/components/exhibitions/AdminToDashboard";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { RequireVerifiedArtist } from "@/components/auth/RequireVerifiedArtist";
-import { PageContainer } from "@/components/layout/PageContainer";
+import { AdminFitPage } from "@/components/admin/AdminFit";
 
 export default function ManageExhibitionsPage() {
   return (
-    <PageContainer className="py-12">
+    <AdminFitPage>
       <RequireRole role={["artist", "admin"]}>
         <RequireVerifiedArtist>
           <AdminToDashboard>
@@ -14,6 +14,6 @@ export default function ManageExhibitionsPage() {
           </AdminToDashboard>
         </RequireVerifiedArtist>
       </RequireRole>
-    </PageContainer>
+    </AdminFitPage>
   );
 }
