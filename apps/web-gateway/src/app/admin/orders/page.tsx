@@ -7,9 +7,9 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { AlertTriangle, ArrowLeft, Package, X } from "lucide-react";
+import { AlertTriangle, Package, X } from "lucide-react";
 import type { Artist, Order, Shipment } from "@atelier/contracts";
-import { PageContainer } from "@/components/layout/PageContainer";
+import { AdminFitPage, AdminListHeader, AdminScroll, LIST_PANEL } from "@/components/admin/AdminFit";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -191,7 +191,7 @@ function OrderRow({ order, onOpen }: { order: AdminOrder; onOpen: (order: AdminO
       <button
         type="button"
         onClick={() => onOpen(order, artwork)}
-        className="focus-ring grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border bg-surface px-3 py-2 text-left transition-colors hover:border-border-strong hover:bg-muted/40 md:grid-cols-[40px_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_84px_92px]"
+        className="focus-ring grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-4 py-2.5 text-left transition-colors hover:bg-muted/40 md:grid-cols-[44px_minmax(0,2.4fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,.9fr)_minmax(0,.9fr)_110px] md:gap-4"
       >
         <div className="relative size-10 overflow-hidden rounded bg-muted">
           <ArtworkImage src={artwork?.imageUrl ?? ""} alt={artwork?.title ?? ""} fill sizes="40px" className="object-cover" />
@@ -199,11 +199,12 @@ function OrderRow({ order, onOpen }: { order: AdminOrder; onOpen: (order: AdminO
         <div className="min-w-0">
           <p className="truncate text-body-sm font-medium text-foreground">{artwork?.title ?? order.artworkId}</p>
           <p className="truncate text-caption text-muted-foreground">
-            Order {order.id.slice(0, 8)} · {new Date(order.createdAt).toLocaleDateString("en-US")}
+            Order {order.id.slice(0, 8)}<span className="md:hidden"> · {new Date(order.createdAt).toLocaleDateString("en-US")}</span>
           </p>
         </div>
         <p className="hidden truncate text-body-sm text-foreground md:block" title="Buyer">{address.fullName}</p>
         <p className="hidden truncate text-body-sm text-muted-foreground md:block" title="Seller">{artwork?.artist ?? "—"}</p>
+        <p className="hidden truncate text-body-sm text-muted-foreground md:block">{new Date(order.createdAt).toLocaleDateString("en-US")}</p>
         <span className="text-right text-body-sm font-medium text-foreground">{formatPrice(order.totalAmount, order.currency)}</span>
         <Badge variant={statusVariant(order.status)} className="hidden justify-center capitalize md:inline-flex">
           {order.status}
@@ -252,12 +253,7 @@ function AdminOrdersView() {
 
   return (
     <>
-      <Link href="/admin" className="focus-ring inline-flex items-center gap-2 text-body-sm text-muted-foreground transition-colors hover:text-foreground">
-        <ArrowLeft className="size-4" />
-        Back to admin overview
-      </Link>
-
-      <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <AdminPageTitle>Orders</AdminPageTitle>
           <p className="text-body-sm text-muted-foreground">{total} order{total === 1 ? "" : "s"}{status !== "all" ? ` · ${status}` : ""}{search ? ` · matching “${search}”` : ""} · select an order to manage it</p>
@@ -280,7 +276,7 @@ function AdminOrdersView() {
       </div>
       <DateRangeNote from={from} to={to} count={total} />
 
-      <div className="mt-5">
+      <AdminScroll resetKey={page} className={`mt-4 ${LIST_PANEL}`}>
         {loading ? (
           <div className="flex flex-col gap-1.5">
             {Array.from({ length: 8 }, (_, i) => (
@@ -301,20 +297,23 @@ function AdminOrdersView() {
         ) : orders.length === 0 ? (
           <EmptyState icon={Package} title={search ? "No orders match this search" : from || to ? "No orders in this date range" : "No orders"} description={search ? "Try an order id, a buyer's name or an artwork title." : from || to ? "Try a wider date range, or clear the dates." : "Orders placed across the platform will show up here."} />
         ) : (
-          <ul className="flex flex-col gap-1.5">
-            {orders.map((order) => (
-              <OrderRow key={order.id} order={order} onOpen={(o, artwork) => setSelected({ order: o, artwork })} />
-            ))}
-          </ul>
+          <>
+            <AdminListHeader className="md:grid md:grid-cols-[44px_minmax(0,2.4fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,.9fr)_minmax(0,.9fr)_110px]" labels={[[""], ["Order"], ["Buyer"], ["Seller"], ["Date"], ["Total", "right"], ["Status"]]} />
+            <ul>
+              {orders.map((order) => (
+                <OrderRow key={order.id} order={order} onOpen={(o, artwork) => setSelected({ order: o, artwork })} />
+              ))}
+            </ul>
+          </>
         )}
-      </div>
+      </AdminScroll>
 
       {!loading && !error && totalPages > 1 ? (
-        <div className="mt-6">
-          <p className="mb-3 text-center text-caption text-muted-foreground">
+        <div className="mt-3 shrink-0">
+          <p className="mb-2 text-center text-caption text-muted-foreground">
             Showing {(page - 1) * PAGE_SIZE + 1}–{(page - 1) * PAGE_SIZE + orders.length} of {total}
           </p>
-          <Pagination currentPage={page} totalPages={totalPages} label="Order pages" onPageChange={(next) => { setPage(next); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
+          <Pagination currentPage={page} totalPages={totalPages} label="Order pages" onPageChange={setPage} />
         </div>
       ) : null}
 
@@ -334,12 +333,12 @@ function AdminOrdersView() {
 
 export default function AdminOrdersPage() {
   return (
-    <PageContainer className="py-10">
+    <AdminFitPage>
       <RequireRole role="admin">
         <Suspense fallback={null}>
           <AdminOrdersView />
         </Suspense>
       </RequireRole>
-    </PageContainer>
+    </AdminFitPage>
   );
 }

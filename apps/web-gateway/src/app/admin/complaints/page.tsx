@@ -5,7 +5,7 @@ import * as React from "react";
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { AlertTriangle, Flag, Sparkles, Undo2 } from "lucide-react";
-import { PageContainer } from "@/components/layout/PageContainer";
+import { AdminFitPage, AdminScroll } from "@/components/admin/AdminFit";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -146,7 +146,7 @@ function ComplaintsQueue() {
         />
       </div>
 
-      <div className="mt-8">
+      <AdminScroll className="mt-4">
         {loading ? (
           <div className="flex flex-col gap-4">
             {[0, 1, 2].map((i) => (
@@ -173,7 +173,7 @@ function ComplaintsQueue() {
             ))}
           </div>
         )}
-      </div>
+      </AdminScroll>
 
       <ComplaintDetailModal
         complaintId={openId}
@@ -186,12 +186,12 @@ function ComplaintsQueue() {
 
 export default function AdminComplaintsPage() {
   return (
-    <PageContainer className="py-10">
+    <AdminFitPage>
       <RequireRole role="admin">
         <Suspense fallback={null}>
           <ComplaintsQueue />
         </Suspense>
       </RequireRole>
-    </PageContainer>
+    </AdminFitPage>
   );
 }

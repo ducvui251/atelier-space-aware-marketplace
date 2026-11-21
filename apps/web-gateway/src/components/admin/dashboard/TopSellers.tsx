@@ -17,7 +17,7 @@ export function TopSellersList({ mode, data }: { mode: Mode; data: Sellers }) {
   if (rows.length === 0) return <p className="mt-4 text-body-sm text-muted-foreground">No sales in the last 30 days.</p>;
   const best = Math.max(...rows.map((row) => row.revenue), 1);
   return (
-    <ol className="mt-3 flex flex-col gap-3">
+    <ol className="mt-2 flex min-h-0 flex-1 flex-col justify-evenly gap-2.5">
       {rows.map((row, i) => (
         <li key={row.key} className="grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-3">
           <span className="text-caption tabular-nums text-muted-foreground">{i + 1}</span>
@@ -41,7 +41,7 @@ export function TopSellersList({ mode, data }: { mode: Mode; data: Sellers }) {
 export function TopSellers({ data, index = 0 }: { data: AdminStats["topSellers"]; index?: number }) {
   const [mode, setMode] = React.useState<Mode>("artists");
   return (
-    <div style={{ "--i": index } as React.CSSProperties} className="rise-in rounded-lg border border-border bg-surface p-5">
+    <div style={{ "--i": index } as React.CSSProperties} className="rise-in flex h-full min-h-0 flex-col rounded-lg border border-border bg-surface p-4">
       <div className="flex items-center justify-between gap-3">
         <p className="text-caption font-medium text-foreground">Top sellers <span className="font-normal text-muted-foreground">· 30 days</span></p>
         <div className="flex gap-1">
@@ -51,7 +51,7 @@ export function TopSellers({ data, index = 0 }: { data: AdminStats["topSellers"]
               type="button"
               aria-pressed={mode === option}
               onClick={() => setMode(option)}
-              className={cn("focus-ring min-h-11 rounded-md px-3 text-caption transition-colors", mode === option ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}
+              className={cn("focus-ring min-h-11 rounded-md px-3 text-caption transition-colors lg:min-h-9", mode === option ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}
             >
               {label}
             </button>

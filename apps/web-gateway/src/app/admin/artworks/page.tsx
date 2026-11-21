@@ -3,10 +3,9 @@
 import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import * as React from "react";
 import { Suspense } from "react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle, ArrowLeft, ImageOff } from "lucide-react";
-import { PageContainer } from "@/components/layout/PageContainer";
+import { AlertTriangle, ImageOff } from "lucide-react";
+import { AdminFitPage, AdminListHeader, AdminScroll, LIST_PANEL } from "@/components/admin/AdminFit";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -37,7 +36,7 @@ function ArtworkLine({ artwork, onOpen }: { artwork: Artwork; onOpen: () => void
       <button
         type="button"
         onClick={onOpen}
-        className="focus-ring grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border bg-surface px-3 py-2 text-left transition-colors hover:border-border-strong hover:bg-muted/40 sm:grid-cols-[40px_minmax(0,1.6fr)_minmax(0,1fr)_72px_88px]"
+        className="focus-ring grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-4 py-2.5 text-left transition-colors hover:bg-muted/40 sm:grid-cols-[44px_minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,.8fr)_110px] sm:gap-4"
       >
         <div className="relative size-10 overflow-hidden rounded bg-muted">
           <ArtworkImage src={artwork.imageUrl} alt={artwork.title} fill sizes="40px" className="object-cover" />
@@ -87,12 +86,7 @@ function AdminArtworksView() {
 
   return (
     <>
-      <Link href="/admin" className="focus-ring inline-flex items-center gap-2 text-body-sm text-muted-foreground transition-colors hover:text-foreground">
-        <ArrowLeft className="size-4" />
-        Back to admin overview
-      </Link>
-
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <AdminPageTitle>Artworks</AdminPageTitle>
           <p className="text-body-sm text-muted-foreground">{total} artwork{total === 1 ? "" : "s"}{status !== "all" ? ` · ${status}` : ""} · select one for details</p>
@@ -116,7 +110,7 @@ function AdminArtworksView() {
         </div>
       </div>
 
-      <div className="mt-5">
+      <AdminScroll resetKey={page} className={`mt-4 ${LIST_PANEL}`}>
         {loading ? (
           <div className="flex flex-col gap-1.5">
             {Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-14 w-full rounded-md" />)}
@@ -131,16 +125,19 @@ function AdminArtworksView() {
         ) : artworks.length === 0 ? (
           <EmptyState icon={ImageOff} title="No artworks" description="No artworks match this filter." />
         ) : (
-          <ul className="flex flex-col gap-1.5">
-            {artworks.map((artwork) => (
-              <ArtworkLine key={artwork.id} artwork={artwork} onOpen={() => setOpenId(artwork.id)} />
-            ))}
-          </ul>
+          <>
+            <AdminListHeader className="sm:grid sm:grid-cols-[44px_minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,.8fr)_110px]" labels={[[""], ["Artwork"], ["Medium"], ["Price", "right"], ["Status"]]} />
+            <ul>
+              {artworks.map((artwork) => (
+                <ArtworkLine key={artwork.id} artwork={artwork} onOpen={() => setOpenId(artwork.id)} />
+              ))}
+            </ul>
+          </>
         )}
-      </div>
+      </AdminScroll>
 
       {!loading && !error && totalPages > 1 ? (
-        <div className="mt-5 flex items-center justify-center gap-3">
+        <div className="mt-3 flex shrink-0 items-center justify-center gap-3">
           <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
             Previous
           </Button>
@@ -166,12 +163,12 @@ function AdminArtworksView() {
 
 export default function AdminArtworksPage() {
   return (
-    <PageContainer className="py-8">
+    <AdminFitPage>
       <RequireRole role="admin">
         <Suspense fallback={null}>
           <AdminArtworksView />
         </Suspense>
       </RequireRole>
-    </PageContainer>
+    </AdminFitPage>
   );
 }

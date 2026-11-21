@@ -141,11 +141,11 @@ export function ArtistShell({ children, initialTheme = "dark" }: { children: Rea
             <main>{children}</main>
           </div>
         ) : (
-          <div className="min-h-screen lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
+          <div className="min-h-screen lg:grid lg:h-dvh lg:grid-cols-[240px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
             <aside className="sticky top-0 hidden h-dvh border-r border-border bg-surface-strong lg:block">
               <SidebarBody theme={theme} onToggleTheme={toggleTheme} />
             </aside>
-            <div className="flex min-w-0 flex-col">
+            <div className="flex min-w-0 flex-col lg:min-h-0">
               <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border bg-background px-4 lg:px-8">
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                   <Sheet open={open} onOpenChange={setOpen}>
@@ -163,7 +163,7 @@ export function ArtistShell({ children, initialTheme = "dark" }: { children: Rea
                 </div>
                 <AdminNotificationsMenu basePath="/api/notifications" fallbackLink="/artist" />
               </header>
-              <main className="flex-1"><AdminTitleSlot.Provider value={titleSlot}>{children}</AdminTitleSlot.Provider></main>
+              <main className="min-h-0 flex-1 lg:overflow-y-auto"><AdminTitleSlot.Provider value={titleSlot}>{children}</AdminTitleSlot.Provider></main>
             </div>
           </div>
         )}

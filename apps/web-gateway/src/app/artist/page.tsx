@@ -6,7 +6,7 @@ import Link from "next/link";
 import { ImageOff, Lock } from "lucide-react";
 import { RejectedPanel } from "@/components/artist/RejectedPanel";
 import { ListingsTable } from "@/components/artist/ListingsTable";
-import { PageContainer } from "@/components/layout/PageContainer";
+import { AdminFitPage, AdminScroll } from "@/components/admin/AdminFit";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -114,7 +114,7 @@ function ArtistDashboard() {
       ) : null}
 
       {isVerified ? (
-        <div className="mt-6 flex flex-wrap items-end gap-4">
+        <div className="mt-4 flex flex-wrap items-end gap-4">
           <div className="min-w-[220px] max-w-xl flex-1">
             <SearchInput
               id="artist-artwork-search"
@@ -147,19 +147,20 @@ function ArtistDashboard() {
         </div>
       ) : null}
 
+      <AdminScroll resetKey={page} className="mt-4">
       {loading ? (
-        <div className="mt-6">
+        <div>
           <ListingsTableSkeleton />
         </div>
       ) : error ? (
-        <div className="mt-6 flex items-center justify-between gap-3 rounded-md border border-destructive bg-destructive-soft px-4 py-3 text-body-sm text-destructive-foreground">
+        <div className="flex items-center justify-between gap-3 rounded-md border border-destructive bg-destructive-soft px-4 py-3 text-body-sm text-destructive-foreground">
           <span>Couldn&apos;t load your listings: {error}</span>
           <Button size="sm" variant="outline" onClick={refresh}>
             Retry
           </Button>
         </div>
       ) : listings.length === 0 ? (
-        <div className="mt-6">
+        <div>
           {search || statusQuery || placementQuery ? (
             <EmptyState
               icon={ImageOff}
@@ -182,24 +183,27 @@ function ArtistDashboard() {
           )}
         </div>
       ) : (
-        <div className="mt-6 flex flex-col gap-6">
-          <ListingsTable items={listings} exhibitionsByArtwork={data?.exhibitionsByArtwork} onChanged={refresh} />
+        <ListingsTable items={listings} exhibitionsByArtwork={data?.exhibitionsByArtwork} onChanged={refresh} />
+      )}
+      </AdminScroll>
+      {!loading && !error && listings.length > 0 ? (
+        <div className="mt-3 flex shrink-0 flex-col gap-2">
           <p className="text-center text-caption text-muted-foreground">
             Page {page} of {totalPages} · {total} listing{total === 1 ? "" : "s"}
           </p>
           <Pagination currentPage={page} totalPages={totalPages} onPageChange={setPage} label="Your listings pages" />
         </div>
-      )}
+      ) : null}
     </>
   );
 }
 
 export default function ArtistPage() {
   return (
-    <PageContainer className="py-10">
+    <AdminFitPage>
       <RequireRole role="artist">
         <ArtistDashboard />
       </RequireRole>
-    </PageContainer>
+    </AdminFitPage>
   );
 }

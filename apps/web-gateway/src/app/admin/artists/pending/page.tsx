@@ -2,9 +2,8 @@
 
 import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import * as React from "react";
-import Link from "next/link";
-import { ArrowLeft, UserCheck } from "lucide-react";
-import { PageContainer } from "@/components/layout/PageContainer";
+import { UserCheck } from "lucide-react";
+import { AdminFitPage, AdminScroll } from "@/components/admin/AdminFit";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -29,35 +28,28 @@ function PendingArtistsQueue() {
 
   return (
     <>
-      <Link
-        href="/admin"
-        className="focus-ring inline-flex items-center gap-2 text-body-sm text-muted-foreground transition-colors hover:text-foreground"
-      >
-        <ArrowLeft className="size-4" />
-        Back to admin overview
-      </Link>
-
       <AdminPageTitle>Artists pending review {loading ? "" : `(${pendingArtists.length})`}</AdminPageTitle>
 
+      <AdminScroll className="mt-4">
       {error ? (
-        <div className="mt-6 flex items-center justify-between gap-3 rounded-md border border-destructive bg-destructive-soft px-4 py-3 text-body-sm text-destructive-foreground">
+        <div className="flex items-center justify-between gap-3 rounded-md border border-destructive bg-destructive-soft px-4 py-3 text-body-sm text-destructive-foreground">
           <span>Couldn&apos;t load the queue: {error}</span>
           <Button size="sm" variant="outline" onClick={refresh}>
             Retry
           </Button>
         </div>
       ) : loading ? (
-        <div className="mt-8 flex flex-col gap-3">
+        <div className="flex flex-col gap-3">
           {[0, 1].map((i) => (
             <Skeleton key={i} className="h-24 w-full rounded-lg" />
           ))}
         </div>
       ) : pendingArtists.length === 0 ? (
-        <div className="mt-8">
+        <div>
           <EmptyState icon={UserCheck} title="No artists pending review" description="New artist signups will show up here." />
         </div>
       ) : (
-        <div className="mt-8 flex flex-col gap-3">
+        <div className="flex flex-col gap-3">
           {pendingArtists.map((artist) => (
             <ReviewRow
               key={artist.id}
@@ -71,16 +63,17 @@ function PendingArtistsQueue() {
           ))}
         </div>
       )}
+      </AdminScroll>
     </>
   );
 }
 
 export default function PendingArtistsPage() {
   return (
-    <PageContainer className="py-10">
+    <AdminFitPage>
       <RequireRole role="admin">
         <PendingArtistsQueue />
       </RequireRole>
-    </PageContainer>
+    </AdminFitPage>
   );
 }

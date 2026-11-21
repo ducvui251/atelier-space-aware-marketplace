@@ -13,7 +13,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useRef, useState } from "react";
 import { createDefaultScene } from "../exhibition-editor/editor-state";
 import { ExhibitionMusicButton } from "@/components/admin/ExhibitionMusicButton";
+import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
+import { AdminListHeader, AdminScroll, LIST_PANEL } from "@/components/admin/AdminFit";
+import { ExhibitionThumb } from "@/components/exhibitions/ExhibitionThumb";
 import { canSetMusic, exhibitionEditHref, exhibitionStatusLabel, exhibitionTypeLabel, exhibitionTypeOptions } from "@/lib/private-group-ui";
+
+/** One column template for the header and every row, so the columns line up. */
+const COLS = "lg:grid-cols-[56px_minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,.7fr)_120px_390px]";
 
 function statusClass(status: Exhibition["status"]) {
   if (status === "published") return "border-success/30 bg-success-soft text-success-foreground";
@@ -82,10 +88,9 @@ export function ExhibitionManager() {
 
   return (
     <>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="font-display text-h2 text-foreground">Your exhibitions</h1>
-        </div>
+      <AdminPageTitle>Exhibitions</AdminPageTitle>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+        <p className="text-body-sm text-muted-foreground">{exhibitions.length} exhibition{exhibitions.length === 1 ? "" : "s"} · open one to edit it</p>
         <div className="flex flex-wrap gap-2">
           {currentUser?.role === "artist" ? <Button asChild variant="outline" className="min-h-11"><Link href="/exhibitions/invitations">Invitations</Link></Button> : null}
           <Button disabled={creating} onClick={() => setChoosingType(true)}><Plus className="size-4" /> {creating ? "Creating?" : "New exhibition"}</Button>
@@ -93,68 +98,72 @@ export function ExhibitionManager() {
       </div>
 
       {error ? (
-        <div className="mt-6 flex flex-col gap-3 rounded-md border border-destructive bg-destructive-soft px-4 py-3 text-body-sm text-destructive-foreground sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-4 flex shrink-0 flex-col gap-3 rounded-md border border-destructive bg-destructive-soft px-4 py-3 text-body-sm text-destructive-foreground sm:flex-row sm:items-center sm:justify-between">
           <span>Couldn&apos;t load exhibitions: {error}</span>
           <Button size="sm" variant="outline" onClick={refresh}><RefreshCw className="size-3.5" /> Retry</Button>
         </div>
       ) : null}
 
-      {loading ? (
-        <div className="mt-8 grid gap-4 md:grid-cols-2">
-          {[0, 1].map((key) => <Skeleton key={key} className="h-36 rounded-lg" />)}
-        </div>
-      ) : exhibitions.length ? (
-        <div className="mt-8 grid gap-4 md:grid-cols-2">
-          {exhibitions.map((exhibition) => (
-            <article key={exhibition.id} className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <h2 className="truncate font-display text-h3 text-foreground">{exhibition.title}</h2>
-                  <p className="mt-1 truncate text-caption text-muted-foreground">/exhibitions/{exhibition.slug}</p>
-                </div>
-                <span className={`shrink-0 rounded-full border px-2.5 py-1 text-caption capitalize ${statusClass(exhibition.status)}`}>
-                  {exhibitionStatusLabel(exhibition)}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-                <p className="text-caption text-muted-foreground">{exhibitionTypeLabel(exhibition.type)} · {exhibition.artworkCount} {exhibition.artworkCount === 1 ? "artwork" : "artworks"}</p>
-                <div className="flex gap-2">
-                  {["artists", "published"].includes(exhibition.status) ? (
-                    <Button asChild size="sm" variant="outline">
-                      <Link href={`/exhibitions/${exhibition.slug}`} target="_blank"><ArrowUpRight className="size-3.5" /> View</Link>
-                    </Button>
-                  ) : null}
-                  {canSetMusic(exhibition, { role: currentUser?.role, artistId: currentUser?.artistId }) ? <ExhibitionMusicButton exhibition={exhibition} variant="outline" onChanged={refresh} /> : null}
-                  <Button asChild size="sm" variant="outline"><Link href={exhibitionEditHref(exhibition, { role: currentUser?.role, artistId: currentUser?.artistId })}>Edit</Link></Button>
-                  {currentUser?.role === "admin" || exhibition.creatorId === currentUser?.artistId ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="border-destructive/40 text-destructive hover:bg-destructive-soft"
-                      disabled={deletingId !== null}
-                      onClick={() => deleteExhibition(exhibition)}
-                    >
-                      <Trash2 className="size-3.5" /> {deletingId === exhibition.id ? "Deleting…" : "Delete"}
-                    </Button>
-                  ) : exhibition.type === "private" ? (
-                    <Button size="sm" variant="outline" className="min-h-11" disabled={deletingId !== null} onClick={() => leaveGroup(exhibition)}>
-                      {deletingId === exhibition.id ? "Leaving…" : "Leave group"}
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
-            </article>
-          ))}
-        </div>
-      ) : !error ? (
-        <div className="mt-10">
+      <AdminScroll className={`mt-4 ${LIST_PANEL}`}>
+        {loading ? (
+          <div className="flex flex-col gap-2 p-4">
+            {[0, 1, 2, 3].map((key) => <Skeleton key={key} className="h-14 rounded-md" />)}
+          </div>
+        ) : exhibitions.length ? (
+          <>
+            <AdminListHeader className={`lg:grid ${COLS}`} labels={[[""], ["Exhibition"], ["Type"], ["Works"], ["Status"], ["Actions", "right"]]} />
+            <ul>
+              {exhibitions.map((exhibition) => (
+                <li key={exhibition.id} className={`grid grid-cols-[56px_minmax(0,1fr)] items-center gap-x-4 gap-y-2 border-b border-border px-4 py-3 last:border-b-0 ${COLS}`}>
+                  <ExhibitionThumb artworkId={exhibition.previewArtworkId} title={exhibition.title} className="size-14" />
+                  <div className="min-w-0">
+                    <p className="truncate text-body-sm font-medium text-foreground">{exhibition.title}</p>
+                    <p className="truncate text-caption text-muted-foreground">/exhibitions/{exhibition.slug}<span className="lg:hidden"> · {exhibitionTypeLabel(exhibition.type)} · {exhibition.artworkCount} {exhibition.artworkCount === 1 ? "artwork" : "artworks"}</span></p>
+                  </div>
+                  <p className="hidden truncate text-body-sm text-muted-foreground lg:block">{exhibitionTypeLabel(exhibition.type)}</p>
+                  <p className="hidden text-body-sm text-muted-foreground lg:block">{exhibition.artworkCount} {exhibition.artworkCount === 1 ? "artwork" : "artworks"}</p>
+                  <span className={`hidden w-fit rounded-full border px-2.5 py-1 text-caption capitalize lg:inline-flex ${statusClass(exhibition.status)}`}>
+                    {exhibitionStatusLabel(exhibition)}
+                  </span>
+                  <div className="col-span-2 flex flex-wrap items-center justify-end gap-2 lg:col-span-1">
+                    <span className={`mr-auto rounded-full border px-2.5 py-1 text-caption capitalize lg:hidden ${statusClass(exhibition.status)}`}>
+                      {exhibitionStatusLabel(exhibition)}
+                    </span>
+                    {["artists", "published"].includes(exhibition.status) ? (
+                      <Button asChild size="sm" variant="outline">
+                        <Link href={`/exhibitions/${exhibition.slug}`} target="_blank"><ArrowUpRight className="size-3.5" /> View</Link>
+                      </Button>
+                    ) : null}
+                    {canSetMusic(exhibition, { role: currentUser?.role, artistId: currentUser?.artistId }) ? <ExhibitionMusicButton exhibition={exhibition} variant="outline" onChanged={refresh} /> : null}
+                    <Button asChild size="sm" variant="outline"><Link href={exhibitionEditHref(exhibition, { role: currentUser?.role, artistId: currentUser?.artistId })}>Edit</Link></Button>
+                    {currentUser?.role === "admin" || exhibition.creatorId === currentUser?.artistId ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="border-destructive/40 text-destructive hover:bg-destructive-soft"
+                        disabled={deletingId !== null}
+                        onClick={() => deleteExhibition(exhibition)}
+                      >
+                        <Trash2 className="size-3.5" /> {deletingId === exhibition.id ? "Deleting…" : "Delete"}
+                      </Button>
+                    ) : exhibition.type === "private" ? (
+                      <Button size="sm" variant="outline" className="min-h-11" disabled={deletingId !== null} onClick={() => leaveGroup(exhibition)}>
+                        {deletingId === exhibition.id ? "Leaving…" : "Leave group"}
+                      </Button>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : !error ? (
           <EmptyState
             title="No exhibitions yet"
             description="Create one, add your artwork, and arrange it in the gallery."
             action={<Button disabled={creating} onClick={() => setChoosingType(true)}><Plus className="size-4" /> {creating ? "Creating?" : "Create an exhibition"}</Button>}
           />
-        </div>
-      ) : null}
+        ) : null}
+      </AdminScroll>
 
       {createError ? <p role="alert" className="mt-4 text-body-sm text-destructive">{createError}</p> : null}
       {deleteError ? <p role="alert" className="mt-4 text-body-sm text-destructive">{deleteError}</p> : null}

@@ -4,8 +4,8 @@ import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle, ArrowLeft, PackageOpen, X } from "lucide-react";
-import { PageContainer } from "@/components/layout/PageContainer";
+import { AlertTriangle, PackageOpen, X } from "lucide-react";
+import { AdminFitPage, AdminScroll } from "@/components/admin/AdminFit";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { RequireVerifiedArtist } from "@/components/auth/RequireVerifiedArtist";
 import { Badge } from "@/components/ui/badge";
@@ -179,14 +179,10 @@ function ArtistOrdersView() {
   }
 
   return (
-    <div>
-      <Link href="/artist" className="focus-ring inline-flex items-center gap-2 text-body-sm text-muted-foreground transition-colors hover:text-foreground">
-        <ArrowLeft className="size-4" />
-        Back to dashboard
-      </Link>
+    <div className="flex min-h-0 flex-1 flex-col">
       <AdminPageTitle>Your orders</AdminPageTitle>
       {paymentFilter ? (
-        <div className="mt-6 flex justify-end">
+        <div className="mb-3 flex shrink-0 justify-end">
           <Link
             href="/artist/orders"
             className="focus-ring inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-caption text-foreground transition-colors hover:bg-muted"
@@ -197,7 +193,7 @@ function ArtistOrdersView() {
         </div>
       ) : null}
 
-      <div className="mt-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+      <div className="flex shrink-0 flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div role="tablist" className="flex flex-wrap gap-2">
           {(["all", "toShip", "shipped", "completed", "unpaid", "cancelled"] as const).map((t) => (
             <button
@@ -216,14 +212,15 @@ function ArtistOrdersView() {
       </div>
       <DateRangeNote from={from} to={to} count={all.length} />
 
+      <AdminScroll resetKey={currentPage} className="mt-4">
       {loading ? (
-        <div className="mt-10 flex flex-col gap-4">
+        <div className="flex flex-col gap-4">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-28 w-full rounded-lg" />
           ))}
         </div>
       ) : error ? (
-        <div className="mt-10">
+        <div>
           <EmptyState
             icon={AlertTriangle}
             title="Couldn't load your orders"
@@ -236,7 +233,7 @@ function ArtistOrdersView() {
           />
         </div>
       ) : orders.length === 0 ? (
-        <div className="mt-10">
+        <div>
           <EmptyState
             icon={PackageOpen}
             title={from || to ? "No orders in this date range" : tab !== "all" ? "No orders in this tab" : paymentFilter ? `No ${PAYMENT_FILTER_LABEL[paymentFilter].toLowerCase()} orders` : "No orders yet"}
@@ -244,7 +241,7 @@ function ArtistOrdersView() {
           />
         </div>
       ) : (
-        <div className="mt-10 flex flex-col gap-4">
+        <div className="flex flex-col gap-4">
           {tab === "toShip" ? (
             <BulkShipBarView
               selected={chosen.length}
@@ -265,29 +262,24 @@ function ArtistOrdersView() {
               selection={tab === "toShip" && order.status === "paid" ? { checked: chosen.includes(order.id), disabled: bulk.progress !== null, onToggle: () => toggle(order.id) } : undefined}
             />
           ))}
-          <div className="mt-2">
-            <p className="mb-3 text-center text-caption text-muted-foreground">
-              Showing {(currentPage - 1) * ORDERS_PER_PAGE + 1}–{(currentPage - 1) * ORDERS_PER_PAGE + orders.length} of {filtered.length}
-            </p>
-            <Pagination
-              currentPage={currentPage}
-              totalPages={totalPages}
-              label="Order pages"
-              onPageChange={(next) => {
-                setPage(next);
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
-            />
-          </div>
         </div>
       )}
+      </AdminScroll>
+      {!loading && !error && orders.length > 0 ? (
+        <div className="mt-3 shrink-0">
+          <p className="mb-2 text-center text-caption text-muted-foreground">
+            Showing {(currentPage - 1) * ORDERS_PER_PAGE + 1}–{(currentPage - 1) * ORDERS_PER_PAGE + orders.length} of {filtered.length}
+          </p>
+          <Pagination currentPage={currentPage} totalPages={totalPages} label="Order pages" onPageChange={setPage} />
+        </div>
+      ) : null}
     </div>
   );
 }
 
 export default function ArtistOrdersPage() {
   return (
-    <PageContainer className="py-16">
+    <AdminFitPage>
       <RequireRole role="artist">
         <RequireVerifiedArtist>
           <React.Suspense fallback={null}>
@@ -295,6 +287,6 @@ export default function ArtistOrdersPage() {
           </React.Suspense>
         </RequireVerifiedArtist>
       </RequireRole>
-    </PageContainer>
+    </AdminFitPage>
   );
 }
