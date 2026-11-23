@@ -3,6 +3,9 @@ import { Users } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Grid } from "@/components/layout/Grid";
 import { ArtistCard } from "@/components/artist/ArtistCard";
+import { ArtistsPager } from "@/components/artist/ArtistsPager";
+import { pageOfArtists } from "@/lib/artist-list";
+import { toPageNumber } from "@/lib/artwork-filters";
 import { EmptyState } from "@/components/ui/empty-state";
 import { listArtists } from "@/lib/gateway/clients/artwork.client";
 import type { Artist } from "@/types";
@@ -15,8 +18,10 @@ export const metadata: Metadata = {
     "Explore the working artists behind the platform, with verified profiles and studio work.",
 };
 
-export default async function ArtistsPage() {
-  const artists = await listArtists().catch(() => [] as Artist[]);
+export default async function ArtistsPage({ searchParams }: { searchParams: Promise<{ page?: string | string[] }> }) {
+  const { page } = await searchParams;
+  const all = await listArtists().catch(() => [] as Artist[]);
+  const { items: artists, page: currentPage, totalPages } = pageOfArtists(all, toPageNumber(Array.isArray(page) ? page[0] : page));
 
   return (
     <PageContainer className="py-10">
@@ -28,11 +33,16 @@ export default async function ArtistsPage() {
         trust.
       </p>
       {artists.length > 0 ? (
-        <Grid columns={3} className="mt-10">
-          {artists.map((artist) => (
-            <ArtistCard key={artist.id} artist={artist} />
-          ))}
-        </Grid>
+        <>
+          <Grid columns={3} className="mt-10">
+            {artists.map((artist) => (
+              <ArtistCard key={artist.id} artist={artist} />
+            ))}
+          </Grid>
+          <div className="mt-12">
+            <ArtistsPager currentPage={currentPage} totalPages={totalPages} />
+          </div>
+        </>
       ) : (
         <EmptyState
           icon={Users}
