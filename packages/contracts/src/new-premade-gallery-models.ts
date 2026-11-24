@@ -46,4 +46,11 @@ export const NEW_PREMADE_GALLERY_MODELS = [
     dimensionsMeters: [7.5, 5.1, 10], viewerSpawnPosition: [1.4, -3.3], viewerSpawnYaw: Math.PI,
     unlitModelMaterials: ["Паркет - 01", "Паркет - 02", "Обшивка - Темная"],
   },
+  {
+    id: "vr-gallery-product-painting", name: "Vaulted Painting Gallery",
+    description: "A long barrel-vaulted hall with timber floors, benches, baked daylight and twelve framed artwork positions.",
+    modelFile: "vr_gallery_product_painting.glb", thumbnailFile: "vr-gallery-product-painting.png",
+    modelScale: 1.4, modelOrigin: [0.009492, -2.87, -0.002660],
+    dimensionsMeters: [11.4184, 4.3694, 5.2144], viewerSpawnPosition: [-4.6, 0], viewerSpawnYaw: -Math.PI / 2,
+  },
 ] as const;
