@@ -228,7 +228,7 @@ export function ExhibitionLiveScene({
         </mesh>;
       })}
       <ArtworkGalleryLights artworks={placedArtworks} elevation={levelElevation} interactive={ready && !paused && !cameraTarget} />
-      <PlacedLights lights={scene?.lights} levels={scene?.levels} interactive={ready && !paused && !cameraTarget} />
+      <PlacedLights lights={scene?.lights} levels={scene?.levels} />
       <PerfProbe />
       {placedArtworks.map(({ placement, artwork, embedded }) => embedded ? (
         <mesh
