@@ -14,6 +14,7 @@ import { parseDbTime } from "@/components/admin/user-rows";
 import { apiFetch } from "@/lib/client/api";
 import { useApiResource } from "@/lib/client/hooks";
 import { exhibitionActions, exhibitionStatusLabel } from "@/lib/admin-exhibitions";
+import { exhibitionTypeLabel } from "@/lib/private-group-ui";
 
 const when = (value: string) => parseDbTime(value).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
@@ -38,7 +39,7 @@ export function ExhibitionDetailBody({ exhibition, creatorName }: { exhibition: 
       {exhibition.description ? <p className="mt-4 whitespace-pre-wrap break-words text-body-sm text-foreground">{exhibition.description}</p> : null}
 
       <div className="mt-5 grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
-        <Field label="Type">{exhibition.type === "public" ? "Group exhibition" : "Curated exhibition"}</Field>
+        <Field label="Type">{exhibitionTypeLabel(exhibition.type)}</Field>
         <Field label="Created by">
           {creatorName ?? (exhibition.creatorType === "admin" ? "Admin" : "Artist")}
           <span className="block break-all font-mono text-caption text-muted-foreground">{exhibition.creatorId}</span>

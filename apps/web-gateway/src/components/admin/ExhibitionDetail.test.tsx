@@ -15,7 +15,7 @@ const html = (extra: Partial<React.ComponentProps<typeof ExhibitionDetailBody>> 
 describe("ExhibitionDetailBody", () => {
   it("shows the exhibition's information without leaving the admin area", () => {
     const out = html();
-    for (const text of ["Autumn Light", "/exhibitions/autumn-light", "Published", "Group exhibition", "Maria Wood", "7 artworks", "7 of 12 slots", "Featured"]) expect(out).toContain(text);
+    for (const text of ["Autumn Light", "/exhibitions/autumn-light", "Published", "Group Exhibition", "Maria Wood", "7 artworks", "7 of 12 slots", "Featured"]) expect(out).toContain(text);
   });
 
   it("shows the description as text, never as HTML", () => {
@@ -27,9 +27,15 @@ describe("ExhibitionDetailBody", () => {
   it("falls back to the creator type when the name is unknown, and copes with a curated exhibition", () => {
     const out = html({ creatorName: undefined, exhibition: { ...exhibition, creatorType: "admin", type: "individual", featured: false, totalSlots: undefined } as Exhibition });
     expect(out).toContain("Admin");
-    expect(out).toContain("Curated exhibition");
+    expect(out).toContain("Curated Exhibition");
     expect(out).not.toContain("slots");
     expect(out).not.toContain("Featured");
+  });
+
+  it("labels an artist's private group as such, not as a curated exhibition", () => {
+    const out = html({ exhibition: { ...exhibition, creatorType: "artist", type: "private" } as Exhibition });
+    expect(out).toContain("Private group");
+    expect(out).not.toContain("Curated Exhibition");
   });
 
   it("reads Postgres-style timestamps (2026-09-16 07:22:27.5+00) as real dates", () => {

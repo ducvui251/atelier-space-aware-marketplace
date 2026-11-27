@@ -16,6 +16,7 @@ import { ExhibitionModal, statusBadgeVariant } from "@/components/admin/Exhibiti
 import { NewExhibitionButton } from "@/components/admin/NewExhibition";
 import { ExhibitionThumb } from "@/components/exhibitions/ExhibitionThumb";
 import { useApiResource } from "@/lib/client/hooks";
+import { exhibitionTypeLabel } from "@/lib/private-group-ui";
 import { EXHIBITION_STATUS_FILTERS, exhibitionStatusLabel, filterExhibitions, type ExhibitionStatusFilter } from "@/lib/admin-exhibitions";
 
 /** Every exhibition on the site, inside the admin area: look at one, publish or unpublish it, delete it. */
@@ -74,7 +75,7 @@ function AdminExhibitionsView() {
                     <p className="truncate text-body-sm font-medium text-foreground">{exhibition.title}</p>
                     <p className="truncate text-caption text-muted-foreground">/exhibitions/{exhibition.slug}</p>
                   </div>
-                  <p className="hidden truncate text-caption text-muted-foreground sm:block">{exhibition.type === "public" ? "Group exhibition" : "Curated exhibition"}</p>
+                  <p className="hidden truncate text-caption text-muted-foreground sm:block">{exhibitionTypeLabel(exhibition.type)}</p>
                   <p className="hidden text-right text-caption text-muted-foreground sm:block">{exhibition.artworkCount} artwork{exhibition.artworkCount === 1 ? "" : "s"}</p>
                   <Badge variant={statusBadgeVariant(exhibition.status)} className="justify-center">{exhibitionStatusLabel(exhibition.status)}</Badge>
                 </button>
