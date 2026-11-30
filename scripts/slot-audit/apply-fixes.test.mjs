@@ -22,9 +22,9 @@ function run(fixes) {
   return { result, before: sources.map(source => readFileSync(source)), after: targets.map(target => readFileSync(target)) };
 }
 
-test('baseline-slots.json snapshots all eleven galleries with their slot counts', () => {
+test('baseline-slots.json snapshots all twelve galleries with their slot counts', () => {
   const baseline = JSON.parse(readFileSync(baselinePath, 'utf8'));
-  assert.equal(Object.keys(baseline).length, 11);
+  assert.equal(Object.keys(baseline).length, 12);
   assert.deepEqual(Object.keys(baseline).sort(), Object.keys(GALLERY_ARTWORK_SLOTS).sort());
   for (const [gallery, slots] of Object.entries(GALLERY_ARTWORK_SLOTS)) assert.equal(baseline[gallery].length, slots.length, gallery);
 });

@@ -8,6 +8,7 @@ const FLOOR_MATERIALS: Record<string, readonly string[]> = {
   "vr-gallery-house-baked": ["FloorBaked", "Terasse_baked"],
   "abandoned-vr-gallery": ["RoomBaked"],
   "vr-gallery-product-painting": ["floor", "floormat1", "floormat2"],
+  "vr-gallery-japanese-garden": ["floor"],
   "sbhs-art-gallery": ["Material_32287"],
   "wood-skylight-gallery": ["MATCAP_piece"],
 };
