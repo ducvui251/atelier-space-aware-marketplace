@@ -92,6 +92,22 @@
       "license": "Creative Commons Attribution (CC Attribution)",
       "notes": "Rescaled from centimetres to metres, the six side statues and plinths removed, statue material changed from metal to matte stone, textures resized to 1024px and converted to WebP.",
       "sourceFile": "gallery-wood-skylight.glb"
+    },
+    {
+      "title": "VR Gallery for Product and Painting Showcase",
+      "creator": "UNVERIFIED - author not recorded in the downloaded archive",
+      "file": "vr_gallery_product_painting.glb",
+      "license": "UNVERIFIED - confirm the source page's licence before release",
+      "sourceFile": "VR Gallery for Product and Painting Showcase.zip",
+      "notes": "Converted from 27 OBJ parts and 4096px baked textures (no .mtl files shipped; textures matched to parts by UV coverage). The 12 picture quads are blank neutral canvases. Textures original resolution KTX2 ETC1S quality 128 with mipmaps; Draco position 16 bits, normal and UV 14 bits. modelScale 1.4."
+    },
+    {
+      "title": "G0026 Virtual Reality Art Gallery Japanese Story",
+      "creator": "UNVERIFIED - author not recorded in the downloaded archive",
+      "file": "vr_gallery_japanese_garden.glb",
+      "license": "UNVERIFIED - confirm the source page's licence before release",
+      "sourceFile": "G0026 Virtual Reality Art Gallery Japanese Story.zip",
+      "notes": "Assembled from OBJ parts without .mtl files: textures matched by UV layout, flat colours chosen for parts without UVs, and the floor, garden and cherry tree repositioned. VR interface meshes, duplicate render passes and falling-petal particles omitted. The 36 picture faces are blank neutral canvases. Textures original resolution KTX2 ETC1S quality 128 with mipmaps; Draco position 16 bits, normal and UV 14 bits."
     }
   ],
   "compression": {
@@ -229,6 +245,32 @@
         10
       ],
       "artworkSlots": 2,
+      "notes": "Blank artwork canvases; original furniture and frames retained. KTX2 ETC1S quality 128 with mipmaps; Draco position 16 bits, normal and UV 14 bits."
+    },
+    {
+      "id": "vr-gallery-product-painting",
+      "title": "Vaulted Painting Gallery",
+      "file": "vr_gallery_product_painting.glb",
+      "thumbnailFile": "vr-gallery-product-painting.png",
+      "dimensionsMeters": [
+        11.4184,
+        4.3694,
+        5.2144
+      ],
+      "artworkSlots": 12,
+      "notes": "Blank artwork canvases; original furniture and frames retained. KTX2 ETC1S quality 128 with mipmaps; Draco position 16 bits, normal and UV 14 bits."
+    },
+    {
+      "id": "vr-gallery-japanese-garden",
+      "title": "Japanese Garden Gallery",
+      "file": "vr_gallery_japanese_garden.glb",
+      "thumbnailFile": "vr-gallery-japanese-garden.png",
+      "dimensionsMeters": [
+        30.7208,
+        13.7374,
+        32.2773
+      ],
+      "artworkSlots": 36,
       "notes": "Blank artwork canvases; original furniture and frames retained. KTX2 ETC1S quality 128 with mipmaps; Draco position 16 bits, normal and UV 14 bits."
     }
   ]
