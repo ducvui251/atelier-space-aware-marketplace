@@ -40,9 +40,8 @@ interface ExhibitionEditorViewportProps {
   groundPlacementEnabled?: boolean;
   showLightMarkers?: boolean;
   selectedLightId?: string | null;
-  lightTransformMode?: "translate" | "rotate";
   onSelectLight?: (id: string) => void;
-  onLightTransform?: (id: string, position: [number, number, number], rotation: [number, number, number]) => void;
+  onLightTransform?: (id: string, position: [number, number, number]) => void;
   guidedPoints?: { id: string; pathId: string; title: string; order: number; position: [number, number]; selected?: boolean }[];
   guidedCameraPoint?: { id: string; title: string; position: [number, number]; yaw: number; pitch: number; roll: number; height: number };
   guidedCameraRotationRef?: { current: { pointId: string; yaw: number; pitch: number; roll: number; height: number; position: [number, number] } };
@@ -75,20 +74,20 @@ interface ExhibitionEditorViewportProps {
   onEndWallEndpointDrag: () => void;
 }
 
-function LightTransformGizmo({ light, level, mode, onCommit }: { light: ExhibitionSceneLight; level: ExhibitionSceneLevel; mode: "translate" | "rotate"; onCommit: NonNullable<ExhibitionEditorViewportProps["onLightTransform"]> }) {
+function LightTransformGizmo({ light, level, onCommit }: { light: ExhibitionSceneLight; level: ExhibitionSceneLevel; onCommit: NonNullable<ExhibitionEditorViewportProps["onLightTransform"]> }) {
   const group = useRef<THREE.Group>(null!);
   const changed = useRef(false);
-  const shown: ExhibitionSceneLight = { ...light, position: [0, 0, 0], rotation: [0, 0, 0] };
-  return <TransformControls object={group} mode={mode} space="world" size={0.8} rotationSnap={Math.PI / 180}
+  const shown: ExhibitionSceneLight = { ...light, position: [0, 0, 0] };
+  return <TransformControls object={group} mode="translate" space="world" size={0.8}
     onMouseDown={() => { changed.current = false; }}
     onObjectChange={() => { changed.current = true; }}
     onMouseUp={() => {
       if (!changed.current || !group.current) return;
-      const p = group.current.position; const r = group.current.rotation;
-      onCommit(light.id, [THREE.MathUtils.clamp(p.x, -25, 25), THREE.MathUtils.clamp(p.y - level.elevation, 0, 20), THREE.MathUtils.clamp(p.z, -25, 25)], [r.x, r.y, r.z]);
+      const p = group.current.position;
+      onCommit(light.id, [THREE.MathUtils.clamp(p.x, -25, 25), THREE.MathUtils.clamp(p.y - level.elevation, 0, 20), THREE.MathUtils.clamp(p.z, -25, 25)]);
       changed.current = false;
     }}>
-    <group ref={group} position={[light.position[0], level.elevation + light.position[1], light.position[2]]} rotation={light.rotation ?? [0, 0, 0]}>
+    <group ref={group} position={[light.position[0], level.elevation + light.position[1], light.position[2]]}>
       <PlacedLights lights={[shown]} levels={[{ ...level, elevation: 0 }]} editor />
     </group>
   </TransformControls>;
@@ -452,7 +451,7 @@ function GuidedCameraPreview({
         roofLoops={roofLoops}
         showCeilings={false}
       />
-      <PlacedLights lights={scene?.lights} levels={scene?.levels} interactive={false} />
+      <PlacedLights lights={scene?.lights} levels={scene?.levels} />
       {sceneContent}
     </>
   );
@@ -663,7 +662,6 @@ function ExhibitionEditorScene({
   groundPlacementEnabled = false,
   showLightMarkers = true,
   selectedLightId,
-  lightTransformMode = "translate",
   onSelectLight,
   onLightTransform,
   guidedPoints = [],
@@ -923,8 +921,8 @@ function ExhibitionEditorScene({
         onBeginWallEndpointDrag={readOnly ? undefined : beginEndpointDrag}
       />
       </group>
-      <PlacedLights lights={scene?.lights?.filter((light) => !showLightMarkers || light.id !== selectedLightId)} levels={scene?.levels} editor={showLightMarkers} interactive={false} onSelect={onSelectLight} />
-      {showLightMarkers && selectedLightId && onLightTransform ? (() => { const light = scene?.lights?.find((item) => item.id === selectedLightId); const lightLevel = scene?.levels.find((item) => item.id === light?.levelId); return light && lightLevel ? <LightTransformGizmo key={light.id} light={light} level={lightLevel} mode={lightTransformMode} onCommit={onLightTransform} /> : null; })() : null}
+      <PlacedLights lights={scene?.lights?.filter((light) => !showLightMarkers || light.id !== selectedLightId)} levels={scene?.levels} editor={showLightMarkers} onSelect={onSelectLight} />
+      {showLightMarkers && selectedLightId && onLightTransform ? (() => { const light = scene?.lights?.find((item) => item.id === selectedLightId); const lightLevel = scene?.levels.find((item) => item.id === light?.levelId); return light && lightLevel ? <LightTransformGizmo key={light.id} light={light} level={lightLevel} onCommit={onLightTransform} /> : null; })() : null}
       {showWorkspaceGrid ? <><Grid
         args={[EDITOR_WORKSPACE_SIZE, EDITOR_WORKSPACE_SIZE]}
         position={[0, level.elevation, 0]}

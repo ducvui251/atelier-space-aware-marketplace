@@ -143,10 +143,9 @@ export type ExhibitionSurfaceMaterial = "matte" | "satin" | "polished";
 export interface ExhibitionSceneLight {
   id: string;
   levelId: string;
-  type: "fixture" | "source";
+  /** Every placed light is an invisible, always-on point light. */
+  type: "source";
   position: [number, number, number];
-  /** Euler angles in radians; the light shines along its local -Z axis. */
-  rotation?: [number, number, number];
   color: string;
   intensity: number;
   distance: number;
