@@ -800,6 +800,7 @@ export const EXHIBITION_ROOM_TEMPLATE_IDS = [
   "the-smoking-room",
   "vr-gallery-04-underground",
   "vr-gallery-product-painting",
+  "vr-gallery-japanese-garden",
 ] as const;
 export const ExhibitionRoomTemplateIdSchema = z.enum(EXHIBITION_ROOM_TEMPLATE_IDS);
 export type ExhibitionRoomTemplateId = z.infer<typeof ExhibitionRoomTemplateIdSchema>;

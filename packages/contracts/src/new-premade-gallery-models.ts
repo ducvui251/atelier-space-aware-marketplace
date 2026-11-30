@@ -53,4 +53,11 @@ export const NEW_PREMADE_GALLERY_MODELS = [
     modelScale: 1.4, modelOrigin: [0.009492, -2.87, -0.002660],
     dimensionsMeters: [11.4184, 4.3694, 5.2144], viewerSpawnPosition: [-4.6, 0], viewerSpawnYaw: -Math.PI / 2,
   },
+  {
+    id: "vr-gallery-japanese-garden", name: "Japanese Garden Gallery",
+    description: "A circular pavilion around a courtyard garden with a cherry tree, torii gate and bamboo, with thirty-six artwork positions.",
+    modelFile: "vr_gallery_japanese_garden.glb", thumbnailFile: "vr-gallery-japanese-garden.png",
+    modelScale: 1, modelOrigin: [0, 0, 0],
+    dimensionsMeters: [30.7208, 13.7374, 32.2773], viewerSpawnPosition: [0, 12.9], viewerSpawnYaw: 0,
+  },
 ] as const;
