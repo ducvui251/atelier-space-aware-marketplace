@@ -39,6 +39,7 @@ it("counts a level holding only decorations as having content, so removing it as
   expect(levelHasContent(scene, "upper")).toBe(false);
   expect(levelHasContent({ ...scene, decorations: [bench] }, "upper")).toBe(true);
   expect(levelHasContent({ ...scene, decorations: [{ ...bench, levelId: "ground-level" }] }, "upper")).toBe(false);
+  expect(levelHasContent({ ...scene, lights: [{ id: "lamp", levelId: "upper", type: "source", position: [0, 2, 0], color: "#ffffff", intensity: 5, distance: 8 }] }, "upper")).toBe(true);
   expect(levelHasContent({ ...scene, walls: [{ id: "wall", levelId: "upper", start: [0, 0], end: [1, 0], height: 3, thickness: 0.1 }] }, "upper")).toBe(true);
 });
 

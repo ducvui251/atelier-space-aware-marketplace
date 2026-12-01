@@ -13,6 +13,7 @@ interface PropElement {
   position: [number, number, number];
   rotation: [number, number, number];
   onClick?: (event: { button: number; altKey: boolean; delta: number; stopPropagation: () => void }) => void;
+  onPointerDown?: (event: { button: number; altKey: boolean; stopPropagation: () => void }) => void;
   children: React.ReactElement<{ file: string; position: [number, number]; scale: number }>;
 }
 function placed(props: Parameters<typeof PlacedDecorations>[0]) {
@@ -41,4 +42,14 @@ it("selects only on a left click without Alt or a drag, and ignores clicks witho
   expect(onSelect.mock.calls).toEqual([["a"]]);
   expect(stopPropagation).toHaveBeenCalledOnce();
   expect(placed({ decorations: [bench], levels })[0].props.onClick).toBeUndefined();
+});
+
+it("a prop with a selection handler keeps a left press from the walls and floor behind it", () => {
+  const [item] = placed({ decorations: [bench], levels, onSelect: vi.fn() });
+  const stopPropagation = vi.fn();
+  for (const [button, altKey] of [[2, false], [1, false], [0, true]] as const) item.props.onPointerDown!({ button, altKey, stopPropagation });
+  expect(stopPropagation).not.toHaveBeenCalled();
+  item.props.onPointerDown!({ button: 0, altKey: false, stopPropagation });
+  expect(stopPropagation).toHaveBeenCalledOnce();
+  expect(placed({ decorations: [bench], levels })[0].props.onPointerDown).toBeUndefined();
 });

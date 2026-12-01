@@ -1526,7 +1526,8 @@ function ShapeStyleStep({
           onPaintWallpaper={wallpaperBrush && surfaceTarget === "wall" && !previewMode && !(decorating && (placingLight || placingDecoration)) ? (wallId) => onPaintWall(wallId, wallpaperBrush) : undefined}
           selectedWallId={null}
           onSelectWall={() => undefined}
-          onGroundPointerDown={(point) => { if (decorating) placeDecoration(point); return false; }}
+          onGroundPointerDown={() => false}
+          onGroundClick={placeDecoration}
           onGroundPointerUp={() => undefined}
           onGroundPointerCancel={() => undefined}
           onBeginWallEndpointDrag={() => undefined}
