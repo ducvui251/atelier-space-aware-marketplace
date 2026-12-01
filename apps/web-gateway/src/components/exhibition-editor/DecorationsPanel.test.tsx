@@ -45,7 +45,15 @@ const text = (html: string) => html.replace(/<[^>]*>/g, "");
 const cards = (html: string) => html.match(/<div class="grid grid-cols-5 gap-1.5">(.*?)<\/div>/)![1].match(/<button.*?<\/button>/g)!;
 const disabled = (card: string) => /<button[^>]*\sdisabled=""/.test(card);
 
-type Element = React.ReactElement<Record<string, any>>;
+type Element = React.ReactElement<{
+  children?: React.ReactNode;
+  "aria-label"?: string;
+  "aria-pressed"?: boolean;
+  value?: string | number;
+  onBlur: () => void;
+  onClick: () => void;
+  onChange: (event: { currentTarget: { value: string; valueAsNumber: number } }) => void;
+}>;
 /** The panel itself holds no state, so its element tree can be walked and its handlers called directly. */
 function elements(node: React.ReactNode): Element[] {
   if (Array.isArray(node)) return node.flatMap(elements);
