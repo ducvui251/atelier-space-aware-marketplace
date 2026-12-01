@@ -1,3 +1,5 @@
+import type { ExhibitionDecorationKind } from "./v1.ts";
+
 export type ArtworkOrientation = "portrait" | "landscape" | "square";
 export type EditionType = "original" | "limited-edition";
 export type VerificationStatus = "pending" | "verified" | "rejected";
@@ -151,6 +153,16 @@ export interface ExhibitionSceneLight {
   distance: number;
 }
 
+/** A piece of furniture or ornament standing on a level's floor. */
+export interface ExhibitionSceneDecoration {
+  id: string;
+  levelId: string;
+  kind: ExhibitionDecorationKind;
+  position: [number, number];
+  /** Yaw in radians. */
+  rotationY: number;
+}
+
 export interface ExhibitionSceneStyle {
   wallColor: string;
   floorColor: string;
@@ -262,6 +274,7 @@ export interface ExhibitionSceneDocument {
   style?: ExhibitionSceneStyle;
   imagePlacements?: ExhibitionSceneImagePlacement[];
   lights?: ExhibitionSceneLight[];
+  decorations?: ExhibitionSceneDecoration[];
   guidedPaths?: ExhibitionSceneGuidedPath[];
   viewerSpawn?: ExhibitionViewerSpawn;
 }

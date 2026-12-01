@@ -108,6 +108,240 @@
       "license": "UNVERIFIED - confirm the source page's licence before release",
       "sourceFile": "G0026 Virtual Reality Art Gallery Japanese Story.zip",
       "notes": "Assembled from OBJ parts without .mtl files: textures matched by UV layout, flat colours chosen for parts without UVs, and the floor, garden and cherry tree repositioned. VR interface meshes, duplicate render passes and falling-petal particles omitted. The 36 picture faces are blank neutral canvases. Textures original resolution KTX2 ETC1S quality 128 with mipmaps; Draco position 16 bits, normal and UV 14 bits."
+    },
+    {
+      "title": "David statue",
+      "creator": "Zeps3D",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "sourceUrl": "https://sketchfab.com/3d-models/art-gallery-720b507d814740278c713d100def4c99",
+      "file": "decor/david-statue.glb",
+      "sourceFile": "art-gallery.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "Youth statue",
+      "creator": "Loïc Norgeot",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "sourceUrl": "https://sketchfab.com/3d-models/wip-exhibition-room-f962e5da8fed46508daec928dc740301",
+      "file": "decor/youth-statue.glb",
+      "sourceFile": "wood-skylight-gallery.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "Venus statue",
+      "creator": "Loïc Norgeot",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "sourceUrl": "https://sketchfab.com/3d-models/wip-exhibition-room-f962e5da8fed46508daec928dc740301",
+      "file": "decor/venus-statue.glb",
+      "sourceFile": "wood-skylight-gallery.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "Knot sculpture",
+      "creator": "Elin",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "sourceUrl": "https://sketchfab.com/3d-models/vr-gallery-house-baked-8e3b280476eb4790af97e2abd3d9be59",
+      "file": "decor/knot-sculpture.glb",
+      "sourceFile": "vr-gallery-house-baked.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "Arch sculpture",
+      "creator": "Elin",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "sourceUrl": "https://sketchfab.com/3d-models/vr-gallery-house-baked-8e3b280476eb4790af97e2abd3d9be59",
+      "file": "decor/arch-sculpture.glb",
+      "sourceFile": "vr-gallery-house-baked.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "Loop sculpture",
+      "creator": "Elin",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "sourceUrl": "https://sketchfab.com/3d-models/vr-gallery-house-baked-8e3b280476eb4790af97e2abd3d9be59",
+      "file": "decor/loop-sculpture.glb",
+      "sourceFile": "vr-gallery-house-baked.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "Wide bench",
+      "creator": "Zeps3D",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "sourceUrl": "https://sketchfab.com/3d-models/art-gallery-720b507d814740278c713d100def4c99",
+      "file": "decor/slat-bench.glb",
+      "sourceFile": "art-gallery.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "Narrow bench",
+      "creator": "Zeps3D",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "sourceUrl": "https://sketchfab.com/3d-models/art-gallery-720b507d814740278c713d100def4c99",
+      "file": "decor/narrow-bench.glb",
+      "sourceFile": "art-gallery.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "Curved bench",
+      "creator": "shinymagic",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "sourceUrl": "https://sketchfab.com/3d-models/richards-art-gallery-audio-tour-0e3e19faa6474fd5974e6a7ed1b221d8",
+      "file": "decor/curved-bench.glb",
+      "sourceFile": "richards-art-gallery.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "Oak bench",
+      "creator": "OpenVGAL",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/lbartworks/openvgal",
+      "file": "decor/oak-bench.glb",
+      "sourceFile": "skylight-gallery.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "Round table",
+      "creator": "shinymagic",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "sourceUrl": "https://sketchfab.com/3d-models/richards-art-gallery-audio-tour-0e3e19faa6474fd5974e6a7ed1b221d8",
+      "file": "decor/round-table.glb",
+      "sourceFile": "richards-art-gallery.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "Plinth",
+      "creator": "Zeps3D",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "sourceUrl": "https://sketchfab.com/3d-models/art-gallery-720b507d814740278c713d100def4c99",
+      "file": "decor/plinth.glb",
+      "sourceFile": "art-gallery.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "Bare tree",
+      "creator": "Zeps3D",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "sourceUrl": "https://sketchfab.com/3d-models/art-gallery-720b507d814740278c713d100def4c99",
+      "file": "decor/bare-tree.glb",
+      "sourceFile": "art-gallery.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "Tall fern",
+      "creator": "shinymagic",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "sourceUrl": "https://sketchfab.com/3d-models/richards-art-gallery-audio-tour-0e3e19faa6474fd5974e6a7ed1b221d8",
+      "file": "decor/tall-fern.glb",
+      "sourceFile": "richards-art-gallery.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "Leafy bush",
+      "creator": "shinymagic",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "sourceUrl": "https://sketchfab.com/3d-models/richards-art-gallery-audio-tour-0e3e19faa6474fd5974e6a7ed1b221d8",
+      "file": "decor/leafy-bush.glb",
+      "sourceFile": "richards-art-gallery.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "Planter bowl",
+      "creator": "shinymagic",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "sourceUrl": "https://sketchfab.com/3d-models/richards-art-gallery-audio-tour-0e3e19faa6474fd5974e6a7ed1b221d8",
+      "file": "decor/planter-bowl.glb",
+      "sourceFile": "richards-art-gallery.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "White vase",
+      "creator": "shinymagic",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "sourceUrl": "https://sketchfab.com/3d-models/richards-art-gallery-audio-tour-0e3e19faa6474fd5974e6a7ed1b221d8",
+      "file": "decor/white-vase.glb",
+      "sourceFile": "richards-art-gallery.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "Fountain",
+      "creator": "shinymagic",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "sourceUrl": "https://sketchfab.com/3d-models/richards-art-gallery-audio-tour-0e3e19faa6474fd5974e6a7ed1b221d8",
+      "file": "decor/water-fountain.glb",
+      "sourceFile": "richards-art-gallery.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "Partition",
+      "creator": "OpenVGAL",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/lbartworks/openvgal",
+      "file": "decor/partition-wall.glb",
+      "sourceFile": "skylight-gallery.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "Double doors",
+      "creator": "Zeps3D",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "sourceUrl": "https://sketchfab.com/3d-models/art-gallery-720b507d814740278c713d100def4c99",
+      "file": "decor/double-doors.glb",
+      "sourceFile": "art-gallery.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "Glass door",
+      "creator": "OpenVGAL",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/lbartworks/openvgal",
+      "file": "decor/glass-door.glb",
+      "sourceFile": "skylight-gallery.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "Wooden door",
+      "creator": "OpenVGAL",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/lbartworks/openvgal",
+      "file": "decor/wooden-door.glb",
+      "sourceFile": "skylight-gallery.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "Round door",
+      "creator": "shinymagic",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "sourceUrl": "https://sketchfab.com/3d-models/richards-art-gallery-audio-tour-0e3e19faa6474fd5974e6a7ed1b221d8",
+      "file": "decor/round-window-door.glb",
+      "sourceFile": "richards-art-gallery.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "Window frame",
+      "creator": "Maxim Mavrichev",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "sourceUrl": "https://sketchfab.com/3d-models/abandoned-vr-gallery-a6488bfc669a428aa26afbb96b9428d7",
+      "file": "decor/window-frame.glb",
+      "sourceFile": "abandoned_vr_gallery.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "Curtain",
+      "creator": "shinymagic",
+      "license": "Creative Commons Attribution (CC Attribution)",
+      "sourceUrl": "https://sketchfab.com/3d-models/richards-art-gallery-audio-tour-0e3e19faa6474fd5974e6a7ed1b221d8",
+      "file": "decor/blue-curtain.glb",
+      "sourceFile": "richards-art-gallery.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
+    },
+    {
+      "title": "Radiator",
+      "creator": "OpenVGAL",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/lbartworks/openvgal",
+      "file": "decor/radiator.glb",
+      "sourceFile": "skylight-gallery.glb",
+      "notes": "Cut out of the source model, recentred, textures cropped and re-encoded as WebP."
     }
   ],
   "compression": {

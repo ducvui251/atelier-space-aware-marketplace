@@ -18,6 +18,7 @@ import { GalleryPanelGeometry } from "../GalleryPanelGeometry";
 import { isClickDelta } from "./viewer-input";
 import { ArtworkGalleryLights } from "./ArtworkGalleryLights";
 import { PlacedLights } from "./PlacedLights";
+import { PlacedDecorations } from "./PlacedDecorations";
 import { PerfProbe } from "./PerfProbe";
 
 const METERS_PER_CM = 0.01;
@@ -229,6 +230,7 @@ export function ExhibitionLiveScene({
       })}
       <ArtworkGalleryLights artworks={placedArtworks} elevation={levelElevation} interactive={ready && !paused && !cameraTarget} />
       <PlacedLights lights={scene?.lights} levels={scene?.levels} />
+      <PlacedDecorations decorations={scene?.decorations} levels={scene?.levels} />
       <PerfProbe />
       {placedArtworks.map(({ placement, artwork, embedded }) => embedded ? (
         <mesh

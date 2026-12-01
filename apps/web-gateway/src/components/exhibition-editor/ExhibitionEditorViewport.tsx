@@ -1,13 +1,14 @@
 "use client";
 
-import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Billboard, Grid, Line, OrbitControls, Text, TransformControls, View, PerspectiveCamera } from "@react-three/drei";
 import * as THREE from "three";
-import { DEFAULT_GUIDED_CAMERA_HEIGHT, MIN_GUIDED_CAMERA_HEIGHT, MAX_GUIDED_CAMERA_HEIGHT, type ExhibitionSceneDocument, type ExhibitionSceneDoor, type ExhibitionSceneLevel, type ExhibitionSceneLight, type ExhibitionSceneStair, type ExhibitionSceneStyle, type ExhibitionSceneWall, type ExhibitionSceneWindow, type SceneWall } from "@atelier/contracts";
+import { DEFAULT_GUIDED_CAMERA_HEIGHT, MIN_GUIDED_CAMERA_HEIGHT, MAX_GUIDED_CAMERA_HEIGHT, type ExhibitionSceneDecoration, type ExhibitionSceneDocument, type ExhibitionSceneDoor, type ExhibitionSceneLevel, type ExhibitionSceneLight, type ExhibitionSceneStair, type ExhibitionSceneStyle, type ExhibitionSceneWall, type ExhibitionSceneWindow, type SceneWall } from "@atelier/contracts";
 import type { ThreeEvent } from "@react-three/fiber";
 import { ExhibitionSceneRenderer } from "@/components/spatial/ExhibitionSceneRenderer";
 import { PlacedLights } from "@/components/spatial/exhibition/PlacedLights";
+import { PlacedDecorations } from "@/components/spatial/exhibition/PlacedDecorations";
 import type { DerivedRoofLoop } from "@/components/spatial/roof-geometry";
 import type { EditorCameraPose, EditorTool, WallEndpoint } from "./editor-state";
 import { clampPointToWorkspace, EDITOR_WORKSPACE_SIZE, snapPoint } from "./editor-state";
@@ -42,6 +43,10 @@ interface ExhibitionEditorViewportProps {
   selectedLightId?: string | null;
   onSelectLight?: (id: string) => void;
   onLightTransform?: (id: string, position: [number, number, number]) => void;
+  selectedDecorationId?: string | null;
+  decorationTransformMode?: "translate" | "rotate";
+  onSelectDecoration?: (id: string) => void;
+  onDecorationTransform?: (id: string, position: [number, number], rotationY: number) => void;
   guidedPoints?: { id: string; pathId: string; title: string; order: number; position: [number, number]; selected?: boolean }[];
   guidedCameraPoint?: { id: string; title: string; position: [number, number]; yaw: number; pitch: number; roll: number; height: number };
   guidedCameraRotationRef?: { current: { pointId: string; yaw: number; pitch: number; roll: number; height: number; position: [number, number] } };
@@ -67,6 +72,8 @@ interface ExhibitionEditorViewportProps {
   onGroundPointerDown: (point: [number, number]) => boolean;
   onGroundPointerUp: (point: [number, number]) => void;
   onGroundPointerCancel: () => void;
+  /** A left click on the floor, not a drag. Only reported while `groundPlacementEnabled`. */
+  onGroundClick?: (point: [number, number]) => void;
   onPlaceDoor?: (event: ThreeEvent<PointerEvent>, wall: SceneWall) => void;
   onPlaceWindow?: (event: ThreeEvent<PointerEvent>, wall: SceneWall) => void;
   onBeginWallEndpointDrag: (wallId: string, endpoint: WallEndpoint) => void;
@@ -74,14 +81,25 @@ interface ExhibitionEditorViewportProps {
   onEndWallEndpointDrag: () => void;
 }
 
-function LightTransformGizmo({ light, level, onCommit }: { light: ExhibitionSceneLight; level: ExhibitionSceneLevel; onCommit: NonNullable<ExhibitionEditorViewportProps["onLightTransform"]> }) {
+/**
+ * A press on a gizmo handle also reaches whatever lies behind it, so selection is ignored while this is set.
+ * It is cleared one task after the release because the click is dispatched after the gizmo's mouse up.
+ */
+type GizmoPress = { current: boolean };
+
+function releaseGizmoPress(press: GizmoPress) {
+  window.setTimeout(() => { press.current = false; });
+}
+
+function LightTransformGizmo({ light, level, press, onCommit }: { light: ExhibitionSceneLight; level: ExhibitionSceneLevel; press: GizmoPress; onCommit: NonNullable<ExhibitionEditorViewportProps["onLightTransform"]> }) {
   const group = useRef<THREE.Group>(null!);
   const changed = useRef(false);
   const shown: ExhibitionSceneLight = { ...light, position: [0, 0, 0] };
   return <TransformControls object={group} mode="translate" space="world" size={0.8}
-    onMouseDown={() => { changed.current = false; }}
+    onMouseDown={() => { press.current = true; changed.current = false; }}
     onObjectChange={() => { changed.current = true; }}
     onMouseUp={() => {
+      releaseGizmoPress(press);
       if (!changed.current || !group.current) return;
       const p = group.current.position;
       onCommit(light.id, [THREE.MathUtils.clamp(p.x, -25, 25), THREE.MathUtils.clamp(p.y - level.elevation, 0, 20), THREE.MathUtils.clamp(p.z, -25, 25)]);
@@ -89,6 +107,52 @@ function LightTransformGizmo({ light, level, onCommit }: { light: ExhibitionScen
     }}>
     <group ref={group} position={[light.position[0], level.elevation + light.position[1], light.position[2]]}>
       <PlacedLights lights={[shown]} levels={[{ ...level, elevation: 0 }]} editor />
+    </group>
+  </TransformControls>;
+}
+
+/** Drops a prop whose model fails to load, so the rest of the editor keeps working. */
+class PropBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+/**
+ * Props in the editor and its previews. Each one has its own Suspense, so a loading model never blanks the room or
+ * the other props, and its own error boundary. Only props on `selectableLevelId` can be selected.
+ */
+export function EditorDecorations({ decorations = [], levels, selectableLevelId, onSelect }: { decorations?: ExhibitionSceneDecoration[]; levels?: ExhibitionSceneLevel[]; selectableLevelId?: string; onSelect?: (id: string) => void }) {
+  return decorations.map((decoration) => <PropBoundary key={decoration.id}><Suspense fallback={null}><PlacedDecorations decorations={[decoration]} levels={levels} onSelect={decoration.levelId === selectableLevelId ? onSelect : undefined} /></Suspense></PropBoundary>);
+}
+
+/** Moves a prop across its floor or turns it upright. The prop is drawn inside the gizmo instead of in the list. */
+function DecorationTransformGizmo({ decoration, level, mode, press, onSelect, onCommit }: { decoration: ExhibitionSceneDecoration; level: ExhibitionSceneLevel; mode: "translate" | "rotate"; press: GizmoPress; onSelect?: (id: string) => void; onCommit: NonNullable<ExhibitionEditorViewportProps["onDecorationTransform"]> }) {
+  const group = useRef<THREE.Group>(null!);
+  const changed = useRef(false);
+  const shown: ExhibitionSceneDecoration = { ...decoration, position: [0, 0], rotationY: 0 };
+  return <TransformControls object={group} mode={mode} space="world" size={0.8} rotationSnap={Math.PI / 180}
+    showX={mode === "translate"} showY={mode === "rotate"} showZ={mode === "translate"}
+    onMouseDown={() => { press.current = true; changed.current = false; }}
+    onObjectChange={() => { changed.current = true; }}
+    onMouseUp={() => {
+      releaseGizmoPress(press);
+      if (!changed.current || !group.current) return;
+      const p = group.current.position;
+      p.set(THREE.MathUtils.clamp(p.x, -25, 25), level.elevation, THREE.MathUtils.clamp(p.z, -25, 25));
+      onCommit(decoration.id, [p.x, p.z], group.current.rotation.y);
+      changed.current = false;
+    }}>
+    {/* "YXZ" reads a turn past 90 degrees back as one Y angle; the default order folds it into X and Z. */}
+    <group ref={group} position={[decoration.position[0], level.elevation, decoration.position[1]]} rotation={[0, decoration.rotationY, 0, "YXZ"]}>
+      {/* The selected prop keeps its handlers, so a press on it does not reach the wall behind. */}
+      <EditorDecorations decorations={[shown]} levels={[{ ...level, elevation: 0 }]} selectableLevelId={level.id} onSelect={onSelect} />
     </group>
   </TransformControls>;
 }
@@ -103,8 +167,9 @@ function getPointerCaptureTarget(target: EventTarget | null) {
   return target as PointerCaptureTarget;
 }
 
-function Ground({
+export function Ground({
   elevation,
+  onPlace,
   onPointerDown,
   onPointerUp,
   onPointerCancel,
@@ -112,11 +177,14 @@ function Ground({
 }: {
   onDeselect?: () => void;
   elevation: number;
+  /** A click, reported on release with the pressed point, so that dragging to orbit places nothing. */
+  onPlace?: (point: [number, number]) => void;
   onPointerDown: (point: [number, number], clientX: number, clientY: number) => void;
   onPointerUp: (point: [number, number], clientX: number, clientY: number) => void;
   onPointerCancel: () => void;
 }) {
   const activePointerId = useRef<number | null>(null);
+  const pressed = useRef<{ point: [number, number]; clientX: number; clientY: number } | null>(null);
 
   function releasePointer(event: { pointerId: number; target: EventTarget | null }) {
     if (activePointerId.current !== event.pointerId) return false;
@@ -139,12 +207,15 @@ function Ground({
         event.stopPropagation();
         activePointerId.current = event.pointerId;
         getPointerCaptureTarget(event.target)?.setPointerCapture(event.pointerId);
-        onPointerDown([event.point.x, event.point.z], event.clientX, event.clientY);
+        pressed.current = { point: [event.point.x, event.point.z], clientX: event.clientX, clientY: event.clientY };
+        onPointerDown(pressed.current.point, event.clientX, event.clientY);
       }}
       onPointerUp={(event) => {
         event.stopPropagation();
         if (!releasePointer(event)) return;
         onPointerUp([event.point.x, event.point.z], event.clientX, event.clientY);
+        const start = pressed.current;
+        if (start && Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) <= 2) onPlace?.(start.point);
       }}
       onPointerCancel={(event) => {
         event.stopPropagation();
@@ -452,6 +523,7 @@ function GuidedCameraPreview({
         showCeilings={false}
       />
       <PlacedLights lights={scene?.lights} levels={scene?.levels} />
+      <EditorDecorations decorations={scene?.decorations} levels={scene?.levels} />
       {sceneContent}
     </>
   );
@@ -664,6 +736,10 @@ function ExhibitionEditorScene({
   selectedLightId,
   onSelectLight,
   onLightTransform,
+  selectedDecorationId,
+  decorationTransformMode = "translate",
+  onSelectDecoration,
+  onDecorationTransform,
   guidedPoints = [],
   guidedCameraPoint,
   guidedCameraRotationRef,
@@ -687,6 +763,7 @@ function ExhibitionEditorScene({
   onGroundPointerDown,
   onGroundPointerUp,
   onGroundPointerCancel,
+  onGroundClick,
   onPlaceDoor,
   onPlaceWindow,
   onBeginWallEndpointDrag,
@@ -711,6 +788,22 @@ function ExhibitionEditorScene({
   const intersection = useRef(new THREE.Vector3());
   const projectedEndpoint = useRef(new THREE.Vector3());
   const cameraPoseInitialized = useRef(false);
+  const gizmoPress = useRef(false);
+  const unlessGizmoPressed = (select?: (id: string) => void) => select ? (id: string) => { if (!gizmoPress.current) select(id); } : undefined;
+  const gizmoDecoration = onDecorationTransform ? scene?.decorations?.find((item) => item.id === selectedDecorationId && item.levelId === level.id) : undefined;
+  const gizmoDecorationLevel = scene?.levels.find((item) => item.id === gizmoDecoration?.levelId);
+
+  // A gizmo can miss its mouse up (cancelled pointer, unmount mid-press), so every new press starts unguarded.
+  // Capture on the window runs before the gizmo's own pointer-down sets the guard again.
+  useEffect(() => {
+    const release = () => { gizmoPress.current = false; };
+    window.addEventListener("pointerdown", release, true);
+    window.addEventListener("pointercancel", release, true);
+    return () => {
+      window.removeEventListener("pointerdown", release, true);
+      window.removeEventListener("pointercancel", release, true);
+    };
+  }, []);
 
   const setOrbitControlsRef = useCallback((instance: OrbitControlsHandle | null) => {
     orbitControlsRef.current = instance;
@@ -921,8 +1014,10 @@ function ExhibitionEditorScene({
         onBeginWallEndpointDrag={readOnly ? undefined : beginEndpointDrag}
       />
       </group>
-      <PlacedLights lights={scene?.lights?.filter((light) => !showLightMarkers || light.id !== selectedLightId)} levels={scene?.levels} editor={showLightMarkers} onSelect={onSelectLight} />
-      {showLightMarkers && selectedLightId && onLightTransform ? (() => { const light = scene?.lights?.find((item) => item.id === selectedLightId); const lightLevel = scene?.levels.find((item) => item.id === light?.levelId); return light && lightLevel ? <LightTransformGizmo key={light.id} light={light} level={lightLevel} onCommit={onLightTransform} /> : null; })() : null}
+      <PlacedLights lights={scene?.lights?.filter((light) => !showLightMarkers || light.id !== selectedLightId)} levels={scene?.levels} editor={showLightMarkers} onSelect={unlessGizmoPressed(onSelectLight)} />
+      {showLightMarkers && selectedLightId && onLightTransform ? (() => { const light = scene?.lights?.find((item) => item.id === selectedLightId); const lightLevel = scene?.levels.find((item) => item.id === light?.levelId); return light && lightLevel ? <LightTransformGizmo key={light.id} light={light} level={lightLevel} press={gizmoPress} onCommit={onLightTransform} /> : null; })() : null}
+      <EditorDecorations decorations={scene?.decorations?.filter((item) => !gizmoDecorationLevel || item.id !== gizmoDecoration?.id)} levels={scene?.levels} selectableLevelId={level.id} onSelect={unlessGizmoPressed(onSelectDecoration)} />
+      {gizmoDecoration && gizmoDecorationLevel && onDecorationTransform ? <DecorationTransformGizmo key={gizmoDecoration.id} decoration={gizmoDecoration} level={gizmoDecorationLevel} mode={decorationTransformMode} press={gizmoPress} onSelect={unlessGizmoPressed(onSelectDecoration)} onCommit={onDecorationTransform} /> : null}
       {showWorkspaceGrid ? <><Grid
         args={[EDITOR_WORKSPACE_SIZE, EDITOR_WORKSPACE_SIZE]}
         position={[0, level.elevation, 0]}
@@ -939,6 +1034,7 @@ function ExhibitionEditorScene({
       <WorkspaceBoundary elevation={level.elevation} /></> : null}
       <Ground
         onDeselect={!groundPlacementEnabled && !rotationPivotPicking ? onDeselect : undefined}
+        onPlace={groundPlacementEnabled ? onGroundClick : undefined}
         elevation={level.elevation}
         onPointerDown={readOnly && !groundPlacementEnabled ? () => undefined : beginGroundDrag}
         onPointerUp={readOnly && !groundPlacementEnabled ? () => undefined : finishGroundDrag}

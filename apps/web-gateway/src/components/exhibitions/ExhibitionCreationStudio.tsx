@@ -16,6 +16,7 @@ import {
   initialEditorCameraPose,
   clampPointToWorkspace,
   editorReducer,
+  levelHasContent,
   snapPoint,
   type EditorTool,
   type WallEndpoint,
@@ -146,9 +147,7 @@ export function ExhibitionCreationStudio({ mode }: { mode: "premade" | "custom" 
 
   function removeActiveLevel() {
     if (!activeLevel || activeLevel.id === state.scene.levels[0]?.id) return;
-    const hasContent = state.scene.walls.some((wall) => wall.levelId === activeLevel.id)
-      || state.scene.stairs?.some((stair) => stair.levelId === activeLevel.id)
-      || state.scene.guidedPaths?.some((path) => path.levelId === activeLevel.id);
+    const hasContent = levelHasContent(state.scene, activeLevel.id);
     if (hasContent && !window.confirm(`Remove ${activeLevel.name} and its walls and content?`)) return;
     dispatch({ type: "remove-active-level" });
   }

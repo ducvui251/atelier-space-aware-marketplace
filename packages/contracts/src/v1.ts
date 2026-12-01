@@ -12,6 +12,40 @@ export interface ParsedRequestError { success: false; code: "VALIDATION_ERROR"; 
 export type ParsedRequest<T> = ParsedRequestOk<T> | ParsedRequestError;
 
 export const MAX_EXHIBITION_LEVELS = 6;
+export const EXHIBITION_DECORATION_KINDS = [
+  "angel",
+  "bench",
+  "floor-lamp",
+  "monstera",
+  "david-statue",
+  "youth-statue",
+  "venus-statue",
+  "knot-sculpture",
+  "arch-sculpture",
+  "loop-sculpture",
+  "slat-bench",
+  "narrow-bench",
+  "curved-bench",
+  "oak-bench",
+  "round-table",
+  "plinth",
+  "bare-tree",
+  "tall-fern",
+  "leafy-bush",
+  "planter-bowl",
+  "white-vase",
+  "water-fountain",
+  "partition-wall",
+  "double-doors",
+  "glass-door",
+  "wooden-door",
+  "round-window-door",
+  "window-frame",
+  "blue-curtain",
+  "radiator",
+] as const;
+export type ExhibitionDecorationKind = (typeof EXHIBITION_DECORATION_KINDS)[number];
+export const MAX_EXHIBITION_DECORATIONS = 32;
 export const DEFAULT_GUIDED_CAMERA_HEIGHT = 1.6;
 export const MIN_GUIDED_CAMERA_HEIGHT = 0;
 export const MAX_GUIDED_CAMERA_HEIGHT = 20;
@@ -894,6 +928,13 @@ const exhibitionSceneStairSchema = z.object({
   rotationY: z.number().finite().optional(),
   toLevelId: z.string().trim().min(1).max(64).optional(),
 }).strict();
+const exhibitionSceneDecorationSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  levelId: z.string().trim().min(1).max(64),
+  kind: z.enum(EXHIBITION_DECORATION_KINDS),
+  position: z.tuple([z.number().finite().min(-25).max(25), z.number().finite().min(-25).max(25)]),
+  rotationY: z.number().finite(),
+}).strict();
 const exhibitionSceneGuidedPointSchema = z.object({
   id: z.string().trim().min(1).max(64),
   title: z.string().trim().min(1).max(120),
@@ -930,6 +971,7 @@ export const ExhibitionSceneDocumentSchema = z.object({
   lights: z.array(z.object({ id: z.string().trim().min(1).max(64), levelId: z.string().trim().min(1).max(64), type: z.enum(["fixture", "source"]), position: z.tuple([z.number().finite().min(-25).max(25), z.number().finite().min(0).max(20), z.number().finite().min(-25).max(25)]), rotation: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]).optional(), color: exhibitionSceneColorSchema, intensity: z.number().finite().min(0).max(50), distance: z.number().finite().min(0.1).max(30) }).strict()
     // Older scenes saved visible fixtures and aimed spots; every placed light is now a point source.
     .transform(({ rotation: _rotation, ...light }) => ({ ...light, type: "source" as const }))).max(32).optional(),
+  decorations: z.array(exhibitionSceneDecorationSchema).max(MAX_EXHIBITION_DECORATIONS).optional(),
   guidedPaths: z.array(exhibitionSceneGuidedPathSchema).max(30).optional(),
   viewerSpawn: exhibitionSceneGuidedPointSchema.pick({ cameraHeight: true, cameraPitch: true, cameraYaw: true, cameraRoll: true }).extend({
     levelId: z.string().trim().min(1).max(64),
@@ -939,6 +981,9 @@ export const ExhibitionSceneDocumentSchema = z.object({
   const levelIds = new Set(scene.levels.map((level) => level.id));
   scene.lights?.forEach((light, index) => {
     if (!levelIds.has(light.levelId)) context.addIssue({ code: "custom", path: ["lights", index, "levelId"], message: "Light must reference a level" });
+  });
+  scene.decorations?.forEach((decoration, index) => {
+    if (!levelIds.has(decoration.levelId)) context.addIssue({ code: "custom", path: ["decorations", index, "levelId"], message: "Decoration must reference a level" });
   });
   if (scene.viewerSpawn && !levelIds.has(scene.viewerSpawn.levelId)) {
     context.addIssue({ code: "custom", path: ["viewerSpawn", "levelId"], message: "Viewer start must reference a level" });

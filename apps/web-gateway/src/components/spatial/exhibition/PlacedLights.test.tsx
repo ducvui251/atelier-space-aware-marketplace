@@ -72,3 +72,20 @@ it("places lights relative to their level", () => {
   expect(placed.position.toArray()).toEqual([1, 5, 1]);
   expect(worldPlacedLights([{ ...source("x"), levelId: "missing" }], levels)).toEqual([]);
 });
+
+it("an editor marker with a selection handler keeps a left press from the floor and walls behind it", () => {
+  type Press = { onPointerDown?: (event: { button: number; altKey: boolean; stopPropagation: () => void }) => void };
+  const marker = (props: { editor?: boolean; onSelect?: (id: string) => void }) =>
+    (PlacedLights({ lights: [source("a")], levels, ...props })!.props.children[0] as React.ReactElement<Press>[] | null)?.[0];
+
+  const press = marker({ editor: true, onSelect: vi.fn() })!.props.onPointerDown!;
+  const stopPropagation = vi.fn();
+  press({ button: 2, altKey: false, stopPropagation });
+  press({ button: 1, altKey: false, stopPropagation });
+  press({ button: 0, altKey: true, stopPropagation });
+  expect(stopPropagation).not.toHaveBeenCalled();
+  press({ button: 0, altKey: false, stopPropagation });
+  expect(stopPropagation).toHaveBeenCalledOnce();
+  expect(marker({ editor: true })!.props.onPointerDown).toBeUndefined();
+  expect(marker({ onSelect: vi.fn() })).toBeUndefined();
+});

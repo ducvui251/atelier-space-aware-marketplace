@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Euler, Quaternion, Vector3 } from "three";
 import { DEFAULT_GUIDED_CAMERA_HEIGHT, ExhibitionSceneDocumentSchema } from "@atelier/contracts";
-import { clampPointToWorkspace, createDefaultScene, createInitialEditorState, createSceneFromExhibition, editorReducer, initialEditorCameraPose, snapPoint } from "./editor-state";
+import { clampPointToWorkspace, createDefaultScene, createInitialEditorState, createSceneFromExhibition, editorReducer, initialEditorCameraPose, levelHasContent, snapPoint } from "./editor-state";
 import { getExhibitionRoomOption, getExhibitionViewerSpawn } from "../exhibitions/exhibition-room-options";
 
 it("keeps placed lights in undo history and removes them with their level", () => {
@@ -17,6 +17,41 @@ it("keeps placed lights in undo history and removes them with their level", () =
   expect(state.scene.lights).toEqual([light]);
   state = editorReducer(state, { type: "remove-active-level" });
   expect(state.scene.lights).toEqual([]);
+});
+
+it("keeps placed decorations in undo history", () => {
+  const bench = { id: "bench", levelId: "ground-level", kind: "bench" as const, position: [1, 1] as [number, number], rotationY: 0 };
+  const angel = { ...bench, id: "angel", kind: "angel" as const, rotationY: Math.PI / 2 };
+  let state = createInitialEditorState(createDefaultScene());
+  state = editorReducer(state, { type: "update-decorations", decorations: [bench] });
+  state = editorReducer(state, { type: "update-decorations", decorations: [bench, angel] });
+  expect(state.scene.decorations).toEqual([bench, angel]);
+  expect(ExhibitionSceneDocumentSchema.parse(state.scene).decorations).toEqual([bench, angel]);
+  state = editorReducer(state, { type: "undo" });
+  expect(state.scene.decorations).toEqual([bench]);
+  state = editorReducer(state, { type: "redo" });
+  expect(state.scene.decorations).toEqual([bench, angel]);
+});
+
+it("counts a level holding only decorations as having content, so removing it asks first", () => {
+  const scene = createDefaultScene();
+  const bench = { id: "bench", levelId: "upper", kind: "bench" as const, position: [1, 1] as [number, number], rotationY: 0 };
+  expect(levelHasContent(scene, "upper")).toBe(false);
+  expect(levelHasContent({ ...scene, decorations: [bench] }, "upper")).toBe(true);
+  expect(levelHasContent({ ...scene, decorations: [{ ...bench, levelId: "ground-level" }] }, "upper")).toBe(false);
+  expect(levelHasContent({ ...scene, lights: [{ id: "lamp", levelId: "upper", type: "source", position: [0, 2, 0], color: "#ffffff", intensity: 5, distance: 8 }] }, "upper")).toBe(true);
+  expect(levelHasContent({ ...scene, walls: [{ id: "wall", levelId: "upper", start: [0, 0], end: [1, 0], height: 3, thickness: 0.1 }] }, "upper")).toBe(true);
+});
+
+it("removes only the removed level's decorations", () => {
+  let state = createInitialEditorState(createDefaultScene());
+  state = editorReducer(state, { type: "add-level" });
+  const ground = { id: "ground-bench", levelId: "ground-level", kind: "bench" as const, position: [1, 1] as [number, number], rotationY: 0 };
+  const upper = { ...ground, id: "upper-plant", levelId: state.scene.activeLevelId, kind: "monstera" as const };
+  state = editorReducer(state, { type: "update-decorations", decorations: [ground, upper] });
+  state = editorReducer(state, { type: "remove-active-level" });
+  expect(state.scene.decorations).toEqual([ground]);
+  expect(editorReducer(state, { type: "undo" }).scene.decorations).toEqual([ground, upper]);
 });
 
 describe("Exhibition Editor state", () => {

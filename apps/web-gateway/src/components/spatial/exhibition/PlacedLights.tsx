@@ -38,7 +38,8 @@ export function poolPlacedLights(entries: WorldPlacedLight[], cameraPosition: Ve
 export function PlacedLights({ lights = [], levels = [], editor = false, onSelect }: { lights?: ExhibitionSceneLight[]; levels?: ExhibitionSceneLevel[]; editor?: boolean; onSelect?: (id: string) => void }) {
   const world = useMemo(() => worldPlacedLights(lights, levels), [lights, levels]);
   return <group name="Placed exhibition lights">
-    {editor ? world.map(({ light, position }) => <mesh key={light.id} name="Light source marker" position={position} onClick={(event: ThreeEvent<MouseEvent>) => {
+    {/* A selectable marker keeps the press, so the floor or wall behind it cannot place something on the same click. */}
+    {editor ? world.map(({ light, position }) => <mesh key={light.id} name="Light source marker" position={position} onPointerDown={onSelect ? (event: ThreeEvent<PointerEvent>) => { if (event.button === 0 && !event.altKey) event.stopPropagation(); } : undefined} onClick={(event: ThreeEvent<MouseEvent>) => {
       if (event.delta > 2 || !onSelect) return;
       event.stopPropagation();
       onSelect(light.id);

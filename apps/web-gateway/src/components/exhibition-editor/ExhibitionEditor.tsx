@@ -15,7 +15,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import * as PublishMenu from "@radix-ui/react-dropdown-menu";
 import type { ThreeEvent } from "@react-three/fiber";
 import { ArrowLeft, Box, Brush, CirclePlus, ExternalLink, Eye, Grid2X2, Plus, Redo2, Rocket, Route, Save, Trash2, Undo2, X } from "lucide-react";
-import { getViewerSpawnError, DEFAULT_GUIDED_CAMERA_HEIGHT, EXHIBITION_BUILDER_ROOM_TEMPLATE_ID, IMAGE_UPLOAD_ALLOWED_MIME_TYPES, IMAGE_UPLOAD_MAX_BYTES, type Artwork, type Exhibition, type ExhibitionDoorType, type ExhibitionPlacement, type ExhibitionRoomTemplateId, type ExhibitionSceneDocument, type ExhibitionSceneDoor, type ExhibitionSceneGuidedPath, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneLight, type ExhibitionSceneLevel, type ExhibitionSceneStair, type ExhibitionSceneStairType, type ExhibitionSceneStyle, type ExhibitionSceneWall, type ExhibitionSceneWindow, type ExhibitionSceneWindowType, type ExhibitionSurfaceMaterial, type ExhibitionViewerSpawn, type SceneWall } from "@atelier/contracts";
+import { getViewerSpawnError, DEFAULT_GUIDED_CAMERA_HEIGHT, EXHIBITION_BUILDER_ROOM_TEMPLATE_ID, IMAGE_UPLOAD_ALLOWED_MIME_TYPES, IMAGE_UPLOAD_MAX_BYTES, MAX_EXHIBITION_DECORATIONS, type Artwork, type Exhibition, type ExhibitionDecorationKind, type ExhibitionDoorType, type ExhibitionPlacement, type ExhibitionRoomTemplateId, type ExhibitionSceneDecoration, type ExhibitionSceneDocument, type ExhibitionSceneDoor, type ExhibitionSceneGuidedPath, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneLight, type ExhibitionSceneLevel, type ExhibitionSceneStair, type ExhibitionSceneStairType, type ExhibitionSceneStyle, type ExhibitionSceneWall, type ExhibitionSceneWindow, type ExhibitionSceneWindowType, type ExhibitionSurfaceMaterial, type ExhibitionViewerSpawn, type SceneWall } from "@atelier/contracts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +31,7 @@ import {
   createInitialEditorState,
   clampPointToWorkspace,
   editorReducer,
+  levelHasContent,
   snapPoint,
   type EditorCameraPose,
   type EditorTool,
@@ -49,6 +50,9 @@ import { wallLength } from "@/components/spatial/door-geometry";
 import { SURFACE_WALLPAPERS, surfaceWallpaperTextureSource } from "@/components/spatial/surface-textures";
 import { usePortalContainer } from "@/components/ui/portal-container";
 import { lightAtWallPoint } from "./light-placement";
+import { ColorField } from "./ColorField";
+import { DecorationsPanel } from "./DecorationsPanel";
+import { decorationAt } from "./decoration-placement";
 
 interface ExhibitionEditorProps {
   id: string;
@@ -186,18 +190,6 @@ function NumberField({ label, value, onChange }: { label: string; value: number;
           if (Number.isFinite(next)) onChange(next);
         }}
       />
-    </label>
-  );
-}
-
-function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
-  return (
-    <label className="grid gap-1 text-caption text-muted-foreground">
-      <span>{label}</span>
-      <div className="flex items-center gap-2">
-        <input className="size-9 cursor-pointer rounded border border-input bg-background p-1" type="color" aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} />
-        <code className="text-body-sm text-foreground">{value.toUpperCase()}</code>
-      </div>
     </label>
   );
 }
@@ -463,9 +455,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
 
   function removeActiveLevel() {
     if (!activeLevel || activeLevel.id === state.scene.levels[0]?.id) return;
-    const hasContent = state.scene.walls.some((wall) => wall.levelId === activeLevel.id)
-      || state.scene.stairs?.some((stair) => stair.levelId === activeLevel.id)
-      || state.scene.guidedPaths?.some((path) => path.levelId === activeLevel.id);
+    const hasContent = levelHasContent(state.scene, activeLevel.id);
     if (hasContent && !window.confirm(`Remove ${activeLevel.name} and its walls and content?`)) return;
     dispatch({ type: "remove-active-level" });
     setSavedMessage(null);
@@ -1073,6 +1063,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
             onRoomTemplateChange={updateRoomTemplate}
             onChange={updateSceneStyle}
             onLightsChange={(lights) => dispatch({ type: "update-lights", lights })}
+            onDecorationsChange={(decorations) => dispatch({ type: "update-decorations", decorations })}
             onPaintWall={paintWallWallpaper}
             activeStep={activeStep}
             busy={busy}
@@ -1336,6 +1327,7 @@ function ShapeStyleStep({
   onRoomTemplateChange,
   onChange,
   onLightsChange,
+  onDecorationsChange,
   onPaintWall,
   activeStep,
   busy,
@@ -1359,6 +1351,7 @@ function ShapeStyleStep({
   onRoomTemplateChange: (roomTemplateId: ExhibitionRoomTemplateId) => void;
   onChange: (patch: Partial<ExhibitionSceneStyle>) => void;
   onLightsChange: (lights: ExhibitionSceneLight[]) => void;
+  onDecorationsChange: (decorations: ExhibitionSceneDecoration[]) => void;
   onPaintWall: (wallId: string, wallpaper: string) => void;
   activeStep: number;
   busy: boolean;
@@ -1370,8 +1363,10 @@ function ShapeStyleStep({
   const [category, setCategory] = useState("Surfaces");
   const [placingLight, setPlacingLight] = useState(false);
   const [selectedLightId, setSelectedLightId] = useState<string | null>(null);
+  const [placingDecoration, setPlacingDecoration] = useState<ExhibitionDecorationKind | null>(null);
+  const [selectedDecorationId, setSelectedDecorationId] = useState<string | null>(null);
+  const [decorationTransformMode, setDecorationTransformMode] = useState<"translate" | "rotate">("translate");
   const lights = scene.lights ?? [];
-  const levelLights = lights.filter((light) => light.levelId === level.id);
   function changeLight(id: string, patch: Partial<ExhibitionSceneLight>) {
     onLightsChange(lights.map((light) => light.id === id ? { ...light, ...patch } : light));
   }
@@ -1383,6 +1378,31 @@ function ShapeStyleStep({
     setSelectedLightId(id);
     setPlacingLight(false);
   }
+  const decorations = scene.decorations ?? [];
+  const decorating = category === "Decorations" && !previewMode;
+  function placeDecoration(point: [number, number]) {
+    if (!placingDecoration || decorations.length >= MAX_EXHIBITION_DECORATIONS) return;
+    const id = `decoration-${crypto.randomUUID()}`;
+    onDecorationsChange([...decorations, decorationAt(placingDecoration, level.id, point, id)]);
+    setSelectedLightId(null);
+    setSelectedDecorationId(id);
+    setDecorationTransformMode("translate");
+    setPlacingDecoration(null);
+  }
+  useEffect(() => {
+    if (category !== "Decorations" || !selectedDecorationId || previewMode) return;
+    const handleKey = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable)) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key !== "w" && key !== "e") return;
+      event.preventDefault();
+      setDecorationTransformMode(key === "w" ? "translate" : "rotate");
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [category, selectedDecorationId, previewMode]);
   const [surfaceTool, setSurfaceTool] = useState("Tint");
   const [surfaceTarget, setSurfaceTarget] = useState<"wall" | "floor" | "ceiling">("wall");
   const [wallpaperBusy, setWallpaperBusy] = useState(false);
@@ -1469,7 +1489,7 @@ function ShapeStyleStep({
       canvas={
         <>
 
-        {placingLight && category === "Decorations" && !previewMode ? <div className="pointer-events-none absolute left-4 top-4 rounded-md bg-slate-900/80 px-3 py-2 text-xs text-white">Click a wall where the light should shine.</div> : wallpaperBrush && !previewMode ? <div className="pointer-events-none absolute left-4 top-4 flex items-center gap-2 rounded-md border border-foreground/40 bg-slate-900/80 px-3 py-2 text-xs text-white shadow-lg"><Brush className="size-4 text-foreground" />Wallpaper brush active · Click a wall to paint both sides</div> : <div className="pointer-events-none absolute left-4 top-4 rounded-md border border-white/30 bg-slate-900/70 px-3 py-2 text-xs text-white shadow-lg">Orbit, pan, and zoom to preview your room style.</div>}
+        {placingLight && category === "Decorations" && !previewMode ? <div className="pointer-events-none absolute left-4 top-4 rounded-md bg-slate-900/80 px-3 py-2 text-xs text-white">Click a wall where the light should shine.</div> : placingDecoration && decorating ? <div className="pointer-events-none absolute left-4 top-4 rounded-md bg-slate-900/80 px-3 py-2 text-xs text-white">Click the floor where the item should stand.</div> : wallpaperBrush && !previewMode ? <div className="pointer-events-none absolute left-4 top-4 flex items-center gap-2 rounded-md border border-foreground/40 bg-slate-900/80 px-3 py-2 text-xs text-white shadow-lg"><Brush className="size-4 text-foreground" />Wallpaper brush active · Click a wall to paint both sides</div> : <div className="pointer-events-none absolute left-4 top-4 rounded-md border border-white/30 bg-slate-900/70 px-3 py-2 text-xs text-white shadow-lg">Orbit, pan, and zoom to preview your room style.</div>}
         {previewMode ? <button type="button" onClick={onExitPreview} className="absolute right-4 top-4 rounded-full bg-slate-900/80 px-4 py-2 text-sm font-medium text-white shadow-lg">Exit preview</button> : null}
         {!previewMode ? <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-full border border-white/10 bg-[#38393e]/90 px-4 py-3 text-white shadow-xl backdrop-blur">
           <Grid2X2 className="size-4 text-white/70" />
@@ -1494,14 +1514,20 @@ function ShapeStyleStep({
           style={style}
           readOnly
           selectedLightId={category === "Decorations" && !previewMode ? selectedLightId : null}
-          onSelectLight={category === "Decorations" && !previewMode ? setSelectedLightId : undefined}
+          onSelectLight={decorating ? (id) => { setPlacingLight(false); setPlacingDecoration(null); setSelectedDecorationId(null); setSelectedLightId(id); } : undefined}
           onLightTransform={(id, position) => changeLight(id, { position })}
+          selectedDecorationId={decorating ? selectedDecorationId : null}
+          decorationTransformMode={decorationTransformMode}
+          onSelectDecoration={decorating && !placingLight && !placingDecoration ? (id) => { setSelectedLightId(null); setSelectedDecorationId(id); } : undefined}
+          onDecorationTransform={(id, position, rotationY) => onDecorationsChange(decorations.map((decoration) => decoration.id === id ? { ...decoration, position, rotationY } : decoration))}
+          groundPlacementEnabled={decorating && Boolean(placingDecoration)}
           onWallPointerDown={placingLight && category === "Decorations" && !previewMode ? addLight : undefined}
           cameraPoseRef={cameraPoseRef}
-          onPaintWallpaper={wallpaperBrush && surfaceTarget === "wall" && !previewMode ? (wallId) => onPaintWall(wallId, wallpaperBrush) : undefined}
+          onPaintWallpaper={wallpaperBrush && surfaceTarget === "wall" && !previewMode && !(decorating && (placingLight || placingDecoration)) ? (wallId) => onPaintWall(wallId, wallpaperBrush) : undefined}
           selectedWallId={null}
           onSelectWall={() => undefined}
           onGroundPointerDown={() => false}
+          onGroundClick={placeDecoration}
           onGroundPointerUp={() => undefined}
           onGroundPointerCancel={() => undefined}
           onBeginWallEndpointDrag={() => undefined}
@@ -1520,7 +1546,15 @@ function ShapeStyleStep({
 
           {category === "Building blocks" ? <div className="grid gap-4"><div><h2 className="text-base font-semibold text-foreground">Building blocks</h2><p className="mt-1 text-xs text-muted-foreground">Choose the gallery architecture and room finishes.</p></div><label className="grid gap-1 text-xs text-muted-foreground"><span>Gallery architecture</span><select className="h-10 rounded-md border border-border bg-background px-3 text-sm text-foreground" value={roomTemplateId} aria-label="Gallery architecture" onChange={(event) => onRoomTemplateChange(event.target.value as ExhibitionRoomTemplateId)}>{EXHIBITION_ROOM_OPTIONS.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label><div className="rounded-lg border border-border bg-background p-3"><ColorField label="Ceiling color" value={style.ceilingColor} onChange={(ceilingColor) => onChange({ ceilingColor })} /></div><p className="text-xs text-muted-foreground">{walls.length} walls · {doors.length} doors · {roofLoops.length} enclosed rooms</p></div> : null}
 
-          {category === "Decorations" ? <div className="grid gap-3"><div><h2 className="text-base font-semibold text-foreground">Decorations</h2><p className="mt-1 text-xs text-muted-foreground">Add a light, then click a wall where it should shine. Select a light to move it.</p></div><button type="button" disabled={lights.length >= 32} aria-pressed={placingLight} onClick={() => { setSelectedLightId(null); setPlacingLight(!placingLight); }} className={`rounded-lg border p-3 text-left ${placingLight ? "border-foreground bg-muted" : "border-border bg-background"}`}><span className="block text-sm font-medium text-foreground">Light source</span><span className="mt-1 block text-xs text-muted-foreground">Invisible point light, always on</span></button>{lights.length >= 32 ? <p className="text-xs text-muted-foreground">Maximum 32 lights per exhibition.</p> : null}{levelLights.map((light, index) => <div key={light.id} className="grid gap-3 rounded-lg border border-border bg-background p-3"><div className="flex items-center justify-between"><button type="button" aria-pressed={selectedLightId === light.id} onClick={() => { setPlacingLight(false); setSelectedLightId(light.id); }} className="text-left text-sm font-medium text-foreground">Light source {index + 1}{selectedLightId === light.id ? " (selected)" : ""}</button><button type="button" onClick={() => { onLightsChange(lights.filter((item) => item.id !== light.id)); if (selectedLightId === light.id) setSelectedLightId(null); }} className="text-xs text-destructive">Remove</button></div><div className="grid grid-cols-3 gap-2">{(["X", "Height", "Z"] as const).map((label, axis) => <label key={label} className="grid gap-1 text-xs text-muted-foreground">{label} (m)<input type="number" step="0.1" min={axis === 1 ? 0 : -25} max={axis === 1 ? 20 : 25} value={light.position[axis]} onChange={(event) => { const value = event.currentTarget.valueAsNumber; if (!Number.isFinite(value)) return; const position: [number, number, number] = [...light.position]; position[axis] = Math.max(axis === 1 ? 0 : -25, Math.min(axis === 1 ? 20 : 25, value)); changeLight(light.id, { position }); }} className="w-full rounded border border-border bg-background p-1 text-sm text-foreground" /></label>)}</div><ColorField label="Light color" value={light.color} onChange={(color) => changeLight(light.id, { color })} /><label className="grid gap-1 text-xs text-muted-foreground">Intensity<input type="range" min="0" max="50" step="0.5" value={light.intensity} onChange={(event) => changeLight(light.id, { intensity: Number(event.target.value) })} /></label><label className="grid gap-1 text-xs text-muted-foreground">Range: {light.distance} m<input type="range" min="0.5" max="30" step="0.5" value={light.distance} onChange={(event) => changeLight(light.id, { distance: Number(event.target.value) })} /></label></div>)}</div> : null}
+          {category === "Decorations" ? <DecorationsPanel
+            lights={lights} levelId={level.id} onLightsChange={onLightsChange}
+            placingLight={placingLight} onPlacingLightChange={setPlacingLight}
+            selectedLightId={selectedLightId} onSelectedLightChange={setSelectedLightId}
+            decorations={decorations} onDecorationsChange={onDecorationsChange}
+            placingDecoration={placingDecoration} onPlacingDecorationChange={setPlacingDecoration}
+            selectedDecorationId={selectedDecorationId} onSelectedDecorationChange={setSelectedDecorationId}
+            decorationTransformMode={decorationTransformMode} onDecorationTransformModeChange={setDecorationTransformMode}
+          /> : null}
 
           {category === "Surfaces" ? <>
             <nav aria-label="Surface tools" className="grid grid-cols-4 gap-1 rounded-lg bg-muted p-1">{["Material", "Wallpaper", "Tint", "Eraser"].map((item) => <button key={item} type="button" aria-pressed={surfaceTool === item} onClick={() => setSurfaceTool(item)} className={`rounded-md px-1 py-2 text-xs ${surfaceTool === item ? "bg-background font-medium text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>{item}</button>)}</nav>
