@@ -1514,7 +1514,7 @@ function ShapeStyleStep({
           style={style}
           readOnly
           selectedLightId={category === "Decorations" && !previewMode ? selectedLightId : null}
-          onSelectLight={decorating ? (id) => { setPlacingDecoration(null); setSelectedDecorationId(null); setSelectedLightId(id); } : undefined}
+          onSelectLight={decorating ? (id) => { setPlacingLight(false); setPlacingDecoration(null); setSelectedDecorationId(null); setSelectedLightId(id); } : undefined}
           onLightTransform={(id, position) => changeLight(id, { position })}
           selectedDecorationId={decorating ? selectedDecorationId : null}
           decorationTransformMode={decorationTransformMode}
@@ -1523,7 +1523,7 @@ function ShapeStyleStep({
           groundPlacementEnabled={decorating && Boolean(placingDecoration)}
           onWallPointerDown={placingLight && category === "Decorations" && !previewMode ? addLight : undefined}
           cameraPoseRef={cameraPoseRef}
-          onPaintWallpaper={wallpaperBrush && surfaceTarget === "wall" && !previewMode ? (wallId) => onPaintWall(wallId, wallpaperBrush) : undefined}
+          onPaintWallpaper={wallpaperBrush && surfaceTarget === "wall" && !previewMode && !(decorating && (placingLight || placingDecoration)) ? (wallId) => onPaintWall(wallId, wallpaperBrush) : undefined}
           selectedWallId={null}
           onSelectWall={() => undefined}
           onGroundPointerDown={(point) => { if (decorating) placeDecoration(point); return false; }}

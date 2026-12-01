@@ -766,6 +766,18 @@ function ExhibitionEditorScene({
   const gizmoDecoration = onDecorationTransform ? scene?.decorations?.find((item) => item.id === selectedDecorationId) : undefined;
   const gizmoDecorationLevel = scene?.levels.find((item) => item.id === gizmoDecoration?.levelId);
 
+  // A gizmo can miss its mouse up (cancelled pointer, unmount mid-press), so every new press starts unguarded.
+  // Capture on the window runs before the gizmo's own pointer-down sets the guard again.
+  useEffect(() => {
+    const release = () => { gizmoPress.current = false; };
+    window.addEventListener("pointerdown", release, true);
+    window.addEventListener("pointercancel", release, true);
+    return () => {
+      window.removeEventListener("pointerdown", release, true);
+      window.removeEventListener("pointercancel", release, true);
+    };
+  }, []);
+
   const setOrbitControlsRef = useCallback((instance: OrbitControlsHandle | null) => {
     orbitControlsRef.current = instance;
   }, []);
