@@ -7,7 +7,14 @@ const accepts = (decorations: unknown[]) => ExhibitionSceneDocumentSchema.safePa
 
 describe("exhibition decorations", () => {
   it("fixes the available kinds and the per-scene limit", () => {
-    expect(EXHIBITION_DECORATION_KINDS).toEqual(["angel", "bench", "floor-lamp", "monstera"]);
+    // Saved scenes refer to these ids: add new ones, never rename or remove one.
+    expect(EXHIBITION_DECORATION_KINDS).toEqual([
+      "angel", "bench", "floor-lamp", "monstera",
+      "david-statue", "youth-statue", "venus-statue", "knot-sculpture", "arch-sculpture", "loop-sculpture",
+      "slat-bench", "narrow-bench", "curved-bench", "oak-bench", "round-table", "plinth",
+      "bare-tree", "tall-fern", "leafy-bush", "planter-bowl", "white-vase", "water-fountain",
+      "partition-wall", "double-doors", "glass-door", "wooden-door", "round-window-door", "window-frame", "blue-curtain", "radiator",
+    ]);
     expect(MAX_EXHIBITION_DECORATIONS).toBe(32);
   });
   it("preserves one decoration of each kind in a saved scene", () => {

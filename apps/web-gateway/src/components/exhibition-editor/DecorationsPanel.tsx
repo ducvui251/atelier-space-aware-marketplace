@@ -91,18 +91,21 @@ export function DecorationsPanel({
         <h2 className="text-base font-semibold text-foreground">Decorations</h2>
         <p className="mt-1 text-xs text-muted-foreground">Choose an item, then click to place it: lights go on a wall, objects on the floor. Select a placed item to move it; objects can also be rotated.</p>
       </div>
-      <div className="grid grid-cols-5 gap-1.5">
-        <button type="button" title="Invisible point light, always on" disabled={lightsFull} aria-pressed={placingLight} onClick={() => startPlacing(!placingLight, null)} className={cardClass(placingLight)}>
-          <span className="grid aspect-square w-full place-items-center"><Sun className="size-7 text-muted-foreground" strokeWidth={1.6} /></span>
-          <span className={cardNameClass}>Light source</span>
-        </button>
-        {EXHIBITION_DECORATION_KINDS.map((kind) => (
-          <button key={kind} type="button" disabled={decorationsFull} aria-pressed={placingDecoration === kind} onClick={() => startPlacing(false, placingDecoration === kind ? null : kind)} className={cardClass(placingDecoration === kind)}>
-            {/* eslint-disable-next-line @next/next/no-img-element -- small static preview */}
-            <img src={DECORATION_CATALOG[kind].preview} alt="" className="aspect-square w-full object-contain" />
-            <span className={cardNameClass}>{DECORATION_CATALOG[kind].name}</span>
+      {/* Scrolls on its own so the list of placed items stays within reach. */}
+      <div className="max-h-80 overflow-y-auto">
+        <div className="grid grid-cols-5 gap-1.5">
+          <button type="button" title="Invisible point light, always on" disabled={lightsFull} aria-pressed={placingLight} onClick={() => startPlacing(!placingLight, null)} className={cardClass(placingLight)}>
+            <span className="grid aspect-square w-full place-items-center"><Sun className="size-7 text-muted-foreground" strokeWidth={1.6} /></span>
+            <span className={cardNameClass}>Light source</span>
           </button>
-        ))}
+          {EXHIBITION_DECORATION_KINDS.map((kind) => (
+            <button key={kind} type="button" disabled={decorationsFull} aria-pressed={placingDecoration === kind} onClick={() => startPlacing(false, placingDecoration === kind ? null : kind)} className={cardClass(placingDecoration === kind)}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- small static preview */}
+              <img src={DECORATION_CATALOG[kind].preview} alt="" loading="lazy" className="aspect-square w-full object-contain" />
+              <span className={cardNameClass}>{DECORATION_CATALOG[kind].name}</span>
+            </button>
+          ))}
+        </div>
       </div>
       {lightsFull ? <p className="text-xs text-muted-foreground">Maximum {MAX_LIGHTS} lights per exhibition.</p> : null}
       {decorationsFull ? <p className="text-xs text-muted-foreground">Maximum {MAX_EXHIBITION_DECORATIONS} decorations per exhibition.</p> : null}

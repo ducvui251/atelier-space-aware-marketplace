@@ -4,7 +4,8 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { Matrix4, Quaternion, Vector3 } from "three";
 import { EXHIBITION_ROOM_OPTIONS } from "../exhibitions/exhibition-room-options";
-import { UpdateExhibitionBuilderRequestSchema, UpdateExhibitionRequestSchema } from "@atelier/contracts";
+import { EXHIBITION_DECORATION_KINDS, UpdateExhibitionBuilderRequestSchema, UpdateExhibitionRequestSchema } from "@atelier/contracts";
+import { DECORATION_CATALOG } from "./exhibition/decoration-catalog";
 
 const { gl, loader, model, useGLTF } = vi.hoisted(() => ({
   gl: { extensions: { has: () => false }, capabilities: { isWebGL2: true } },
@@ -73,6 +74,12 @@ it("decodes gallery, prop and additional model assets with local KTX2 and Draco 
     ...("decor" in option ? option.decor!.map(({ file }) => `decor/${file}`) : []),
   ]));
   expect(files.size).toBe(23);
+  // Every placeable prop must also load and be credited.
+  const credited = JSON.parse(readFileSync("public/pre-made-models/models.json", "utf8")).thirdPartyAttributions.map((entry: { file: string }) => entry.file);
+  for (const kind of EXHIBITION_DECORATION_KINDS) {
+    expect(credited, kind).toContain(`decor/${DECORATION_CATALOG[kind].file}`);
+    files.add(`decor/${DECORATION_CATALOG[kind].file}`);
+  }
   const manifest = JSON.parse(readFileSync("public/pre-made-models/models.json", "utf8"));
   for (const model of manifest.compression.additionalModels) files.add(model.file);
   for (const file of files) {

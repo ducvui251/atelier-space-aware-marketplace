@@ -12,7 +12,38 @@ export interface ParsedRequestError { success: false; code: "VALIDATION_ERROR"; 
 export type ParsedRequest<T> = ParsedRequestOk<T> | ParsedRequestError;
 
 export const MAX_EXHIBITION_LEVELS = 6;
-export const EXHIBITION_DECORATION_KINDS = ["angel", "bench", "floor-lamp", "monstera"] as const;
+export const EXHIBITION_DECORATION_KINDS = [
+  "angel",
+  "bench",
+  "floor-lamp",
+  "monstera",
+  "david-statue",
+  "youth-statue",
+  "venus-statue",
+  "knot-sculpture",
+  "arch-sculpture",
+  "loop-sculpture",
+  "slat-bench",
+  "narrow-bench",
+  "curved-bench",
+  "oak-bench",
+  "round-table",
+  "plinth",
+  "bare-tree",
+  "tall-fern",
+  "leafy-bush",
+  "planter-bowl",
+  "white-vase",
+  "water-fountain",
+  "partition-wall",
+  "double-doors",
+  "glass-door",
+  "wooden-door",
+  "round-window-door",
+  "window-frame",
+  "blue-curtain",
+  "radiator",
+] as const;
 export type ExhibitionDecorationKind = (typeof EXHIBITION_DECORATION_KINDS)[number];
 export const MAX_EXHIBITION_DECORATIONS = 32;
 export const DEFAULT_GUIDED_CAMERA_HEIGHT = 1.6;

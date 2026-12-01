@@ -25,7 +25,9 @@ vi.mock("react", async (original) => {
 beforeEach(() => { vi.stubGlobal("React", React); hooks.cells.clear(); });
 
 type Props = React.ComponentProps<typeof DecorationsPanel>;
-const CARDS = ["Light source", "Angel statue", "Bench", "Floor lamp", "Monstera"];
+const CARDS = ["Light source", ...EXHIBITION_DECORATION_KINDS.map((kind) => DECORATION_CATALOG[kind].name)];
+/** One flag for the light card, then one for each object card. */
+const flags = (light: boolean, objects: boolean) => [light, ...EXHIBITION_DECORATION_KINDS.map(() => objects)];
 const bench: ExhibitionSceneDecoration = { id: "bench-1", levelId: "ground", kind: "bench", position: [1, 2], rotationY: Math.PI / 2 };
 const lamp: ExhibitionSceneLight = { id: "light-1", levelId: "ground", type: "source", position: [0, 2, 0], color: "#ffe0ae", intensity: 18, distance: 10 };
 
@@ -39,7 +41,7 @@ const props = (overrides: Partial<Props> = {}): Props => ({
 });
 const render = (overrides: Partial<Props> = {}) => renderToStaticMarkup(<DecorationsPanel {...props(overrides)} />);
 const text = (html: string) => html.replace(/<[^>]*>/g, "");
-/** The five cards are the buttons inside the grid. */
+/** The cards are the buttons inside the grid. */
 const cards = (html: string) => html.match(/<div class="grid grid-cols-5 gap-1.5">(.*?)<\/div>/)![1].match(/<button.*?<\/button>/g)!;
 const disabled = (card: string) => /<button[^>]*\sdisabled=""/.test(card);
 
@@ -67,7 +69,7 @@ const input = (panel: Props, name: string) => find(panel, (element) => element.t
 const type = (element: Element, value: string) => element.props.onChange({ currentTarget: { value, valueAsNumber: value === "" ? Number.NaN : Number(value) } });
 
 describe("DecorationsPanel", () => {
-  it("shows the five items as cards in order", () => {
+  it("shows the light and every object as cards in order", () => {
     const html = render();
     expect(cards(html).map(text)).toEqual(CARDS);
     for (const card of cards(html)) expect(card).toContain('aria-pressed="false"');
@@ -84,17 +86,18 @@ describe("DecorationsPanel", () => {
       expect(file).toBe(`${kind}.glb`);
       for (const path of [preview, `/pre-made-models/decor/${file}`]) expect(existsSync(fileURLToPath(new URL(`../../../public${path}`, import.meta.url))), path).toBe(true);
     }
-    expect(EXHIBITION_DECORATION_KINDS.map((kind) => DECORATION_CATALOG[kind].scale)).toEqual([0.25, 0.7, 1, 1]);
+    expect(EXHIBITION_DECORATION_KINDS.map((kind) => DECORATION_CATALOG[kind].scale)).toEqual([0.25, 0.7, ...Array(EXHIBITION_DECORATION_KINDS.length - 2).fill(1)]);
+    expect(new Set(CARDS).size).toBe(CARDS.length);
   });
 
   it("limits objects and lights separately", () => {
     const decorations = Array.from({ length: 32 }, (_, index) => ({ ...bench, id: `bench-${index}`, levelId: "upper" }));
     const full = render({ decorations });
-    expect(cards(full).map(disabled)).toEqual([false, true, true, true, true]);
+    expect(cards(full).map(disabled)).toEqual(flags(false, true));
     expect(full).toContain("Maximum 32 decorations per exhibition.");
     expect(full).not.toContain("Maximum 32 lights");
     const lit = render({ lights: Array.from({ length: 32 }, (_, index) => ({ ...lamp, id: `light-${index}` })) });
-    expect(cards(lit).map(disabled)).toEqual([true, false, false, false, false]);
+    expect(cards(lit).map(disabled)).toEqual(flags(true, false));
     expect(lit).toContain("Maximum 32 lights per exhibition.");
   });
 
