@@ -1,4 +1,4 @@
-import { getSceneStairPlacementError, MAX_EXHIBITION_LEVELS, type Exhibition, type ExhibitionDoorType, type ExhibitionSceneDocument, type ExhibitionSceneGuidedPath, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneLight, type ExhibitionSceneStairType, type ExhibitionSceneStyle, type ExhibitionSceneWall, type ExhibitionSceneWindowType, type ExhibitionViewerSpawn } from "@atelier/contracts";
+import { getSceneStairPlacementError, MAX_EXHIBITION_LEVELS, type Exhibition, type ExhibitionDoorType, type ExhibitionSceneDecoration, type ExhibitionSceneDocument, type ExhibitionSceneGuidedPath, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneLight, type ExhibitionSceneStairType, type ExhibitionSceneStyle, type ExhibitionSceneWall, type ExhibitionSceneWindowType, type ExhibitionViewerSpawn } from "@atelier/contracts";
 import { createExhibitionBoxWalls, EXHIBITION_BOX_DEPTH, EXHIBITION_BOX_WIDTH } from "../spatial/exhibition-box";
 import { clampDoorAlong, doorOpening, doorOverlapsExisting } from "../spatial/door-geometry";
 import { galleryWindowForType } from "../spatial/gallery-window";
@@ -65,6 +65,7 @@ export type EditorAction =
   | { type: "set-builtin-artworks"; enabled: boolean }
   | { type: "update-image-placements"; imagePlacements: ExhibitionSceneImagePlacement[] }
   | { type: "update-lights"; lights: ExhibitionSceneLight[] }
+  | { type: "update-decorations"; decorations: ExhibitionSceneDecoration[] }
   | { type: "add-guided-path"; path: ExhibitionSceneGuidedPath }
   | { type: "update-guided-path"; pathId: string; patch: Partial<Pick<ExhibitionSceneGuidedPath, "title" | "visible">> }
   | { type: "delete-guided-path"; pathId: string }
@@ -261,6 +262,7 @@ function reduceEditorState(state: EditorState, action: EditorAction): EditorStat
         stairs: state.scene.stairs?.filter((stair) => stair.levelId !== removedLevel.id && stair.toLevelId !== removedLevel.id),
         imagePlacements: state.scene.imagePlacements?.filter((placement) => !removedWallIds.has(placement.wallId)),
         lights: state.scene.lights?.filter((light) => light.levelId !== removedLevel.id),
+        decorations: state.scene.decorations?.filter((decoration) => decoration.levelId !== removedLevel.id),
         guidedPaths: state.scene.guidedPaths?.filter((path) => path.levelId !== removedLevel.id),
         viewerSpawn: state.scene.viewerSpawn?.levelId === removedLevel.id ? undefined : state.scene.viewerSpawn,
       });
@@ -422,6 +424,8 @@ function reduceEditorState(state: EditorState, action: EditorAction): EditorStat
       return withHistory(state, { ...state.scene, imagePlacements: action.imagePlacements });
     case "update-lights":
       return withHistory(state, { ...state.scene, lights: action.lights });
+    case "update-decorations":
+      return withHistory(state, { ...state.scene, decorations: action.decorations });
     case "set-builtin-artworks":
       return withHistory(state, { ...state.scene, builtinArtworks: action.enabled });
     case "add-guided-path":

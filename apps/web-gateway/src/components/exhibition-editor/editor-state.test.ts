@@ -19,6 +19,31 @@ it("keeps placed lights in undo history and removes them with their level", () =
   expect(state.scene.lights).toEqual([]);
 });
 
+it("keeps placed decorations in undo history", () => {
+  const bench = { id: "bench", levelId: "ground-level", kind: "bench" as const, position: [1, 1] as [number, number], rotationY: 0 };
+  const angel = { ...bench, id: "angel", kind: "angel" as const, rotationY: Math.PI / 2 };
+  let state = createInitialEditorState(createDefaultScene());
+  state = editorReducer(state, { type: "update-decorations", decorations: [bench] });
+  state = editorReducer(state, { type: "update-decorations", decorations: [bench, angel] });
+  expect(state.scene.decorations).toEqual([bench, angel]);
+  expect(ExhibitionSceneDocumentSchema.parse(state.scene).decorations).toEqual([bench, angel]);
+  state = editorReducer(state, { type: "undo" });
+  expect(state.scene.decorations).toEqual([bench]);
+  state = editorReducer(state, { type: "redo" });
+  expect(state.scene.decorations).toEqual([bench, angel]);
+});
+
+it("removes only the removed level's decorations", () => {
+  let state = createInitialEditorState(createDefaultScene());
+  state = editorReducer(state, { type: "add-level" });
+  const ground = { id: "ground-bench", levelId: "ground-level", kind: "bench" as const, position: [1, 1] as [number, number], rotationY: 0 };
+  const upper = { ...ground, id: "upper-plant", levelId: state.scene.activeLevelId, kind: "monstera" as const };
+  state = editorReducer(state, { type: "update-decorations", decorations: [ground, upper] });
+  state = editorReducer(state, { type: "remove-active-level" });
+  expect(state.scene.decorations).toEqual([ground]);
+  expect(editorReducer(state, { type: "undo" }).scene.decorations).toEqual([ground, upper]);
+});
+
 describe("Exhibition Editor state", () => {
   it("defaults to placeholders and preserves the curated artwork choice through saving and undo", () => {
     const state = createInitialEditorState();
