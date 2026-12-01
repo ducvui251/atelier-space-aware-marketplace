@@ -93,6 +93,12 @@ function createId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+/** Whether removing the level would lose something the artist put there, so it needs confirming. */
+export function levelHasContent(scene: ExhibitionSceneDocument, levelId: string): boolean {
+  const onLevel = (item: { levelId: string }) => item.levelId === levelId;
+  return [scene.walls, scene.stairs, scene.guidedPaths, scene.decorations].some((items) => items?.some(onLevel));
+}
+
 export function createDefaultScene(): ExhibitionSceneDocument {
   return {
     version: 1,

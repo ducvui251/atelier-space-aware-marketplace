@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Euler, Quaternion, Vector3 } from "three";
 import { DEFAULT_GUIDED_CAMERA_HEIGHT, ExhibitionSceneDocumentSchema } from "@atelier/contracts";
-import { clampPointToWorkspace, createDefaultScene, createInitialEditorState, createSceneFromExhibition, editorReducer, initialEditorCameraPose, snapPoint } from "./editor-state";
+import { clampPointToWorkspace, createDefaultScene, createInitialEditorState, createSceneFromExhibition, editorReducer, initialEditorCameraPose, levelHasContent, snapPoint } from "./editor-state";
 import { getExhibitionRoomOption, getExhibitionViewerSpawn } from "../exhibitions/exhibition-room-options";
 
 it("keeps placed lights in undo history and removes them with their level", () => {
@@ -31,6 +31,15 @@ it("keeps placed decorations in undo history", () => {
   expect(state.scene.decorations).toEqual([bench]);
   state = editorReducer(state, { type: "redo" });
   expect(state.scene.decorations).toEqual([bench, angel]);
+});
+
+it("counts a level holding only decorations as having content, so removing it asks first", () => {
+  const scene = createDefaultScene();
+  const bench = { id: "bench", levelId: "upper", kind: "bench" as const, position: [1, 1] as [number, number], rotationY: 0 };
+  expect(levelHasContent(scene, "upper")).toBe(false);
+  expect(levelHasContent({ ...scene, decorations: [bench] }, "upper")).toBe(true);
+  expect(levelHasContent({ ...scene, decorations: [{ ...bench, levelId: "ground-level" }] }, "upper")).toBe(false);
+  expect(levelHasContent({ ...scene, walls: [{ id: "wall", levelId: "upper", start: [0, 0], end: [1, 0], height: 3, thickness: 0.1 }] }, "upper")).toBe(true);
 });
 
 it("removes only the removed level's decorations", () => {
