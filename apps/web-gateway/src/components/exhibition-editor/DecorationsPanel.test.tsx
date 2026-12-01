@@ -7,7 +7,22 @@ import { EXHIBITION_DECORATION_KINDS, type ExhibitionSceneDecoration, type Exhib
 import { DECORATION_CATALOG } from "../spatial/exhibition/decoration-catalog";
 import { DecorationsPanel } from "./DecorationsPanel";
 
-beforeEach(() => vi.stubGlobal("React", React));
+// The number fields hold a draft. While the tree is walked by hand, their state lives here, kept by element key as React keeps it.
+const hooks = vi.hoisted(() => ({ key: null as string | null, cells: new Map<string, unknown>() }));
+vi.mock("react", async (original) => {
+  const react = await original<typeof React>();
+  return {
+    ...react,
+    useState: (initial: unknown) => {
+      const key = hooks.key;
+      if (key === null) return react.useState(initial);
+      if (!hooks.cells.has(key)) hooks.cells.set(key, initial);
+      return [hooks.cells.get(key), (next: unknown) => hooks.cells.set(key, next)];
+    },
+  };
+});
+
+beforeEach(() => { vi.stubGlobal("React", React); hooks.cells.clear(); });
 
 type Props = React.ComponentProps<typeof DecorationsPanel>;
 const CARDS = ["Light source", "Angel statue", "Bench", "Floor lamp", "Monstera"];
@@ -29,12 +44,15 @@ const cards = (html: string) => html.match(/<div class="grid grid-cols-5 gap-1.5
 const disabled = (card: string) => /<button[^>]*\sdisabled=""/.test(card);
 
 type Element = React.ReactElement<Record<string, any>>;
-/** Neither the panel nor its parts hold state, so the element tree can be walked and its handlers called directly. */
+/** The panel itself holds no state, so its element tree can be walked and its handlers called directly. */
 function elements(node: React.ReactNode): Element[] {
   if (Array.isArray(node)) return node.flatMap(elements);
   if (!React.isValidElement(node)) return [];
   const element = node as Element;
-  const rendered = typeof element.type === "function" ? (element.type as (props: unknown) => React.ReactNode)(element.props) : element.props.children;
+  if (typeof element.type !== "function") return [element, ...elements(element.props.children)];
+  hooks.key = String(element.key);
+  const rendered = (element.type as (props: unknown) => React.ReactNode)(element.props);
+  hooks.key = null;
   return [element, ...elements(rendered)];
 }
 function label(node: React.ReactNode): string {
@@ -45,7 +63,8 @@ function label(node: React.ReactNode): string {
 const find = (panel: Props, match: (element: Element) => boolean) => elements(DecorationsPanel(panel)).find(match)!;
 const button = (panel: Props, name: string) => find(panel, (element) => element.type === "button" && label(element) === name);
 const input = (panel: Props, name: string) => find(panel, (element) => element.type === "input" && element.props["aria-label"] === name);
-const type = (element: Element, value: number) => element.props.onChange({ currentTarget: { valueAsNumber: value } });
+/** What the browser reports for a number field: "" while the text is empty or not yet a number, such as "-". */
+const type = (element: Element, value: string) => element.props.onChange({ currentTarget: { value, valueAsNumber: value === "" ? Number.NaN : Number(value) } });
 
 describe("DecorationsPanel", () => {
   it("shows the five items as cards in order", () => {
@@ -140,14 +159,60 @@ describe("DecorationsPanel", () => {
     const panel = props({ decorations: [bench], selectedDecorationId: "bench-1" });
     button(panel, "Rotate (E)").props.onClick();
     expect(panel.onDecorationTransformModeChange).toHaveBeenCalledWith("rotate");
-    type(input(panel, "X (m)"), 40);
+    type(input(panel, "X (m)"), "40");
     expect(panel.onDecorationsChange).toHaveBeenLastCalledWith([{ ...bench, position: [25, 2] }]);
-    type(input(panel, "Z (m)"), -40);
+    type(input(panel, "Z (m)"), "-40");
     expect(panel.onDecorationsChange).toHaveBeenLastCalledWith([{ ...bench, position: [1, -25] }]);
-    type(input(panel, "Rotation (°)"), 180);
+    type(input(panel, "Rotation (°)"), "180");
     expect(panel.onDecorationsChange).toHaveBeenLastCalledWith([{ ...bench, rotationY: Math.PI }]);
     vi.mocked(panel.onDecorationsChange).mockClear();
-    type(input(panel, "X (m)"), Number.NaN);
+    type(input(panel, "X (m)"), "");
     expect(panel.onDecorationsChange).not.toHaveBeenCalled();
+  });
+
+  it.each(["X (m)", "Z (m)", "Rotation (°)"])("keeps a half-typed value in %s until the field is left", (name) => {
+    const panel = props({ decorations: [bench], selectedDecorationId: "bench-1" });
+    const stored = input(panel, name).props.value;
+    type(input(panel, name), "");
+    expect(input(panel, name).props.value).toBe("");
+    expect(panel.onDecorationsChange).not.toHaveBeenCalled();
+    type(input(panel, name), "-3");
+    expect(input(panel, name).props.value).toBe("-3");
+    expect(panel.onDecorationsChange).toHaveBeenCalledTimes(1);
+    input(panel, name).props.onBlur();
+    expect(input(panel, name).props.value).toBe(stored);
+  });
+
+  it.each(["X (m)", "Height (m)", "Z (m)"])("keeps a half-typed value in the light field %s until it is left", (name) => {
+    const panel = props({ lights: [lamp] });
+    const stored = input(panel, name).props.value;
+    type(input(panel, name), "");
+    expect(input(panel, name).props.value).toBe("");
+    expect(panel.onLightsChange).not.toHaveBeenCalled();
+    input(panel, name).props.onBlur();
+    expect(input(panel, name).props.value).toBe(stored);
+  });
+
+  it("clamps light positions to the room limits", () => {
+    const panel = props({ lights: [lamp] });
+    type(input(panel, "X (m)"), "-40");
+    expect(panel.onLightsChange).toHaveBeenLastCalledWith([{ ...lamp, position: [-25, 2, 0] }]);
+    type(input(panel, "Height (m)"), "-1");
+    expect(panel.onLightsChange).toHaveBeenLastCalledWith([{ ...lamp, position: [0, 0, 0] }]);
+  });
+
+  it("never carries a half-typed value over to another item", () => {
+    const decorations: ExhibitionSceneDecoration[] = [bench, { ...bench, id: "bench-2", position: [7, 8] }];
+    type(input(props({ decorations, selectedDecorationId: "bench-1" }), "X (m)"), "");
+    expect(input(props({ decorations, selectedDecorationId: "bench-2" }), "X (m)").props.value).toBe(7);
+    const lights: ExhibitionSceneLight[] = [lamp, { ...lamp, id: "light-2", position: [3, 2, 0] }];
+    type(input(props({ lights }), "X (m)"), "");
+    expect(input(props({ lights: [lights[1]] }), "X (m)").props.value).toBe(3);
+  });
+
+  it("shows object positions to two decimals", () => {
+    const panel = props({ decorations: [{ ...bench, position: [1.23456789, -2.0000001] }], selectedDecorationId: "bench-1" });
+    expect(input(panel, "X (m)").props.value).toBe(1.23);
+    expect(input(panel, "Z (m)").props.value).toBe(-2);
   });
 });

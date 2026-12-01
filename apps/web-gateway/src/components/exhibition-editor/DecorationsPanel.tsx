@@ -1,3 +1,4 @@
+import { useState, type ComponentProps } from "react";
 import { Sun } from "lucide-react";
 import { EXHIBITION_DECORATION_KINDS, MAX_EXHIBITION_DECORATIONS, type ExhibitionDecorationKind, type ExhibitionSceneDecoration, type ExhibitionSceneLight } from "@atelier/contracts";
 import { DECORATION_CATALOG } from "../spatial/exhibition/decoration-catalog";
@@ -9,11 +10,34 @@ const TRANSFORM_MODES = [["translate", "Move (W)"], ["rotate", "Rotate (E)"]] as
 type TransformMode = "translate" | "rotate";
 
 const clampToWorkspace = (value: number) => Math.max(-25, Math.min(25, value));
+/** For display only: the stored number keeps its precision until the field is edited. */
+const toHundredths = (value: number) => Math.round(value * 100) / 100;
 const cardClass = (active: boolean) => `flex min-w-0 flex-col items-center gap-1 rounded-lg border p-1 text-center disabled:opacity-50 ${active ? "border-foreground bg-muted" : "border-border bg-background"}`;
 const cardNameClass = "w-full break-words text-[10px] leading-tight text-foreground";
 
 function TransformToggles({ mode, onChange }: { mode: TransformMode; onChange: (mode: TransformMode) => void }) {
   return <div className="flex gap-2">{TRANSFORM_MODES.map(([value, label]) => <button key={value} type="button" aria-pressed={mode === value} onClick={() => onChange(value)} className={`rounded border px-3 py-1 text-xs ${mode === value ? "border-foreground bg-muted font-medium text-foreground" : "border-border text-muted-foreground"}`}>{label}</button>)}</div>;
+}
+
+/**
+ * A number field that keeps what is being typed until it is left. A browser reports "" for a half-typed
+ * number such as "-", so showing only the stored number would wipe it. Key it by the item it edits.
+ */
+function DraftNumberInput({ value, onValue, ...props }: Omit<ComponentProps<"input">, "type" | "value" | "onChange" | "onBlur"> & { value: number; onValue: (value: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <input
+      {...props}
+      type="number"
+      value={draft ?? value}
+      onChange={(event) => {
+        setDraft(event.currentTarget.value);
+        const next = event.currentTarget.valueAsNumber;
+        if (Number.isFinite(next)) onValue(next);
+      }}
+      onBlur={() => setDraft(null)}
+    />
+  );
 }
 
 /** The Decorations tab: preview cards to place lights and props, then an editor for each one on this level. */
@@ -89,7 +113,7 @@ export function DecorationsPanel({
             <button type="button" aria-pressed={selectedLightId === light.id} onClick={() => select(light.id, null)} className="text-left text-sm font-medium text-foreground">Light source {index + 1}{selectedLightId === light.id ? " (selected)" : ""}</button>
             <button type="button" onClick={() => { onLightsChange(lights.filter((item) => item.id !== light.id)); if (selectedLightId === light.id) onSelectedLightChange(null); }} className="text-xs text-destructive">Remove</button>
           </div>
-          <div className="grid grid-cols-3 gap-2">{(["X", "Height", "Z"] as const).map((label, axis) => <label key={label} className="grid gap-1 text-xs text-muted-foreground">{label} (m)<input type="number" step="0.1" min={axis === 1 ? 0 : -25} max={axis === 1 ? 20 : 25} value={light.position[axis]} onChange={(event) => { const value = event.currentTarget.valueAsNumber; if (!Number.isFinite(value)) return; const position: [number, number, number] = [...light.position]; position[axis] = Math.max(axis === 1 ? 0 : -25, Math.min(axis === 1 ? 20 : 25, value)); changeLight(light.id, { position }); }} className="w-full rounded border border-border bg-background p-1 text-sm text-foreground" /></label>)}</div>
+          <div className="grid grid-cols-3 gap-2">{(["X", "Height", "Z"] as const).map((label, axis) => <label key={label} className="grid gap-1 text-xs text-muted-foreground">{label} (m)<DraftNumberInput key={`${light.id}-${label}`} aria-label={`${label} (m)`} step="0.1" min={axis === 1 ? 0 : -25} max={axis === 1 ? 20 : 25} value={light.position[axis]} onValue={(value) => { const position: [number, number, number] = [...light.position]; position[axis] = Math.max(axis === 1 ? 0 : -25, Math.min(axis === 1 ? 20 : 25, value)); changeLight(light.id, { position }); }} className="w-full rounded border border-border bg-background p-1 text-sm text-foreground" /></label>)}</div>
           <ColorField label="Light color" value={light.color} onChange={(color) => changeLight(light.id, { color })} />
           <label className="grid gap-1 text-xs text-muted-foreground">Intensity<input type="range" min="0" max="50" step="0.5" value={light.intensity} onChange={(event) => changeLight(light.id, { intensity: Number(event.target.value) })} /></label>
           <label className="grid gap-1 text-xs text-muted-foreground">Range: {light.distance} m<input type="range" min="0.5" max="30" step="0.5" value={light.distance} onChange={(event) => changeLight(light.id, { distance: Number(event.target.value) })} /></label>
@@ -99,10 +123,10 @@ export function DecorationsPanel({
       {decorations.filter((decoration) => decoration.levelId === levelId).map((decoration, index) => {
         const selected = selectedDecorationId === decoration.id;
         const fields = [
-          { label: "X (m)", step: "0.1", value: decoration.position[0], patch: (value: number) => ({ position: [clampToWorkspace(value), decoration.position[1]] as [number, number] }) },
-          { label: "Z (m)", step: "0.1", value: decoration.position[1], patch: (value: number) => ({ position: [decoration.position[0], clampToWorkspace(value)] as [number, number] }) },
+          { label: "X (m)", step: "0.1", value: toHundredths(decoration.position[0]), patch: (value: number) => ({ position: [clampToWorkspace(value), decoration.position[1]] as [number, number] }) },
+          { label: "Z (m)", step: "0.1", value: toHundredths(decoration.position[1]), patch: (value: number) => ({ position: [decoration.position[0], clampToWorkspace(value)] as [number, number] }) },
           // Shown in degrees, stored in radians.
-          { label: "Rotation (°)", step: "1", value: Math.round(decoration.rotationY * 18000 / Math.PI) / 100, patch: (value: number) => ({ rotationY: value * Math.PI / 180 }) },
+          { label: "Rotation (°)", step: "1", value: toHundredths(decoration.rotationY * 180 / Math.PI), patch: (value: number) => ({ rotationY: value * Math.PI / 180 }) },
         ];
         return (
           <div key={decoration.id} className="grid gap-3 rounded-lg border border-border bg-background p-3">
@@ -113,7 +137,7 @@ export function DecorationsPanel({
             {selected ? (
               <>
                 <TransformToggles mode={decorationTransformMode} onChange={onDecorationTransformModeChange} />
-                <div className="grid grid-cols-3 gap-2">{fields.map((field) => <label key={field.label} className="grid gap-1 text-xs text-muted-foreground">{field.label}<input type="number" step={field.step} aria-label={field.label} value={field.value} onChange={(event) => { const value = event.currentTarget.valueAsNumber; if (Number.isFinite(value)) changeDecoration(decoration.id, field.patch(value)); }} className="w-full rounded border border-border bg-background p-1 text-sm text-foreground" /></label>)}</div>
+                <div className="grid grid-cols-3 gap-2">{fields.map((field) => <label key={field.label} className="grid gap-1 text-xs text-muted-foreground">{field.label}<DraftNumberInput key={`${decoration.id}-${field.label}`} step={field.step} aria-label={field.label} value={field.value} onValue={(value) => changeDecoration(decoration.id, field.patch(value))} className="w-full rounded border border-border bg-background p-1 text-sm text-foreground" /></label>)}</div>
               </>
             ) : null}
           </div>
