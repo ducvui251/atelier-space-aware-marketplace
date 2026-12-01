@@ -7,6 +7,7 @@ import { Billboard, Text } from "@react-three/drei";
 import { Box3, TextureLoader, Vector3, type Object3D, type Texture } from "three";
 import { Suspense, useContext, useEffect, useMemo } from "react";
 import { CeilingMesh } from "./CeilingMesh";
+import { DecorModel } from "./DecorModel";
 import { isClickDelta } from "./exhibition/viewer-input";
 import { DoorMesh } from "./DoorMesh";
 import { GalleryCeilingStructure, CustomGalleryCeilingStructure } from "./GalleryCeilingStructure";
@@ -19,7 +20,7 @@ import { axisAlignedRectangle, galleryWindowForType } from "./gallery-window";
 import { deriveRoofLoops, type DerivedRoofLoop } from "./roof-geometry";
 import { materialPropertiesFor, resolveSceneStyle } from "./scene-style";
 import { configureSurfaceTexture, surfaceWallpaperTextureSource } from "./surface-textures";
-import { getExhibitionRoomOption, type DecorItem } from "../exhibitions/exhibition-room-options";
+import { getExhibitionRoomOption } from "../exhibitions/exhibition-room-options";
 import { useGalleryModel } from "./use-gallery-model";
 
 import { FitzPaintingModeContext } from "./fitz-painting-mode";
@@ -77,20 +78,6 @@ function LoadedPremadeRoomModel({ path, elevation, templateId, neutralPaintings 
   useEffect(() => () => { disposePremadeFloor(model.object); model.disposeMaterials(); }, [model]);
 
   return <group position={[0, elevation, 0]}><primitive name={PREMADE_FLOOR_NAME} object={model.object} userData={{ ...model.object.userData, roomTemplateId: templateId }} dispose={null} /></group>;
-}
-
-function DecorModel({ file, position, scale, rotationY = 0 }: DecorItem) {
-  const { scene } = useGalleryModel(`/pre-made-models/decor/${file}`);
-  const model = useMemo(() => {
-    const copy = scene.clone(true);
-    copy.updateMatrixWorld(true);
-    const bounds = new Box3().setFromObject(copy);
-    const center = bounds.getCenter(new Vector3());
-    copy.position.set(-center.x, -bounds.min.y, -center.z);
-    return copy;
-  }, [scene]);
-
-  return <group position={[position[0], 0, position[1]]} rotation-y={rotationY} scale={scale}><primitive object={model} dispose={null} /></group>;
 }
 
 interface ExhibitionSceneRendererProps {

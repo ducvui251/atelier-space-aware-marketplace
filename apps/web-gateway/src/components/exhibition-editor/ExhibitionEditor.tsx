@@ -15,7 +15,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import * as PublishMenu from "@radix-ui/react-dropdown-menu";
 import type { ThreeEvent } from "@react-three/fiber";
 import { ArrowLeft, Box, Brush, CirclePlus, ExternalLink, Eye, Grid2X2, Plus, Redo2, Rocket, Route, Save, Trash2, Undo2, X } from "lucide-react";
-import { getViewerSpawnError, DEFAULT_GUIDED_CAMERA_HEIGHT, EXHIBITION_BUILDER_ROOM_TEMPLATE_ID, IMAGE_UPLOAD_ALLOWED_MIME_TYPES, IMAGE_UPLOAD_MAX_BYTES, type Artwork, type Exhibition, type ExhibitionDecorationKind, type ExhibitionDoorType, type ExhibitionPlacement, type ExhibitionRoomTemplateId, type ExhibitionSceneDecoration, type ExhibitionSceneDocument, type ExhibitionSceneDoor, type ExhibitionSceneGuidedPath, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneLight, type ExhibitionSceneLevel, type ExhibitionSceneStair, type ExhibitionSceneStairType, type ExhibitionSceneStyle, type ExhibitionSceneWall, type ExhibitionSceneWindow, type ExhibitionSceneWindowType, type ExhibitionSurfaceMaterial, type ExhibitionViewerSpawn, type SceneWall } from "@atelier/contracts";
+import { getViewerSpawnError, DEFAULT_GUIDED_CAMERA_HEIGHT, EXHIBITION_BUILDER_ROOM_TEMPLATE_ID, IMAGE_UPLOAD_ALLOWED_MIME_TYPES, IMAGE_UPLOAD_MAX_BYTES, MAX_EXHIBITION_DECORATIONS, type Artwork, type Exhibition, type ExhibitionDecorationKind, type ExhibitionDoorType, type ExhibitionPlacement, type ExhibitionRoomTemplateId, type ExhibitionSceneDecoration, type ExhibitionSceneDocument, type ExhibitionSceneDoor, type ExhibitionSceneGuidedPath, type ExhibitionSceneGuidedPoint, type ExhibitionSceneImagePlacement, type ExhibitionSceneLight, type ExhibitionSceneLevel, type ExhibitionSceneStair, type ExhibitionSceneStairType, type ExhibitionSceneStyle, type ExhibitionSceneWall, type ExhibitionSceneWindow, type ExhibitionSceneWindowType, type ExhibitionSurfaceMaterial, type ExhibitionViewerSpawn, type SceneWall } from "@atelier/contracts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -52,6 +52,7 @@ import { usePortalContainer } from "@/components/ui/portal-container";
 import { lightAtWallPoint } from "./light-placement";
 import { ColorField } from "./ColorField";
 import { DecorationsPanel } from "./DecorationsPanel";
+import { decorationAt } from "./decoration-placement";
 
 interface ExhibitionEditorProps {
   id: string;
@@ -1377,6 +1378,17 @@ function ShapeStyleStep({
     setSelectedLightId(id);
     setPlacingLight(false);
   }
+  const decorations = scene.decorations ?? [];
+  const decorating = category === "Decorations" && !previewMode;
+  function placeDecoration(point: [number, number]) {
+    if (!placingDecoration || decorations.length >= MAX_EXHIBITION_DECORATIONS) return;
+    const id = `decoration-${crypto.randomUUID()}`;
+    onDecorationsChange([...decorations, decorationAt(placingDecoration, level.id, point, id)]);
+    setSelectedLightId(null);
+    setSelectedDecorationId(id);
+    setDecorationTransformMode("translate");
+    setPlacingDecoration(null);
+  }
   useEffect(() => {
     if (category !== "Decorations" || !selectedDecorationId || previewMode) return;
     const handleKey = (event: KeyboardEvent) => {
@@ -1477,7 +1489,7 @@ function ShapeStyleStep({
       canvas={
         <>
 
-        {placingLight && category === "Decorations" && !previewMode ? <div className="pointer-events-none absolute left-4 top-4 rounded-md bg-slate-900/80 px-3 py-2 text-xs text-white">Click a wall where the light should shine.</div> : wallpaperBrush && !previewMode ? <div className="pointer-events-none absolute left-4 top-4 flex items-center gap-2 rounded-md border border-foreground/40 bg-slate-900/80 px-3 py-2 text-xs text-white shadow-lg"><Brush className="size-4 text-foreground" />Wallpaper brush active · Click a wall to paint both sides</div> : <div className="pointer-events-none absolute left-4 top-4 rounded-md border border-white/30 bg-slate-900/70 px-3 py-2 text-xs text-white shadow-lg">Orbit, pan, and zoom to preview your room style.</div>}
+        {placingLight && category === "Decorations" && !previewMode ? <div className="pointer-events-none absolute left-4 top-4 rounded-md bg-slate-900/80 px-3 py-2 text-xs text-white">Click a wall where the light should shine.</div> : placingDecoration && decorating ? <div className="pointer-events-none absolute left-4 top-4 rounded-md bg-slate-900/80 px-3 py-2 text-xs text-white">Click the floor where the item should stand.</div> : wallpaperBrush && !previewMode ? <div className="pointer-events-none absolute left-4 top-4 flex items-center gap-2 rounded-md border border-foreground/40 bg-slate-900/80 px-3 py-2 text-xs text-white shadow-lg"><Brush className="size-4 text-foreground" />Wallpaper brush active · Click a wall to paint both sides</div> : <div className="pointer-events-none absolute left-4 top-4 rounded-md border border-white/30 bg-slate-900/70 px-3 py-2 text-xs text-white shadow-lg">Orbit, pan, and zoom to preview your room style.</div>}
         {previewMode ? <button type="button" onClick={onExitPreview} className="absolute right-4 top-4 rounded-full bg-slate-900/80 px-4 py-2 text-sm font-medium text-white shadow-lg">Exit preview</button> : null}
         {!previewMode ? <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-full border border-white/10 bg-[#38393e]/90 px-4 py-3 text-white shadow-xl backdrop-blur">
           <Grid2X2 className="size-4 text-white/70" />
@@ -1502,14 +1514,19 @@ function ShapeStyleStep({
           style={style}
           readOnly
           selectedLightId={category === "Decorations" && !previewMode ? selectedLightId : null}
-          onSelectLight={category === "Decorations" && !previewMode ? (id) => { setSelectedDecorationId(null); setSelectedLightId(id); } : undefined}
+          onSelectLight={decorating ? (id) => { setPlacingDecoration(null); setSelectedDecorationId(null); setSelectedLightId(id); } : undefined}
           onLightTransform={(id, position) => changeLight(id, { position })}
+          selectedDecorationId={decorating ? selectedDecorationId : null}
+          decorationTransformMode={decorationTransformMode}
+          onSelectDecoration={decorating && !placingLight && !placingDecoration ? (id) => { setSelectedLightId(null); setSelectedDecorationId(id); } : undefined}
+          onDecorationTransform={(id, position, rotationY) => onDecorationsChange(decorations.map((decoration) => decoration.id === id ? { ...decoration, position, rotationY } : decoration))}
+          groundPlacementEnabled={decorating && Boolean(placingDecoration)}
           onWallPointerDown={placingLight && category === "Decorations" && !previewMode ? addLight : undefined}
           cameraPoseRef={cameraPoseRef}
           onPaintWallpaper={wallpaperBrush && surfaceTarget === "wall" && !previewMode ? (wallId) => onPaintWall(wallId, wallpaperBrush) : undefined}
           selectedWallId={null}
           onSelectWall={() => undefined}
-          onGroundPointerDown={() => false}
+          onGroundPointerDown={(point) => { if (decorating) placeDecoration(point); return false; }}
           onGroundPointerUp={() => undefined}
           onGroundPointerCancel={() => undefined}
           onBeginWallEndpointDrag={() => undefined}
@@ -1532,7 +1549,7 @@ function ShapeStyleStep({
             lights={lights} levelId={level.id} onLightsChange={onLightsChange}
             placingLight={placingLight} onPlacingLightChange={setPlacingLight}
             selectedLightId={selectedLightId} onSelectedLightChange={setSelectedLightId}
-            decorations={scene.decorations ?? []} onDecorationsChange={onDecorationsChange}
+            decorations={decorations} onDecorationsChange={onDecorationsChange}
             placingDecoration={placingDecoration} onPlacingDecorationChange={setPlacingDecoration}
             selectedDecorationId={selectedDecorationId} onSelectedDecorationChange={setSelectedDecorationId}
             decorationTransformMode={decorationTransformMode} onDecorationTransformModeChange={setDecorationTransformMode}
