@@ -2,6 +2,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { X } from "lucide-react";
+import { LoadingRing } from "./LoadingRing";
 import { ARRIVE_MS, DWELL_MS, GIVE_UP_MS, OPEN_MS, REASSURE_MS, arriveAt, entryActions, entryLine, entryStore } from "@/lib/entry/entry-store";
 
 export const useEntry = () => useSyncExternalStore(entryStore.subscribe, entryStore.getSnapshot, entryStore.getServerSnapshot);
@@ -15,8 +17,8 @@ export function EntryGate({ children }: { children: React.ReactNode }) {
 
 /**
  * The walk-in overlay, mounted once in the root layout. It opens the card's room picture up to the whole window, waits in the
- * doorway (a hairline and one quiet line, never a spinner screen) and dissolves into the room once the viewer says it is standing.
- * Esc steps back; a page with no room to enter, or a long hang, lets it go.
+ * doorway (the loading ring, the room's name and one quiet line, all over the picture) and dissolves into the room once the viewer
+ * says it is standing. Exit or Esc steps back; a page with no room to enter, or a long hang, lets it go.
  */
 export function EntryThreshold() {
   const s = useEntry();
@@ -90,14 +92,17 @@ export function EntryThreshold() {
     };
   }, [s.active, s.key]);
 
+  const stepOut = () => {
+    const escape = s.escape;
+    entryActions.end();
+    (escape ?? (() => router.back()))();
+  };
+
   // Esc or the browser's Back steps out before the room is up; leaving the room's route any other way ends it too.
   useEffect(() => {
     if (!s.active) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || s.readyAt !== null) return;
-      const escape = s.escape;
-      entryActions.end();
-      (escape ?? (() => router.back()))();
+      if (e.key === "Escape" && s.readyAt === null) stepOut();
     };
     const onPop = () => entryActions.end();
     window.addEventListener("keydown", onKey);
@@ -106,7 +111,7 @@ export function EntryThreshold() {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("popstate", onPop);
     };
-  }, [s.active, s.readyAt, s.escape, router]);
+  }, [s.active, s.readyAt, s.escape, router]); // eslint-disable-line react-hooks/exhaustive-deps -- stepOut only reads what is listed
   useEffect(() => {
     if (!s.active) return;
     if (pathname === target) committed.current = true;
@@ -152,23 +157,29 @@ export function EntryThreshold() {
         />
       </div>
       {/* eslint-enable @next/next/no-img-element */}
-      <div className="absolute inset-0 bg-gradient-to-t from-ink/85 via-ink/55 to-transparent transition-opacity duration-500" style={{ opacity: open && !arriving ? 1 : 0 }} />
-      <div className="absolute inset-x-0 bottom-0 px-5 pb-14 sm:px-10 transition-[opacity,transform] duration-500 ease-out" style={{ opacity: open && !arriving ? 1 : 0, transform: open ? undefined : "translateY(10px)" }}>
-        <p className="max-w-3xl text-balance font-display text-h1 text-on-image">{s.title}</p>
-        <p className="mt-3 min-h-[1.5em] text-body-sm text-on-image/80">{line}</p>
-      </div>
-      {slow && !ready ? <p className="absolute right-5 top-5 text-caption text-on-image/70 sm:right-10 sm:top-6">Esc to go back</p> : null}
       <div
-        role="progressbar"
-        aria-label="Entering the exhibition"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={shown}
-        className="absolute inset-x-0 bottom-0 h-[3px] bg-on-image/15 transition-opacity duration-500"
+        className="absolute inset-0 bg-[radial-gradient(circle_at_50%_44%,rgb(31_27_24/0.85)_0,rgb(31_27_24/0.5)_34%,rgb(31_27_24/0.2)_75%),linear-gradient(to_top,rgb(31_27_24/0.7),transparent_45%)] transition-opacity duration-500"
         style={{ opacity: open && !arriving ? 1 : 0 }}
+      />
+      <div
+        className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center transition-[opacity,transform] duration-500 ease-out [text-shadow:0_1px_12px_rgb(0_0_0/0.65)]"
+        style={{ opacity: open && !arriving ? 1 : 0, transform: open ? undefined : "translateY(10px)" }}
       >
-        <div className="h-full bg-on-image/90 transition-[width] duration-500 ease-out" style={{ width: `${Math.max(4, shown)}%` }} />
+        <LoadingRing value={shown} complete={ready} label="Entering the exhibition" className="size-36 shrink-0" />
+        <p className="mt-7 max-w-3xl text-balance font-display text-h1 text-on-image">{s.title}</p>
+        <p className="mt-3 min-h-[1.5em] text-body-sm text-on-image/85">{line}</p>
       </div>
+      {!ready ? (
+        <button
+          type="button"
+          onClick={stepOut}
+          aria-label="Exit exhibition"
+          className="absolute right-4 top-4 flex min-h-11 items-center gap-2 rounded-full border border-on-image/20 bg-ink/65 px-4 text-body-sm text-on-image transition-colors hover:bg-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-image"
+        >
+          <X className="size-4" aria-hidden />
+          Exit
+        </button>
+      ) : null}
     </div>
   );
 }
