@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { LoadingRing } from "./LoadingRing";
 import { ARRIVE_MS, DWELL_MS, GIVE_UP_MS, OPEN_MS, REASSURE_MS, arriveAt, entryActions, entryLine, entryStore } from "@/lib/entry/entry-store";
+import { entryViewUrl } from "@/lib/entry/room-still";
 
 export const useEntry = () => useSyncExternalStore(entryStore.subscribe, entryStore.getSnapshot, entryStore.getServerSnapshot);
 
@@ -16,9 +17,10 @@ export function EntryGate({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * The walk-in overlay, mounted once in the root layout. It opens the card's room picture up to the whole window, waits in the
- * doorway (the loading ring, the room's name and one quiet line, all over the picture) and dissolves into the room once the viewer
- * says it is standing. Exit or Esc steps back; a page with no room to enter, or a long hang, lets it go.
+ * The walk-in overlay, mounted once in the root layout. It opens up to the whole window on the room as the visitor will first see
+ * it, works hung (the room's own render when there is no such capture), with the loading ring, the room's name and one quiet line
+ * at the foot, and dissolves into the live room once the viewer says it is standing. The picture never moves: it lines up with the
+ * viewer's first frame. Exit or Esc steps back; a page with no room to enter, or a long hang, lets it go.
  */
 export function EntryThreshold() {
   const s = useEntry();
@@ -29,6 +31,7 @@ export function EntryThreshold() {
   const [arriving, setArriving] = useState(false);
   const [slow, setSlow] = useState(false);
   const [stillLoaded, setStillLoaded] = useState(false);
+  const [noView, setNoView] = useState(false); // this exhibition has no capture of its door view
   const [, setTick] = useState(0);
   const committed = useRef(false);
   const target = s.href.split("?")[0];
@@ -40,6 +43,7 @@ export function EntryThreshold() {
     setArriving(false);
     setSlow(false);
     setStillLoaded(false);
+    setNoView(false);
     committed.current = false;
     const el = root.current;
     const reduced = reducedMotion();
@@ -125,6 +129,7 @@ export function EntryThreshold() {
   const paced = Math.min(99, ((Date.now() - s.beganAt) / (OPEN_MS + DWELL_MS)) * 100);
   const shown = ready ? 100 : Math.round(Math.min(s.progress || 0, paced));
   const line = entryLine(shown, s.count, ready, slow && !ready);
+  const view = noView ? null : entryViewUrl(s.href);
 
   return (
     <div
@@ -135,39 +140,32 @@ export function EntryThreshold() {
       className="fixed left-0 top-0 z-[80] h-dvh w-screen overflow-hidden bg-ink"
       style={{ opacity: arriving ? 0 : 1, transition: `opacity ${ARRIVE_MS - 100}ms cubic-bezier(0.65, 0, 0.35, 1)` }}
     >
-      {/* eslint-disable @next/next/no-img-element -- both pictures are already in the cache: the clicked one is on screen, the still was preloaded */}
-      <div
-        className="absolute inset-0"
-        style={{
-          transformOrigin: "58% 62%",
-          // a slow forward drift while it waits, then it pushes past you as it dissolves (one transition, so the hand-over is smooth)
-          transform: reducedMotion() ? undefined : arriving ? "scale(1.32)" : open ? "scale(1.08)" : "scale(1)",
-          transition: arriving ? `transform ${ARRIVE_MS}ms cubic-bezier(0.22, 1, 0.36, 1)` : "transform 20s linear",
-        }}
-      >
-        {/* what the visitor clicked on stays until the room's own still has arrived, so nothing ever pops in over a dark box */}
-        {s.placeholderUrl ? <img src={s.placeholderUrl} alt="" className="absolute inset-0 size-full object-cover" /> : null}
-        <img
-          ref={(el) => { if (el?.complete && el.naturalWidth > 0 && !stillLoaded) setStillLoaded(true); }}
-          src={s.imageUrl}
-          alt=""
-          onLoad={() => setStillLoaded(true)}
-          className="absolute inset-0 size-full object-cover transition-opacity duration-700"
-          style={{ opacity: stillLoaded || !s.placeholderUrl ? 1 : 0 }}
-        />
-      </div>
+      {/* eslint-disable @next/next/no-img-element -- ready-made files, shown as they are */}
+      {/* what the visitor clicked on stays until the room's picture has arrived, so nothing ever pops in over a dark box */}
+      {s.placeholderUrl ? <img src={s.placeholderUrl} alt="" className="absolute inset-0 size-full object-cover" /> : null}
+      {/* centred cover keeps the full height and crops the sides, exactly as the viewer's camera does on a narrower screen */}
+      <img
+        ref={(el) => { if (el?.complete && el.naturalWidth > 0 && !stillLoaded) setStillLoaded(true); }}
+        src={view ?? s.imageUrl}
+        alt=""
+        onLoad={() => setStillLoaded(true)}
+        onError={() => { if (view) setNoView(true); }}
+        className="absolute inset-0 size-full object-cover transition-opacity duration-700"
+        style={{ opacity: stillLoaded || !s.placeholderUrl ? 1 : 0 }}
+      />
       {/* eslint-enable @next/next/no-img-element */}
+      {/* only the foot is shaded and written on, so the works stay clear */}
       <div
-        className="absolute inset-0 bg-[radial-gradient(circle_at_50%_44%,rgb(31_27_24/0.85)_0,rgb(31_27_24/0.5)_34%,rgb(31_27_24/0.2)_75%),linear-gradient(to_top,rgb(31_27_24/0.7),transparent_45%)] transition-opacity duration-500"
+        className="absolute inset-0 bg-[linear-gradient(to_top,rgb(31_27_24/0.92)_0,rgb(31_27_24/0.65)_24%,transparent_46%)] transition-opacity duration-500"
         style={{ opacity: open && !arriving ? 1 : 0 }}
       />
       <div
-        className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center transition-[opacity,transform] duration-500 ease-out [text-shadow:0_1px_12px_rgb(0_0_0/0.65)]"
+        className="absolute inset-x-0 bottom-0 flex flex-col items-center px-6 pb-[5dvh] text-center transition-[opacity,transform] duration-500 ease-out [text-shadow:0_1px_12px_rgb(0_0_0/0.65)]"
         style={{ opacity: open && !arriving ? 1 : 0, transform: open ? undefined : "translateY(10px)" }}
       >
-        <LoadingRing value={shown} complete={ready} label="Entering the exhibition" className="size-36 shrink-0" />
-        <p className="mt-7 max-w-3xl text-balance font-display text-h1 text-on-image">{s.title}</p>
-        <p className="mt-3 min-h-[1.5em] text-body-sm text-on-image/85">{line}</p>
+        <LoadingRing value={shown} complete={ready} label="Entering the exhibition" className="size-20 shrink-0" />
+        <p className="mt-4 max-w-3xl text-balance font-display text-h1 text-on-image">{s.title}</p>
+        <p className="mt-2 min-h-[1.5em] text-body-sm text-on-image/85">{line}</p>
       </div>
       {!ready ? (
         <button
