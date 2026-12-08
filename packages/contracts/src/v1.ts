@@ -114,6 +114,11 @@ export const ArtworkListQuerySchema = z.object({
   style: z.string().transform((v) => v.split(",").map((s) => s.trim()).filter(Boolean)).optional(),
 });
 
+export const SimilarArtworksQuerySchema = z.object({
+  artworkId: z.string().uuid(),
+  limit: z.coerce.number().int().min(1).max(12).default(3),
+});
+
 export const ArtworkIdsQuerySchema = z.object({
   ids: z.string().min(1).transform((v) => v.split(",").filter(Boolean)).pipe(z.array(z.string().uuid()).min(1).max(100)),
 });
@@ -1255,6 +1260,12 @@ export const ImageUploadResponseSchema = z.object({
   aiMetadataHit: z.boolean().optional(),
   /** Open-source detector probability the image is AI-generated; absent when the detector was unavailable. */
   aiScore: z.number().min(0).max(1).optional(),
+  /** Likely WikiArt art movements of the picture, best first; suggestions only, absent when the classifier was unavailable. */
+  styleSuggestions: z.array(z.object({ style: z.string().min(1), confidence: z.number().min(0).max(1) })).optional(),
+  /** Likely WikiArt genres (what the picture shows), best first; suggestions only. */
+  genreSuggestions: z.array(z.object({ genre: z.string().min(1), confidence: z.number().min(0).max(1) })).optional(),
+  /** Likely artwork types (how the work is made), best first; suggestions only. */
+  techniqueSuggestions: z.array(z.object({ technique: z.string().min(1), confidence: z.number().min(0).max(1) })).optional(),
   /** Perceptual hash of the picture (signed 64-bit decimal); informational, the server re-reads it from the token. */
   phash: z.string().optional(),
   /** Signed claim of the above, bound to `url`; send it back with the artwork so a browser cannot change the result. */

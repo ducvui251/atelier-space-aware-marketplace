@@ -39,7 +39,8 @@ export interface DetectorResult { score: number; model: string }
 type Fetch = typeof fetch;
 
 const detectorBase = () => process.env.AI_DETECTOR_URL?.replace(/\/$/, "");
-const DETECTOR_TIMEOUT_MS = 10_000;
+// The detector and the classifier run side by side on the CPU: measured at about 13s together on an 8 GB laptop.
+const DETECTOR_TIMEOUT_MS = 30_000;
 
 function imageForm(bytes: Uint8Array, mime: string): FormData {
   const form = new FormData();
@@ -57,6 +58,32 @@ export async function detectAi(bytes: Uint8Array, mime: string, fetcher: Fetch =
     const body = (await response.json()) as { aiProbability?: unknown; model?: unknown };
     if (typeof body.aiProbability !== "number" || body.aiProbability < 0 || body.aiProbability > 1) return null;
     return { score: body.aiProbability, model: typeof body.model === "string" ? body.model : "unknown" };
+  } catch {
+    return null;
+  }
+}
+
+export interface StyleSuggestion { style: string; confidence: number }
+export interface GenreSuggestion { genre: string; confidence: number }
+export interface TechniqueSuggestion { technique: string; confidence: number }
+
+const validScore = (value: unknown) => typeof value === "number" && value >= 0 && value <= 1;
+
+/** Keeps the entries that carry a name under `key` and a score in range. */
+function suggestions<T>(list: unknown, key: "style" | "genre" | "technique"): T[] {
+  if (!Array.isArray(list)) return [];
+  return list.filter((item) => typeof item?.[key] === "string" && item[key] !== "" && validScore(item.confidence)) as T[];
+}
+
+/** Likely art movements, genres and artwork types of the picture, or null when the classifier is not configured, slow, or errors. */
+export async function classifyArt(bytes: Uint8Array, mime: string, fetcher: Fetch = fetch): Promise<{ styles: StyleSuggestion[]; genres: GenreSuggestion[]; techniques: TechniqueSuggestion[] } | null> {
+  const base = detectorBase();
+  if (!base) return null;
+  try {
+    const response = await fetcher(`${base}/v1/classify-style`, { method: "POST", body: imageForm(bytes, mime), signal: AbortSignal.timeout(DETECTOR_TIMEOUT_MS) });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { styles?: unknown; genres?: unknown; techniques?: unknown };
+    return { styles: suggestions<StyleSuggestion>(body.styles, "style"), genres: suggestions<GenreSuggestion>(body.genres, "genre"), techniques: suggestions<TechniqueSuggestion>(body.techniques, "technique") };
   } catch {
     return null;
   }

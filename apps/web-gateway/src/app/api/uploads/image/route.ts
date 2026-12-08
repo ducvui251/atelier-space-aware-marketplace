@@ -5,7 +5,7 @@ import { IMAGE_UPLOAD_ALLOWED_MIME_TYPES, IMAGE_UPLOAD_MAX_BYTES, ImageUploadRes
 import { getAuthUser, requireRole } from "@/lib/server/auth";
 import { createClient } from "@/lib/supabase/server";
 import { colorsOfImage } from "@/lib/artwork-colors";
-import { detectAi, scanProvenance } from "@/lib/ai-provenance";
+import { classifyArt, detectAi, scanProvenance } from "@/lib/ai-provenance";
 import { phashOfImage } from "@/lib/phash";
 import { signDetection } from "@/lib/server/ai-detection-token";
 import { json, errorResponse } from "@/lib/server/respond";
@@ -118,7 +118,7 @@ export async function POST(request: NextRequest) {
   const { data } = storage.from(STORAGE_BUCKET).getPublicUrl(path);
   // The colours come from the picture itself, so the catalog's colour filter has real data for every new artwork.
   // The AI checks run alongside: markers in the file, then the open-source detector (fails open, never blocks an upload).
-  const [dominantColors, detected, phash] = await Promise.all([colorsOfImage(bytes), detectAi(bytes, file.type), phashOfImage(bytes)]);
+  const [dominantColors, detected, phash, art] = await Promise.all([colorsOfImage(bytes), detectAi(bytes, file.type), phashOfImage(bytes), classifyArt(bytes, file.type)]);
   const scan = scanProvenance(bytes);
   const detectionToken = signDetection({ imageUrl: data.publicUrl, aiMetadataHit: scan.metadataHit, ...(detected ? { aiScore: detected.score, aiModel: detected.model } : {}), ...(phash ? { phash } : {}) });
   const validated = ImageUploadResponseSchema.safeParse({
@@ -127,6 +127,9 @@ export async function POST(request: NextRequest) {
     aiMetadataHit: scan.metadataHit,
     ...(detected ? { aiScore: detected.score } : {}),
     ...(phash ? { phash } : {}),
+    ...(art?.styles.length ? { styleSuggestions: art.styles } : {}),
+    ...(art?.genres.length ? { genreSuggestions: art.genres } : {}),
+    ...(art?.techniques.length ? { techniqueSuggestions: art.techniques } : {}),
     ...(detectionToken ? { detectionToken } : {}),
   });
   if (!validated.success) return errorResponse("Upload succeeded but returned an invalid URL", 500);

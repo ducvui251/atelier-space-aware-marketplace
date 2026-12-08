@@ -11,7 +11,7 @@ export interface ChipOption {
 }
 
 /** Pick several from a short list: each choice is a toggle button. Once `max` are picked the rest wait until one is let go. */
-export function ChipPicker({ options, value, onChange, max, label, invalid }: { options: ChipOption[]; value: string[]; onChange: (next: string[]) => void; max?: number; label: string; invalid?: boolean }) {
+export function ChipPicker({ options, value, onChange, max, label, invalid, tone }: { options: ChipOption[]; value: string[]; onChange: (next: string[]) => void; max?: number; label: string; invalid?: boolean; tone?: "suggested" }) {
   const full = max !== undefined && value.length >= max;
   return (
     <div role="group" aria-label={label} className="flex flex-wrap gap-2">
@@ -27,6 +27,7 @@ export function ChipPicker({ options, value, onChange, max, label, invalid }: { 
             className={cn(
               "focus-ring inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-body-sm transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40",
               on ? "border-foreground bg-foreground/10 font-medium text-foreground" : "border-border bg-surface text-muted-foreground hover:text-foreground",
+              tone === "suggested" && (on ? "border-accent bg-accent/50 font-semibold text-foreground ring-2 ring-accent" : "border-accent bg-accent/15 text-foreground hover:bg-accent/30"),
               invalid && !on && "border-destructive",
             )}
           >

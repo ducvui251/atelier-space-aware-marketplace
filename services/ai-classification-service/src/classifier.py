@@ -6,6 +6,10 @@ import requests
 from PIL import Image
 import torch
 
+from .art_styles import ART_MOVEMENTS, rank_movements
+from .genres import GENRES, rank_genres
+from .techniques import TECHNIQUES, rank_techniques
+
 logger = logging.getLogger("classifier")
 
 # Curated list of art movements / categories
@@ -52,6 +56,9 @@ class ArtClassifier:
         self.styles = DEFAULT_ART_STYLES
         self.text_prompts = STYLE_PROMPTS
         self.text_features = None
+        self.movement_features = None
+        self.genre_features = None
+        self.technique_features = None
 
     def load_model(self):
         """Initializes the CLIP model and pre-computes text embeddings for fast classification."""
@@ -71,6 +78,19 @@ class ArtClassifier:
                 ).to(self.device)
                 text_features = self.model.get_text_features(**text_inputs)
                 self.text_features = text_features / text_features.norm(dim=-1, keepdim=True)
+
+            with torch.no_grad():
+                movement_inputs = self.processor(text=[prompt for _, prompt in ART_MOVEMENTS], return_tensors="pt", padding=True).to(self.device)
+                movement_features = self.model.get_text_features(**movement_inputs)
+                self.movement_features = movement_features / movement_features.norm(dim=-1, keepdim=True)
+
+            with torch.no_grad():
+                genre_inputs = self.processor(text=[prompt for _, prompt in GENRES], return_tensors="pt", padding=True).to(self.device)
+                genre_features = self.model.get_text_features(**genre_inputs)
+                self.genre_features = genre_features / genre_features.norm(dim=-1, keepdim=True)
+                technique_inputs = self.processor(text=[prompt for _, prompt in TECHNIQUES], return_tensors="pt", padding=True).to(self.device)
+                technique_features = self.model.get_text_features(**technique_inputs)
+                self.technique_features = technique_features / technique_features.norm(dim=-1, keepdim=True)
 
             self.is_ready = True
             logger.info("AI Art Classifier model loaded and ready.")
@@ -103,6 +123,34 @@ class ArtClassifier:
         prompt_similarity = float(similarities[0])
         beaten = sum(1 for value in similarities[1:].tolist() if prompt_similarity > value)
         return {"similarity": round(prompt_similarity, 4), "score": round(beaten / len(others), 4)}
+
+    def classify_style(self, image: Image.Image, top_k: int = 3) -> Dict[str, Any]:
+        """Zero-shot WikiArt style, genre and artwork type. Confidence is relative to the other labels of the same kind, not a measured accuracy."""
+        if not self.is_ready:
+            raise RuntimeError("CLIP model is not loaded")
+        with torch.no_grad():
+            image_inputs = self.processor(images=image.convert("RGB"), return_tensors="pt").to(self.device)
+            image_features = self.model.get_image_features(**image_inputs)
+            image_features = image_features / image_features.norm(dim=-1, keepdim=True)
+            probabilities = torch.softmax((image_features @ self.movement_features.T)[0] * 100.0, dim=-1).tolist()
+        genre_probabilities = torch.softmax((image_features @ self.genre_features.T)[0] * 100.0, dim=-1).tolist()
+        technique_probabilities = torch.softmax((image_features @ self.technique_features.T)[0] * 100.0, dim=-1).tolist()
+        return {
+            "styles": rank_movements(probabilities, top_k),
+            "genres": rank_genres(genre_probabilities, top_k),
+            "techniques": rank_techniques(technique_probabilities, top_k),
+            "model": self.model_name,
+        }
+
+    def embed(self, image: Image.Image) -> Dict[str, Any]:
+        """The picture as a unit-length CLIP vector: the dot product of two says how alike they look."""
+        if not self.is_ready:
+            raise RuntimeError("CLIP model is not loaded")
+        with torch.no_grad():
+            image_inputs = self.processor(images=image.convert("RGB"), return_tensors="pt").to(self.device)
+            features = self.model.get_image_features(**image_inputs)
+            features = features / features.norm(dim=-1, keepdim=True)
+        return {"embedding": [round(value, 6) for value in features[0].tolist()], "model": self.model_name}
 
     def extract_dominant_colors(self, image: Image.Image, num_colors: int = 4) -> List[str]:
         """Extract dominant colors as hex codes from the image."""

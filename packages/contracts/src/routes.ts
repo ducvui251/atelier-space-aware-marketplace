@@ -78,7 +78,7 @@ import {
   ShipOrderRequestSchema,
   StripeWebhookRelaySchema,
   ToggleFollowRequestSchema,
-  ToggleSavedRequestSchema,
+  SimilarArtworksQuerySchema, ToggleSavedRequestSchema,
   UpdateExhibitionPlacementRequestSchema,
   UpdateExhibitionRequestSchema,
 } from "./v1.ts";
@@ -195,6 +195,7 @@ export const ROUTES: RouteDefinition[] = [
 
   // recommendation
   { method: "GET", path: "/v1/recommendation/recommendations", service: "recommendation", summary: "Get ranked recommendations (personalized or curated)", auth: "internal", successStatus: 200, errorStatuses: [401] },
+  { method: "GET", path: "/v1/recommendation/similar", service: "recommendation", summary: "Available artworks that look like the given one (empty until its image vector exists)", auth: "internal", requestSchema: SimilarArtworksQuerySchema, requestLocation: "query", successStatus: 200, errorStatuses: [400, 401] },
   { method: "GET", path: "/v1/recommendation/saved", service: "recommendation", summary: "List the buyer's saved artworks", auth: "internal", successStatus: 200, errorStatuses: [400, 401] },
   { method: "POST", path: "/v1/recommendation/saved", service: "recommendation", summary: "Toggle save/unsave for an artwork", auth: "internal", requestSchema: ToggleSavedRequestSchema, requestLocation: "body", successStatus: 200, errorStatuses: [400, 401] },
   { method: "GET", path: "/v1/recommendation/follows", service: "recommendation", summary: "List the artists the buyer follows", auth: "internal", successStatus: 200, errorStatuses: [400, 401] },

@@ -161,6 +161,9 @@ services:
     environment:
       NODE_OPTIONS: --max-old-space-size=160
       RECOMMENDATION_PORT: 4105
+      # Look-alike recommendations: image vectors are computed in the background and are optional.
+      EMBEDDING_SERVICE_URL: http://ai-classification-service:4109
+      IMAGE_BASE_URL: http://web-gateway:3000
       EVENT_BROKER_URL: amqp://atelier_events:atelier_events_dev_pw@message-broker:5672
       EVENT_EXCHANGE: atelier.events.v1
       DATABASE_URL: postgresql://recommendation_service:recommendation_service_dev_pw@postgres:5432/atelier

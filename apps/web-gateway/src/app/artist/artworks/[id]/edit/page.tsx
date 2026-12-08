@@ -50,11 +50,11 @@ function EditArtworkView() {
     <>
       <BackToListings />
       <AdminPageTitle>Edit listing</AdminPageTitle>
-      <p className="mt-6 max-w-xl text-body text-muted-foreground">
+      <p className="max-w-xl text-body-sm text-muted-foreground">
         Editing this artwork&apos;s details resets it to <strong>pending</strong> for re-review.
       </p>
 
-      <div className="mt-8">
+      <div className="mt-4">
         <ArtworkForm initial={artwork} submitLabel="Save changes" onSubmit={onSubmit} onSuccess={() => router.push("/artist")} />
       </div>
     </>
@@ -63,7 +63,7 @@ function EditArtworkView() {
 
 export default function EditArtworkPage() {
   return (
-    <PageContainer className="py-16">
+    <PageContainer className="pb-16 pt-4">
       <RequireRole role="artist">
         <EditArtworkView />
       </RequireRole>

@@ -1,4 +1,4 @@
-import type { ArtistFollowers, ArtistArtworkViews, ArtworkViewLog, ArtistAudience, ArtworkSaveCount, TopViewed } from "@atelier/contracts";
+import type { Artwork, ArtistFollowers, ArtistArtworkViews, ArtworkViewLog, ArtistAudience, ArtworkSaveCount, TopViewed } from "@atelier/contracts";
 import { requestService } from "../http-client";
 
 export function getArtistAudience(artistId: string, periodDays: number, timeoutMs: number, correlationId?: string) {
@@ -40,6 +40,11 @@ export function recordArtworkView(input: { artworkId: string; viewedOn: string; 
 export async function getNetworkRecommendations(buyerId: string | null) {
   const query = buyerId ? `?buyerId=${encodeURIComponent(buyerId)}` : "";
   return requestService<{ items: unknown[]; reason: "personalized" | "curated" }>("recommendation", `/v1/recommendation/recommendations${query}`);
+}
+
+/** Optional section of a public page, so it gives up quickly. */
+export async function getSimilarArtworks(artworkId: string, limit = 3) {
+  return requestService<{ items: Artwork[] }>("recommendation", `/v1/recommendation/similar?artworkId=${encodeURIComponent(artworkId)}&limit=${limit}`, { timeoutMs: 2500 });
 }
 
 export async function getNetworkFollows(buyerId: string) {

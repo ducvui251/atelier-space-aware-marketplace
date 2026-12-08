@@ -2,12 +2,15 @@ import { createServiceServer, getPort, readJson, writeServiceError, writeService
 import { requestInternalService } from "@atelier/config/service-client";
 import { consumeEvents } from "@atelier/events";
 import { query } from "@atelier/persistence";
-import { ArtistArtworkViewsQuerySchema, ArtistArtworkViewsResponseSchema, ArtworkViewLogQuerySchema, ArtworkViewLogResponseSchema, TopViewedQuerySchema, TopViewedResponseSchema, ArtistFollowersQuerySchema, ArtistFollowersResponseSchema, ArtworkPublishedNotifyRequestSchema, ComplaintResolvedNotifyRequestSchema, NotificationListResponseSchema, NotificationReadRequestSchema, NotificationRecipientSchema, ArtistAudienceQuerySchema, ArtworkViewRequestSchema, RecordArtworkViewResponseSchema, ToggleFollowRequestSchema, ToggleSavedRequestSchema, parseBody, type Artwork } from "@atelier/contracts";
+import { SimilarArtworksQuerySchema, ArtistArtworkViewsQuerySchema, ArtistArtworkViewsResponseSchema, ArtworkViewLogQuerySchema, ArtworkViewLogResponseSchema, TopViewedQuerySchema, TopViewedResponseSchema, ArtistFollowersQuerySchema, ArtistFollowersResponseSchema, ArtworkPublishedNotifyRequestSchema, ComplaintResolvedNotifyRequestSchema, NotificationListResponseSchema, NotificationReadRequestSchema, NotificationRecipientSchema, ArtistAudienceQuerySchema, ArtworkViewRequestSchema, RecordArtworkViewResponseSchema, ToggleFollowRequestSchema, ToggleSavedRequestSchema, parseBody, type Artwork } from "@atelier/contracts";
 import { ping } from "@atelier/persistence";
 import { health } from "./health.ts";
 import { exhibitionNotificationFor } from "./exhibition-notifications.ts";
 import { ARTIST_VIEWS_LIMIT, buildArtistViewsResponse } from "./artist-views.ts";
 import { getRecommendations } from "./application/recommendations.ts";
+import { startEmbeddingSync } from "./application/embedding-sync.ts";
+import { mostSimilar, visualAffinity } from "./domain/similarity.ts";
+import { listEmbeddedImages, loadEmbeddings, saveEmbedding } from "./infrastructure/embedding-repository.ts";
 import { getArtistArtworkSaves, getRecentlyViewedArtworks, getArtworkViewTotals, getArtworkViewLog, getTopViewedArtworks, getArtistFollowers, listNotifications, markNotificationsRead, notifyFollowersOfArtwork, notifyComplaintResolved, getArtistAudience, getSignals, listFollowedArtistIds, listSavedArtworkIds, recordArtworkView, toggleFollow, toggleSaved } from "./infrastructure/recommendation-repository.ts";
 
 async function sourceArtworks(): Promise<Artwork[]> {
@@ -23,7 +26,21 @@ const routes: Record<string, ServiceRouteHandler> = {
   "GET /v1/recommendation/recommendations": async ({ url, response, correlationId }) => {
     const buyerId = url.searchParams.get("buyerId");
     const signals = buyerId ? await getSignals(buyerId) : { savedArtworkIds: new Set<string>(), followedArtistIds: new Set<string>() };
-    return writeServiceJson(response, 200, getRecommendations({ artworks: await sourceArtworks(), ...signals }), correlationId);
+    // Optional signal: ranking by tags still works when the vectors cannot be read.
+    const affinity = signals.savedArtworkIds.size ? await loadEmbeddings().then((vectors) => visualAffinity(vectors, signals.savedArtworkIds), () => undefined) : undefined;
+    return writeServiceJson(response, 200, getRecommendations({ artworks: await sourceArtworks(), ...signals, visualAffinity: affinity }), correlationId);
+  },
+  "GET /v1/recommendation/similar": async ({ url, response, correlationId }) => {
+    const parsed = parseBody(SimilarArtworksQuerySchema, Object.fromEntries(url.searchParams.entries()));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    const { artworkId, limit } = parsed.data;
+    // More candidates than asked for, since some of them are sold or not public.
+    const ids = mostSimilar(await loadEmbeddings(), artworkId, limit * 8);
+    if (ids.length === 0) return writeServiceJson(response, 200, { items: [] }, correlationId);
+    const { items: found } = await requestInternalService<{ items: Artwork[] }>("artist-artwork", `/v1/artist-artwork/artworks?pricing=effective&ids=${ids.join(",")}`, { correlationId });
+    const byId = new Map(found.map((artwork) => [artwork.id, artwork]));
+    const items = ids.map((id) => byId.get(id)).filter((artwork) => artwork !== undefined && artwork.availability === "available" && artwork.verificationStatus === "verified").slice(0, limit);
+    return writeServiceJson(response, 200, { items }, correlationId);
   },
   "GET /v1/recommendation/saved": async ({ url, response, correlationId }) => {
     const buyerId = url.searchParams.get("buyerId");
@@ -139,6 +156,11 @@ async function ready() {
 }
 
 createServiceServer({ name: "recommendation", version: "v1", port: getPort("RECOMMENDATION_PORT", 4105), health, ready, routes, internalToken: process.env.ATELIER_INTERNAL_SERVICE_TOKEN }).listen(getPort("RECOMMENDATION_PORT", 4105));
+// Look-alike vectors are optional: without these two settings the service ranks by tags alone.
+if (process.env.EMBEDDING_SERVICE_URL && process.env.IMAGE_BASE_URL) startEmbeddingSync(
+  { artworks: sourceArtworks, embedded: listEmbeddedImages, save: saveEmbedding, aiUrl: process.env.EMBEDDING_SERVICE_URL, imageBaseUrl: process.env.IMAGE_BASE_URL },
+  Number(process.env.EMBEDDING_SYNC_INTERVAL_MS ?? 600_000),
+);
 if (process.env.EVENT_BROKER_URL) consumeEvents({
   brokerUrl: process.env.EVENT_BROKER_URL,
   exchange: process.env.EVENT_EXCHANGE ?? "atelier.events.v1",

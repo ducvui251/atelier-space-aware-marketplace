@@ -7,6 +7,7 @@ import {
   findArtwork,
   listArtworks,
 } from "@/lib/gateway/clients/artwork.client";
+import { getSimilarArtworks } from "@/lib/gateway/clients/recommendation.client";
 
 interface ArtworkDetailPageProps {
   params: Promise<{ id: string }>;
@@ -42,6 +43,9 @@ export default async function ArtworkDetailPage({
   if (!artwork || artwork.verificationStatus !== "verified") notFound();
 
   const artist = await findArtist(artwork.artistId);
+  // Look-alike works first; until this picture has a vector (or if that service is down) fall back to shared styles.
+  const similar = await getSimilarArtworks(artwork.id).then((result) => result.items, () => []);
+  if (similar.length > 0) return <ArtworkDetailClient artwork={artwork} artist={artist} related={similar} />;
   // Asks only for available works that share a style (one more than needed, in case this artwork is among them), not the whole catalog.
   const related = (artwork.style.length === 0 ? [] : await listArtworks({ availability: "available", style: artwork.style, limit: 4 }).catch((error: unknown) => {
     if (error instanceof ServiceClientError && error.status >= 500) return [];

@@ -131,6 +131,36 @@ async def prompt_match(file: UploadFile = File(...), prompt: str = Form(...), di
         logger.error(f"Prompt match failed: {e}")
         raise HTTPException(status_code=500, detail=f"Prompt match failed: {str(e)}")
 
+@app.post("/v1/classify-style")
+async def classify_style(file: UploadFile = File(...)):
+    """The most likely art movements, genres and artwork types of an uploaded picture, as suggestions the artist may ignore."""
+    if not classifier_instance.is_ready:
+        try:
+            classifier_instance.load_model()
+        except Exception as e:
+            raise HTTPException(status_code=503, detail=f"Model not ready: {str(e)}")
+    image = await read_image(file)
+    try:
+        return classifier_instance.classify_style(image)
+    except Exception as e:
+        logger.error(f"Style classification failed: {e}")
+        raise HTTPException(status_code=500, detail=f"Style classification failed: {str(e)}")
+
+@app.post("/v1/embed")
+async def embed(file: UploadFile = File(...)):
+    """Image vector used by the recommendation service to find look-alike artworks."""
+    if not classifier_instance.is_ready:
+        try:
+            classifier_instance.load_model()
+        except Exception as e:
+            raise HTTPException(status_code=503, detail=f"Model not ready: {str(e)}")
+    image = await read_image(file)
+    try:
+        return classifier_instance.embed(image)
+    except Exception as e:
+        logger.error(f"Embedding failed: {e}")
+        raise HTTPException(status_code=500, detail=f"Embedding failed: {str(e)}")
+
 @app.get("/v1/styles")
 def list_styles():
     return {
