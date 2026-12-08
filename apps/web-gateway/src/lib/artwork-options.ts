@@ -4,7 +4,10 @@
 /** Styles that say HOW a work is made. Picking one is what a work's "Medium" is built from, so there is no Medium box to fill in. */
 export const TECHNIQUE_STYLES = ["Oil Painting", "Ink Painting", "Tempera", "Watercolor", "Gouache", "Mixed Media", "Fresco", "Enamel", "Drawing", "Print", "Photography", "Painting"] as const;
 /** Styles that say what a work shows or how it feels. */
-export const SUBJECT_STYLES = ["Traditional", "Contemporary", "Portrait", "Landscape", "Abstract", "Still Life", "Minimal", "Expressionism", "Botanical", "Architecture", "Gestural", "Realism", "Urban", "Organic"] as const;
+export const SUBJECT_STYLES = ["Traditional", "Contemporary", "Portrait", "Landscape", "Abstract", "Still Life", "Minimal", "Botanical", "Architecture", "Gestural", "Urban", "Organic", "Cityscape", "Genre Scene", "Illustration", "Nude", "Religious", "Sketch"] as const;
+
+/** The 27 WikiArt art movements; the same names services/ai-classification-service/src/art_styles.py suggests. */
+export const MOVEMENT_STYLES = ["Abstract Expressionism", "Action Painting", "Analytical Cubism", "Art Nouveau", "Baroque", "Color Field Painting", "Contemporary Realism", "Cubism", "Early Renaissance", "Expressionism", "Fauvism", "High Renaissance", "Impressionism", "Mannerism", "Minimalism", "Naive Art", "New Realism", "Northern Renaissance", "Pointillism", "Pop Art", "Post-Impressionism", "Realism", "Rococo", "Romanticism", "Symbolism", "Synthetic Cubism", "Ukiyo-e"] as const;
 
 /** The colour script keeps at most this many colours per picture. */
 export const MAX_DOMINANT_COLORS = 3;
@@ -30,13 +33,13 @@ export function mediumFromStyles(styles: readonly string[]): string {
 
 /** Styles spelled the way the lists spell them ("abstract" → "Abstract"), without repeats, so a chip shows as picked whatever the old capitals. */
 export function canonicalStyles(styles: readonly string[]): string[] {
-  const byLower = new Map<string, string>([...TECHNIQUE_STYLES, ...SUBJECT_STYLES].map((style) => [lower(style), style]));
+  const byLower = new Map<string, string>([...TECHNIQUE_STYLES, ...SUBJECT_STYLES, ...MOVEMENT_STYLES].map((style) => [lower(style), style]));
   return [...new Set(styles.map((style) => byLower.get(lower(style)) ?? style.trim()))].filter(Boolean);
 }
 
-/** The two groups of styles to show. A style an older artwork already carries that is on neither list goes under subject, so nothing is lost on edit. */
-export function styleGroups(current: readonly string[]): { technique: string[]; subject: string[] } {
-  const known = new Set([...TECHNIQUE_STYLES, ...SUBJECT_STYLES].map(lower));
+/** The three groups of styles to show. A style an older artwork already carries that is on neither list goes under subject, so nothing is lost on edit. */
+export function styleGroups(current: readonly string[]): { technique: string[]; subject: string[]; movement: string[] } {
+  const known = new Set([...TECHNIQUE_STYLES, ...SUBJECT_STYLES, ...MOVEMENT_STYLES].map(lower));
   const extras: string[] = [];
   for (const style of current) {
     if (!known.has(lower(style))) {
@@ -44,7 +47,7 @@ export function styleGroups(current: readonly string[]): { technique: string[]; 
       extras.push(style);
     }
   }
-  return { technique: [...TECHNIQUE_STYLES], subject: [...SUBJECT_STYLES, ...extras] };
+  return { technique: [...TECHNIQUE_STYLES], subject: [...SUBJECT_STYLES, ...extras], movement: [...MOVEMENT_STYLES] };
 }
 
 /** Portrait, landscape or square from the two sizes; square when the short side is at least 95% of the long one. */

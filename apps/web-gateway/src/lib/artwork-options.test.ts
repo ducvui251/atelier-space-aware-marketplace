@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_DOMINANT_COLORS, SUBJECT_STYLES, canonicalStyles, TECHNIQUE_STYLES, isTechniqueStyle, mediumFromStyles, orientationFor, styleGroups } from "./artwork-options";
+import { MAX_DOMINANT_COLORS, MOVEMENT_STYLES, SUBJECT_STYLES, canonicalStyles, TECHNIQUE_STYLES, isTechniqueStyle, mediumFromStyles, orientationFor, styleGroups } from "./artwork-options";
 
 describe("mediumFromStyles", () => {
   it("is how the work is made, taken from the technique styles picked: no separate Medium box to fill in", () => {
@@ -39,19 +39,20 @@ describe("canonicalStyles", () => {
   });
 
   it("keeps a style that is on neither list, as it was", () => {
-    expect(canonicalStyles(["Rococo", ""])).toEqual(["Rococo"]);
+    expect(canonicalStyles(["Vorticism", ""])).toEqual(["Vorticism"]);
   });
 });
 
 describe("styleGroups", () => {
-  it("offers the catalog's styles in two groups, how it is made and what it shows or feels like", () => {
+  it("offers styles in three groups: how it is made, what it shows or feels like, and its art movement", () => {
     const groups = styleGroups([]);
     expect(groups.technique).toEqual([...TECHNIQUE_STYLES]);
     expect(groups.subject).toEqual([...SUBJECT_STYLES]);
+    expect(groups.movement).toEqual([...MOVEMENT_STYLES]);
   });
 
   it("keeps a style an older artwork already has under subject, even when it is not on the list", () => {
-    expect(styleGroups(["Oil Painting", "Rococo"]).subject).toEqual([...SUBJECT_STYLES, "Rococo"]);
+    expect(styleGroups(["Oil Painting", "Vorticism"]).subject).toEqual([...SUBJECT_STYLES, "Vorticism"]);
   });
 
   it("does not list 'abstract' twice when an older artwork spelled it in lower case, nor move a technique into subject", () => {
@@ -61,7 +62,7 @@ describe("styleGroups", () => {
   });
 
   it("has no duplicates, not even ones that differ only in capitals", () => {
-    const all = [...TECHNIQUE_STYLES, ...SUBJECT_STYLES].map((style) => style.toLowerCase());
+    const all = [...TECHNIQUE_STYLES, ...SUBJECT_STYLES, ...MOVEMENT_STYLES].map((style) => style.toLowerCase());
     expect(new Set(all).size).toBe(all.length);
   });
 });

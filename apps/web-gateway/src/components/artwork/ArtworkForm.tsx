@@ -4,10 +4,11 @@ import { COLOR_PALETTE, normalizeColors } from "@/lib/artwork-filters";
 import { MAX_DOMINANT_COLORS, canonicalStyles, isTechniqueStyle, mediumFromStyles, orientationFor, styleGroups } from "@/lib/artwork-options";
 import * as React from "react";
 import Image from "next/image";
+import { Check, ImagePlus, ShieldAlert, ShieldCheck, ShieldQuestion, Sparkles } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { IMAGE_UPLOAD_ALLOWED_MIME_TYPES } from "@atelier/contracts";
+import { DEFAULT_AI_DETECT_THRESHOLD, IMAGE_UPLOAD_ALLOWED_MIME_TYPES, IMAGE_UPLOAD_MAX_BYTES } from "@atelier/contracts";
 import type { Artwork } from "@/types";
 import type { CreationMethod } from "@atelier/contracts";
 import { Input } from "@/components/ui/input";
@@ -164,6 +165,17 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
   const isAiGenerated = creationMethod === "ai_generated";
   // Signed result of the last upload's AI checks; the server, not this form, decides what it means.
   const detectionToken = React.useRef<string | undefined>(undefined);
+  // The classifier's guesses for the last upload. Nothing is picked until the artist presses one.
+  const [styleSuggestions, setStyleSuggestions] = React.useState<{ style: string; confidence: number }[]>([]);
+
+  const [genreSuggestions, setGenreSuggestions] = React.useState<{ genre: string; confidence: number }[]>([]);
+
+  // The picture's own width/height, so the frame takes its shape instead of padding a landscape work inside a tall box.
+  const [preview, setPreview] = React.useState<{ url: string; ratio: number } | null>(null);
+  const imageUrl = watch("imageUrl");
+  const ratio = preview && preview.url === imageUrl ? preview.ratio : 3 / 4;
+
+  const [techniqueSuggestions, setTechniqueSuggestions] = React.useState<{ technique: string; confidence: number }[]>([]);
 
   async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -171,6 +183,9 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
     if (!file) return;
     setUploadError(null);
     setAiCheck(null);
+    setStyleSuggestions([]);
+    setGenreSuggestions([]);
+    setTechniqueSuggestions([]);
     setUploading(true);
     try {
       const body = new FormData();
@@ -184,6 +199,9 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
       setValue("imageUrl", data.url, { shouldValidate: true });
       detectionToken.current = typeof data.detectionToken === "string" ? data.detectionToken : undefined;
       setAiCheck({ score: typeof data.aiScore === "number" ? data.aiScore : undefined, metadataHit: data.aiMetadataHit === true });
+      setStyleSuggestions(Array.isArray(data.styleSuggestions) ? data.styleSuggestions : []);
+      setGenreSuggestions(Array.isArray(data.genreSuggestions) ? data.genreSuggestions : []);
+      setTechniqueSuggestions(Array.isArray(data.techniqueSuggestions) ? data.techniqueSuggestions : []);
       if (Array.isArray(data.dominantColors) && data.dominantColors.length) setValue("dominantColors", normalizeColors(data.dominantColors.join(", ")).colors.slice(0, MAX_DOMINANT_COLORS), { shouldValidate: true });
     } catch {
       setUploadError("Image upload failed");
@@ -245,7 +263,7 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
           e.preventDefault();
         }
       }}
-      className="grid gap-x-10 gap-y-4 lg:grid-cols-[1fr_420px]"
+      className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,44rem)_24rem] lg:justify-center"
     >
       {formError ? (
         <p
@@ -261,7 +279,8 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
           needed. `display: contents` keeps it invisible to the form's own
           grid layout, so the two divs below become direct grid children. */}
       <fieldset disabled={readOnly} className="contents">
-      <div className="flex max-w-2xl flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-6">
+      <Section title="About the work">
       <Field group label="How was this made? *" error={errors.creationMethod?.message}>
         <FilterSelect
           ariaLabel="How was this made"
@@ -294,50 +313,57 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
           </Field>
         </>
       ) : null}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="sm:col-span-2">
-          <Field label="Title *" error={errors.title?.message}>
-            <Input {...register("title")} className={cn(errors.title && "border-destructive")} />
-          </Field>
-        </div>
-        <Field label="Width (cm) *" error={errors.widthCm?.message}>
-          <Input type="number" step="0.01" {...register("widthCm")} className={cn(errors.widthCm && "border-destructive")} />
+        <Field label="Title *" error={errors.title?.message}>
+          <Input {...register("title")} className={cn(errors.title && "border-destructive")} />
         </Field>
-        <Field label="Height (cm) *" error={errors.heightCm?.message}>
-          <Input type="number" step="0.01" {...register("heightCm")} className={cn(errors.heightCm && "border-destructive")} />
+        <Field label="Description (optional)" error={errors.description?.message}>
+          <textarea
+            {...register("description")}
+            rows={4}
+            className="focus-ring w-full rounded-md border border-border bg-surface px-4 py-2.5 text-body text-foreground"
+          />
         </Field>
-        {isAiGenerated ? null : (
-          <>
-            <Field label="Price (USD) *" error={errors.price?.message}>
-              <Input type="number" step="0.01" {...register("price")} className={cn(errors.price && "border-destructive")} />
-            </Field>
-          </>
-        )}
-        <Field label="Year *" error={errors.year?.message}>
-          <Input type="number" step="1" {...register("year")} className={cn(errors.year && "border-destructive")} />
-        </Field>
-        <div className="flex flex-col gap-1.5">
-          <span className="text-label text-foreground">Shape</span>
-          <p className="flex h-11 items-center text-body text-muted-foreground">
-            {sizeKnown ? <span className="capitalize">{shape}</span> : "Set by width and height"}
-          </p>
-        </div>
-        {isAiGenerated ? null : (
-          <Field group label="Edition *" error={errors.editionType?.message}>
-            <FilterSelect
-              ariaLabel="Edition"
-              value={editionType}
-              onChange={(next) => setValue("editionType", next, { shouldValidate: true })}
-              options={[
-                { value: "original", label: "Original" },
-                { value: "limited-edition", label: "Limited edition" },
-              ]}
-            />
-          </Field>
-        )}
-      </div>
+      </Section>
 
-      <Field group label={`Dominant colors * (found from your image; up to ${MAX_DOMINANT_COLORS})`} error={errors.dominantColors?.message}>
+      <Section title="Classification" hint="Colours and AI suggestions are filled in from your image. Check them and change anything that is wrong.">
+      <Field group boxed picked={styles.filter((style) => groups.technique.includes(style))} label="Artwork type * (pick all that apply)" error={errors.style?.message}>
+        <SuggestedChips
+          label="Artwork type"
+          suggestionsLabel="AI artwork type suggestions"
+          suggestions={techniqueSuggestions.map(({ technique, confidence }) => ({ value: technique, confidence }))}
+          options={groups.technique}
+          styles={styles}
+          setGroup={setGroup}
+          startOpen={readOnly}
+          invalid={Boolean(errors.style)}
+        />
+      </Field>
+
+      <Field group boxed picked={styles.filter((style) => groups.subject.includes(style))} label="Subject (optional)">
+        <SuggestedChips
+          label="Subject"
+          suggestionsLabel="AI genre suggestions"
+          suggestions={genreSuggestions.map(({ genre, confidence }) => ({ value: genre, confidence }))}
+          options={groups.subject}
+          styles={styles}
+          setGroup={setGroup}
+          startOpen={readOnly}
+        />
+      </Field>
+
+      <Field group boxed picked={styles.filter((style) => groups.movement.includes(style))} label="Art movement (optional)">
+        <SuggestedChips
+          label="Art movement"
+          suggestionsLabel="AI art movement suggestions"
+          suggestions={styleSuggestions.map(({ style, confidence }) => ({ value: style, confidence }))}
+          options={groups.movement}
+          styles={styles}
+          setGroup={setGroup}
+          startOpen={readOnly}
+        />
+      </Field>
+
+      <Field group boxed label={`Dominant colors * (found from your image; up to ${MAX_DOMINANT_COLORS})`} error={errors.dominantColors?.message}>
         <ChipPicker
           label="Dominant colors"
           options={COLOR_PALETTE.map(([name, hex]) => ({ value: name, swatch: hex }))}
@@ -348,29 +374,49 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
         />
       </Field>
 
-      <Field group label="Artwork type * (pick all that apply)" error={errors.style?.message}>
-        <ChipPicker
-          label="Artwork type"
-          options={groups.technique.map((value) => ({ value }))}
-          value={styles.filter((style) => groups.technique.includes(style))}
-          onChange={setGroup(groups.technique)}
-          invalid={Boolean(errors.style)}
-        />
-      </Field>
+      </Section>
 
-      <Field group label="Subject (optional)">
-        <ChipPicker
-          label="Subject"
-          options={groups.subject.map((value) => ({ value }))}
-          value={styles.filter((style) => groups.subject.includes(style))}
-          onChange={setGroup(groups.subject)}
-        />
-      </Field>
+      <Section title="Size and edition">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Width (cm) *" error={errors.widthCm?.message}>
+            <Input type="number" step="0.01" {...register("widthCm")} className={cn(errors.widthCm && "border-destructive")} />
+          </Field>
+          <Field label="Height (cm) *" error={errors.heightCm?.message}>
+            <Input type="number" step="0.01" {...register("heightCm")} className={cn(errors.heightCm && "border-destructive")} />
+          </Field>
+          <Field label="Year *" error={errors.year?.message}>
+            <Input type="number" step="1" {...register("year")} className={cn(errors.year && "border-destructive")} />
+          </Field>
+        </div>
+        <p className="text-caption text-muted-foreground">
+          Shape: {sizeKnown ? <span className="capitalize text-foreground">{shape}</span> : "set by width and height"}
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {isAiGenerated ? null : (
+            <Field group label="Edition *" error={errors.editionType?.message}>
+              <FilterSelect
+                ariaLabel="Edition"
+                value={editionType}
+                onChange={(next) => setValue("editionType", next, { shouldValidate: true })}
+                options={[
+                  { value: "original", label: "Original" },
+                  { value: "limited-edition", label: "Limited edition" },
+                ]}
+              />
+            </Field>
+          )}
+          <Field label="Certificate of Authenticity URL (optional)" error={errors.coaUrl?.message}>
+            <Input {...register("coaUrl")} placeholder="https://…" />
+          </Field>
+        </div>
+      </Section>
 
       {isAiGenerated ? null : (
-        <>
-          <p className="eyebrow mt-2">Shipping</p>
+        <Section title="Price and shipping">
           <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Price (USD) *" error={errors.price?.message}>
+              <Input type="number" step="0.01" {...register("price")} className={cn(errors.price && "border-destructive")} />
+            </Field>
             <Field label="Packed weight (grams)" error={errors.packageWeightGrams?.message}>
               <Input type="number" step="0.01" {...register("packageWeightGrams")} placeholder="e.g. 1500" />
             </Field>
@@ -391,41 +437,47 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
               </Field>
             ) : null}
           </div>
-        </>
+        </Section>
       )}
 
-      <Field label="Certificate of Authenticity URL (optional)" error={errors.coaUrl?.message}>
-        <Input {...register("coaUrl")} placeholder="https://…" />
-      </Field>
-
-      <Field label="Description (optional)" error={errors.description?.message}>
-        <textarea
-          {...register("description")}
-          rows={4}
-          className="focus-ring w-full rounded-md border border-border bg-surface px-4 py-2.5 text-body text-foreground"
-        />
-      </Field>
+      {readOnly ? null : (
+        <Button type="submit" className="w-fit" disabled={submitting || uploading}>
+          {submitting ? "Saving…" : submitLabel}
+        </Button>
+      )}
       </div>
 
-      <div className="order-first flex flex-col items-center gap-3 lg:order-none lg:h-full lg:justify-center">
-        {/* Gallery frame: a blank "canvas" placeholder sits inside the
-            frame until the artist picks a file, so the new image slots
-            into the same frame rather than appearing in a bare box. */}
-        <div className="w-full max-w-96 shrink-0 rounded-sm border-[8px] border-accent bg-accent p-1.5 shadow-md">
-          <div className="relative aspect-[3/4] overflow-hidden bg-surface p-1.5">
-            <div className="relative h-full w-full overflow-hidden rounded-[1px] bg-muted">
-              {watch("imageUrl") ? (
-                <Image src={watch("imageUrl")} alt="Artwork preview" fill sizes="384px" className="object-cover" />
+      {/* The picture stays in view while the artist scrolls, so labels can be checked against it. */}
+      <div className="order-first flex flex-col items-center gap-3 lg:sticky lg:top-6 lg:order-none lg:self-start">
+        {/* One label around frame and button: pressing the picture area opens the file picker too. */}
+        <label className="group flex w-full max-w-96 shrink-0 cursor-pointer flex-col items-center gap-3">
+          <span className="block w-full rounded-lg border border-border bg-surface p-3 shadow-md transition-colors duration-normal group-hover:border-border-strong">
+            {/* Never taller than 60% of the screen, so a tall work still leaves the button in view. */}
+            <span className="relative mx-auto block overflow-hidden rounded-sm bg-muted" style={{ aspectRatio: ratio, maxWidth: `calc(60vh * ${ratio})` }}>
+              {imageUrl ? (
+                <Image
+                  src={imageUrl}
+                  alt="Artwork preview"
+                  fill
+                  sizes="384px"
+                  className="object-contain"
+                  onLoad={(event) => {
+                    const { naturalWidth, naturalHeight } = event.currentTarget;
+                    if (naturalWidth && naturalHeight) setPreview({ url: imageUrl, ratio: naturalWidth / naturalHeight });
+                  }}
+                />
               ) : (
-                <div className="absolute inset-0 bg-gradient-to-br from-muted via-border to-border-strong">
-                  <div className="absolute inset-0 bg-gradient-to-tr from-primary/25 via-transparent to-transparent" />
-                </div>
+                <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-sm border border-dashed border-border-strong px-4 text-center">
+                  <ImagePlus className="size-8 text-muted-foreground" aria-hidden />
+                  <span className="text-body-sm text-foreground">Upload a picture of your work</span>
+                  <span className="text-caption text-muted-foreground">JPG, PNG, WEBP or AVIF, up to {IMAGE_UPLOAD_MAX_BYTES / 1_000_000} MB</span>
+                </span>
               )}
-            </div>
-          </div>
-        </div>
-        <label className="focus-ring w-fit cursor-pointer rounded-md border border-border bg-surface px-4 py-2 text-body-sm font-medium text-foreground transition-colors duration-normal hover:bg-muted">
-          {uploading ? "Uploading and checking image…" : watch("imageUrl") ? "Replace image" : "Choose image"}
+            </span>
+          </span>
+          <span className="focus-ring w-fit rounded-md border border-border bg-surface px-4 py-2 text-body-sm font-medium text-foreground transition-colors duration-normal group-hover:bg-muted">
+            {uploading ? "Uploading and checking image…" : imageUrl ? "Replace image" : "Choose image"}
+          </span>
           <input
             type="file"
             accept={IMAGE_UPLOAD_ALLOWED_MIME_TYPES.join(",")}
@@ -444,26 +496,126 @@ export function ArtworkForm({ initial, submitLabel, onSubmit, onSuccess, readOnl
         ) : null}
       </div>
       </fieldset>
-
-      {readOnly ? null : (
-        <Button type="submit" className="mt-2 w-fit" disabled={submitting || uploading}>
-          {submitting ? "Saving…" : submitLabel}
-        </Button>
-      )}
     </form>
+  );
+}
+
+function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-4 rounded-lg border border-border p-4 sm:p-6">
+      <div className="flex flex-col gap-1">
+        <h2 className="eyebrow text-foreground">{title}</h2>
+        {hint ? <p className="text-caption text-muted-foreground">{hint}</p> : null}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** The classifier's guesses with their match scores. Pressing one picks it; nothing is picked on its own. */
+function Suggestions({
+  label,
+  suggestions,
+  styles,
+  setGroup,
+}: {
+  label: string;
+  suggestions: { value: string; confidence: number }[];
+  styles: string[];
+  setGroup: (group: string[]) => (picked: string[]) => void;
+}) {
+  const suggested = suggestions.map((suggestion) => suggestion.value);
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-accent/60 bg-accent/10 p-3">
+      <p role="status" className="flex items-center gap-2 text-body-sm font-medium text-foreground">
+        <Sparkles className="size-4 shrink-0 text-accent" aria-hidden />
+        AI suggestions
+        <span className="text-caption font-normal text-muted-foreground">match score, may be wrong · press one to use it</span>
+      </p>
+      <ChipPicker
+        tone="suggested"
+        label={label}
+        options={suggestions.map(({ value, confidence }) => ({ value, label: `${value} · ${Math.round(confidence * 100)}%` }))}
+        value={styles.filter((style) => suggested.includes(style))}
+        onChange={setGroup(suggested)}
+      />
+    </div>
+  );
+}
+
+/**
+ * The classifier's guesses first, then the full list folded away: dozens of chips open at once buried the rest of the form.
+ * The list starts open when the work already carries one of its labels, so a saved choice is never hidden.
+ */
+function SuggestedChips({
+  label,
+  suggestionsLabel,
+  suggestions,
+  options,
+  styles,
+  setGroup,
+  startOpen,
+  invalid,
+}: {
+  label: string;
+  suggestionsLabel: string;
+  suggestions: { value: string; confidence: number }[];
+  options: string[];
+  styles: string[];
+  setGroup: (group: string[]) => (picked: string[]) => void;
+  startOpen: boolean;
+  invalid?: boolean;
+}) {
+  const picked = styles.filter((style) => options.includes(style));
+  const [open, setOpen] = React.useState(startOpen || picked.length > 0);
+  // A required field left empty must show what there is to pick.
+  React.useEffect(() => {
+    if (invalid) setOpen(true);
+  }, [invalid]);
+  return (
+    <div className="flex flex-col gap-2">
+      {suggestions.length ? <Suggestions label={suggestionsLabel} suggestions={suggestions} styles={styles} setGroup={setGroup} /> : null}
+      <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+        <summary className="focus-ring w-fit cursor-pointer rounded-md border border-border px-3 py-2 text-body-sm text-muted-foreground hover:text-foreground">
+          All {options.length} options
+        </summary>
+        <div className="mt-3">
+          <ChipPicker label={label} options={options.map((value) => ({ value }))} value={picked} onChange={setGroup(options)} invalid={invalid} />
+        </div>
+      </details>
+    </div>
   );
 }
 
 /** Show what was checked without treating a detector score as a final verdict. */
 export function ArtworkAiCheckResult({ result }: { result: { score?: number; metadataHit: boolean } }) {
+  const percent = result.score === undefined ? undefined : Math.round(result.score * 100);
+  const state = result.metadataHit || (result.score ?? 0) >= DEFAULT_AI_DETECT_THRESHOLD ? "warning" : percent === undefined ? "unknown" : "clear";
+  const { Icon, title, box, ink, bar } = {
+    warning: { Icon: ShieldAlert, title: result.metadataHit ? "AI marker found" : "Possibly AI-generated", box: "border-destructive bg-destructive-soft", ink: "text-destructive-foreground", bar: "bg-destructive" },
+    clear: { Icon: ShieldCheck, title: "Low chance of AI generation", box: "border-success bg-success-soft", ink: "text-success-foreground", bar: "bg-success" },
+    unknown: { Icon: ShieldQuestion, title: "Not checked", box: "border-border bg-surface", ink: "text-muted-foreground", bar: "bg-border" },
+  }[state];
   return (
-    <p role="status" className="max-w-96 text-center text-caption text-muted-foreground">
-      {result.metadataHit
-        ? "AI check: the image contains an AI-generation marker. The artwork will be flagged for review when you save it."
-        : result.score !== undefined
-          ? `AI check complete: the detector estimates ${Math.round(result.score * 100)}% likelihood of AI generation. The result will be considered when you save the artwork.`
-          : "AI check unavailable. The image was uploaded, but could not be checked by the detector. Try replacing the image to check it again."}
-    </p>
+    <div role="status" className={cn("flex w-full max-w-96 flex-col gap-2 rounded-lg border p-4", box)}>
+      <div className={cn("flex items-center gap-2", ink)}>
+        <Icon className="size-5 shrink-0" aria-hidden />
+        <p className="text-body-sm font-semibold">{title}</p>
+        {percent !== undefined && !result.metadataHit ? <span className="ml-auto text-h3 font-semibold tabular-nums">{percent}%</span> : null}
+      </div>
+      {percent !== undefined && !result.metadataHit ? (
+        <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
+          <div className={cn("h-full rounded-full", bar)} style={{ width: `${percent}%` }} />
+        </div>
+      ) : null}
+      <p className="text-caption text-muted-foreground">
+        {result.metadataHit
+          ? "AI check: the image contains an AI-generation marker. The artwork will be flagged for review when you save it."
+          : percent !== undefined
+            ? `AI check complete: the detector estimates ${percent}% likelihood of AI generation. The result will be considered when you save the artwork.`
+            : "AI check unavailable. The image was uploaded, but could not be checked by the detector. Try replacing the image to check it again."}
+      </p>
+    </div>
   );
 }
 
@@ -471,12 +623,18 @@ export function ArtworkAiCheckResult({ result }: { result: { score?: number; met
  * A plain control is named by wrapping it in its label (the shared Field). A group of buttons (chips, dropdown) is not
  * wrapped, or a click on the label would press its first button: it is a labelled group instead.
  */
-function Field({ label, error, children, group }: { label: string; error?: string; children: React.ReactNode; group?: boolean }) {
+function Field({ label, error, children, group, boxed, picked }: { label: string; error?: string; children: React.ReactNode; group?: boolean; boxed?: boolean; picked?: string[] }) {
   const id = React.useId();
   if (!group) return <BaseField label={label} error={error}>{children}</BaseField>;
   return (
-    <div role="group" aria-labelledby={id} className="flex flex-col gap-1.5">
-      <span id={id} className="text-label text-foreground">{label}</span>
+    <div role="group" aria-labelledby={id} className={cn("flex flex-col gap-1.5", boxed && "gap-3 rounded-lg border border-border bg-surface/60 p-4", boxed && error && "border-destructive")}>
+      <span id={id} className={cn("text-label text-foreground", boxed && "border-b border-border pb-2 text-body font-semibold")}>{label}</span>
+      {picked?.length ? (
+        <p className="flex items-center gap-2 text-body-sm text-foreground">
+          <Check className="size-4 shrink-0" aria-hidden />
+          Selected: {picked.join(", ")}
+        </p>
+      ) : null}
       {children}
       {error ? (
         <p role="alert" className="text-caption text-destructive">

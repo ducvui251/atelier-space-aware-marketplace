@@ -15,3 +15,9 @@ test("personalization ranks followed artists and excludes saved and sold works",
   assert.deepEqual(result.items.map((a) => a.id), ["followed", "tag"]);
   assert.deepEqual(artworks, before);
 });
+
+test("a look-alike outranks a work that only shares a colour", () => {
+  const artworks = [artwork("saved", { dominantColors: ["blue"] }), artwork("colour", { style: [], dominantColors: ["blue"] }), artwork("alike", { style: [] })];
+  const result = rankRecommendations({ artworks, savedArtworkIds: new Set(["saved"]), followedArtistIds: new Set(), visualAffinity: new Map([["alike", 1], ["colour", 0]]) });
+  assert.deepEqual(result.items.map((a) => a.id), ["alike", "colour"]);
+});

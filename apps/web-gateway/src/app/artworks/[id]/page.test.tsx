@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const clients = vi.hoisted(() => ({ findArtwork: vi.fn(), findArtist: vi.fn(), listArtworks: vi.fn() }));
 vi.mock("@/lib/gateway/clients/artwork.client", () => clients);
+const recommendation = vi.hoisted(() => ({ getSimilarArtworks: vi.fn() }));
+vi.mock("@/lib/gateway/clients/recommendation.client", () => recommendation);
 vi.mock("@/components/artwork/ArtworkDetailClient", () => ({ ArtworkDetailClient: () => null }));
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NOT_FOUND"); } }));
 
@@ -15,6 +17,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   clients.findArtwork.mockResolvedValue(source);
   clients.findArtist.mockResolvedValue(null);
+  recommendation.getSimilarArtworks.mockResolvedValue({ items: [] });
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -45,4 +48,18 @@ it("does not mask unexpected application errors or primary artwork failures", as
   await expect(ArtworkDetailPage({ params: Promise.resolve({ id: source.id }) })).rejects.toThrow("Unexpected bug");
   clients.findArtwork.mockRejectedValue(new ServiceClientError("Unavailable", "artist-artwork", 503, "test"));
   await expect(ArtworkDetailPage({ params: Promise.resolve({ id: source.id }) })).rejects.toThrow("Unavailable");
+});
+
+it("shows the look-alike works when there are some, without asking for same-style ones", async () => {
+  recommendation.getSimilarArtworks.mockResolvedValue({ items: [{ id: "alike" }] });
+  const page = await ArtworkDetailPage({ params: Promise.resolve({ id: source.id }) });
+  expect(page.props.related).toEqual([{ id: "alike" }]);
+  expect(clients.listArtworks).not.toHaveBeenCalled();
+});
+
+it("falls back to same-style works when the recommendation service fails", async () => {
+  recommendation.getSimilarArtworks.mockRejectedValue(new Error("down"));
+  clients.listArtworks.mockResolvedValue([{ id: "one" }]);
+  const page = await ArtworkDetailPage({ params: Promise.resolve({ id: source.id }) });
+  expect(page.props.related).toEqual([{ id: "one" }]);
 });

@@ -48,11 +48,11 @@ function NewArtworkView() {
     <>
       <BackToListings />
       <AdminPageTitle>New listing</AdminPageTitle>
-      <p className="mt-6 max-w-xl text-body text-muted-foreground">
+      <p className="max-w-xl text-body-sm text-muted-foreground">
         Your artwork will be <strong>pending</strong> until an admin reviews it.
       </p>
 
-      <div className="mt-8">
+      <div className="mt-4">
         <ArtworkForm submitLabel="Create listing" onSubmit={onSubmit} onSuccess={() => router.push("/artist")} />
       </div>
     </>
@@ -61,7 +61,7 @@ function NewArtworkView() {
 
 export default function NewArtworkPage() {
   return (
-    <PageContainer className="py-16">
+    <PageContainer className="pb-16 pt-4">
       <RequireRole role="artist">
         <NewArtworkView />
       </RequireRole>
