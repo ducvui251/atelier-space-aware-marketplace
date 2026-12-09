@@ -10,7 +10,7 @@ export const isGroupExhibition = (type?: ExhibitionType) => type === "public" ||
 export function privateGroupInviteError(input: { seatsUsed: number; hostId: string; artistId: string; existing?: ExhibitionMember["status"] }): string | null {
   if (input.artistId === input.hostId) return "You are already the host of this exhibition";
   if (input.existing === "invited" || input.existing === "accepted") return "This artist is already in the group";
-  if (input.seatsUsed >= PRIVATE_GROUP_MAX_MEMBERS) return `A private group has at most ${PRIVATE_GROUP_MAX_MEMBERS} artists, host included`;
+  if (input.seatsUsed >= PRIVATE_GROUP_MAX_MEMBERS) return `A group exhibition has at most ${PRIVATE_GROUP_MAX_MEMBERS} artists, host included`;
   return null;
 }
 
@@ -21,5 +21,5 @@ export function privateGroupOpenError(input: { acceptedMembers: number }): strin
 
 /** `openRooms` is how many private rooms (not archived) the host already has. */
 export function privateGroupRoomCapError(openRooms: number): string | null {
-  return openRooms >= PRIVATE_GROUP_MAX_OPEN_ROOMS ? `You can host at most ${PRIVATE_GROUP_MAX_OPEN_ROOMS} private group exhibitions at a time; archive or delete one first` : null;
+  return openRooms >= PRIVATE_GROUP_MAX_OPEN_ROOMS ? `You can host at most ${PRIVATE_GROUP_MAX_OPEN_ROOMS} group exhibitions at a time; archive or delete one first` : null;
 }

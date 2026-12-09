@@ -167,7 +167,7 @@ export function PrivateGroupSettings({ exhibition }: { exhibition: Exhibition })
   return (
     <div className="grid gap-5 p-4">
       <div>
-        <h2 className="font-medium text-foreground">Private group</h2>
+        <h2 className="font-medium text-foreground">Group exhibition</h2>
         <p className="mt-1 text-caption text-muted-foreground">You host this exhibition. Invited artists add their own artworks once you open it for members.</p>
       </div>
       <PrivateGroupOpenHint accepted={rows.filter(row => row.status === "accepted").length} />

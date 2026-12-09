@@ -22,7 +22,15 @@ export function exhibitionTypeOptions(role: "admin" | "artist"): { type: "indivi
   const curated = { type: "individual" as const, title: "Curated Exhibition", description: "Choose your images and arrange the gallery yourself." };
   return role === "admin"
     ? [curated, { type: "public", title: "Group Exhibition", description: "Design a themed gallery where verified artists contribute their artworks." }]
-    : [curated, { type: "private", title: "Private group", description: "Invite up to 5 artists. Each adds their own artworks; you run the room and decide when everyone can see it." }];
+    : [curated, { type: "private", title: "Group exhibition", description: "Invite up to 5 artists. Each adds their own artworks; you run the room and decide when everyone can see it." }];
+}
+
+/**
+ * How an AI exhibition of this type is filled, or null when there is none: a curated room is hung by hand, a public group
+ * room is an open call, and a private group room can never be AI (see `aiExhibitionCreateError`).
+ */
+export function aiFillModeFor(type: "individual" | "public" | "private"): "manual" | "open_call" | null {
+  return type === "individual" ? "manual" : type === "public" ? "open_call" : null;
 }
 
 /** Where Edit goes: the host of a private room and everyone running a curated room use the editor; artists adding to a group room use the contribution page. */
@@ -39,7 +47,7 @@ export function canSetMusic(exhibition: Pick<Exhibition, "type" | "creatorId">, 
   return viewer.role === "artist" && exhibition.type !== "public" && exhibition.creatorId === viewer.artistId;
 }
 
-export const exhibitionTypeLabel = (type?: ExhibitionType) => (type === "private" ? "Private group" : type === "public" ? "Group Exhibition" : "Curated Exhibition");
+export const exhibitionTypeLabel = (type?: ExhibitionType) => (type === "private" || type === "public" ? "Group Exhibition" : "Curated Exhibition");
 
 export const exhibitionStatusLabel = (exhibition: Pick<Exhibition, "type" | "status">) =>
   exhibition.status === "artists" ? (exhibition.type === "private" ? "Open for members" : "Open for Artists") : exhibition.status;

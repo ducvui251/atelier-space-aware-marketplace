@@ -108,12 +108,15 @@ export async function listManageableExhibitions(actor: ExhibitionActor): Promise
   const query = actor.role === "artist" ? `?creatorId=${encodeURIComponent(actor.id)}` : "";
   const owned = (await requestService<ListResponse<Exhibition>>("room-preview", `/v1/room-preview/exhibitions${query}`)).items;
   if (actor.role !== "artist") return owned;
-  const [joined, member] = await Promise.all([
+  const [joined, member, open] = await Promise.all([
     requestService<ListResponse<Exhibition>>("room-preview", `/v1/room-preview/exhibitions?participantId=${encodeURIComponent(actor.id)}`),
     listMemberExhibitions(actor.id),
+    // Admin group rooms still taking artworks are listed before the artist joins, so they can be found.
+    listArtistOpenExhibitions(),
   ]);
   // A member sees the group once the host has opened it for members; a draft stays the host's.
-  const all = [...owned, ...joined.items.filter(exhibition => exhibition.status === "artists" || exhibition.status === "published"), ...member.filter(exhibition => exhibition.status !== "draft")];
+  const all = [...owned, ...joined.items.filter(exhibition => exhibition.status === "artists" || exhibition.status === "published"), ...member.filter(exhibition => exhibition.status !== "draft"), ...open.map(exhibition => ({ ...exhibition, openToJoin: true }))];
+  // The first copy of a room wins, so one the artist already has a part in is never marked open to join.
   return all.filter((exhibition, index) => all.findIndex(other => other.id === exhibition.id) === index);
 }
 

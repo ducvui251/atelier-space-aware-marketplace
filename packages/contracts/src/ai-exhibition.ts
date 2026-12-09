@@ -23,7 +23,7 @@ export function aiExhibitionCreateError(input: { type?: ExhibitionType; creatorT
   const contentKind = input.contentKind ?? "regular";
   const fillMode = input.fillMode ?? "manual";
   if (contentKind === "regular") return fillMode === "manual" ? null : "Only AI exhibitions can be filled automatically or by open call";
-  if (type === "private") return "An AI exhibition cannot be a private group room";
+  if (type === "private") return "An AI exhibition cannot be an invite-only group";
   if (type === "individual") return fillMode === "manual" ? null : "An individual AI exhibition is curated by hand";
   if (input.creatorType !== "admin") return "Only an admin can open a public AI exhibition";
   return fillMode === "manual" ? "A public AI exhibition is filled automatically or by open call" : null;

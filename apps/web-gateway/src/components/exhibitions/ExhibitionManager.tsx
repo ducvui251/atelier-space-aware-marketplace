@@ -4,11 +4,18 @@ import * as Dialog from "@radix-ui/react-dialog";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { EXHIBITION_BUILDER_ROOM_TEMPLATE_ID, type Exhibition } from "@atelier/contracts";
+import { EXHIBITION_BUILDER_ROOM_TEMPLATE_ID, isGroupExhibition, type Exhibition } from "@atelier/contracts";
 import { ApiError, apiFetch } from "@/lib/client/api";
 import { useAuth, useApiResource } from "@/lib/client/hooks";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { SegmentedSwitch } from "@/components/ui/segmented-switch";
+import { Badge } from "@/components/ui/badge";
+import { FilterSelect } from "@/components/ui/filter-select";
+import { Pagination } from "@/components/ui/pagination";
+import { SearchInput } from "@/components/discovery/SearchInput";
+import { EXHIBITION_STATUS_FILTERS, exhibitionStatusLabel as statusFilterLabel } from "@/lib/admin-exhibitions";
+import { DEFAULT_MANAGE_FILTERS, filterManaged, pageOf, type ManagedExhibition, type ManageFilters } from "@/lib/manage-exhibitions";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRef, useState } from "react";
 import { createDefaultScene } from "../exhibition-editor/editor-state";
@@ -16,7 +23,8 @@ import { ExhibitionMusicButton } from "@/components/admin/ExhibitionMusicButton"
 import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import { AdminListHeader, AdminScroll, LIST_PANEL } from "@/components/admin/AdminFit";
 import { ExhibitionThumb } from "@/components/exhibitions/ExhibitionThumb";
-import { canSetMusic, exhibitionEditHref, exhibitionStatusLabel, exhibitionTypeLabel, exhibitionTypeOptions } from "@/lib/private-group-ui";
+import { aiFillModeFor, canSetMusic, exhibitionEditHref, exhibitionStatusLabel, exhibitionTypeLabel } from "@/lib/private-group-ui";
+import { CreateExhibitionChoice, type NewExhibitionContent, type NewExhibitionType } from "./CreateExhibitionChoice";
 
 /** One column template for the header and every row, so the columns line up. */
 const COLS = "lg:grid-cols-[56px_minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,.7fr)_120px_390px]";
@@ -27,23 +35,30 @@ function statusClass(status: Exhibition["status"]) {
   return "border-warning/30 bg-warning-soft text-warning-foreground";
 }
 
+/** The day only: the time part of the stored timestamp is not in a format every browser parses. */
+const editedOn = (stamp: string) => new Date(`${stamp.slice(0, 10)}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
 export function ExhibitionManager() {
   const router = useRouter();
   const { currentUser } = useAuth();
   const [choosingType, setChoosingType] = useState(false);
+  const [pendingType, setPendingType] = useState<NewExhibitionType | null>(null);
   const creatingRef = useRef(false);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
-  async function createDraft(type: "individual" | "public" | "private" = "individual") {
+  async function createDraft(type: NewExhibitionType = "individual", content: NewExhibitionContent = "regular") {
     if (creatingRef.current) return;
+    const fillMode = content === "ai" ? aiFillModeFor(type) : null;
+    if (content === "ai" && !fillMode) return; // a private group can't be an AI exhibition
     creatingRef.current = true;
     setCreating(true);
     setCreateError(null);
     try {
+      const label = type === "individual" ? "exhibition" : "group exhibition";
       const exhibition = await apiFetch<Exhibition>("/api/exhibitions", {
         method: "POST",
-        body: JSON.stringify({ type, title: type === "public" ? "Untitled group exhibition" : type === "private" ? "Untitled private group" : "Untitled exhibition", slug: `draft-${crypto.randomUUID()}`, roomTemplateId: EXHIBITION_BUILDER_ROOM_TEMPLATE_ID, scene: createDefaultScene() }),
+        body: JSON.stringify({ type, ...(fillMode ? { contentKind: "ai", fillMode } : {}), title: `Untitled ${fillMode ? "AI " : ""}${label}`, slug: `draft-${crypto.randomUUID()}`, roomTemplateId: EXHIBITION_BUILDER_ROOM_TEMPLATE_ID, scene: createDefaultScene() }),
       });
       router.push(`/exhibitions/manage/${encodeURIComponent(exhibition.id)}`);
     } catch (error) {
@@ -53,10 +68,30 @@ export function ExhibitionManager() {
     }
   }
 
-  const { data, loading, error, refresh } = useApiResource<{ items: Exhibition[]; total: number }>("/api/exhibitions");
+  const { data, loading, error, refresh } = useApiResource<{ items: ManagedExhibition[]; total: number }>("/api/exhibitions");
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const exhibitions = data?.items ?? [];
+  // Artists get their own rooms and the group ones on separate tabs; an admin keeps one list.
+  const isArtist = currentUser?.role === "artist";
+  const [tab, setTab] = useState<"own" | "group">("own");
+  const all = data?.items ?? [];
+  const groups = all.filter(exhibition => isGroupExhibition(exhibition.type));
+  const own = all.filter(exhibition => !isGroupExhibition(exhibition.type));
+  const listed = !isArtist ? all : tab === "group" ? groups : own;
+  const [filters, setFilters] = useState<ManageFilters>(DEFAULT_MANAGE_FILTERS);
+  const [page, setPage] = useState(1);
+  // The role filter belongs to the group tab; elsewhere it is ignored.
+  const showRole = isArtist && tab === "group";
+  const matching = filterManaged(listed, showRole ? filters : { ...filters, role: "all" }, currentUser?.artistId);
+  const paged = pageOf(matching, page);
+  const exhibitions = paged.items;
+  function changeFilters(patch: Partial<ManageFilters>) {
+    setFilters(current => ({ ...current, ...patch }));
+    setPage(1);
+  }
+  const invitationData = useApiResource<{ items: { exhibition: { id: string; title: string }; hostName: string }[] }>("/api/exhibitions/invitations").data;
+  const invitations = isArtist ? invitationData?.items ?? [] : [];
+  const pending = tab === "group" ? invitations : [];
 
   async function deleteExhibition(exhibition: Exhibition) {
     if (!window.confirm(`Permanently delete “${exhibition.title}” and all of its artwork placements? This cannot be undone.`)) return;
@@ -90,7 +125,7 @@ export function ExhibitionManager() {
     <>
       <AdminPageTitle>Exhibitions</AdminPageTitle>
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-        <p className="text-body-sm text-muted-foreground">{exhibitions.length} exhibition{exhibitions.length === 1 ? "" : "s"} · open one to edit it</p>
+        <p className="text-body-sm text-muted-foreground">{matching.length === listed.length ? "" : `${matching.length} of `}{listed.length} exhibition{listed.length === 1 ? "" : "s"} · open one to edit it</p>
         <div className="flex flex-wrap gap-2">
           {currentUser?.role === "artist" ? <Button asChild variant="outline" className="min-h-11"><Link href="/exhibitions/invitations">Invitations</Link></Button> : null}
           <Button disabled={creating} onClick={() => setChoosingType(true)}><Plus className="size-4" /> {creating ? "Creating?" : "New exhibition"}</Button>
@@ -104,7 +139,35 @@ export function ExhibitionManager() {
         </div>
       ) : null}
 
+      {isArtist ? (
+        <SegmentedSwitch
+          className="mt-4 shrink-0"
+          label="Exhibition lists"
+          value={tab}
+          onChange={next => { setTab(next); setPage(1); }}
+          options={[{ value: "own", label: "Your exhibitions", badge: own.length }, { value: "group", label: "Group exhibitions", badge: groups.length + invitations.length }]}
+        />
+      ) : null}
+
+      <div className="mt-4 flex shrink-0 flex-wrap items-center gap-3">
+        <SearchInput id="manage-exhibition-search" className="w-full sm:w-64" placeholder="Title or address…" ariaLabel="Search exhibitions" onChange={text => changeFilters({ text })} />
+        <FilterSelect compact ariaLabel="Content" value={filters.content} onChange={content => changeFilters({ content })} options={[{ value: "all", label: "All content" }, { value: "regular", label: "Regular" }, { value: "ai", label: "AI" }]} />
+        <FilterSelect compact ariaLabel="Status" value={filters.status} onChange={status => changeFilters({ status })} options={EXHIBITION_STATUS_FILTERS.map(option => ({ value: option, label: option === "all" ? "All statuses" : statusFilterLabel(option) }))} />
+        {showRole ? <FilterSelect compact ariaLabel="Your role" value={filters.role} onChange={role => changeFilters({ role })} options={[{ value: "all", label: "Any role" }, { value: "hosting", label: "Hosting" }, { value: "joined", label: "Joined" }, { value: "open", label: "Open to join" }]} /> : null}
+        <FilterSelect compact ariaLabel="Sort" value={filters.sort} onChange={sort => changeFilters({ sort })} options={[{ value: "newest", label: "Last edited" }, { value: "oldest", label: "Oldest edited" }, { value: "title", label: "Title A–Z" }]} />
+      </div>
+
       <AdminScroll className={`mt-4 ${LIST_PANEL}`}>
+        {pending.length ? (
+          <ul aria-label="Invitations">
+            {pending.map(({ exhibition, hostName }) => (
+              <li key={exhibition.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+                <p className="min-w-0 truncate text-body-sm text-foreground"><span className="font-medium">{exhibition.title}</span> <span className="text-muted-foreground">· {hostName} invited you</span></p>
+                <Button asChild size="sm" variant="outline"><Link href="/exhibitions/invitations">Respond</Link></Button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {loading ? (
           <div className="flex flex-col gap-2 p-4">
             {[0, 1, 2, 3].map((key) => <Skeleton key={key} className="h-14 rounded-md" />)}
@@ -117,8 +180,12 @@ export function ExhibitionManager() {
                 <li key={exhibition.id} className={`grid grid-cols-[56px_minmax(0,1fr)] items-center gap-x-4 gap-y-2 border-b border-border px-4 py-3 last:border-b-0 ${COLS}`}>
                   <ExhibitionThumb artworkId={exhibition.previewArtworkId} title={exhibition.title} className="size-14" />
                   <div className="min-w-0">
-                    <p className="truncate text-body-sm font-medium text-foreground">{exhibition.title}</p>
+                    <p className="flex min-w-0 items-center gap-2 text-body-sm font-medium text-foreground">
+                      <span className="truncate">{exhibition.title}</span>
+                      {exhibition.contentKind === "ai" ? <Badge variant="outline">AI</Badge> : null}
+                    </p>
                     <p className="truncate text-caption text-muted-foreground">/exhibitions/{exhibition.slug}<span className="lg:hidden"> · {exhibitionTypeLabel(exhibition.type)} · {exhibition.artworkCount} {exhibition.artworkCount === 1 ? "artwork" : "artworks"}</span></p>
+                    {exhibition.updatedAt ? <p className="text-caption text-muted-foreground">Edited {editedOn(exhibition.updatedAt)}</p> : null}
                   </div>
                   <p className="hidden truncate text-body-sm text-muted-foreground lg:block">{exhibitionTypeLabel(exhibition.type)}</p>
                   <p className="hidden text-body-sm text-muted-foreground lg:block">{exhibition.artworkCount} {exhibition.artworkCount === 1 ? "artwork" : "artworks"}</p>
@@ -156,24 +223,33 @@ export function ExhibitionManager() {
               ))}
             </ul>
           </>
-        ) : !error ? (
+        ) : listed.length ? (
+          <p role="status" className="p-6 text-body-sm text-muted-foreground">No exhibition matches these filters.</p>
+        ) : !error && !pending.length ? (
           <EmptyState
-            title="No exhibitions yet"
-            description="Create one, add your artwork, and arrange it in the gallery."
+            title={isArtist && tab === "group" ? "No group exhibitions yet" : "No exhibitions yet"}
+            description={isArtist && tab === "group" ? "Group exhibitions you host, join or are invited to appear here." : "Create one, add your artwork, and arrange it in the gallery."}
             action={<Button disabled={creating} onClick={() => setChoosingType(true)}><Plus className="size-4" /> {creating ? "Creating?" : "Create an exhibition"}</Button>}
           />
         ) : null}
       </AdminScroll>
 
+      {paged.totalPages > 1 ? <div className="mt-4 shrink-0"><Pagination currentPage={paged.page} totalPages={paged.totalPages} onPageChange={setPage} label="Exhibition pages" /></div> : null}
+
       {createError ? <p role="alert" className="mt-4 text-body-sm text-destructive">{createError}</p> : null}
       {deleteError ? <p role="alert" className="mt-4 text-body-sm text-destructive">{deleteError}</p> : null}
-      <Dialog.Root open={choosingType} onOpenChange={setChoosingType}>
+      <Dialog.Root open={choosingType} onOpenChange={open => { setChoosingType(open); if (!open) setPendingType(null); }}>
         <Dialog.Portal><Dialog.Overlay className="fixed inset-0 z-50 bg-black/40" /><Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%_-_2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-6 shadow-xl">
           <Dialog.Title className="font-display text-h3">Create an exhibition</Dialog.Title>
-          <Dialog.Description className="mt-2 text-body-sm text-muted-foreground">Choose how the exhibition will be filled.</Dialog.Description>
-          <div className="mt-6 grid gap-4 sm:grid-cols-2">
-            {exhibitionTypeOptions(currentUser?.role === "admin" ? "admin" : "artist").map(option => <button key={option.type} disabled={creating} onClick={() => void createDraft(option.type)} className="rounded-lg border border-border p-5 text-left transition hover:border-primary hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"><span className="block font-medium">{option.title}</span><span className="mt-2 block text-body-sm text-muted-foreground">{option.description}</span></button>)}
-          </div>
+          <Dialog.Description className="mt-2 text-body-sm text-muted-foreground">{pendingType ? "Choose what the exhibition will show." : "Choose how the exhibition will be filled."}</Dialog.Description>
+          <CreateExhibitionChoice
+            role={currentUser?.role === "admin" ? "admin" : "artist"}
+            pendingType={pendingType}
+            creating={creating}
+            onPickType={setPendingType}
+            onCreate={(type, content) => void createDraft(type, content)}
+            onBack={() => setPendingType(null)}
+          />
           {createError && <p role="alert" className="mt-4 text-destructive">{createError}</p>}
           <Dialog.Close asChild><Button variant="outline" disabled={creating} className="mt-6">Cancel</Button></Dialog.Close>
         </Dialog.Content></Dialog.Portal>

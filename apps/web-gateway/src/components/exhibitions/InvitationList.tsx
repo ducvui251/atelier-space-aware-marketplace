@@ -22,7 +22,7 @@ export function InvitationListView({ items, answered, busyId, error, onRespond }
   onRespond: (exhibitionId: string, accept: boolean) => void;
 }) {
   if (items.length === 0) {
-    return <EmptyState icon={MailOpen} title="No invitations right now" description="When an artist invites you to a private group exhibition, it will show up here and in your notifications." />;
+    return <EmptyState icon={MailOpen} title="No invitations right now" description="When an artist invites you to a group exhibition, it will show up here and in your notifications." />;
   }
   return (
     <div className="grid gap-4">

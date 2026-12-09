@@ -27,12 +27,15 @@ describe("exhibition client", () => {
     const row = (id: string, status: string) => ({ id, status });
     requestService.mockImplementation(async (_service: string, path: string) => {
       if (!path) return { items: [] };
+      if (path.includes("status=artists")) return { items: [{ ...row("public", "artists"), type: "public" }, { ...row("open-call", "artists"), type: "public" }, { ...row("strangers-private", "artists"), type: "private" }] };
       if (path.includes("creatorId")) return { items: [row("mine", "draft")] };
       if (path.includes("participantId")) return { items: [row("public", "artists"), row("public-draft", "draft")] };
       return { items: [row("mine", "draft"), row("theirs", "artists"), row("theirs-draft", "draft")] };
     });
-    const ids = (await listManageableExhibitions({ id: "a", role: "artist" })).map(item => item.id);
-    expect(ids).toEqual(["mine", "public", "theirs"]);
+    const items = await listManageableExhibitions({ id: "a", role: "artist" });
+    const ids = items.map(item => item.id);
+    expect(ids).toEqual(["mine", "public", "theirs", "open-call"]);
+    expect(items.filter(item => "openToJoin" in item).map(item => item.id)).toEqual(["open-call"]);
   });
 
   it("the public list leaves out a private room whose host is suspended", async () => {

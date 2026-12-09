@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import * as React from "react";
 import { CreateExhibitionBuilderRequestSchema } from "@atelier/contracts";
 
-const mocks = vi.hoisted(() => ({ apiFetch: vi.fn(), push: vi.fn(), items: [] as unknown[], user: { role: "artist", artistId: "a" } as Record<string, unknown> }));
+const mocks = vi.hoisted(() => ({ apiFetch: vi.fn(), push: vi.fn(), items: [] as unknown[], invites: [] as unknown[], tab: "own", user: { role: "artist", artistId: "a" } as Record<string, unknown> }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock("next/link", () => ({ default: "a" }));
 vi.mock("@/components/ui/button", () => ({ Button: "button" }));
@@ -11,31 +11,32 @@ vi.mock("@/components/ui/skeleton", () => ({ Skeleton: "div" }));
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
   useRef: (value: unknown) => ({ current: value }),
-  useState: (value: unknown) => [value, vi.fn()],
+  useState: (value: unknown) => [value === "own" ? mocks.tab : value, vi.fn()],
 }));
 vi.mock("@/lib/client/api", () => ({ apiFetch: mocks.apiFetch, ApiError: Error }));
-vi.mock("@/lib/client/hooks", () => ({ useAuth: () => ({ currentUser: mocks.user }), useApiResource: () => ({ data: { items: mocks.items }, loading: false, refresh: vi.fn() }) }));
+vi.mock("@/lib/client/hooks", () => ({ useAuth: () => ({ currentUser: mocks.user }), useApiResource: (url: string) => ({ data: { items: url.endsWith("/invitations") ? mocks.invites : mocks.items }, loading: false, refresh: vi.fn() }) }));
 
 import { ExhibitionMusicButton } from "@/components/admin/ExhibitionMusicButton";
 import { ExhibitionManager } from "./ExhibitionManager";
+import { SegmentedSwitch } from "@/components/ui/segmented-switch";
+import { CreateExhibitionChoice } from "./CreateExhibitionChoice";
 
-/** The curated option in the "New exhibition" dialog (every creator now chooses a kind first). */
+/** The dialog's choice element, whose `onCreate` the second step ("Normal" or "AI") calls. */
+function choiceProps(node: unknown) {
+  const [choice] = elementsOf(node, CreateExhibitionChoice) as { props: { onCreate: (type: string, content: string) => unknown } }[];
+  return choice.props;
+}
+
+/** Creating a normal curated exhibition, as the dialog does once the artist has picked both steps. */
 function curatedOption(node: unknown): { props: { onClick: () => unknown } } {
-  const found: unknown[] = [];
-  const walk = (value: unknown) => {
-    if (Array.isArray(value)) return value.forEach(walk);
-    if (!value || typeof value !== "object") return;
-    const element = value as { key?: string; props?: { children?: unknown } };
-    if (element.key === "individual") found.push(element);
-    walk(element.props?.children);
-  };
-  walk(node);
-  return found[0] as { props: { onClick: () => unknown } };
+  return { props: { onClick: () => choiceProps(node).onCreate("individual", "regular") } };
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("React", React);
+  mocks.tab = "own";
+  mocks.invites = [];
 });
 
 it("creates one valid draft for repeated clicks and opens its editor", async () => {
@@ -71,6 +72,34 @@ it("allows retry after creation fails", async () => {
   expect(mocks.apiFetch).toHaveBeenCalledTimes(2);
 });
 
+it("creates an AI curated draft that is filled by hand", async () => {
+  mocks.apiFetch.mockResolvedValue({ id: "ai-draft" });
+  await choiceProps(ExhibitionManager()).onCreate("individual", "ai");
+  const body = JSON.parse(mocks.apiFetch.mock.calls[0][1].body);
+  expect(body).toMatchObject({ type: "individual", contentKind: "ai", fillMode: "manual", title: "Untitled AI exhibition" });
+  await vi.waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/exhibitions/manage/ai-draft"));
+});
+
+it("creates an AI group draft as an open call, and never an AI private group", async () => {
+  mocks.apiFetch.mockResolvedValue({ id: "ai-group" });
+  await choiceProps(ExhibitionManager()).onCreate("public", "ai");
+  expect(JSON.parse(mocks.apiFetch.mock.calls[0][1].body)).toMatchObject({ type: "public", contentKind: "ai", fillMode: "open_call" });
+  mocks.apiFetch.mockClear();
+  await choiceProps(ExhibitionManager()).onCreate("private", "ai");
+  expect(mocks.apiFetch).not.toHaveBeenCalled();
+});
+
+it("asks for the kind first, then normal or AI, with AI off for a private group", () => {
+  const noop = () => undefined;
+  const props = { role: "artist" as const, creating: false, onPickType: noop, onCreate: noop, onBack: noop };
+  const labels = (node: unknown) => (elementsOf(node, "button") as { props: { disabled?: boolean; children: unknown } }[]);
+  expect(labels(CreateExhibitionChoice({ ...props, pendingType: null }))).toHaveLength(2);
+  const curated = labels(CreateExhibitionChoice({ ...props, pendingType: "individual" }));
+  expect(curated.slice(0, 2).map(button => button.props.disabled)).toEqual([false, false]);
+  const priv = labels(CreateExhibitionChoice({ ...props, pendingType: "private" }));
+  expect(priv.slice(0, 2).map(button => button.props.disabled)).toEqual([false, true]);
+});
+
 /** Every React element in a rendered tree whose type is `type`. */
 function elementsOf(node: unknown, type: unknown): unknown[] {
   const found: unknown[] = [];
@@ -90,12 +119,70 @@ const room = (id: string, type: string, creatorId: string) => ({ id, title: id, 
 it("puts a Music button on each exhibition the artist can set music for, outside the editor", () => {
   mocks.user = { role: "artist", artistId: "a" };
   mocks.items = [room("mine", "individual", "a"), room("my-group", "private", "a"), room("admin-group", "public", "admin"), room("theirs", "private", "host")];
-  const buttons = elementsOf(ExhibitionManager(), ExhibitionMusicButton) as { props: { exhibition: { id: string } } }[];
-  expect(buttons.map((button) => button.props.exhibition.id)).toEqual(["mine", "my-group"]);
+  const ids = () => (elementsOf(ExhibitionManager(), ExhibitionMusicButton) as { props: { exhibition: { id: string } } }[]).map((button) => button.props.exhibition.id);
+  expect(ids()).toEqual(["mine"]);
+  mocks.tab = "group";
+  expect(ids()).toEqual(["my-group"]);
 });
 
 it("gives an admin the Music button on every exhibition", () => {
   mocks.user = { role: "admin" };
   mocks.items = [room("one", "individual", "a"), room("two", "public", "admin")];
+  // An admin has no tabs: both kinds stay in one list.
   expect(elementsOf(ExhibitionManager(), ExhibitionMusicButton)).toHaveLength(2);
+});
+
+/** The "Leave group" buttons in a rendered manager. */
+function leaveButtons(tree: unknown) {
+  return (elementsOf(tree, "button") as { props: { children?: unknown; onClick: () => Promise<void> } }[])
+    .filter((button) => button.props.children === "Leave group");
+}
+
+it("TC42: shows Leave group on a private room to a member who is not its host", () => {
+  mocks.tab = "group";
+  mocks.user = { role: "artist", artistId: "a" };
+  mocks.items = [room("theirs", "private", "host")];
+  expect(leaveButtons(ExhibitionManager())).toHaveLength(1);
+});
+
+it("TC42: shows no Leave group to the host, nor on a room that is not private", () => {
+  mocks.tab = "group";
+  mocks.user = { role: "artist", artistId: "host" };
+  mocks.items = [room("theirs", "private", "host")];
+  expect(leaveButtons(ExhibitionManager())).toHaveLength(0);
+  mocks.user = { role: "artist", artistId: "a" };
+  mocks.items = [room("admin-group", "public", "admin"), room("mine", "private", "a")];
+  expect(leaveButtons(ExhibitionManager())).toHaveLength(0);
+});
+
+it("TC42: a confirmed Leave group deletes the artist's own membership", async () => {
+  mocks.tab = "group";
+  const confirm = vi.fn(() => true);
+  vi.stubGlobal("window", { confirm });
+  mocks.user = { role: "artist", artistId: "a" };
+  mocks.items = [room("theirs", "private", "host")];
+  await leaveButtons(ExhibitionManager())[0].props.onClick();
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(mocks.apiFetch.mock.calls).toEqual([["/api/exhibitions/theirs/members/a", { method: "DELETE" }]]);
+});
+
+it("TC42: a cancelled Leave group sends nothing", async () => {
+  mocks.tab = "group";
+  const confirm = vi.fn(() => false);
+  vi.stubGlobal("window", { confirm });
+  mocks.user = { role: "artist", artistId: "a" };
+  mocks.items = [room("theirs", "private", "host")];
+  await leaveButtons(ExhibitionManager())[0].props.onClick();
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(mocks.apiFetch).not.toHaveBeenCalled();
+});
+
+it("gives an artist two tabs with their counts, and an admin none", () => {
+  mocks.user = { role: "artist", artistId: "a" };
+  mocks.items = [room("mine", "individual", "a"), room("open", "public", "admin")];
+  mocks.invites = [{ exhibition: { id: "inv", title: "Invited room" }, hostName: "Host" }];
+  const [tabs] = elementsOf(ExhibitionManager(), SegmentedSwitch) as { props: { options: { label: string; badge: number }[] } }[];
+  expect(tabs.props.options.map((option) => [option.label, option.badge])).toEqual([["Your exhibitions", 1], ["Group exhibitions", 2]]);
+  mocks.user = { role: "admin" };
+  expect(elementsOf(ExhibitionManager(), SegmentedSwitch)).toHaveLength(0);
 });

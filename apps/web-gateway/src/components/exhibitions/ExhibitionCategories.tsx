@@ -12,9 +12,9 @@ export interface ExhibitionCategory {
 }
 
 /**
- * Curated / Group / Open for artists as one switch with one panel at a time, instead of three stacked sections with a row of
+ * Exhibitions / AI Exhibitions as one switch with one panel at a time, instead of stacked sections with a row of
  * pills above them that repeated the headings. Every panel is rendered (the inactive ones `hidden`), so switching is instant;
- * an old `#group-exhibitions` link still opens its panel.
+ * a `#ai-exhibitions` link opens its panel.
  */
 export function ExhibitionCategories({ categories }: { categories: ExhibitionCategory[] }) {
   const [active, setActive] = React.useState(categories[0]?.id ?? "");
@@ -31,7 +31,7 @@ export function ExhibitionCategories({ categories }: { categories: ExhibitionCat
         label="Exhibition categories"
         value={active}
         onChange={setActive}
-        options={categories.map((category) => ({ value: category.id, label: category.label, badge: category.count }))}
+        options={categories.map((category) => ({ value: category.id, label: category.label }))}
       />
       {categories.map((category) => (
         <section key={category.id} id={category.id} aria-labelledby={`${category.id}-title`} hidden={category.id !== active} className="mt-6 scroll-mt-28">

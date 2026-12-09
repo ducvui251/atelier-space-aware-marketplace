@@ -49,6 +49,8 @@ import { EXHIBITION_ROOM_OPTIONS, getExhibitionRoomName, getExhibitionRoomOption
 import { wallLength } from "@/components/spatial/door-geometry";
 import { SURFACE_WALLPAPERS, surfaceWallpaperTextureSource } from "@/components/spatial/surface-textures";
 import { usePortalContainer } from "@/components/ui/portal-container";
+import { Toast, type ToastMessage } from "@/components/ui/toast";
+import { createPortal } from "react-dom";
 import { lightAtWallPoint } from "./light-placement";
 import { ColorField } from "./ColorField";
 import { DecorationsPanel } from "./DecorationsPanel";
@@ -1577,8 +1579,13 @@ function PublishStep({ spawnError, exhibition, artworkCount, onPublished }: { sp
   const [slug, setSlug] = useState(exhibition?.slug ?? "");
   const [description, setDescription] = useState(exhibition?.description ?? "");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), toast.kind === "success" ? 4000 : 8000);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   useEffect(() => {
     if (!exhibition) return;
@@ -1592,8 +1599,7 @@ function PublishStep({ spawnError, exhibition, artworkCount, onPublished }: { sp
 
   async function save(patch: Record<string, unknown>, successMessage: string) {
     setBusy(true);
-    setError(null);
-    setMessage(null);
+    setToast(null);
     try {
       if ((patch.status === "published" || patch.status === "artists") && spawnError) throw new Error(spawnError);
       const updated = await apiFetch<Exhibition>(`/api/exhibitions/${encodeURIComponent(exhibition!.id)}`, {
@@ -1601,9 +1607,9 @@ function PublishStep({ spawnError, exhibition, artworkCount, onPublished }: { sp
         body: JSON.stringify(patch),
       });
       onPublished(updated);
-      setMessage(successMessage);
+      setToast({ kind: "success", text: successMessage });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save changes. Please retry.");
+      setToast({ kind: "error", text: cause instanceof Error ? cause.message : "Could not save changes. Please retry." });
     } finally {
       setBusy(false);
     }
@@ -1687,8 +1693,8 @@ function PublishStep({ spawnError, exhibition, artworkCount, onPublished }: { sp
         )}
       </div>
 
-      {error ? <p className="text-caption text-destructive-foreground">{error}</p> : null}
-      {message ? <p className="text-caption text-primary">{message}</p> : null}
+      {/* Portalled out of the side panel; into the editor's container when it has one, so full screen still shows it. */}
+      {toast ? createPortal(<Toast {...toast} onClose={() => setToast(null)} />, portalContainer ?? document.body) : null}
     </div>
   );
 }

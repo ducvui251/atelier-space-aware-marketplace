@@ -24,7 +24,7 @@ type Room = { id: string; title: string; exhibition_type: string; status: string
 async function lockPrivateRoom(execute: typeof query, client: unknown, id: string): Promise<Room> {
   const [room] = await execute<Room>(`select id::text, title, exhibition_type, status, creator_id::text from room_preview.exhibitions where id::text = $1 for update`, [id], client as never);
   if (!room) throw new ContributionError(404, "Exhibition not found");
-  if (room.exhibition_type !== "private") throw new ContributionError(400, "Private group exhibition required");
+  if (room.exhibition_type !== "private") throw new ContributionError(400, "Invite-only group exhibition required");
   return room;
 }
 
