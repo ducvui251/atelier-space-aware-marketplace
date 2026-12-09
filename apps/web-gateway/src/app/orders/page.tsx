@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Suspense } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { AlertTriangle, PackageOpen } from "lucide-react";
@@ -11,6 +12,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Toast } from "@/components/ui/toast";
 import { formatPrice } from "@/lib/utils";
 import { useApiResource } from "@/lib/client/hooks";
 import { apiFetch, requestError } from "@/lib/client/api";
@@ -96,7 +98,7 @@ function ComplaintForm({ orderId, onSubmitted }: { orderId: string; onSubmitted:
   );
 }
 
-function OrderRow({ order, report, onReported, onChanged }: { order: BuyerOrder; report?: Report; onReported: () => void; onChanged: () => void }) {
+function OrderRow({ order, report, onReported, onChanged, onDone }: { order: BuyerOrder; report?: Report; onReported: () => void; onChanged: () => void; onDone: (message: string) => void }) {
   const { data: artwork } = useApiResource<Artwork>(`/api/artworks/${encodeURIComponent(order.artworkId)}`);
   const [resuming, setResuming] = React.useState(false);
   const [actionError, setActionError] = React.useState<string | null>(null);
@@ -122,7 +124,7 @@ function OrderRow({ order, report, onReported, onChanged }: { order: BuyerOrder;
           {resuming ? "Opening checkout…" : "Continue checkout"}
         </Button>
       ) : null}
-      {actions.report ? <ComplaintForm orderId={order.id} onSubmitted={onReported} /> : null}
+      {actions.report ? <ComplaintForm orderId={order.id} onSubmitted={() => { onReported(); onDone("Report sent. Our support team will follow up."); }} /> : null}
     </>
   );
 
@@ -144,7 +146,7 @@ function OrderRow({ order, report, onReported, onChanged }: { order: BuyerOrder;
 
       <ShipmentLine status={order.status} shipment={order.shipment} />
       {actions.review ? <OrderCompletionLines order={order} /> : (
-        <OrderCompletion order={order} reportOpen={report?.status === "open"} onChanged={onChanged}>{otherActions}</OrderCompletion>
+        <OrderCompletion order={order} reportOpen={report?.status === "open"} onChanged={onChanged} onDone={onDone}>{otherActions}</OrderCompletion>
       )}
       {report ? (
         <p className="mt-3 text-body-sm text-muted-foreground">
@@ -156,10 +158,11 @@ function OrderRow({ order, report, onReported, onChanged }: { order: BuyerOrder;
 
       {actions.review ? (
         <div className="mt-6 border-t border-border pt-5">
-          <p className="mb-3 text-body-sm font-medium text-foreground">How was your order?</p>
           <ReviewForm
             orderId={order.id}
-            actions={<OrderCompletionActions order={order} reportOpen={report?.status === "open"} onChanged={onChanged}>{otherActions}</OrderCompletionActions>}
+            review={order.review}
+            onSaved={() => { onChanged(); onDone("Thanks! Your review was saved."); }}
+            actions={<OrderCompletionActions order={order} reportOpen={report?.status === "open"} onChanged={onChanged} onDone={onDone}>{otherActions}</OrderCompletionActions>}
           />
         </div>
       ) : null}
@@ -181,10 +184,19 @@ function OrdersView() {
   const visible = filterBuyerOrders(orders, filter, reportedOrderIds);
   // 10 orders a page; picking another filter starts again at page 1.
   const [page, setPage] = React.useState(1);
+  // One notice for the last thing the buyer did (mark as received, review, return, report); it goes by itself.
+  const [notice, setNotice] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 4000);
+    return () => clearTimeout(timer);
+  }, [notice]);
   const { items: pageOrders, page: currentPage, totalPages } = paginate(visible, page, ORDERS_PER_PAGE);
 
   return (
     <>
+      {/* on <body>, so the sticky header (z-40) and the page's own stacking cannot cover it */}
+      {notice ? createPortal(<div className="fade-in fixed z-[200]"><Toast kind="success" text={notice} onClose={() => setNotice(null)} /></div>, document.body) : null}
       {justPlaced ? (
         <p
           role="status"
@@ -238,7 +250,7 @@ function OrdersView() {
           ) : (
             <div className="flex flex-col gap-4">
               {pageOrders.map((order) => (
-                <OrderRow key={order.id} order={order} report={reports.get(order.id)} onReported={refreshComplaints} onChanged={() => { refresh(); refreshComplaints(); }} />
+                <OrderRow key={order.id} order={order} report={reports.get(order.id)} onReported={refreshComplaints} onChanged={() => { refresh(); refreshComplaints(); }} onDone={setNotice} />
               ))}
               <div className="mt-2">
                 <p className="mb-3 text-center text-caption text-muted-foreground">

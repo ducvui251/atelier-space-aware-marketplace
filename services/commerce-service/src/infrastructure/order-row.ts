@@ -7,6 +7,7 @@ export type OrderRow = {
   status: Order["status"]; created_at: string; shipping_address: Order["shippingAddress"];
   shipped_at?: string | null; completed_at?: string | null; return_status?: ReturnStatus | null;
   payment_status?: string | null; // only where the listing joins payments
+  review_rating?: number | null; review_comment?: string | null; // only where the listing joins reviews (the buyer's own orders)
 };
 
 /** When an order shipped and completed and where a return request stands, for a select (`alias` is the orders table's alias, if any). */
@@ -39,5 +40,6 @@ export function mapOrder(row: OrderRow): Order {
     ...(row.completed_at ? { completedAt: iso(row.completed_at) } : {}),
     ...(row.return_status ? { returnStatus: row.return_status } : {}),
     ...(completesAt && !Number.isNaN(completesAt.getTime()) ? { autoCompletesAt: completesAt.toISOString() } : {}),
+    ...(row.review_rating ? { review: { rating: row.review_rating, ...(row.review_comment ? { comment: row.review_comment } : {}) } } : {}),
   };
 }

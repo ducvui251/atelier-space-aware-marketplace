@@ -79,7 +79,7 @@ export function OrderCompletionLines({ order, className = "mt-5" }: { order: Ord
  * The buttons themselves, as bare elements so any flex row can hold them: Mark as received, Request return (its reason box opens
  * below the row), then `children` (Continue checkout, Report a problem). Null when there is nothing to offer.
  */
-export function OrderCompletionActions({ order, reportOpen, onChanged, now = Date.now(), children }: { order: OrderLike; reportOpen: boolean; onChanged: () => void; now?: number; children?: React.ReactNode }) {
+export function OrderCompletionActions({ order, reportOpen, onChanged, onDone, now = Date.now(), children }: { order: OrderLike; reportOpen: boolean; onChanged: () => void; onDone?: (message: string) => void; now?: number; children?: React.ReactNode }) {
   const actions = buyerOrderActions(order, reportOpen, now);
   const [receiving, setReceiving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -90,7 +90,7 @@ export function OrderCompletionActions({ order, reportOpen, onChanged, now = Dat
     try {
       const failed = await requestError(apiFetch(`/api/orders/${encodeURIComponent(order.id)}/confirm-received`, { method: "POST" }), "Couldn't mark this order as received. Please try again.");
       setError(failed);
-      if (!failed) onChanged();
+      if (!failed) { onChanged(); onDone?.("Order marked as received."); }
     } finally {
       setReceiving(false);
     }
@@ -104,7 +104,7 @@ export function OrderCompletionActions({ order, reportOpen, onChanged, now = Dat
           {receiving ? "Saving…" : "Mark as received"}
         </Button>
       ) : null}
-      {actions.requestReturn ? <ReturnForm orderId={order.id} onSent={onChanged} /> : null}
+      {actions.requestReturn ? <ReturnForm orderId={order.id} onSent={() => { onChanged(); onDone?.("Return request sent."); }} /> : null}
       {children}
       {error ? <p role="alert" className="w-full text-caption text-destructive">{error}</p> : null}
     </>
@@ -112,7 +112,7 @@ export function OrderCompletionActions({ order, reportOpen, onChanged, now = Dat
 }
 
 /** The notes, then the buttons in ONE row (for an order that has no review form to share a row with). */
-export function OrderCompletion({ order, reportOpen, onChanged, now = Date.now(), children }: { order: OrderLike; reportOpen: boolean; onChanged: () => void; now?: number; children?: React.ReactNode }) {
+export function OrderCompletion({ order, reportOpen, onChanged, onDone, now = Date.now(), children }: { order: OrderLike; reportOpen: boolean; onChanged: () => void; onDone?: (message: string) => void; now?: number; children?: React.ReactNode }) {
   const actions = buyerOrderActions(order, reportOpen, now);
   const others = React.Children.toArray(children).length > 0;
   const hasRow = actions.markReceived || actions.requestReturn || others;
@@ -123,7 +123,7 @@ export function OrderCompletion({ order, reportOpen, onChanged, now = Date.now()
       <OrderCompletionLines order={order} now={now} className="" />
       {hasRow ? (
         <div className="flex flex-wrap items-start gap-2">
-          <OrderCompletionActions order={order} reportOpen={reportOpen} onChanged={onChanged} now={now}>{children}</OrderCompletionActions>
+          <OrderCompletionActions order={order} reportOpen={reportOpen} onChanged={onChanged} onDone={onDone} now={now}>{children}</OrderCompletionActions>
         </div>
       ) : null}
     </div>

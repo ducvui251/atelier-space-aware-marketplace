@@ -14,10 +14,12 @@ export async function listOrders(buyerId: string): Promise<(Order & { shipment: 
     OrderRow & { shipment_id: string | null; carrier: string | null; tracking_number: string | null; tracking_url: string | null; label_url: string | null; shipment_status: Shipment["status"] | null }
   >(
     `select o.id::text, o.buyer_id::text, o.artwork_id::text, o.edition_type, o.total_amount::text, o.currency, o.status, o.created_at::text, o.shipping_address, ${timelineColumns("o")},
-            s.id::text as shipment_id, s.carrier, s.tracking_number, s.tracking_url, s.label_url, s.status as shipment_status, p.status as payment_status
+            s.id::text as shipment_id, s.carrier, s.tracking_number, s.tracking_url, s.label_url, s.status as shipment_status, p.status as payment_status,
+            r.rating as review_rating, r.comment as review_comment
      from commerce.orders o
      left join commerce.shipments s on s.order_id = o.id
      left join commerce.payments p on p.order_id = o.id
+     left join commerce.reviews r on r.order_id = o.id
      where o.buyer_id = $1::uuid order by o.created_at desc`, [buyerId],
   );
   return rows.map((row) => ({
