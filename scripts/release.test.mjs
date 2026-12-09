@@ -107,7 +107,7 @@ test('an unaffected Gateway retains its matching build configuration hash',()=>{
   assert.equal(mergeManifest(old,next,['web-gateway']).gatewayBuildConfigVersion,next.gatewayBuildConfigVersion);
 });
 test('release builds identify their source repository and exact commit',()=>{
-  for(const file of ['infra/Dockerfile.service','infra/Dockerfile.gateway']){
+  for(const file of ['infra/Dockerfile.service','infra/Dockerfile.gateway','infra/Dockerfile.ai-service']){
     const source=readFileSync(file,'utf8');
     assert.ok(source.includes('org.opencontainers.image.revision=${RELEASE_COMMIT}'));
     assert.ok(source.includes('org.opencontainers.image.source=${RELEASE_SOURCE}'));
