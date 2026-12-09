@@ -23,8 +23,7 @@ export const serviceNames = graph => [...graph.filter(p=>p.dir.startsWith('servi
 export function affectedServices(paths,graph=workspaceGraph()) {
   const all=serviceNames(graph), node=all.filter(s=>!EXTERNAL_SERVICES[s]);
   if(paths.some(p=>/^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.dockerignore|docker-compose[^/]*\.yml|scripts\/(release|apply-migrations)|supabase\/migrations\/)/.test(p)))return all;
-  if(paths.some(p=>/^infra\/Dockerfile(?!\.ai-service)/.test(p)))return node;
-  const changed=new Set(graph.filter(pkg=>paths.some(p=>p===pkg.dir || p.startsWith(pkg.dir+'/'))).map(pkg=>pkg.name));
+  const changed=new Set([...(paths.some(p=>/^infra\/Dockerfile(\.(?!ai-service$)[^/]*)?$/.test(p))?node:[]),...graph.filter(pkg=>paths.some(p=>p===pkg.dir || p.startsWith(pkg.dir+'/'))).map(pkg=>pkg.name)]);
   let count;
   do {count=changed.size;for(const pkg of graph)if(pkg.dependencies.some(d=>changed.has(d)))changed.add(pkg.name);}while(count!==changed.size);
   for(const [name,s] of Object.entries(EXTERNAL_SERVICES))if(paths.some(p=>p===s.dir || p.startsWith(s.dir+'/') || s.paths.includes(p)))changed.add(name);

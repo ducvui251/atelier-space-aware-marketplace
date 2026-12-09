@@ -46,12 +46,14 @@ test('ai-classification-service is an external release service that Node-only ch
   assert.ok(serviceNames(graph).includes(ai));
   assert.deepEqual(affectedServices(['services/ai-classification-service/src/app.py'],graph),[ai]);
   assert.deepEqual(affectedServices(['infra/Dockerfile.ai-service'],graph),[ai]);
-  assert.ok(!affectedServices(['infra/Dockerfile.gateway'],graph).includes(ai));
+  assert.deepEqual(affectedServices(['infra/Dockerfile.gateway'],graph),['account-service','commerce-service','web-gateway']);
+  assert.deepEqual(affectedServices(['infra/Dockerfile.gateway','services/ai-classification-service/src/app.py'],graph),[ai,'account-service','commerce-service','web-gateway'].sort());
+  assert.deepEqual(affectedServices(['infra/Dockerfile.ai-service','infra/Dockerfile.gateway'],graph),[ai,'account-service','commerce-service','web-gateway'].sort());
   assert.ok(affectedServices(['infra/Dockerfile.gateway'],graph).includes('web-gateway'));
   assert.ok(affectedServices(['docker-compose.yml'],graph).includes(ai));
   assert.ok(!affectedServices(['services/commerce-service/x.ts'],graph).includes(ai));
   const cwd=process.cwd(), dir=mkdtempSync(join(tmpdir(),'release-ext-'));
-  try {process.chdir(dir);assert.ok(!serviceNames(graph).includes(ai));} finally {process.chdir(cwd);rmSync(dir,{recursive:true,force:true});}
+  try {process.chdir(dir);assert.ok(!serviceNames(graph).includes(ai));assert.ok(!affectedServices(['services/ai-classification-service/x.py'],graph).includes(ai));} finally {process.chdir(cwd);rmSync(dir,{recursive:true,force:true});}
 });
 test('manifest retains unaffected digests and rejects mutable refs, invalid revisions or missing images',()=>{
   const next={...old,commit:'c'.repeat(40),images:{...images,'commerce-service':images['commerce-service'].replace(/a{64}/,'d'.repeat(64))}};
