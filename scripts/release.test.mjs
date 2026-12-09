@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EXTERNAL_SERVICES, LEGACY_OPTIONAL_SERVICES,serviceNames, affectedServices, mergeManifest, validateManifest, requiredDependencies, httpPort, validateGatewayImage, configurationHash, imageInspectPlatform, imageMatchesContainer } from './release.mjs';
+import { EXTERNAL_SERVICES, LEGACY_OPTIONAL_SERVICES,serviceNames, affectedServices, mergeManifest, validateManifest, requiredDependencies, httpPort, probeArgs, validateGatewayImage, configurationHash, imageInspectPlatform, imageMatchesContainer } from './release.mjs';
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -117,4 +117,16 @@ test('production refuses a Gateway built without its authentication configuratio
   assert.throws(()=>validateGatewayImage({Config:{Env:[]}}));
   assert.throws(()=>validateGatewayImage({Config:{Env:['NEXT_PUBLIC_SUPABASE_URL=https://fixture.supabase.co']}}));
   assert.doesNotThrow(()=>validateGatewayImage({Config:{Env:['NEXT_PUBLIC_SUPABASE_URL=https://fixture.supabase.co','NEXT_PUBLIC_SUPABASE_ANON_KEY=public-fixture-key']}}));
+});
+
+test('probeArgs: the AI service is probed with curl and must report status ok, Node services keep the node probe',()=>{
+  assert.equal(httpPort('ai-classification-service',{}),4109);
+  assert.throws(()=>httpPort('commerce-service',{}));
+  const ai=probeArgs('ai-classification-service',4109,'/health');
+  assert.deepEqual(ai.slice(0,2),['sh','-c']);
+  for(const part of ['curl -fsS','127.0.0.1:4109/health','"ok"'])assert.ok(ai[2].includes(part),part);
+  assert.ok(!ai[2].includes('node'));
+  const node=probeArgs('commerce-service',4104,'/ready');
+  assert.deepEqual(node.slice(0,2),['node','-e']);
+  assert.ok(node[2].includes('x-service-token'));
 });

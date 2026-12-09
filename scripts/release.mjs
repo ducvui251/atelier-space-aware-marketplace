@@ -67,6 +67,7 @@ function configVersion() {
 function inspect(container){return JSON.parse(docker('inspect',container))[0];}
 function compose(file,project,...args){return docker('compose','-p',project,'-f',file,...args);}
 export function httpPort(service,environment) {
+  if(EXTERNAL_SERVICES[service])return EXTERNAL_SERVICES[service].port;
   const key=service.replace(/-service$/,'').replaceAll('-','_').toUpperCase()+'_PORT';
   const port=service==='web-gateway'?3000:Number(environment[key]);
   if(!Number.isInteger(port)||port<1||port>65535)throw new Error(`Missing HTTP port: ${service}`);
@@ -86,6 +87,11 @@ export function imageMatchesContainer(container,image) {
     ['application/vnd.oci.image.manifest.v1+json','application/vnd.docker.distribution.manifest.v2+json'].includes(image.Descriptor?.mediaType) &&
     descriptor.digest===image.Descriptor.digest;
 }
+// The AI image has curl and python but no node; /health answers 200 with status "loading" until models are ready, so the body is checked.
+export function probeArgs(service,port,path) {
+  if(EXTERNAL_SERVICES[service])return ['sh','-c',`curl -fsS --max-time 10 http://127.0.0.1:${port}${path} | python -c 'import json,sys;sys.exit(0 if json.load(sys.stdin).get("status")=="ok" else 1)'`];
+  return ['node','-e',`fetch('http://127.0.0.1:${port}${path}',{headers:{'x-service-token':process.env.ATELIER_INTERNAL_SERVICE_TOKEN},signal:AbortSignal.timeout(10000)}).then(async r=>{if(!r.ok)process.exit(1);const body=await r.json();if('${path}'==='/api/health' && body.status!=='ok')process.exit(1);}).catch(()=>process.exit(1))`];
+}
 export async function gate(file,project,manifest,httpsUrl,test) {
   const config=JSON.parse(compose(file,project,'config','--format','json'));
   for(const [service,image]of Object.entries(manifest.images)) {
@@ -96,10 +102,10 @@ export async function gate(file,project,manifest,httpsUrl,test) {
     if(service==='web-gateway' && manifest.gatewayBuildConfigVersion && gatewayBuildHash(expected)!==manifest.gatewayBuildConfigVersion)throw new Error('Gateway build configuration mismatch');
     if(service==='web-gateway' && !test)validateGatewayImage(expected);
     const port=httpPort(service,config.services[service].environment);
-    const paths=service==='web-gateway'?['/api/health','/api/artworks']:['/health','/ready'];
+    const paths=EXTERNAL_SERVICES[service]?[...EXTERNAL_SERVICES[service].probes]:service==='web-gateway'?['/api/health','/api/artworks']:['/health','/ready'];
     if(service==='artist-artwork-service')paths.push('/v1/artist-artwork/artworks');
     if(service==='catalog-discovery-service')paths.push('/v1/catalog/artworks');
-    for(const path of paths)compose(file,project,'exec','-T',service,'node','-e',`fetch('http://127.0.0.1:${port}${path}',{headers:{'x-service-token':process.env.ATELIER_INTERNAL_SERVICE_TOKEN},signal:AbortSignal.timeout(10000)}).then(async r=>{if(!r.ok)process.exit(1);const body=await r.json();if('${path}'==='/api/health' && body.status!=='ok')process.exit(1);}).catch(()=>process.exit(1))`);
+    for(const path of paths)compose(file,project,'exec','-T',service,...probeArgs(service,port,path));
     console.log(`Verified digest, health/readiness: ${service}`);
   }
   if(!test){
