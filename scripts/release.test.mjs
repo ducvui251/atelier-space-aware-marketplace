@@ -130,3 +130,18 @@ test('probeArgs: the AI service is probed with curl and must report status ok, N
   assert.deepEqual(node.slice(0,2),['node','-e']);
   assert.ok(node[2].includes('x-service-token'));
 });
+
+test('deploy-vps verifies the AI service after the deploy step, before the demo job, with room in the timeout', () => {
+  const workflow = readFileSync('.github/workflows/ci.yml', 'utf8');
+  const deployAt = workflow.indexOf('- name: Deploy tested digests with verified rollback');
+  const verifyAt = workflow.indexOf('- name: Verify AI service until it runs normally');
+  const demoAt = workflow.indexOf('\n  deploy:');
+  assert.ok(deployAt > 0 && verifyAt > deployAt && demoAt > verifyAt);
+  const step = workflow.slice(verifyAt, demoAt);
+  assert.ok(step.includes('scripts/verify-service-live.mjs ai-classification-service "$GITHUB_SHA"'));
+  assert.match(step, /VPS_COMPOSE_PROJECT: \$\{\{ vars\.VPS_COMPOSE_PROJECT \}\}/);
+  assert.ok(step.includes(': "${VPS_COMPOSE_PROJECT:?Set VPS_COMPOSE_PROJECT}"'));
+  assert.ok(!step.includes('if: always()'));
+  const job = workflow.slice(workflow.indexOf('\n  deploy-vps:'), demoAt);
+  assert.ok(job.includes('timeout-minutes: 45'));
+});
