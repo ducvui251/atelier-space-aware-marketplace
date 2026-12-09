@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EXTERNAL_SERVICES, LEGACY_OPTIONAL_SERVICES,serviceNames, affectedServices, mergeManifest, validateManifest, requiredDependencies, httpPort, probeArgs, validateGatewayImage, configurationHash, imageInspectPlatform, imageMatchesContainer } from './release.mjs';
+import { EXTERNAL_SERVICES, LEGACY_OPTIONAL_SERVICES,serviceNames, affectedServices, mergeManifest, validateManifest, requiredDependencies, httpPort, probeArgs, validateGatewayImage, configurationHash, imageInspectPlatform, imageMatchesContainer, requireServices } from './release.mjs';
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -144,9 +144,16 @@ test('deploy-vps verifies the AI service after the deploy step, before the demo 
   assert.ok(deployAt > 0 && verifyAt > deployAt && demoAt > verifyAt);
   const step = workflow.slice(verifyAt, demoAt);
   assert.ok(step.includes('scripts/verify-service-live.mjs ai-classification-service "$GITHUB_SHA"'));
+  assert.ok(step.includes('--manifest .runtime-logs/releases/current.json'));
   assert.match(step, /VPS_COMPOSE_PROJECT: \$\{\{ vars\.VPS_COMPOSE_PROJECT \}\}/);
   assert.ok(step.includes(': "${VPS_COMPOSE_PROJECT:?Set VPS_COMPOSE_PROJECT}"'));
   assert.ok(!step.includes('if: always()'));
   const job = workflow.slice(workflow.indexOf('\n  deploy-vps:'), demoAt);
   assert.ok(job.includes('timeout-minutes: 45'));
+});
+
+test('requireServices names every service a baseline compose config lacks', () => {
+  assert.doesNotThrow(() => requireServices({ services: { a: {}, b: {} } }, ['a', 'b'], 'Baseline compose config'));
+  assert.throws(() => requireServices({ services: { a: {} } }, ['a', 'b', 'c'], 'Baseline compose config'), /Baseline compose config lacks service: b, c/);
+  assert.throws(() => requireServices({}, ['a'], 'Baseline compose config'), /lacks service: a/);
 });

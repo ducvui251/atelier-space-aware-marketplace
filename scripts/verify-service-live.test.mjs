@@ -1,9 +1,13 @@
 import test from 'node:test';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { evaluate, collect, parseArgs } from './verify-service-live.mjs';
+import { evaluate, collect, parseArgs, expectedImageFor } from './verify-service-live.mjs';
 
-const C = 'abc123';
-const ok = (o = {}) => ({ running: true, restartCount: 0, health: 'healthy', revision: C, endpointOk: true, viaGatewayOk: true, detail: '', ...o });
+const C = 'ghcr.io/o/ai@sha256:aaa';
+const OLD_COMMIT = 'oldcommit1';
+const ok = (o = {}) => ({ running: true, restartCount: 0, health: 'healthy', image: C, revision: OLD_COMMIT, endpointOk: true, viaGatewayOk: true, detail: '', ...o });
 
 test('healthy first round passes', () => {
   assert.equal(evaluate([ok()], C, false).state, 'pass');
@@ -13,11 +17,16 @@ test('starting then healthy: wait then pass', () => {
   assert.equal(evaluate([s], C, false).state, 'wait');
   assert.equal(evaluate([s, ok()], C, false).state, 'pass');
 });
-test('wrong revision for whole window fails naming the revision', () => {
-  const r = evaluate([ok({ revision: 'old' })], C, true);
+test('same digest as the manifest passes even when the revision label is an older commit', () => {
+  assert.equal(evaluate([ok({ revision: 'older-than-pushed-commit' })], C, false).state, 'pass');
+});
+test('different digest than the manifest never passes and names expected vs actual', () => {
+  const other = ok({ image: 'ghcr.io/o/ai@sha256:bbb' });
+  assert.equal(evaluate([other], C, false).state, 'wait');
+  const r = evaluate([other, other], C, true);
   assert.equal(r.state, 'fail');
-  assert.match(r.reason, /revision/);
-  assert.equal(evaluate([ok({ revision: 'old' })], C, false).state, 'wait');
+  assert.match(r.reason, /sha256:bbb/);
+  assert.match(r.reason, /sha256:aaa/);
 });
 test('restart count growing by 2 fails before timeout', () => {
   const r = evaluate([ok({ restartCount: 0, health: 'starting' }), ok({ restartCount: 2, health: 'starting' })], C, false);
@@ -46,7 +55,7 @@ function fakeExec(inspectOverride = {}, failOn = []) {
     if (failOn.some(f => line.includes(f))) throw new Error('boom');
     if (args[0] === 'ps' && line.includes('service=ai-classification-service')) return 'cid1\n';
     if (args[0] === 'ps' && line.includes('service=web-gateway')) return 'gw1\n';
-    if (args[0] === 'inspect') return JSON.stringify([{ State: { Running: true, Health: { Status: 'healthy' } }, RestartCount: 1, Config: { Labels: { 'org.opencontainers.image.revision': C }, Env: [] }, ...inspectOverride }]);
+    if (args[0] === 'inspect') return JSON.stringify([{ State: { Running: true, Health: { Status: 'healthy' } }, RestartCount: 1, Config: { Labels: { 'org.opencontainers.image.revision': OLD_COMMIT }, Env: [], Image: C }, ...inspectOverride }]);
     return '';
   };
   fn.calls = calls;
@@ -80,14 +89,14 @@ test('collect tolerates a missing container', async () => {
 });
 
 test('parseArgs accepts valid input and defaults', () => {
-  const r = parseArgs(['svc', 'abc', '--project', 'p', '--timeout', '30', '--interval', '2']);
-  assert.deepEqual(r, { service: 'svc', commit: 'abc', project: 'p', gateway: 'web-gateway', timeout: 30, interval: 2 });
-  assert.equal(parseArgs(['svc', 'abc', '--project', 'p']).timeout, 900);
+  const r = parseArgs(['svc', 'abc', '--project', 'p', '--manifest', 'm.json', '--timeout', '30', '--interval', '2']);
+  assert.deepEqual(r, { service: 'svc', commit: 'abc', project: 'p', manifest: 'm.json', gateway: 'web-gateway', timeout: 30, interval: 2 });
+  assert.equal(parseArgs(['svc', 'abc', '--project', 'p', '--manifest', 'm.json']).timeout, 900);
 });
 test('parseArgs rejects NaN, negative and zero timeout/interval', () => {
   for (const bad of ['abc', '-5', '0']) {
-    assert.throws(() => parseArgs(['s', 'c', '--project', 'p', '--timeout', bad]), /--timeout/);
-    assert.throws(() => parseArgs(['s', 'c', '--project', 'p', '--interval', bad]), /--interval/);
+    assert.throws(() => parseArgs(['s', 'c', '--project', 'p', '--manifest', 'm.json', '--timeout', bad]), /--timeout/);
+    assert.throws(() => parseArgs(['s', 'c', '--project', 'p', '--manifest', 'm.json', '--interval', bad]), /--interval/);
   }
 });
 test('collect caps each docker call timeout by the remaining deadline', async () => {
@@ -95,4 +104,16 @@ test('collect caps each docker call timeout by the remaining deadline', async ()
   const exec = (cmd, args, o) => { seen.push(o.timeout); return ''; };
   await collect('x', 'p', 'g', exec, Date.now() + 5000);
   assert.ok(seen.every(t => t <= 5000 && t >= 1000), String(seen));
+});
+
+test('parseArgs rejects a missing --manifest', () => {
+  assert.throws(() => parseArgs(['svc', 'abc', '--project', 'p']), /Usage/);
+});
+test('expectedImageFor reads the recorded image and fails clearly without the service', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vsl-'));
+  const file = join(dir, 'current.json');
+  writeFileSync(file, JSON.stringify({ images: { 'ai-classification-service': C } }));
+  assert.equal(expectedImageFor(file, 'ai-classification-service'), C);
+  assert.throws(() => expectedImageFor(file, 'web-gateway'), /no image recorded for service web-gateway/);
+  assert.throws(() => expectedImageFor(join(dir, 'missing.json'), 'x'), /Cannot read manifest/);
 });

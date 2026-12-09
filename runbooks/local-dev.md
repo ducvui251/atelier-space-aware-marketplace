@@ -292,7 +292,7 @@ Check bindings with `node scripts/audit-production-ports.mjs EXISTING_PROJECT`: 
 node scripts/verify-service-live.mjs ai-classification-service FULL_40_CHAR_COMMIT --project EXISTING_PROJECT --timeout 900 --interval 15
 ```
 
-First release with the AI service: the release config hash changes, so all ten services are recreated once. The hand-built local image `atelier-ai-classification-service` must stay on the VPS until the first green release, because it is the rollback path. Remove it only after that release is verified. The baseline `current.json` on the VPS lists nine services; the release tooling accepts that once (`LEGACY_OPTIONAL_SERVICES`).
+First release with the AI service: the release config hash changes, so all ten services are recreated once. The hand-built local image `atelier-ai-classification-service` must stay on the VPS until the first green release, because it is the rollback path. Remove it only after that release is verified. The baseline `current.json` on the VPS lists nine services; the release tooling accepts that once (`LEGACY_OPTIONAL_SERVICES`). The CI deploy step prunes images unused for 24 hours, so after the first green release the hand-built `atelier-ai-classification-service` image is removed automatically; do not rely on it for rollback after that.
 
 ## Auth settings the code relies on (Supabase)
 

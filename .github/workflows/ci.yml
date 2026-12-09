@@ -435,7 +435,7 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           {
             cd "$repo"
-            node scripts/verify-service-live.mjs ai-classification-service "$GITHUB_SHA" --project "$project" --timeout 900 --interval 15
+            node scripts/verify-service-live.mjs ai-classification-service "$GITHUB_SHA" --project "$project" --manifest .runtime-logs/releases/current.json --timeout 900 --interval 15
           } </dev/null
           REMOTE
 

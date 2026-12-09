@@ -73,6 +73,10 @@ export function httpPort(service,environment) {
   if(!Number.isInteger(port)||port<1||port>65535)throw new Error(`Missing HTTP port: ${service}`);
   return port;
 }
+export function requireServices(config,names,label){
+  const missing=names.filter(s=>!config?.services?.[s]);
+  if(missing.length)throw new Error(`${label} lacks service: ${missing.join(', ')}`);
+}
 export function imageInspectPlatform(container) {
   if(!container.ImageManifestDescriptor)return [];
   const platform=container.ImageManifestDescriptor.platform;
@@ -156,6 +160,7 @@ async function deploy(manifestPath,state,project,httpsUrl,test=false){
     await gate(currentConfig,project,old,httpsUrl,test);
     const previousConfig=json(currentConfig);
     const candidate=resolve(state,'candidate.compose.json');snapshot(merged,candidate,project,test,'otel-collector' in previousConfig.services);
+    requireServices(previousConfig,Object.keys(merged.images),'Baseline compose config');
     const runtime=service=>JSON.stringify(Object.fromEntries(Object.entries(service).filter(([key])=>!['image','build'].includes(key)).sort(([a],[b])=>a.localeCompare(b))));
     const candidateConfig=json(candidate);
     selected=[...new Set([...selected,...Object.keys(merged.images).filter(s=>runtime(previousConfig.services[s])!==runtime(candidateConfig.services[s]))])].sort();
