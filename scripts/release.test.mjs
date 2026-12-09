@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EXTERNAL_SERVICES, serviceNames, affectedServices, mergeManifest, validateManifest, requiredDependencies, httpPort, validateGatewayImage, configurationHash, imageInspectPlatform, imageMatchesContainer } from './release.mjs';
+import { EXTERNAL_SERVICES, LEGACY_OPTIONAL_SERVICES,serviceNames, affectedServices, mergeManifest, validateManifest, requiredDependencies, httpPort, validateGatewayImage, configurationHash, imageInspectPlatform, imageMatchesContainer } from './release.mjs';
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -62,6 +62,24 @@ test('manifest retains unaffected digests and rejects mutable refs, invalid revi
   assert.throws(()=>validateManifest({...old,images:{...images,'web-gateway':'ghcr.io/test/atelier/web-gateway:latest'}},Object.keys(images)));
   assert.throws(()=>validateManifest({...old,images:{}},Object.keys(images)));
   assert.deepEqual(mergeManifest(old,next,[]).images,old.images);
+});
+test('a baseline manifest lacking only ai-classification-service is accepted and merged, a new manifest is not',()=>{
+  const ai='ai-classification-service', names=[...Object.keys(images),ai], digest=`ghcr.io/test/atelier/${ai}@sha256:${'e'.repeat(64)}`;
+  const oldNoAi={...old,images}, next={...old,commit:'c'.repeat(40),images:{...images,[ai]:digest}};
+  assert.deepEqual(LEGACY_OPTIONAL_SERVICES,[ai]);
+  assert.doesNotThrow(()=>validateManifest(oldNoAi,names,false,[ai]));
+  assert.throws(()=>validateManifest(oldNoAi,names,false));
+  const {'account-service':_,...noAccount}=images;
+  assert.throws(()=>validateManifest({...old,images:noAccount},names,false,[ai]));
+  assert.throws(()=>validateManifest({...old,images:{...noAccount,[ai]:digest}},names,false,[ai]));
+  assert.doesNotThrow(()=>validateManifest(next,names,false,[ai]));
+  assert.doesNotThrow(()=>validateManifest(next,names,false));
+  const merged=mergeManifest(oldNoAi,next,[]);
+  assert.equal(merged.images[ai],digest);
+  for(const s of Object.keys(images))assert.equal(merged.images[s],oldNoAi.images[s]);
+  const source=readFileSync('scripts/release.mjs','utf8');
+  assert.ok(source.includes('validateManifest(json(current),undefined,test,LEGACY_OPTIONAL_SERVICES)'));
+  assert.ok(!source.split('\n').filter(l=>l.includes('validateManifest(json(manifestPath)')).some(l=>l.includes('LEGACY_OPTIONAL_SERVICES')));
 });
 test('CI tests built images before publishing and deploy never builds images',()=>{
   const workflow=readFileSync('.github/workflows/ci.yml','utf8');

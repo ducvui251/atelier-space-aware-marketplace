@@ -29,16 +29,17 @@ export function affectedServices(paths,graph=workspaceGraph()) {
   for(const [name,s] of Object.entries(EXTERNAL_SERVICES))if(paths.some(p=>p===s.dir || p.startsWith(s.dir+'/') || s.paths.includes(p)))changed.add(name);
   return all.filter(s=>changed.has(s));
 }
-export function validateManifest(manifest,names=serviceNames(workspaceGraph()),test=false) {
+export const LEGACY_OPTIONAL_SERVICES = ['ai-classification-service'];
+export function validateManifest(manifest,names=serviceNames(workspaceGraph()),test=false,optional=[]) {
   if(manifest.version!==1 || !/^[a-f0-9]{40}$/.test(manifest.commit) || !/^[a-f0-9]{64}$/.test(manifest.configVersion))throw new Error('Invalid release revision/config version');
   if(!/^[a-f0-9]{64}$/.test(manifest.gatewayBuildConfigVersion))throw new Error('Gateway build configuration hash required');
-  if(!manifest.images || Object.keys(manifest.images).sort().join()!==[...names].sort().join())throw new Error('Manifest must contain exactly all application services');
+  if(!manifest.images || Object.keys(manifest.images).sort().join()!==[...names].sort().join() && Object.keys(manifest.images).sort().join()!==names.filter(n=>!optional.includes(n)).sort().join())throw new Error('Manifest must contain exactly all application services');
   const pattern=test?/^(ghcr\.io|localhost:15000)\/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$/:/^ghcr\.io\/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$/;
   for(const [name,image]of Object.entries(manifest.images))if(!pattern.test(image))throw new Error(`Immutable registry digest required: ${name}`);
   return manifest;
 }
 export function mergeManifest(previous,next,affected) {
-  return {...next,gatewayBuildConfigVersion:affected.includes('web-gateway')?next.gatewayBuildConfigVersion:previous.gatewayBuildConfigVersion,images:Object.fromEntries(Object.keys(next.images).map(s=>[s,affected.includes(s)?next.images[s]:previous.images[s]]))};
+  return {...next,gatewayBuildConfigVersion:affected.includes('web-gateway')?next.gatewayBuildConfigVersion:previous.gatewayBuildConfigVersion,images:Object.fromEntries(Object.keys(next.images).map(s=>[s,affected.includes(s)||previous.images[s]===undefined?next.images[s]:previous.images[s]]))};
 }
 const imageEnvironment=image=>Object.fromEntries(image.Config.Env.map(value=>[value.slice(0,value.indexOf('=')),value.slice(value.indexOf('=')+1)]));
 export function validateGatewayImage(image) {
@@ -127,7 +128,7 @@ async function deploy(manifestPath,state,project,httpsUrl,test=false){
   try {
     const current=resolve(state,'current.json'), currentConfig=resolve(state,'current.compose.json');
     if(!existsSync(current)||!existsSync(currentConfig))throw new Error('No rollback baseline; adopt a verified initial digest release first');
-    const old=validateManifest(json(current),undefined,test);
+    const old=validateManifest(json(current),undefined,test,LEGACY_OPTIONAL_SERVICES);
     if(!test){
       if(run('git',['rev-parse','HEAD'])!==next.commit || run('git',['status','--porcelain']))throw new Error('Deployment checkout must match release SHA with no local edits');
       if(next.configVersion!==configVersion())throw new Error('Release config hash does not match deployment checkout');
