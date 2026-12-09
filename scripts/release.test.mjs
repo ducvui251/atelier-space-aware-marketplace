@@ -63,6 +63,11 @@ test('manifest retains unaffected digests and rejects mutable refs, invalid revi
   assert.throws(()=>validateManifest({...old,images:{}},Object.keys(images)));
   assert.deepEqual(mergeManifest(old,next,[]).images,old.images);
 });
+test('the compatibility check reads the previous manifest with LEGACY_OPTIONAL_SERVICES',()=>{
+  const source=readFileSync('scripts/test-release-compatibility.mjs','utf8');
+  assert.match(source,/validateManifest\(JSON\.parse\(readFileSync\(path,'utf8'\)\),undefined,false,LEGACY_OPTIONAL_SERVICES\)/);
+  assert.match(source,/import \{[^}]*LEGACY_OPTIONAL_SERVICES[^}]*\} from '\.\/release\.mjs'/);
+});
 test('a baseline manifest lacking only ai-classification-service is accepted and merged, a new manifest is not',()=>{
   const ai='ai-classification-service', names=[...Object.keys(images),ai], digest=`ghcr.io/test/atelier/${ai}@sha256:${'e'.repeat(64)}`;
   const oldNoAi={...old,images}, next={...old,commit:'c'.repeat(40),images:{...images,[ai]:digest}};
