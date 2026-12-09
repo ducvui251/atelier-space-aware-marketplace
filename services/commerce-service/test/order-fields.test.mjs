@@ -61,6 +61,18 @@ test("no completion time is given for a completed order, a return waiting or app
   }
 });
 
+test("a buyer's order carries their own review, and one without a review has no review key", async (t) => {
+  const queries = setup(t, { ...BASE, review_rating: 4, review_comment: "Lovely print" });
+  assert.deepEqual((await listOrders("b1"))[0].review, { rating: 4, comment: "Lovely print" });
+  assert.match(queries[0].sql, /commerce\.reviews/);
+  t.mock.restoreAll();
+  setup(t, { ...BASE, review_rating: 5, review_comment: null });
+  assert.deepEqual((await listOrders("b1"))[0].review, { rating: 5 });
+  t.mock.restoreAll();
+  setup(t, { ...BASE, review_rating: null, review_comment: null });
+  assert.equal("review" in (await listOrders("b1"))[0], false);
+});
+
 test("the buyer's orders carry the payment status, so a refunded order can be shown as refunded", async (t) => {
   const queries = setup(t, { ...BASE, payment_status: "refunded" });
   assert.equal((await listOrders("b1"))[0].paymentStatus, "refunded");

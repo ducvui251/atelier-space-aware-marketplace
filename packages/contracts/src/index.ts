@@ -384,6 +384,8 @@ export interface Order {
   shippedAt?: string; completedAt?: string; returnStatus?: ReturnStatus;
   /** When a shipped order completes by itself, by the server's own setting (absent once it is not shipped, or while a return is waiting or approved). */
   autoCompletesAt?: string;
+  /** The buyer's own review of this order, on their order list only; absent until they leave one. */
+  review?: { rating: number; comment?: string };
   shippingAddress: { fullName: string; address: string; city: string; phone: string; postalCode?: string; country?: string; state?: string };
 }
 export type PaymentMethod = "card" | "wallet";
