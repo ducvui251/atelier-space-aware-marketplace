@@ -141,7 +141,7 @@ export function ExhibitionLandingClient({ exhibition: initialExhibition, placeme
       <Link href="/exhibitions" className="focus-ring relative mb-4 self-start rounded-md text-body-sm text-muted-foreground transition-colors hover:text-foreground">← Exhibitions</Link>
       <div className="grid w-full gap-8 md:grid-cols-2 md:items-stretch">
         <div className="landing-rise bg-surface flex flex-col justify-center rounded-xl p-8 md:p-10" style={{ "--landing-delay": "150ms" } as React.CSSProperties}>
-          <p className="eyebrow">{exhibition.type === "private" ? "Private group · Hosted by" : exhibition.type === "public" ? "Group Exhibition · Hosted by" : "Curated by"} {creatorName}</p>
+          <p className="eyebrow">{isGroupExhibition(exhibition.type) ? "Group Exhibition · Hosted by" : "Curated by"} {creatorName}</p>
           <h1 className="mt-2 font-display text-h1 text-foreground">{exhibition.title}</h1>
           {exhibition.description ? (
             <p className="mt-3 max-w-xl text-body text-muted-foreground">{exhibition.description}</p>

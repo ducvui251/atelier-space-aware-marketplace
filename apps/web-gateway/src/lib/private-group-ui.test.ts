@@ -31,10 +31,10 @@ describe("canOpenRoom", () => {
 });
 
 describe("exhibitionTypeOptions", () => {
-  it("offers admins curated and group, and artists curated and private group", () => {
+  it("offers admins curated and group, and artists curated and group", () => {
     expect(exhibitionTypeOptions("admin").map(option => option.type)).toEqual(["individual", "public"]);
     expect(exhibitionTypeOptions("artist").map(option => option.type)).toEqual(["individual", "private"]);
-    expect(exhibitionTypeOptions("artist")[1].title).toBe("Private group");
+    expect(exhibitionTypeOptions("artist")[1].title).toBe("Group exhibition");
   });
 });
 
@@ -71,7 +71,7 @@ describe("canSetMusic", () => {
 
 describe("labels", () => {
   it("names the room kind and the stage", () => {
-    expect(exhibitionTypeLabel("private")).toBe("Private group");
+    expect(exhibitionTypeLabel("private")).toBe("Group Exhibition");
     expect(exhibitionTypeLabel("public")).toBe("Group Exhibition");
     expect(exhibitionTypeLabel("individual")).toBe("Curated Exhibition");
     expect(exhibitionStatusLabel({ type: "private", status: "artists" })).toBe("Open for members");

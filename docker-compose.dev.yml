@@ -151,9 +151,11 @@ services:
       NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}
+      # next dev restarts itself near its heap limit; the base file's 1536 is sized for production.
+      NODE_OPTIONS: --max-old-space-size=3072
     deploy:
       resources:
-        limits: { memory: 2048m, cpus: "2.0" }
+        limits: { memory: 4096m, cpus: "4.0" }
     healthcheck:
       start_period: 120s
       interval: 15s

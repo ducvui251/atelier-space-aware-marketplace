@@ -32,9 +32,9 @@ describe("ExhibitionDetailBody", () => {
     expect(out).not.toContain("Featured");
   });
 
-  it("labels an artist's private group as such, not as a curated exhibition", () => {
+  it("labels an artist's group as a group, not as a curated exhibition", () => {
     const out = html({ exhibition: { ...exhibition, creatorType: "artist", type: "private" } as Exhibition });
-    expect(out).toContain("Private group");
+    expect(out).toContain("Group Exhibition");
     expect(out).not.toContain("Curated Exhibition");
   });
 

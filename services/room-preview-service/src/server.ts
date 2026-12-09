@@ -113,7 +113,7 @@ const routes: Record<string, ServiceRouteHandler> = {
       return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "Group exhibitions require an admin and empty artwork scene", correlationId, retryable: false });
     }
     if (parsed.data.type === "private" && (parsed.data.creatorType !== "artist" || parsed.data.scene?.imagePlacements?.length)) {
-      return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "Private group exhibitions require an artist host and an empty artwork scene", correlationId, retryable: false });
+      return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "Invite-only group exhibitions require an artist host and an empty artwork scene", correlationId, retryable: false });
     }
     const kindError = aiExhibitionCreateError(parsed.data);
     if (kindError) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: kindError, correlationId, field: "contentKind", retryable: false });

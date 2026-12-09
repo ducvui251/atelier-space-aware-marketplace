@@ -10,11 +10,11 @@ const categories = [
   { id: "group-exhibitions", label: "Group Exhibitions", count: 2, panel: <p>group grid</p> },
 ];
 
-it("is one switch with a count on each choice, the first one picked", () => {
+it("is one switch with no count on the choices, the first one picked", () => {
   const html = renderToStaticMarkup(<ExhibitionCategories categories={categories} />);
   expect(html).toContain('aria-label="Exhibition categories"');
-  expect(html).toMatch(/aria-pressed="true"[^>]*>Curated Exhibitions<span[^>]*>11</);
-  expect(html).toMatch(/aria-pressed="false"[^>]*>Group Exhibitions<span[^>]*>2</);
+  expect(html).toMatch(/aria-pressed="true"[^>]*>Curated Exhibitions<\/button>/);
+  expect(html).toMatch(/aria-pressed="false"[^>]*>Group Exhibitions<\/button>/);
 });
 
 it("shows one panel at a time (the others stay in the page, hidden)", () => {
