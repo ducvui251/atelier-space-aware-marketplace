@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { affectedServices, mergeManifest, validateManifest, requiredDependencies, httpPort, validateGatewayImage, configurationHash, imageInspectPlatform, imageMatchesContainer } from './release.mjs';
-import { readFileSync } from 'node:fs';
+import { EXTERNAL_SERVICES, serviceNames, affectedServices, mergeManifest, validateManifest, requiredDependencies, httpPort, validateGatewayImage, configurationHash, imageInspectPlatform, imageMatchesContainer } from './release.mjs';
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const graph = [
   { dir:'packages/contracts', name:'contracts', dependencies:[] },
@@ -35,8 +37,21 @@ test('workspace changes include transitive consumers, deleted paths and shared b
   assert.deepEqual(affectedServices(['services/commerce-service/src/deleted.ts'],graph),['commerce-service','web-gateway']);
   assert.deepEqual(affectedServices(['packages/contracts/src/index.ts'],graph),['commerce-service','web-gateway']);
   assert.deepEqual(affectedServices(['infra/Dockerfile.service'],graph),['account-service','commerce-service','web-gateway']);
-  assert.deepEqual(affectedServices(['docker-compose.production.yml'],graph),['account-service','commerce-service','web-gateway']);
+  assert.deepEqual(affectedServices(['docker-compose.production.yml'],graph),['account-service','ai-classification-service','commerce-service','web-gateway']);
   assert.deepEqual(affectedServices(['runbooks/local-dev.md'],graph),[]);
+});
+test('ai-classification-service is an external release service that Node-only changes do not touch',()=>{
+  const ai='ai-classification-service';
+  assert.deepEqual(EXTERNAL_SERVICES[ai],{dir:'services/ai-classification-service',paths:['infra/Dockerfile.ai-service'],port:4109,probes:['/health']});
+  assert.ok(serviceNames(graph).includes(ai));
+  assert.deepEqual(affectedServices(['services/ai-classification-service/src/app.py'],graph),[ai]);
+  assert.deepEqual(affectedServices(['infra/Dockerfile.ai-service'],graph),[ai]);
+  assert.ok(!affectedServices(['infra/Dockerfile.gateway'],graph).includes(ai));
+  assert.ok(affectedServices(['infra/Dockerfile.gateway'],graph).includes('web-gateway'));
+  assert.ok(affectedServices(['docker-compose.yml'],graph).includes(ai));
+  assert.ok(!affectedServices(['services/commerce-service/x.ts'],graph).includes(ai));
+  const cwd=process.cwd(), dir=mkdtempSync(join(tmpdir(),'release-ext-'));
+  try {process.chdir(dir);assert.ok(!serviceNames(graph).includes(ai));} finally {process.chdir(cwd);rmSync(dir,{recursive:true,force:true});}
 });
 test('manifest retains unaffected digests and rejects mutable refs, invalid revisions or missing images',()=>{
   const next={...old,commit:'c'.repeat(40),images:{...images,'commerce-service':images['commerce-service'].replace(/a{64}/,'d'.repeat(64))}};

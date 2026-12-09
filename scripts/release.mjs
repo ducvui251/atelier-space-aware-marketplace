@@ -18,13 +18,16 @@ export function workspaceGraph() {
     return {dir,name:pkg.name.replace('@atelier/',''),dependencies:Object.keys({...pkg.dependencies,...pkg.devDependencies,...pkg.optionalDependencies}).filter(d=>d.startsWith('@atelier/')).map(d=>d.replace('@atelier/',''))};
   }));
 }
-export const serviceNames = graph => graph.filter(p=>p.dir.startsWith('services/') || p.dir==='apps/web-gateway').filter(p=>p.name!=='ai-service').map(p=>p.name).sort();
+export const EXTERNAL_SERVICES = {'ai-classification-service':{dir:'services/ai-classification-service',paths:['infra/Dockerfile.ai-service'],port:4109,probes:['/health']}};
+export const serviceNames = graph => [...graph.filter(p=>p.dir.startsWith('services/') || p.dir==='apps/web-gateway').filter(p=>p.name!=='ai-service').map(p=>p.name),...Object.entries(EXTERNAL_SERVICES).filter(([,s])=>existsSync(s.dir)).map(([name])=>name)].sort();
 export function affectedServices(paths,graph=workspaceGraph()) {
-  const all=serviceNames(graph);
-  if(paths.some(p=>/^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.dockerignore|docker-compose[^/]*\.yml|infra\/Dockerfile|scripts\/(release|apply-migrations)|supabase\/migrations\/)/.test(p)))return all;
+  const all=serviceNames(graph), node=all.filter(s=>!EXTERNAL_SERVICES[s]);
+  if(paths.some(p=>/^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.dockerignore|docker-compose[^/]*\.yml|scripts\/(release|apply-migrations)|supabase\/migrations\/)/.test(p)))return all;
+  if(paths.some(p=>/^infra\/Dockerfile(?!\.ai-service)/.test(p)))return node;
   const changed=new Set(graph.filter(pkg=>paths.some(p=>p===pkg.dir || p.startsWith(pkg.dir+'/'))).map(pkg=>pkg.name));
   let count;
   do {count=changed.size;for(const pkg of graph)if(pkg.dependencies.some(d=>changed.has(d)))changed.add(pkg.name);}while(count!==changed.size);
+  for(const [name,s] of Object.entries(EXTERNAL_SERVICES))if(paths.some(p=>p===s.dir || p.startsWith(s.dir+'/') || s.paths.includes(p)))changed.add(name);
   return all.filter(s=>changed.has(s));
 }
 export function validateManifest(manifest,names=serviceNames(workspaceGraph()),test=false) {
