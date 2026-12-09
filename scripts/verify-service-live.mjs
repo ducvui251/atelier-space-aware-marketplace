@@ -6,6 +6,7 @@ import { httpPort, probeArgs } from './release.mjs';
 // Read-only: this script never restarts, stops or changes a container.
 
 
+// Rule order: restart loop is checked first (even before timeout), then pass, then the first unmet condition.
 export function evaluate(history, expectedCommit, timedOut) {
   const last = history.at(-1);
   if (!last) return { state: timedOut ? 'fail' : 'wait', reason: 'no samples' };
@@ -22,11 +23,19 @@ export function evaluate(history, expectedCommit, timedOut) {
 
 const text = value => String(value ?? '').trim();
 
-export async function collect(service, project, gateway, exec = execFileSync) {
-  const run = (...args) => text(exec('docker', args, { encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'] }));
+const CALL_TIMEOUT_MS = 60000;
+
+// Containers are found by compose labels so no compose file is needed; only ps/inspect/exec/logs are used.
+export async function collect(service, project, gateway, exec = execFileSync, deadline = Infinity) {
+  const run = (...args) => {
+    const left = deadline - Date.now();
+    const timeout = Math.max(1000, Math.min(CALL_TIMEOUT_MS, left));
+    return text(exec('docker', args, { encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'pipe'] }));
+  };
+  const find = name => run('ps', '-aq', '--filter', `label=com.docker.compose.project=${project}`, '--filter', `label=com.docker.compose.service=${name}`).split(/\r?\n/)[0];
   const sample = { running: false, restartCount: 0, health: 'none', revision: '', endpointOk: false, viaGatewayOk: false, detail: '' };
   let id = '';
-  try { id = run('compose', '-p', project, 'ps', '-q', service).split(/\r?\n/)[0]; } catch (error) { sample.detail = `ps failed: ${error.message}`; return sample; }
+  try { id = find(service); } catch (error) { sample.detail = `ps failed: ${error.message}`; return sample; }
   if (!id) { sample.detail = 'no container'; return sample; }
   let info;
   try { info = JSON.parse(run('inspect', id))[0]; } catch (error) { sample.detail = `inspect failed: ${error.message}`; return sample; }
@@ -40,13 +49,13 @@ export async function collect(service, project, gateway, exec = execFileSync) {
     const environment = Object.fromEntries((info.Config?.Env ?? []).map(entry => { const i = entry.indexOf('='); return [entry.slice(0, i), entry.slice(i + 1)]; }));
     port = httpPort(service, environment);
   } catch (error) { sample.detail = error.message; return sample; }
-  try { run('compose', '-p', project, 'exec', '-T', service, ...probeArgs(service, port, '/health')); sample.endpointOk = true; } catch (error) { sample.detail = `probe failed: ${text(error.stderr) || error.message}`.slice(0, 200); }
+  try { run('exec', id, ...probeArgs(service, port, '/health')); sample.endpointOk = true; } catch (error) { sample.detail = `probe failed: ${text(error.stderr) || error.message}`.slice(0, 200); }
   const viaGateway = `fetch('http://${service}:${port}/health',{signal:AbortSignal.timeout(10000)}).then(async r=>{if(!r.ok)process.exit(1);const b=await r.json();if(b.status!=='ok')process.exit(1)}).catch(()=>process.exit(1))`;
-  try { run('compose', '-p', project, 'exec', '-T', gateway, 'node', '-e', viaGateway); sample.viaGatewayOk = true; } catch { /* stays false */ }
+  try { const gatewayId = find(gateway); if (gatewayId) { run('exec', gatewayId, 'node', '-e', viaGateway); sample.viaGatewayOk = true; } } catch { /* stays false */ }
   return sample;
 }
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const positional = [];
   const options = { gateway: 'web-gateway', timeout: 900, interval: 15 };
   for (let i = 0; i < argv.length; i++) {
@@ -54,7 +63,10 @@ function parseArgs(argv) {
   }
   const [service, commit] = positional;
   if (!service || !commit || !options.project) throw new Error('Usage: node scripts/verify-service-live.mjs <service> <commit> --project <p> [--gateway web-gateway] [--timeout 900] [--interval 15]');
-  return { service, commit, project: options.project, gateway: options.gateway, timeout: Number(options.timeout), interval: Number(options.interval) };
+  const timeout = Number(options.timeout), interval = Number(options.interval);
+  if (!Number.isFinite(timeout) || timeout <= 0) throw new Error(`--timeout must be a positive number of seconds, got: ${options.timeout}`);
+  if (!Number.isFinite(interval) || interval <= 0) throw new Error(`--interval must be a positive number of seconds, got: ${options.interval}`);
+  return { service, commit, project: options.project, gateway: options.gateway, timeout, interval };
 }
 
 const sleep = ms => new Promise(done => setTimeout(done, ms));
@@ -62,9 +74,10 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
 async function main() {
   const { service, commit, project, gateway, timeout, interval } = parseArgs(process.argv.slice(2));
   const start = Date.now();
+  const deadline = start + timeout * 1000;
   const history = [];
   for (;;) {
-    history.push(await collect(service, project, gateway));
+    history.push(await collect(service, project, gateway, execFileSync, deadline));
     const timedOut = (Date.now() - start) / 1000 >= timeout;
     const result = evaluate(history, commit, timedOut);
     const s = history.at(-1);
@@ -72,13 +85,14 @@ async function main() {
     if (result.state === 'pass') return;
     if (result.state === 'fail') {
       try {
-        const id = text(execFileSync('docker', ['compose', '-p', project, 'ps', '-aq', service], { encoding: 'utf8' })).split(/\r?\n/)[0];
-        if (id) console.log(execFileSync('docker', ['logs', '--tail', '40', id], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+        const opts = { encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'pipe'] };
+        const id = text(execFileSync('docker', ['ps', '-aq', '--filter', `label=com.docker.compose.project=${project}`, '--filter', `label=com.docker.compose.service=${service}`], opts)).split(/\r?\n/)[0];
+        if (id) console.log(execFileSync('docker', ['logs', '--tail', '40', id], opts));
       } catch (error) { console.log(`Could not read logs: ${error.message}`); }
       process.exitCode = 1;
       return;
     }
-    await sleep(interval * 1000);
+    await sleep(Math.min(interval * 1000, Math.max(0, deadline - Date.now())));
   }
 }
 

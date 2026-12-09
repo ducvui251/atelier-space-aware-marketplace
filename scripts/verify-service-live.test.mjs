@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluate, collect } from './verify-service-live.mjs';
+import { evaluate, collect, parseArgs } from './verify-service-live.mjs';
 
 const C = 'abc123';
 const ok = (o = {}) => ({ running: true, restartCount: 0, health: 'healthy', revision: C, endpointOk: true, viaGatewayOk: true, detail: '', ...o });
@@ -44,8 +44,8 @@ function fakeExec(inspectOverride = {}, failOn = []) {
     calls.push([cmd, ...args]);
     const line = args.join(' ');
     if (failOn.some(f => line.includes(f))) throw new Error('boom');
-    if (line.includes('ps -q ai-classification-service')) return 'cid1\n';
-    if (line.includes('ps -q web-gateway')) return 'gw1\n';
+    if (args[0] === 'ps' && line.includes('service=ai-classification-service')) return 'cid1\n';
+    if (args[0] === 'ps' && line.includes('service=web-gateway')) return 'gw1\n';
     if (args[0] === 'inspect') return JSON.stringify([{ State: { Running: true, Health: { Status: 'healthy' } }, RestartCount: 1, Config: { Labels: { 'org.opencontainers.image.revision': C }, Env: [] }, ...inspectOverride }]);
     return '';
   };
@@ -57,8 +57,16 @@ test('collect builds a sample from inspect and probes (read-only)', async () => 
   const exec = fakeExec();
   const s = await collect('ai-classification-service', 'proj', 'web-gateway', exec);
   assert.deepEqual({ ...s, detail: undefined }, { ...ok({ restartCount: 1 }), detail: undefined });
-  for (const c of exec.calls) assert.ok(!/\b(restart|stop|start|up|down|rm|kill)\b/.test(c.slice(0, 5).join(' ')), c.join(' '));
-  assert.ok(exec.calls.some(c => c.includes('exec') && c.join(' ').includes('http://ai-classification-service:4109/health')));
+  const lab = n => ['ps', '-aq', '--filter', 'label=com.docker.compose.project=proj', '--filter', `label=com.docker.compose.service=${n}`];
+  const args = exec.calls.map(c => c.slice(1));
+  assert.deepEqual(args[0], lab('ai-classification-service'));
+  assert.deepEqual(args[1], ['inspect', 'cid1']);
+  assert.deepEqual(args[2].slice(0, 3), ['exec', 'cid1', 'sh']);
+  assert.deepEqual(args[3], lab('web-gateway'));
+  assert.deepEqual(args[4].slice(0, 4), ['exec', 'gw1', 'node', '-e']);
+  assert.match(args[4][4], /http:\/\/ai-classification-service:4109\/health/);
+  for (const c of args) assert.ok(['ps', 'inspect', 'exec', 'logs'].includes(c[0]), c.join(' '));
+  assert.ok(!args.some(c => c.includes('compose')));
 });
 test('collect reports failed probes as false, never throws', async () => {
   const s = await collect('ai-classification-service', 'proj', 'web-gateway', fakeExec({}, ['curl', 'fetch(']));
@@ -69,4 +77,22 @@ test('collect tolerates a missing container', async () => {
   const exec = () => '';
   const s = await collect('x-service', 'proj', 'web-gateway', exec);
   assert.equal(s.running, false);
+});
+
+test('parseArgs accepts valid input and defaults', () => {
+  const r = parseArgs(['svc', 'abc', '--project', 'p', '--timeout', '30', '--interval', '2']);
+  assert.deepEqual(r, { service: 'svc', commit: 'abc', project: 'p', gateway: 'web-gateway', timeout: 30, interval: 2 });
+  assert.equal(parseArgs(['svc', 'abc', '--project', 'p']).timeout, 900);
+});
+test('parseArgs rejects NaN, negative and zero timeout/interval', () => {
+  for (const bad of ['abc', '-5', '0']) {
+    assert.throws(() => parseArgs(['s', 'c', '--project', 'p', '--timeout', bad]), /--timeout/);
+    assert.throws(() => parseArgs(['s', 'c', '--project', 'p', '--interval', bad]), /--interval/);
+  }
+});
+test('collect caps each docker call timeout by the remaining deadline', async () => {
+  const seen = [];
+  const exec = (cmd, args, o) => { seen.push(o.timeout); return ''; };
+  await collect('x', 'p', 'g', exec, Date.now() + 5000);
+  assert.ok(seen.every(t => t <= 5000 && t >= 1000), String(seen));
 });
