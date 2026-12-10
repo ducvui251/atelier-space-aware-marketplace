@@ -267,7 +267,7 @@ jobs:
       actions: read
       packages: read
     needs: [validate, compose-smoke]
-    timeout-minutes: 30
+    timeout-minutes: 45
     concurrency:
       group: atelier-vps-production
       cancel-in-progress: false
@@ -417,6 +417,25 @@ jobs:
             docker builder prune -af >/dev/null || true
             docker image prune -af --filter "until=24h" >/dev/null || true
             node scripts/release.mjs deploy "/tmp/atelier-release-${target_sha}.json" .runtime-logs/releases "$COMPOSE_PROJECT_NAME" "$public_url"
+          } </dev/null
+          REMOTE
+
+      - name: Verify AI service until it runs normally
+        env:
+          VPS_COMPOSE_PROJECT: ${{ vars.VPS_COMPOSE_PROJECT }}
+        run: |
+          : "${VPS_COMPOSE_PROJECT:?Set VPS_COMPOSE_PROJECT}"
+          ssh -i "$HOME/.ssh/vps_deploy" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "$VPS_USER@$VPS_HOST" bash -s -- "$VPS_DEPLOY_PATH" "$GITHUB_SHA" "$VPS_COMPOSE_PROJECT" <<'REMOTE'
+          set -euo pipefail
+          repo="$1"
+          GITHUB_SHA="$2"
+          project="${3:?Set VPS_COMPOSE_PROJECT}"
+          export PATH="$HOME/.local/bin:$PATH"
+          {
+            cd "$repo"
+            node scripts/verify-service-live.mjs ai-classification-service "$GITHUB_SHA" --project "$project" --manifest .runtime-logs/releases/current.json --timeout 900 --interval 15
           } </dev/null
           REMOTE
 

@@ -1,13 +1,21 @@
 import { readFileSync,writeFileSync,existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { validateManifest,gate,serviceNames,workspaceGraph } from './release.mjs';
+import { LEGACY_OPTIONAL_SERVICES,validateManifest,gate,serviceNames,workspaceGraph } from './release.mjs';
 const path='.runtime-logs/previous-release.json';
 const local=process.env.ATELIER_PREVIOUS_LOCAL_IMAGES==='true';
 if(!existsSync(path) && !local){
   console.log('Previous-release compatibility NOT VERIFIED: no earlier immutable release artifact (bootstrap only)');
 }else{
-  const previous=existsSync(path)?validateManifest(JSON.parse(readFileSync(path,'utf8'))):{
-    images:Object.fromEntries(serviceNames(workspaceGraph()).map(service=>[service,JSON.parse(execFileSync('docker',['image','inspect',`atelier-${service}:latest`],{encoding:'utf8'}))[0].Id])),
+  const previous=existsSync(path)?validateManifest(JSON.parse(readFileSync(path,'utf8')),undefined,false,LEGACY_OPTIONAL_SERVICES):{
+    images:Object.fromEntries(serviceNames(workspaceGraph()).flatMap(service=>{
+      try{return [[service,JSON.parse(execFileSync('docker',['image','inspect',`atelier-${service}:latest`],{encoding:'utf8',stdio:['ignore','pipe','ignore']}))[0].Id]];}
+      catch(error){
+        // The AI image (Python, large) is often not built on a workstation; the previous-release check does not need it.
+        // Every Node service must still exist, so only the AI service may be skipped.
+        if(service!=='ai-classification-service')throw error;
+        console.warn(`Skipping ${service}: no local atelier-${service}:latest image; it keeps the new image during this check`);return [];
+      }
+    })),
   };
   const config=JSON.parse(readFileSync('.runtime-logs/release-test.compose.json','utf8'));
   for(const [s,image]of Object.entries(previous.images)){

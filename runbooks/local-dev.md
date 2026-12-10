@@ -26,7 +26,7 @@ docker compose up -d
 bash scripts/wait-for-healthy.sh
 ```
 
-Gateway on `http://localhost:3000`; services on `4101`–`4108`.
+Gateway on `http://localhost:3000`; services on `4101`–`4109` (`4109` is the AI classification service).
 
 ### Live source code in all application containers
 
@@ -240,7 +240,7 @@ The VPS workflow uses Node 24, including a user installation under `$HOME/.local
 
 When neither baseline file exists, CI caches the tested application digests while its registry token is still live, then stops at the bootstrap guard without changing the checkout or existing containers. This preparation requires at least 8 GiB free, a cached PostgreSQL image for the read-only disk probe, and a Bash login shell for the deployment user. Paired baseline files skip bootstrap caching; a partial baseline fails closed. Complete the authorized initial rollout using the cached digests before rerunning the deployment job. The token expires after the job, so a saved Docker login alone does not provide later manual pull access.
 
-Run `pnpm.cmd test:release:unit`, then `pnpm.cmd test:release` with Docker Desktop running. The acceptance test builds actual images, checks readiness/business reads, runs the seven integration tests on those images, pushes only to an isolated localhost registry, updates one Gateway image while checking the other eight container IDs, injects an exiting image and verifies rollback, then checks database restore. Expect `Phase 4 local acceptance passed: tested images, independent digest deploy, rollback, verified database restore`. Local worktree tests use HEAD as a fixture revision; they do not publish to GHCR or claim uncommitted code is a release.
+Run `pnpm.cmd test:release:unit`, then `pnpm.cmd test:release` with Docker Desktop running. The acceptance test builds actual images, checks readiness/business reads, runs the seven integration tests on those images, pushes only to an isolated localhost registry, updates one Gateway image while checking the other container IDs, injects an exiting image and verifies rollback, then checks database restore. Expect `Phase 4 local acceptance passed: tested images, independent digest deploy, rollback, verified database restore`. Local worktree tests use HEAD as a fixture revision; they do not publish to GHCR or claim uncommitted code is a release.
 
 The registry binds `127.0.0.1:15000`; application/DB/broker test ports are not published. For a repeat, preserve/move `.runtime-logs/release-recovery` and clean only the isolated projects:
 
@@ -252,7 +252,7 @@ docker compose -p atelier-release-integration-test -f docker-compose.test.yml -f
 docker compose -p atelier-release-registry-test -f docker-compose.registry-test.yml down -v
 ```
 
-CI builds once, tests those images, then publishes commit tags using `GITHUB_TOKEN` with `packages: write`. The `release-manifest` artifact contains the SHA, config hash and nine digests, without credentials. Production needs Node 24 and Compose supporting `!reset`, `!override` and `up --wait`. Set repository variables `VPS_COMPOSE_PROJECT` (the existing project), `PUBLIC_HTTPS_URL`, `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; retain existing SSH variables/secrets. Configure VPS Docker login separately with a dedicated `read:packages` token passed through `docker login ghcr.io --password-stdin`. Never echo credentials or include them in a manifest. The demo runner uses the exact workflow SHA and the same digest deploy path.
+CI builds once, tests those images, then publishes commit tags using `GITHUB_TOKEN` with `packages: write`. The `release-manifest` artifact contains the SHA, config hash and ten digests (nine on releases made before the AI service joined), without credentials. Production needs Node 24 and Compose supporting `!reset`, `!override` and `up --wait`. Set repository variables `VPS_COMPOSE_PROJECT` (the existing project), `PUBLIC_HTTPS_URL`, `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; retain existing SSH variables/secrets. Configure VPS Docker login separately with a dedicated `read:packages` token passed through `docker login ghcr.io --password-stdin`. Never echo credentials or include them in a manifest. The demo runner uses the exact workflow SHA and the same digest deploy path.
 
 CI retrieves the previous successful main release artifact and runs old images against the new schema. On the first transition there is no previous digest artifact: `Previous-release compatibility NOT VERIFIED` requires a manual compatibility test before production bootstrap. Keep migrations additive; the existing runner runs before image swap, while the previous version serves. Application rollback never runs down migrations.
 
@@ -282,7 +282,17 @@ The Windows demo runner requires Git Bash at `C:/Program Files/Git/bin/bash.exe`
 
 Deploy: `node scripts/release.mjs deploy MANIFEST .runtime-logs/releases EXISTING_PROJECT https://your-host`. The workspace graph includes transitive consumers; shared build/config/migration changes expand the set. Runtime environment changes also select the affected service. The merged manifest keeps old digests for unaffected services. Deployment checks dependencies, applies migrations, and runs `up -d --no-deps --no-build` only for selected application services. Gates compare running image IDs with digests and verify readiness, internal business reads and public HTTPS. Failure restores old images AND runtime config, verifies rollback, and still exits nonzero. DB/broker/artwork volumes are not restarted or replaced by application releases. If adopting an already enabled observability profile, set `ATELIER_RELEASE_OBSERVABILITY=true`; later releases preserve that profile automatically. Keep its Grafana password available for Compose interpolation.
 
-Check bindings with `node scripts/audit-production-ports.mjs EXISTING_PROJECT`: only Gateway on `127.0.0.1:3000`, no published DB/broker/service ports. Cloudflare Tunnel uses that loopback origin. Separately inspect the Azure NIC's effective NSG, including subnet rules, with `az network nic list-effective-nsg --resource-group RESOURCE_GROUP --name NIC_NAME`. Restrict SSH to approved admin IPs; deny public 3000/4101–4108/5432/5672/15672/13300/4318/9464. Review `ss -ltnp` and OS firewall rules on the VPS. Local Compose tests cannot certify Azure NSG, Cloudflare Tunnel or public HTTPS.
+Check bindings with `node scripts/audit-production-ports.mjs EXISTING_PROJECT`: only Gateway on `127.0.0.1:3000`, no published DB/broker/service ports. Cloudflare Tunnel uses that loopback origin. Separately inspect the Azure NIC's effective NSG, including subnet rules, with `az network nic list-effective-nsg --resource-group RESOURCE_GROUP --name NIC_NAME`. Restrict SSH to approved admin IPs; deny public 3000/4101–4109/5432/5672/15672/13300/4318/9464. Review `ss -ltnp` and OS firewall rules on the VPS. Local Compose tests cannot certify Azure NSG, Cloudflare Tunnel or public HTTPS.
+
+## AI classification service in the release
+
+`ai-classification-service` (Python image, port 4109, `/health` only, no Node binary) is a mandatory release service like the nine Node services, so a release builds, tests, publishes and deploys ten images. CI runs `scripts/verify-service-live.mjs` after the deploy step; it is read-only and waits until the service's container runs the image digest recorded in current.json and is healthy. To run it by hand over SSH, from the VPS checkout:
+
+```sh
+node scripts/verify-service-live.mjs ai-classification-service FULL_40_CHAR_COMMIT --project EXISTING_PROJECT --manifest .runtime-logs/releases/current.json --timeout 900 --interval 15
+```
+
+First release with the AI service: the release config hash changes, so all ten services are recreated once. The hand-built local image `atelier-ai-classification-service` must stay on the VPS until the first green release, because it is the rollback path. Remove it only after that release is verified. The baseline `current.json` on the VPS lists nine services; the release tooling accepts that once (`LEGACY_OPTIONAL_SERVICES`). The CI deploy step prunes images unused for 24 hours, so after the first green release the hand-built `atelier-ai-classification-service` image is removed automatically; do not rely on it for rollback after that.
 
 ## Auth settings the code relies on (Supabase)
 

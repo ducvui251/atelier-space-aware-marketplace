@@ -37,6 +37,8 @@ for name in "${!SERVICES[@]}"; do
   check "$name /ready"  "http://localhost:${port}/ready"
 done
 
+# The AI service (Python) serves /health only; it has no /ready or business read, so it is not in SERVICES.
+check "ai-classification /health"   "http://localhost:4109/health"
 check "web-gateway /"               "http://localhost:3000/"
 check "web-gateway /api/health"     "http://localhost:3000/api/health"
 check "artist-artwork business read" "http://localhost:4103/v1/artist-artwork/artworks" -H "x-service-token: ${TOKEN}"

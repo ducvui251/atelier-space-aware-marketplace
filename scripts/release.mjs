@@ -18,25 +18,28 @@ export function workspaceGraph() {
     return {dir,name:pkg.name.replace('@atelier/',''),dependencies:Object.keys({...pkg.dependencies,...pkg.devDependencies,...pkg.optionalDependencies}).filter(d=>d.startsWith('@atelier/')).map(d=>d.replace('@atelier/',''))};
   }));
 }
-export const serviceNames = graph => graph.filter(p=>p.dir.startsWith('services/') || p.dir==='apps/web-gateway').filter(p=>p.name!=='ai-service').map(p=>p.name).sort();
+export const EXTERNAL_SERVICES = {'ai-classification-service':{dir:'services/ai-classification-service',paths:['infra/Dockerfile.ai-service'],port:4109,probes:['/health']}};
+export const serviceNames = graph => [...graph.filter(p=>p.dir.startsWith('services/') || p.dir==='apps/web-gateway').filter(p=>p.name!=='ai-service').map(p=>p.name),...Object.entries(EXTERNAL_SERVICES).filter(([,s])=>existsSync(s.dir)).map(([name])=>name)].sort();
 export function affectedServices(paths,graph=workspaceGraph()) {
-  const all=serviceNames(graph);
-  if(paths.some(p=>/^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.dockerignore|docker-compose[^/]*\.yml|infra\/Dockerfile|scripts\/(release|apply-migrations)|supabase\/migrations\/)/.test(p)))return all;
-  const changed=new Set(graph.filter(pkg=>paths.some(p=>p===pkg.dir || p.startsWith(pkg.dir+'/'))).map(pkg=>pkg.name));
+  const all=serviceNames(graph), node=all.filter(s=>!EXTERNAL_SERVICES[s]);
+  if(paths.some(p=>/^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.dockerignore|docker-compose[^/]*\.yml|scripts\/(release|apply-migrations)|supabase\/migrations\/)/.test(p)))return all;
+  const changed=new Set([...(paths.some(p=>/^infra\/Dockerfile(\.(?!ai-service$)[^/]*)?$/.test(p))?node:[]),...graph.filter(pkg=>paths.some(p=>p===pkg.dir || p.startsWith(pkg.dir+'/'))).map(pkg=>pkg.name)]);
   let count;
   do {count=changed.size;for(const pkg of graph)if(pkg.dependencies.some(d=>changed.has(d)))changed.add(pkg.name);}while(count!==changed.size);
+  for(const [name,s] of Object.entries(EXTERNAL_SERVICES))if(paths.some(p=>p===s.dir || p.startsWith(s.dir+'/') || s.paths.includes(p)))changed.add(name);
   return all.filter(s=>changed.has(s));
 }
-export function validateManifest(manifest,names=serviceNames(workspaceGraph()),test=false) {
+export const LEGACY_OPTIONAL_SERVICES = ['ai-classification-service'];
+export function validateManifest(manifest,names=serviceNames(workspaceGraph()),test=false,optional=[]) {
   if(manifest.version!==1 || !/^[a-f0-9]{40}$/.test(manifest.commit) || !/^[a-f0-9]{64}$/.test(manifest.configVersion))throw new Error('Invalid release revision/config version');
   if(!/^[a-f0-9]{64}$/.test(manifest.gatewayBuildConfigVersion))throw new Error('Gateway build configuration hash required');
-  if(!manifest.images || Object.keys(manifest.images).sort().join()!==[...names].sort().join())throw new Error('Manifest must contain exactly all application services');
+  if(!manifest.images || Object.keys(manifest.images).sort().join()!==[...names].sort().join() && Object.keys(manifest.images).sort().join()!==names.filter(n=>!optional.includes(n)).sort().join())throw new Error('Manifest must contain exactly all application services');
   const pattern=test?/^(ghcr\.io|localhost:15000)\/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$/:/^ghcr\.io\/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$/;
   for(const [name,image]of Object.entries(manifest.images))if(!pattern.test(image))throw new Error(`Immutable registry digest required: ${name}`);
   return manifest;
 }
 export function mergeManifest(previous,next,affected) {
-  return {...next,gatewayBuildConfigVersion:affected.includes('web-gateway')?next.gatewayBuildConfigVersion:previous.gatewayBuildConfigVersion,images:Object.fromEntries(Object.keys(next.images).map(s=>[s,affected.includes(s)?next.images[s]:previous.images[s]]))};
+  return {...next,gatewayBuildConfigVersion:affected.includes('web-gateway')?next.gatewayBuildConfigVersion:previous.gatewayBuildConfigVersion,images:Object.fromEntries(Object.keys(next.images).map(s=>[s,affected.includes(s)||previous.images[s]===undefined?next.images[s]:previous.images[s]]))};
 }
 const imageEnvironment=image=>Object.fromEntries(image.Config.Env.map(value=>[value.slice(0,value.indexOf('=')),value.slice(value.indexOf('=')+1)]));
 export function validateGatewayImage(image) {
@@ -64,10 +67,15 @@ function configVersion() {
 function inspect(container){return JSON.parse(docker('inspect',container))[0];}
 function compose(file,project,...args){return docker('compose','-p',project,'-f',file,...args);}
 export function httpPort(service,environment) {
+  if(EXTERNAL_SERVICES[service])return EXTERNAL_SERVICES[service].port;
   const key=service.replace(/-service$/,'').replaceAll('-','_').toUpperCase()+'_PORT';
   const port=service==='web-gateway'?3000:Number(environment[key]);
   if(!Number.isInteger(port)||port<1||port>65535)throw new Error(`Missing HTTP port: ${service}`);
   return port;
+}
+export function requireServices(config,names,label){
+  const missing=names.filter(s=>!config?.services?.[s]);
+  if(missing.length)throw new Error(`${label} lacks service: ${missing.join(', ')}`);
 }
 export function imageInspectPlatform(container) {
   if(!container.ImageManifestDescriptor)return [];
@@ -83,6 +91,11 @@ export function imageMatchesContainer(container,image) {
     ['application/vnd.oci.image.manifest.v1+json','application/vnd.docker.distribution.manifest.v2+json'].includes(image.Descriptor?.mediaType) &&
     descriptor.digest===image.Descriptor.digest;
 }
+// The AI image has curl and python but no node; /health answers 200 with status "loading" until models are ready, so the body is checked.
+export function probeArgs(service,port,path) {
+  if(EXTERNAL_SERVICES[service])return ['sh','-c',`curl -fsS --max-time 10 http://127.0.0.1:${port}${path} | python -c 'import json,sys;sys.exit(0 if json.load(sys.stdin).get("status")=="ok" else 1)'`];
+  return ['node','-e',`fetch('http://127.0.0.1:${port}${path}',{headers:{'x-service-token':process.env.ATELIER_INTERNAL_SERVICE_TOKEN},signal:AbortSignal.timeout(10000)}).then(async r=>{if(!r.ok)process.exit(1);const body=await r.json();if('${path}'==='/api/health' && body.status!=='ok')process.exit(1);}).catch(()=>process.exit(1))`];
+}
 export async function gate(file,project,manifest,httpsUrl,test) {
   const config=JSON.parse(compose(file,project,'config','--format','json'));
   for(const [service,image]of Object.entries(manifest.images)) {
@@ -93,10 +106,10 @@ export async function gate(file,project,manifest,httpsUrl,test) {
     if(service==='web-gateway' && manifest.gatewayBuildConfigVersion && gatewayBuildHash(expected)!==manifest.gatewayBuildConfigVersion)throw new Error('Gateway build configuration mismatch');
     if(service==='web-gateway' && !test)validateGatewayImage(expected);
     const port=httpPort(service,config.services[service].environment);
-    const paths=service==='web-gateway'?['/api/health','/api/artworks']:['/health','/ready'];
+    const paths=EXTERNAL_SERVICES[service]?[...EXTERNAL_SERVICES[service].probes]:service==='web-gateway'?['/api/health','/api/artworks']:['/health','/ready'];
     if(service==='artist-artwork-service')paths.push('/v1/artist-artwork/artworks');
     if(service==='catalog-discovery-service')paths.push('/v1/catalog/artworks');
-    for(const path of paths)compose(file,project,'exec','-T',service,'node','-e',`fetch('http://127.0.0.1:${port}${path}',{headers:{'x-service-token':process.env.ATELIER_INTERNAL_SERVICE_TOKEN},signal:AbortSignal.timeout(10000)}).then(async r=>{if(!r.ok)process.exit(1);const body=await r.json();if('${path}'==='/api/health' && body.status!=='ok')process.exit(1);}).catch(()=>process.exit(1))`);
+    for(const path of paths)compose(file,project,'exec','-T',service,...probeArgs(service,port,path));
     console.log(`Verified digest, health/readiness: ${service}`);
   }
   if(!test){
@@ -125,7 +138,7 @@ async function deploy(manifestPath,state,project,httpsUrl,test=false){
   try {
     const current=resolve(state,'current.json'), currentConfig=resolve(state,'current.compose.json');
     if(!existsSync(current)||!existsSync(currentConfig))throw new Error('No rollback baseline; adopt a verified initial digest release first');
-    const old=validateManifest(json(current),undefined,test);
+    const old=validateManifest(json(current),undefined,test,LEGACY_OPTIONAL_SERVICES);
     if(!test){
       if(run('git',['rev-parse','HEAD'])!==next.commit || run('git',['status','--porcelain']))throw new Error('Deployment checkout must match release SHA with no local edits');
       if(next.configVersion!==configVersion())throw new Error('Release config hash does not match deployment checkout');
@@ -147,6 +160,7 @@ async function deploy(manifestPath,state,project,httpsUrl,test=false){
     await gate(currentConfig,project,old,httpsUrl,test);
     const previousConfig=json(currentConfig);
     const candidate=resolve(state,'candidate.compose.json');snapshot(merged,candidate,project,test,'otel-collector' in previousConfig.services);
+    requireServices(previousConfig,Object.keys(merged.images),'Baseline compose config');
     const runtime=service=>JSON.stringify(Object.fromEntries(Object.entries(service).filter(([key])=>!['image','build'].includes(key)).sort(([a],[b])=>a.localeCompare(b))));
     const candidateConfig=json(candidate);
     selected=[...new Set([...selected,...Object.keys(merged.images).filter(s=>runtime(previousConfig.services[s])!==runtime(candidateConfig.services[s]))])].sort();

@@ -30,7 +30,7 @@ console.log(node('scripts/release.mjs','deploy','.runtime-logs/release-candidate
 const after=ids();
 assert.notEqual(after['web-gateway'],before['web-gateway']);
 for(const service of Object.keys(before).filter(s=>s!=='web-gateway'))assert.equal(after[service],before[service],`Unrelated container changed: ${service}`);
-console.log('Independent deploy passed: one Gateway replaced; eight other application containers preserved');
+console.log('Independent deploy passed: one Gateway replaced; every other application container preserved');
 candidate(true);
 assert.throws(()=>node('scripts/release.mjs','deploy','.runtime-logs/release-candidate.json',state,'atelier-release-test'));
 assert.deepEqual(JSON.parse(readFileSync(state+'/current.json','utf8')).images,good.images);
