@@ -413,8 +413,8 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
           <PageContainer>
             <SectionHeader
               eyebrow="Related"
-              title="You may also like"
-              description="Works that share a similar voice."
+              title="More of the same kind"
+              description="Works of the same type, movement or subject, the closest in look first."
             />
             <Grid columns={3} className="mt-10">
               {related.map((relatedArtwork) => (

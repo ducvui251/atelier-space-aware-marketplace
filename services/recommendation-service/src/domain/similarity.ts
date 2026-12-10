@@ -8,18 +8,6 @@ export function similarity(a: Float32Array, b: Float32Array): number {
   return sum;
 }
 
-/** Ids of the artworks that look most like `artworkId`, best first; empty when it has no vector yet. */
-export function mostSimilar(embeddings: Embeddings, artworkId: string, limit: number): string[] {
-  const target = embeddings.get(artworkId);
-  if (!target) return [];
-  return [...embeddings]
-    .filter(([id]) => id !== artworkId)
-    .map(([id, vector]) => ({ id, score: similarity(target, vector) }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit)
-    .map((entry) => entry.id);
-}
-
 /**
  * How much each artwork looks like the closest saved one, rescaled to 0..1 across the catalogue: raw CLIP scores sit
  * in a narrow band, so only their order and spread within this set mean anything. Empty when no saved work has a vector.

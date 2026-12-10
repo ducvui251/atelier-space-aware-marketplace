@@ -283,7 +283,8 @@ services:
     init: true
     deploy:
       resources:
-        limits: { memory: 2048m, cpus: "1.0" }
+        # CLIP B/32 + AI-image detector + the ViT-B/16 movement model (~350 MB in float32)
+        limits: { memory: 3072m, cpus: "1.0" }
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:4109/health"]
       interval: 30s

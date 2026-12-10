@@ -82,3 +82,8 @@ __pycache__/
 # Slot audit screenshots and findings; Playwright MCP scratch
 /.slot-audit/
 /.playwright-mcp/
+
+# Trained model weights are too big for git (GitHub refuses files over 100 MB)
+services/ai-classification-service/models/*.safetensors
+# Model weights mounted into the production AI service (docker-compose.production.yml)
+/models/

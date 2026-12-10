@@ -42,8 +42,12 @@ export async function getNetworkRecommendations(buyerId: string | null) {
   return requestService<{ items: unknown[]; reason: "personalized" | "curated" }>("recommendation", `/v1/recommendation/recommendations${query}`);
 }
 
+/** How many related works an artwork page shows: two rows of three. */
+export const RELATED_COUNT = 6;
+
 /** Optional section of a public page, so it gives up quickly. */
-export async function getSimilarArtworks(artworkId: string, limit = 3) {
+/** Works of the same kind (shared artwork type, movement or subject, closest in look first). */
+export async function getSimilarArtworks(artworkId: string, limit = RELATED_COUNT) {
   return requestService<{ items: Artwork[] }>("recommendation", `/v1/recommendation/similar?artworkId=${encodeURIComponent(artworkId)}&limit=${limit}`, { timeoutMs: 2500 });
 }
 

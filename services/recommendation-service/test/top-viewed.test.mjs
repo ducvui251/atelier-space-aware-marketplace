@@ -11,5 +11,5 @@ test("top-viewed query coerces query-string values", () => {
 test("top-viewed query rejects out-of-range values", () => {
   assert.equal(TopViewedQuerySchema.safeParse({ days: "0" }).success, false);
   assert.equal(TopViewedQuerySchema.safeParse({ days: "366" }).success, false);
-  assert.equal(TopViewedQuerySchema.safeParse({ limit: "13" }).success, false);
+  assert.equal(TopViewedQuerySchema.safeParse({ limit: "51" }).success, false);
 });

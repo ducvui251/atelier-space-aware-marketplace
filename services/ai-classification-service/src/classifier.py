@@ -9,6 +9,7 @@ import torch
 from .art_styles import ART_MOVEMENTS, rank_movements
 from .genres import GENRES, rank_genres
 from .techniques import TECHNIQUES, rank_techniques
+from .style_model import StyleModel
 
 logger = logging.getLogger("classifier")
 
@@ -59,6 +60,8 @@ class ArtClassifier:
         self.movement_features = None
         self.genre_features = None
         self.technique_features = None
+        # Fine-tuned WikiArt movement classifier; when its weights are missing movements use CLIP zero-shot.
+        self.style_model = StyleModel()
 
     def load_model(self):
         """Initializes the CLIP model and pre-computes text embeddings for fast classification."""
@@ -98,6 +101,12 @@ class ArtClassifier:
             logger.error(f"Failed to load CLIP model: {e}")
             self.is_ready = False
             raise e
+        try:
+            self.style_model.load()
+        except Exception as e:
+            # A broken weights file must not take the zero-shot classifier down with it.
+            logger.error(f"Failed to load the style model, using CLIP zero-shot for movements: {e}")
+            self.style_model.net = None
 
     def prompt_match(self, image: Image.Image, prompt: str, distractors: Optional[List[str]] = None) -> Dict[str, float]:
         """How well `prompt` describes `image`, as a rank among other descriptions.
@@ -125,14 +134,19 @@ class ArtClassifier:
         return {"similarity": round(prompt_similarity, 4), "score": round(beaten / len(others), 4)}
 
     def classify_style(self, image: Image.Image, top_k: int = 3) -> Dict[str, Any]:
-        """Zero-shot WikiArt style, genre and artwork type. Confidence is relative to the other labels of the same kind, not a measured accuracy."""
+        """WikiArt movement, genre and artwork type. Movements come from the fine-tuned detail model when it is loaded,
+        otherwise from CLIP zero-shot; genre and type are always CLIP zero-shot. Confidences are softmax shares among
+        the labels of one kind, not a measured accuracy."""
         if not self.is_ready:
             raise RuntimeError("CLIP model is not loaded")
         with torch.no_grad():
             image_inputs = self.processor(images=image.convert("RGB"), return_tensors="pt").to(self.device)
             image_features = self.model.get_image_features(**image_inputs)
             image_features = image_features / image_features.norm(dim=-1, keepdim=True)
-            probabilities = torch.softmax((image_features @ self.movement_features.T)[0] * 100.0, dim=-1).tolist()
+            if self.style_model.is_ready:
+                probabilities = self.style_model.probabilities(image)
+            else:
+                probabilities = torch.softmax((image_features @ self.movement_features.T)[0] * 100.0, dim=-1).tolist()
         genre_probabilities = torch.softmax((image_features @ self.genre_features.T)[0] * 100.0, dim=-1).tolist()
         technique_probabilities = torch.softmax((image_features @ self.technique_features.T)[0] * 100.0, dim=-1).tolist()
         return {
@@ -140,6 +154,7 @@ class ArtClassifier:
             "genres": rank_genres(genre_probabilities, top_k),
             "techniques": rank_techniques(technique_probabilities, top_k),
             "model": self.model_name,
+            "styleModel": self.style_model.name if self.style_model.is_ready else "clip-zero-shot",
         }
 
     def embed(self, image: Image.Image) -> Dict[str, Any]:

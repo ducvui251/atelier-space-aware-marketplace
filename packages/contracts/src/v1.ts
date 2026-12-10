@@ -615,7 +615,7 @@ export const ArtistArtworkViewsResponseSchema = z
 // Most-viewed artworks across the whole catalogue (public Home carousel).
 export const TopViewedQuerySchema = z.object({
   days: z.coerce.number().int().min(1).max(365).default(30),
-  limit: z.coerce.number().int().min(1).max(12).default(8),
+  limit: z.coerce.number().int().min(1).max(50).default(8),
 });
 
 export const TopViewedResponseSchema = z.object({

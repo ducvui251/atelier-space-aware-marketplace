@@ -6,6 +6,8 @@ export type Ranked = { artworkId: string; views: number };
 
 const MIN_USABLE = 3;
 const TIMEOUT_MS = 2500;
+/** More ranked ids than the 10 shown: sold and unverified works are dropped after the ranking. */
+const CANDIDATES = 30;
 
 export function toTopViewedItem(a: Artwork, views: number | null): TopViewedItem {
   return { id: a.id, title: a.title, artist: a.artist, imageUrl: a.imageUrl, price: a.price, currency: a.currency, views };
@@ -14,7 +16,7 @@ export function toTopViewedItem(a: Artwork, views: number | null): TopViewedItem
 /** The ranking read, started alongside the catalog read. Never rejects: any failure or malformed payload is null. */
 export async function readTopViewed(): Promise<Ranked[] | null> {
   try {
-    const { items } = await getTopViewed(30, 12, TIMEOUT_MS);
+    const { items } = await getTopViewed(30, CANDIDATES, TIMEOUT_MS);
     return Array.isArray(items) ? items : null;
   } catch {
     return null;

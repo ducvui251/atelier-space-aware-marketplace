@@ -24,6 +24,9 @@ RUN python -c "from transformers import CLIPProcessor, CLIPModel; \
 
 # Copy application source before caching the detector using its actual loader.
 COPY services/ai-classification-service/src ./src
+# Fine-tuned WikiArt movement model (models/wikiart-clip-detail.safetensors, not in git; made by scripts/export_style_model.py).
+# Without the file the service starts anyway and scores movements with CLIP zero-shot.
+COPY services/ai-classification-service/models ./models
 
 # Cache the detector at build time. Override with AI_DETECTOR_MODEL.
 ARG AI_DETECTOR_MODEL=Organika/sdxl-detector
