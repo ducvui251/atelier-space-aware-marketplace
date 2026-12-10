@@ -1,0 +1,148 @@
+' Hinh 2.71 - 2.75 cho muc 2.6 Tri tue nhan tao. Moi khoi @startuml ... @enduml la mot hinh.
+' Ve bang extension PlantUML trong VS Code (Alt+D de xem, chuot phai > Export) hoac cong cu PlantUML cuc bo.
+
+@startuml architecture
+title Hình 2.71. Kiến trúc phân hệ trí tuệ nhân tạo
+skinparam componentStyle rectangle
+actor "Nghệ sĩ" as Artist
+actor "Người mua" as Buyer
+actor "Quản trị viên" as Admin
+node "web-gateway (Next.js)" as GW {
+  [Tải ảnh: dò dấu nguồn gốc,\nký detectionToken] as Upload
+  [Nhận biểu mẫu: xác minh token,\nso khớp câu lệnh] as Intake
+}
+node "ai-classification-service (FastAPI)" as AI {
+  [CLIP ViT-B/32] as CLIP
+  [Organika/sdxl-detector] as DET
+}
+node "artist-artwork-service" as AA
+node "recommendation-service" as REC
+node "room-preview-service" as RP
+node "admin-service" as ADM
+database "PostgreSQL" as DB
+queue "RabbitMQ" as MQ
+
+Artist --> Upload
+Artist --> Intake
+Buyer --> GW
+Admin --> GW
+Upload --> DET : /v1/detect-ai
+Upload --> CLIP : /v1/classify-style
+Intake --> CLIP : /v1/prompt-match
+Intake --> AA : tạo, sửa tác phẩm
+GW --> ADM : khiếu nại nhãn AI
+GW --> REC : gợi ý, tác phẩm tương tự
+REC --> CLIP : /v1/embed
+AA --> MQ : ArtworkAiStatusChanged
+MQ --> RP : cập nhật phòng tranh AI
+AA --> DB
+REC --> DB
+RP --> DB
+ADM --> DB
+@enduml
+
+@startuml ai-label-states
+title Hình 2.72. Sơ đồ trạng thái nhãn AI của tác phẩm
+hide empty description
+[*] --> none : không kiểm tra được
+[*] --> clean : người vẽ và p < 0,5\nhoặc khai AI, câu lệnh khớp
+[*] --> detected : người vẽ và (có dấu nguồn gốc\nhoặc p ≥ 0,5)
+[*] --> prompt_mismatch : khai AI và điểm khớp < 0,6
+none --> clean : quét lại, p < 0,5
+none --> detected : quét lại, p ≥ 0,5
+detected --> disputed : nghệ sĩ khiếu nại
+disputed --> confirmed_ai : quản trị viên giữ nhãn
+disputed --> cleared : quản trị viên gỡ nhãn
+prompt_mismatch --> clean : quản trị viên chấp nhận
+note right of detected : Mang nhãn AI:\ndetected, disputed, confirmed_ai\n(và tác phẩm khai AI)
+note "Đổi ảnh hoặc đổi cách sáng tác:\ntính lại trạng thái từ đầu" as N1
+@enduml
+
+@startuml upload-sequence
+title Hình 2.73. Tải ảnh, kiểm tra AI và gợi ý phân loại
+actor "Nghệ sĩ" as A
+participant "Trình duyệt" as B
+participant "web-gateway" as G
+participant "Supabase Storage" as S
+participant "ai-classification-service" as AI
+participant "artist-artwork-service" as AA
+A -> B : chọn tệp ảnh
+B -> G : POST /api/uploads/image
+G -> G : kiểm tra quyền, định dạng, dung lượng
+G -> S : lưu ảnh
+par song song
+  G -> G : màu chủ đạo, pHash, dò dấu nguồn gốc
+else
+  G -> AI : POST /v1/detect-ai
+  AI --> G : xác suất p
+else
+  G -> AI : POST /v1/classify-style
+  AI --> G : 3 loại tác phẩm, 3 chủ đề, 3 trường phái
+end
+G -> G : ký detectionToken (HMAC, 2 giờ)
+G --> B : url, p, gợi ý, detectionToken
+B --> A : thẻ % AI (xanh < 50 %, đỏ ≥ 50 %)\nvà gợi ý phân loại
+A -> B : chọn nhãn, nhập thông tin, gửi
+B -> G : tạo tác phẩm + detectionToken
+G -> G : bỏ trường AI do trình duyệt gửi,\nxác minh token và địa chỉ ảnh
+opt tác phẩm khai do AI tạo
+  G -> AI : POST /v1/prompt-match
+  AI --> G : điểm khớp câu lệnh
+end
+G -> AA : tạo tác phẩm
+AA -> AA : decideAiDetection, so pHash
+AA --> G : tác phẩm (chờ duyệt)
+note over G, AI : AI lỗi hoặc quá 30 giây:\nvẫn nhận ảnh, trạng thái none
+@enduml
+
+@startuml embedding-sequence
+title Hình 2.74. Sinh vector hình ảnh và gợi ý tác phẩm
+participant "recommendation-service\n(tác vụ nền)" as J
+participant "ai-classification-service" as AI
+database "artwork_embeddings" as E
+actor "Người mua" as U
+participant "web-gateway" as G
+participant "recommendation-service" as R
+loop định kỳ, tối đa 50 tác phẩm mỗi lượt
+  J -> E : tác phẩm nào chưa có vector hoặc đã đổi ảnh?
+  J -> J : tải ảnh (≤ 8 MB, 15 giây)
+  J -> AI : POST /v1/embed
+  AI --> J : vector 512 chiều
+  J -> E : lưu vector, địa chỉ ảnh, mô hình
+end
+U -> G : mở trang đã lưu
+G -> R : GET /v1/recommendation/recommendations
+R -> R : đọc tác phẩm đã lưu, nghệ sĩ theo dõi
+R -> E : đọc vector
+R -> R : score = [S + 0,5C]/n + 2F + 3V
+R --> G : 6 tác phẩm (hoặc danh sách tuyển chọn)
+U -> G : mở chi tiết tác phẩm
+G -> R : GET /v1/recommendation/similar
+R --> G : 3 tác phẩm giống nhất còn bán
+@enduml
+
+@startuml model-architecture
+title Hình 2.75. Kiến trúc mô hình phân loại trường phái đề xuất
+left to right direction
+rectangle "Ảnh tác phẩm" as X
+rectangle "Ảnh toàn cục\n224×224" as G
+rectangle "Ảnh 448×448\n(độ phân giải ×2)" as H
+rectangle "Mảnh chi tiết 224×224\n(2 khi huấn luyện, 9 khi suy luận)" as D
+rectangle "CLIP ViT-B/16\n(dùng chung trọng số)" as V
+rectangle "Chiếu vào không gian\nảnh–văn bản 512 chiều" as P
+rectangle "Lớp phân loại neo văn bản\n+ chú ý theo nhãn" as C
+rectangle "z_toàn cục" as ZG
+rectangle "trung bình z_mảnh" as ZD
+rectangle "z = 0,5·z_toàn cục + 0,5·tb(z_mảnh)\n→ softmax 27 trường phái" as Z
+X --> G
+X --> H
+H --> D
+G --> V
+D --> V
+V --> P
+P --> C
+C --> ZG
+C --> ZD
+ZG --> Z
+ZD --> Z
+@enduml

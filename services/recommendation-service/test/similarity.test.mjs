@@ -1,15 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { imageSource } from "../src/domain/image-source.ts";
-import { mostSimilar, visualAffinity } from "../src/domain/similarity.ts";
+import { visualAffinity } from "../src/domain/similarity.ts";
 import { syncEmbeddings } from "../src/application/embedding-sync.ts";
 
 const embeddings = new Map([["a", Float32Array.from([1, 0])], ["near", Float32Array.from([0.8, 0.6])], ["far", Float32Array.from([0, 1])]]);
-
-test("lists the closest vectors first, without the artwork itself", () => {
-  assert.deepEqual(mostSimilar(embeddings, "a", 5), ["near", "far"]);
-  assert.deepEqual(mostSimilar(embeddings, "unknown", 5), []);
-});
 
 test("visual affinity rescales to 0..1 and skips saved works", () => {
   const affinity = visualAffinity(embeddings, new Set(["a"]));

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const clients = vi.hoisted(() => ({ findArtwork: vi.fn(), findArtist: vi.fn(), listArtworks: vi.fn() }));
 vi.mock("@/lib/gateway/clients/artwork.client", () => clients);
-const recommendation = vi.hoisted(() => ({ getSimilarArtworks: vi.fn() }));
+const recommendation = vi.hoisted(() => ({ getSimilarArtworks: vi.fn(), RELATED_COUNT: 6 }));
 vi.mock("@/lib/gateway/clients/recommendation.client", () => recommendation);
 vi.mock("@/components/artwork/ArtworkDetailClient", () => ({ ArtworkDetailClient: () => null }));
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NOT_FOUND"); } }));
@@ -28,12 +28,13 @@ it("keeps the artwork detail available when the optional related-artwork request
   expect(page.props.related).toEqual([]);
 });
 
-it("asks only for four available works of the same styles (not the whole catalog), drops itself and shows three", async () => {
+it("asks only for seven available works of the same styles (not the whole catalog), drops itself and shows six", async () => {
   const candidate = (id: string) => ({ id, availability: "available", style: ["Landscape"] });
-  clients.listArtworks.mockResolvedValue([candidate("source"), candidate("one"), candidate("two"), candidate("three")]);
+  const others = ["one", "two", "three", "four", "five", "six"].map(candidate);
+  clients.listArtworks.mockResolvedValue([candidate("source"), ...others]);
   const page = await ArtworkDetailPage({ params: Promise.resolve({ id: source.id }) });
-  expect(clients.listArtworks).toHaveBeenCalledWith({ availability: "available", style: ["Landscape"], limit: 4 });
-  expect(page.props.related).toEqual([candidate("one"), candidate("two"), candidate("three")]);
+  expect(clients.listArtworks).toHaveBeenCalledWith({ availability: "available", style: ["Landscape"], limit: 7 });
+  expect(page.props.related).toEqual(others);
 });
 
 it("has no related works, and asks for none, when the artwork has no style", async () => {
@@ -50,7 +51,7 @@ it("does not mask unexpected application errors or primary artwork failures", as
   await expect(ArtworkDetailPage({ params: Promise.resolve({ id: source.id }) })).rejects.toThrow("Unavailable");
 });
 
-it("shows the look-alike works when there are some, without asking for same-style ones", async () => {
+it("shows the same-kind works the recommendation service ranks, without asking for same-style ones", async () => {
   recommendation.getSimilarArtworks.mockResolvedValue({ items: [{ id: "alike" }] });
   const page = await ArtworkDetailPage({ params: Promise.resolve({ id: source.id }) });
   expect(page.props.related).toEqual([{ id: "alike" }]);

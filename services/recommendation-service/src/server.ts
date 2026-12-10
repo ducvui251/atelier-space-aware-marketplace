@@ -9,7 +9,8 @@ import { exhibitionNotificationFor } from "./exhibition-notifications.ts";
 import { ARTIST_VIEWS_LIMIT, buildArtistViewsResponse } from "./artist-views.ts";
 import { getRecommendations } from "./application/recommendations.ts";
 import { startEmbeddingSync } from "./application/embedding-sync.ts";
-import { mostSimilar, visualAffinity } from "./domain/similarity.ts";
+import { visualAffinity } from "./domain/similarity.ts";
+import { rankSameKind } from "./domain/same-kind.ts";
 import { listEmbeddedImages, loadEmbeddings, saveEmbedding } from "./infrastructure/embedding-repository.ts";
 import { getArtistArtworkSaves, getRecentlyViewedArtworks, getArtworkViewTotals, getArtworkViewLog, getTopViewedArtworks, getArtistFollowers, listNotifications, markNotificationsRead, notifyFollowersOfArtwork, notifyComplaintResolved, getArtistAudience, getSignals, listFollowedArtistIds, listSavedArtworkIds, recordArtworkView, toggleFollow, toggleSaved } from "./infrastructure/recommendation-repository.ts";
 
@@ -34,13 +35,12 @@ const routes: Record<string, ServiceRouteHandler> = {
     const parsed = parseBody(SimilarArtworksQuerySchema, Object.fromEntries(url.searchParams.entries()));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
     const { artworkId, limit } = parsed.data;
-    // More candidates than asked for, since some of them are sold or not public.
-    const ids = mostSimilar(await loadEmbeddings(), artworkId, limit * 8);
-    if (ids.length === 0) return writeServiceJson(response, 200, { items: [] }, correlationId);
-    const { items: found } = await requestInternalService<{ items: Artwork[] }>("artist-artwork", `/v1/artist-artwork/artworks?pricing=effective&ids=${ids.join(",")}`, { correlationId });
-    const byId = new Map(found.map((artwork) => [artwork.id, artwork]));
-    const items = ids.map((id) => byId.get(id)).filter((artwork) => artwork !== undefined && artwork.availability === "available" && artwork.verificationStatus === "verified").slice(0, limit);
-    return writeServiceJson(response, 200, { items }, correlationId);
+    const artworks = await sourceArtworks();
+    const target = artworks.find((artwork) => artwork.id === artworkId);
+    if (!target) return writeServiceJson(response, 200, { items: [] }, correlationId);
+    // Optional signal: the same kind of work is still found by its styles when the vectors cannot be read.
+    const embeddings = await loadEmbeddings().catch(() => undefined);
+    return writeServiceJson(response, 200, { items: rankSameKind(target, artworks, embeddings, limit) }, correlationId);
   },
   "GET /v1/recommendation/saved": async ({ url, response, correlationId }) => {
     const buyerId = url.searchParams.get("buyerId");

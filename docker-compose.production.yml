@@ -37,6 +37,10 @@ services:
   ai-classification-service:
     logging: *logging
     ports: !reset []
+    # The trained movement model is too big for git, so the CI image has none: it is copied to the VPS once
+    # (models/ai-classification/wikiart-clip-detail.safetensors in the deploy checkout, gitignored) and mounted here.
+    # Without the file the service still starts and scores movements with CLIP zero-shot.
+    volumes: ["./models/ai-classification:/app/models:ro"]
   web-gateway:
     logging: *logging
     ports: !override ["127.0.0.1:3000:3000"]

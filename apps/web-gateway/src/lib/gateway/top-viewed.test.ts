@@ -54,7 +54,7 @@ describe("readTopViewed", () => {
   it("returns the ranked items from one ranking call", async () => {
     getTopViewed.mockResolvedValue({ items: rank("a", "b") });
     expect(await readTopViewed()).toEqual(rank("a", "b"));
-    expect(getTopViewed).toHaveBeenCalledWith(30, 12, 2500);
+    expect(getTopViewed).toHaveBeenCalledWith(30, 30, 2500);
   });
 
   it("returns null when the ranking call rejects or the payload is malformed (never rejects)", async () => {

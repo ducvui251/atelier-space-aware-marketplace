@@ -75,6 +75,7 @@ def health_check():
         "modelReady": classifier_instance.is_ready,
         "detectorReady": detector_instance.is_ready,
         "detectorModel": detector_instance.model_name,
+        "styleModelReady": classifier_instance.style_model.is_ready,
         "device": classifier_instance.device
     }
 
