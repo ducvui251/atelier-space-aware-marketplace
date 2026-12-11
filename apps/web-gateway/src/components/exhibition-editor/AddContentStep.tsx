@@ -88,6 +88,19 @@ export function toSceneImagePlacement(placement: UploadedImagePlacement): Exhibi
   };
 }
 
+/** A premade slot's transform carries its own X/Z rotation; the server rejects any other value. */
+export function artworkPlacementRequest(artworkId: string, placement: PendingImagePlacement, order: number) {
+  return {
+    artworkId,
+    ...placement,
+    rotationX: placement.rotationX ?? 0,
+    rotationZ: placement.rotationZ ?? 0,
+    scale: 1,
+    frameStyle: "dark-wood",
+    order,
+  };
+}
+
 interface PendingImagePlacement extends WallPlacementTransform {
   wallId: string;
   rotationX?: number;
@@ -421,15 +434,7 @@ export function AddContentStep({
       try {
         const saved = await apiFetch<ExhibitionPlacement>(`/api/exhibitions/${exhibitionId}/placements`, {
           method: "POST",
-          body: JSON.stringify({
-            artworkId: pendingArtwork.id,
-            ...placement,
-            rotationX: 0,
-            rotationZ: 0,
-            scale: 1,
-            frameStyle: "dark-wood",
-            order: placements.length,
-          }),
+          body: JSON.stringify(artworkPlacementRequest(pendingArtwork.id, placement, placements.length)),
         });
         setPlacements((current) => [...current, saved]);
         setSelectedUploadedImageId(null);
