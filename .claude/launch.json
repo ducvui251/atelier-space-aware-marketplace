@@ -12,6 +12,12 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "@atelier/web-gateway", "exec", "next", "dev", "--port", "3010"],
       "port": 3010
+    },
+    {
+      "name": "web-gateway-node",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["apps/web-gateway/node_modules/next/dist/bin/next", "dev", "apps/web-gateway", "--port", "3010"],
+      "port": 3010
     }
   ]
 }
