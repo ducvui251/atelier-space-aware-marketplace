@@ -8,24 +8,24 @@ import { artworkLightLayout } from "./artwork-light-layout";
 import { rankNearestLights } from "./light-pool";
 import { LightPool, type PooledLight } from "./LightPool";
 
-/** Real GPU point lights shared by every artwork's light; the nearest ones are lit. */
+/** Real GPU spot lights shared by every artwork's downlight; the nearest ones are lit. */
 const SOURCE_POOL_SIZE = 8;
 
 type LightLayout = ReturnType<typeof artworkLightLayout> & { placementId: string };
 
 /**
- * Every artwork on a premade slot gets an invisible, always-on point light in front of and
- * above it. There are no lamp meshes and nothing to switch, so the room model's own lamps
- * are the only fixtures a visitor sees.
+ * Every artwork on a premade slot gets an invisible, soft-edged downlight in front of and
+ * above it, like a showroom. There are no lamp meshes, so the room model's own lamps are
+ * the only fixtures a visitor sees; the viewer's light button switches them all together.
  */
-export function ArtworkGalleryLights({ artworks, elevation = 0 }: { artworks: PlacedArtwork[]; elevation?: number }) {
+export function ArtworkGalleryLights({ artworks, elevation = 0, on = true }: { artworks: PlacedArtwork[]; elevation?: number; on?: boolean }) {
   const layouts = useMemo<LightLayout[]>(() => artworks.flatMap(({ placement }) => {
     const slot = getGalleryArtworkSlot(placement.wallId);
     return slot ? [{ ...artworkLightLayout({ ...slot, center: [placement.positionX, placement.positionY, placement.positionZ] }, elevation), placementId: placement.id }] : [];
   }), [artworks, elevation]);
   if (!layouts.length) return null;
   return <group name="Artwork gallery lighting">
-    <LightPool name="Always-on artwork point lights" kind="point" size={Math.min(SOURCE_POOL_SIZE, layouts.length)} select={(camera, direction) => fadedLights(layouts, camera, direction)} />
+    <LightPool name="Artwork downlights" penumbra={0.9} size={Math.min(SOURCE_POOL_SIZE, layouts.length)} select={(camera, direction) => on ? fadedLights(layouts, camera, direction) : []} />
   </group>;
 }
 

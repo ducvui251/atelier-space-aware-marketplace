@@ -20,6 +20,7 @@ import { ArtworkGalleryLights } from "./ArtworkGalleryLights";
 import { PlacedLights } from "./PlacedLights";
 import { PlacedDecorations } from "./PlacedDecorations";
 import { PerfProbe } from "./PerfProbe";
+import { ShowroomContext, showroomCone } from "../showroom-lighting";
 
 const METERS_PER_CM = 0.01;
 const DEGREES_TO_RADIANS = Math.PI / 180;
@@ -37,6 +38,8 @@ export interface GuidedTourTarget {
 
 
 interface ExhibitionLiveSceneProps {
+  /** The viewer's light switch; also turns on the showroom downlights. Left out, the room is untouched. */
+  lightsOn?: boolean;
   publicExhibition?: boolean;
   scene?: ExhibitionSceneDocument;
   viewerSpawn?: ExhibitionViewerSpawn;
@@ -95,6 +98,7 @@ function FixedCamera({ position, target, near }: CameraOverride) {
  * (the /exhibitions/demo spike, which uses a fixed 3-slot layout).
  */
 export function ExhibitionLiveScene({
+  lightsOn,
   publicExhibition,
   scene,
   viewerSpawn,
@@ -159,6 +163,14 @@ export function ExhibitionLiveScene({
     walls: [...(collisionWalls ?? []).map((wall) => ({ start: wall.start, end: wall.end, thickness: wall.thickness })), ...onModelLevel ? modelWalls : []],
   }), [collisionWalls, walkBounds, modelWalls, onModelLevel]);
 
+  const showroom = useMemo(() => lightsOn === undefined ? null : {
+    on: lightsOn,
+    cones: placedArtworks.flatMap(({ placement }) => {
+      const slot = getGalleryArtworkSlot(placement.wallId);
+      return slot ? [showroomCone({ ...slot, center: [placement.positionX, placement.positionY, placement.positionZ] }, levelElevation)] : [];
+    }),
+  }, [lightsOn, placedArtworks, levelElevation]);
+
   const { camera: sceneCamera } = useThree();
   useEffect(() => {
     if (!walkApi) return undefined;
@@ -198,6 +210,7 @@ export function ExhibitionLiveScene({
       <ViewerInputController useModelFloor={!scene?.stairs?.length} enabled={ready && !paused && !cameraTarget && !immersive} elevation={visitorElevation} walk={walk} limits={limits} />
       </>}
 
+      <ShowroomContext.Provider value={showroom}>
       <RoomEnvironment
         neutralPaintings={publicExhibition || !scene?.builtinArtworks}
         scene={scene}
@@ -218,6 +231,7 @@ export function ExhibitionLiveScene({
         doorInteractionsEnabled={ready && !paused && !cameraTarget}
         style={style}
       />
+      </ShowroomContext.Provider>
 
       {publicExhibition && roomTemplateId !== "gallery-3-fitz-favourites" && getGroupExhibitionSlots(roomTemplateId ?? "", scene).map((slot) => {
         const wallId = slot.id;
@@ -228,8 +242,8 @@ export function ExhibitionLiveScene({
           <meshBasicMaterial color="#c9c5bc" />
         </mesh>;
       })}
-      <ArtworkGalleryLights artworks={placedArtworks} elevation={levelElevation} />
-      <PlacedLights lights={scene?.lights} levels={scene?.levels} />
+      <ArtworkGalleryLights artworks={placedArtworks} elevation={levelElevation} on={lightsOn} />
+      <PlacedLights lights={scene?.lights} levels={scene?.levels} on={lightsOn} />
       <PlacedDecorations decorations={scene?.decorations} levels={scene?.levels} />
       <PerfProbe />
       {placedArtworks.map(({ placement, artwork, embedded }) => embedded ? (

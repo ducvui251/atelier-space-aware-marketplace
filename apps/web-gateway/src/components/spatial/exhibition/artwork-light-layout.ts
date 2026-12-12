@@ -32,5 +32,5 @@ export function artworkLightLayout(slot: GalleryArtworkSlot, elevation = 0) {
   const distance = position.distanceTo(target);
   // Include the frame and a soft pool on the wall around it.
   const angle = Math.min(Math.PI / 3, Math.max(0.55, Math.atan2(Math.hypot(slot.width, slot.height) * 0.75, distance)));
-  return { position, target, mount, angle, distance: distance + 2, intensity: Math.min(24, 9 * distance * distance) };
+  return { position, target, mount, angle, distance: distance + 2, intensity: Math.min(12, 3.5 * distance * distance) };
 }

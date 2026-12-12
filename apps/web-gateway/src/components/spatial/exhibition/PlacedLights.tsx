@@ -35,7 +35,7 @@ export function poolPlacedLights(entries: WorldPlacedLight[], cameraPosition: Ve
 }
 
 /** Placed lights are invisible, always-on point sources; the editor shows a selectable marker for each. */
-export function PlacedLights({ lights = [], levels = [], editor = false, onSelect }: { lights?: ExhibitionSceneLight[]; levels?: ExhibitionSceneLevel[]; editor?: boolean; onSelect?: (id: string) => void }) {
+export function PlacedLights({ lights = [], levels = [], editor = false, onSelect, on = true }: { lights?: ExhibitionSceneLight[]; levels?: ExhibitionSceneLevel[]; editor?: boolean; onSelect?: (id: string) => void; on?: boolean }) {
   const world = useMemo(() => worldPlacedLights(lights, levels), [lights, levels]);
   return <group name="Placed exhibition lights">
     {/* A selectable marker keeps the press, so the floor or wall behind it cannot place something on the same click. */}
@@ -45,6 +45,6 @@ export function PlacedLights({ lights = [], levels = [], editor = false, onSelec
       onSelect(light.id);
     }}><sphereGeometry args={[0.12, 12, 8]} /><meshBasicMaterial color="#38bdf8" /></mesh>) : null}
     <LightPool name="Placed point lights" kind="point" size={Math.min(POINT_POOL_SIZE, world.length)}
-      select={(camera, direction) => poolPlacedLights(world, camera.position, direction, POINT_POOL_SIZE)} />
+      select={(camera, direction) => on ? poolPlacedLights(world, camera.position, direction, POINT_POOL_SIZE) : []} />
   </group>;
 }
