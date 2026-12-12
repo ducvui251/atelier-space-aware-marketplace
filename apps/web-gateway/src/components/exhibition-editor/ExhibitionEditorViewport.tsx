@@ -1072,6 +1072,21 @@ function ExhibitionEditorScene({
   );
 }
 
+/**
+ * drei's <View> sets the renderer's viewport to its own rectangle and never puts it back, so after
+ * the guided camera inset closes the main view would still be drawn into that small box.
+ */
+export function FullViewport() {
+  const gl = useThree((state) => state.gl);
+  const size = useThree((state) => state.size);
+  useEffect(() => {
+    gl.setViewport(0, 0, size.width, size.height);
+    gl.setScissor(0, 0, size.width, size.height);
+    gl.setScissorTest(false);
+  }, [gl, size]);
+  return null;
+}
+
 export function ExhibitionEditorViewport({ sceneContent, guidedCameraPoint, ...props }: ExhibitionEditorViewportProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null!);
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
@@ -1140,7 +1155,8 @@ export function ExhibitionEditorViewport({ sceneContent, guidedCameraPoint, ...p
           {sceneContent}
           {/* Only take over the render loop when the guided camera inset needs
               multiple views. Artwork updates use Canvas's normal render loop. */}
-          {guidedCameraPoint ? <View track={canvasRef} index={1} /> : null}
+          {/* Mounts only once the views are gone, so it runs after their own cleanup. */}
+          {guidedCameraPoint ? <View track={canvasRef} index={1} /> : <FullViewport />}
           {guidedCameraPoint ? <View track={pointPreviewRef} index={2}>
             <GuidedCameraPreview
               point={guidedCameraPoint}

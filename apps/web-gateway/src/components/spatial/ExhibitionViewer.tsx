@@ -56,6 +56,7 @@ export function ExhibitionViewer({ publicExhibition, scene, viewerSpawn, title, 
   }, [sceneReady]);
   const [locked, setLocked] = useState(false);
   const [immersive, setImmersive] = useState(false);
+  const [lightsOn, setLightsOn] = useState(true);
   const [worksOpen, setWorksOpen] = useState(false);
   const [hintVisible, setHintVisible] = useState(false);
   const [coarsePointer, setCoarsePointer] = useState(false);
@@ -148,6 +149,7 @@ export function ExhibitionViewer({ publicExhibition, scene, viewerSpawn, title, 
           imagePlacements={imagePlacements}
           placedArtworks={placedArtworks}
           immersive={immersive}
+          lightsOn={lightsOn}
           walkApi={walkApi}
           selectedArtworkId={selectedArtwork?.id ?? null}
           onLockChange={(isLocked) => { setLocked(isLocked); if (!isLocked) setImmersive(false); }}
@@ -171,6 +173,8 @@ export function ExhibitionViewer({ publicExhibition, scene, viewerSpawn, title, 
         hintVisible={hintVisible && exploreReady}
         onToggleHint={() => setHintVisible((on) => !on)}
         coarsePointer={coarsePointer}
+        lightsOn={lightsOn}
+        onToggleLights={() => setLightsOn((on) => !on)}
         onOpenWorks={() => setWorksOpen(true)}
       />
 

@@ -45,8 +45,10 @@ function readModel(file: string) {
 }
 
 it("accepts every selectable gallery in gateway and backend update schemas", () => {
-  expect(EXHIBITION_ROOM_OPTIONS).toHaveLength(19);
-  expect(EXHIBITION_ROOM_OPTIONS.map(({ id }) => id)).not.toContain("vr-modern-gallery-room");
+  expect(EXHIBITION_ROOM_OPTIONS).toHaveLength(16);
+  for (const id of ["vr-modern-gallery-room", "abandoned-vr-gallery", "hotel-lobby-model", "vr-gallery-04-underground"]) {
+    expect(EXHIBITION_ROOM_OPTIONS.map((option) => option.id)).not.toContain(id);
+  }
   for (const option of EXHIBITION_ROOM_OPTIONS) {
     expect(option.thumbnailFile, option.id).toBeTruthy();
     const thumbnail = readFileSync(resolve("public/pre-made-models", option.thumbnailFile!));
@@ -73,7 +75,7 @@ it("decodes gallery, prop and additional model assets with local KTX2 and Draco 
     option.modelFile!,
     ...("decor" in option ? option.decor!.map(({ file }) => `decor/${file}`) : []),
   ]));
-  expect(files.size).toBe(23);
+  expect(files.size).toBe(20);
   // Every placeable prop must also load and be credited.
   const credited = JSON.parse(readFileSync("public/pre-made-models/models.json", "utf8")).thirdPartyAttributions.map((entry: { file: string }) => entry.file);
   for (const kind of EXHIBITION_DECORATION_KINDS) {

@@ -245,11 +245,16 @@ export function AddContentStep({
   onImagePlacementsChange,
   onSaveScene,
   contentKind,
+  initialArtworks,
+  initialPlacements,
 }: {
   previewMode?: boolean;
   workflowNavigation: ReactNode;
   /** "ai" offers only AI works; anything else offers none of them. */
   contentKind?: "regular" | "ai";
+  /** What the editor already loaded: shown at once, then replaced by this step's own fetch. */
+  initialArtworks?: Artwork[];
+  initialPlacements?: ExhibitionPlacement[];
   exhibitionId: string;
   cameraPoseRef?: { current: EditorCameraPose | null };
   roomTemplateId: string;
@@ -277,7 +282,7 @@ export function AddContentStep({
     hasWalls ? `/api/exhibitions/${exhibitionId}/placements` : null,
   );
 
-  const [placements, setPlacements] = useState<ExhibitionPlacement[]>([]);
+  const [placements, setPlacements] = useState<ExhibitionPlacement[]>(initialPlacements ?? []);
   useEffect(() => {
     if (placementsResource.data) setPlacements(placementsResource.data.items);
     // Only re-sync when a fresh load actually lands — local edits (add/remove/
@@ -348,8 +353,8 @@ export function AddContentStep({
     };
   }, [isPreviewFullscreen]);
 
-  const artworks = (artworksResource.data?.items ?? []).filter((artwork) => artwork.verificationStatus === "verified");
-  const allArtworks = allArtworksResource.data?.items ?? [];
+  const artworks = (artworksResource.data?.items ?? (search.trim() ? [] : initialArtworks ?? [])).filter((artwork) => artwork.verificationStatus === "verified");
+  const allArtworks = allArtworksResource.data?.items ?? initialArtworks ?? [];
   const allArtworkById = useMemo(() => new Map(allArtworks.map((artwork) => [artwork.id, artwork])), [allArtworks]);
   const placedArtworks = useMemo(
     () => placements.flatMap((placement) => {
@@ -742,7 +747,7 @@ export function AddContentStep({
           ) : null}
           {uploadedImages.length && artworks.length ? <div className="my-3 border-t border-border" /> : null}
           <p className="mb-2 px-1 text-caption font-medium text-muted-foreground">Published artworks</p>
-          {artworksResource.loading ? (
+          {artworksResource.loading && (search.trim() || !initialArtworks) ? (
             <div className="grid gap-2 p-2"><Skeleton className="h-14 rounded-md" /><Skeleton className="h-14 rounded-md" /></div>
           ) : artworksResource.error ? (
             <p className="p-2 text-caption text-destructive-foreground">Couldn&apos;t load your artworks.</p>
@@ -785,7 +790,7 @@ export function AddContentStep({
       canvas={
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
 
-          {placementsResource.loading ? <div className="pointer-events-none absolute inset-0 grid place-items-center text-caption text-muted-foreground">Loading gallery…</div> : null}
+          {placementsResource.loading && !initialPlacements ? <div className="pointer-events-none absolute inset-0 grid place-items-center text-caption text-muted-foreground">Loading gallery…</div> : null}
           <div className="pointer-events-none absolute right-3 top-3 z-10">
             <Button
               type="button"

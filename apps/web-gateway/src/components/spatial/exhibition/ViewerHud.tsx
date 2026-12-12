@@ -1,6 +1,6 @@
 "use client";
 
-import { HelpCircle, List, Maximize2, X } from "lucide-react";
+import { HelpCircle, Lightbulb, LightbulbOff, List, Maximize2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { hintText } from "./viewer-input";
 
@@ -14,6 +14,8 @@ interface ViewerHudProps {
   onToggleHint: () => void;
   coarsePointer: boolean;
   onOpenWorks: () => void;
+  lightsOn: boolean;
+  onToggleLights: () => void;
 }
 
 /**
@@ -21,7 +23,7 @@ interface ViewerHudProps {
  * one-line hint above them. Everything outside the controls ignores pointer events so the room
  * stays draggable underneath.
  */
-export function ViewerHud({ title, count, onExit, immersive, onToggleImmersive, hintVisible, onToggleHint, coarsePointer, onOpenWorks }: ViewerHudProps) {
+export function ViewerHud({ title, count, onExit, immersive, onToggleImmersive, hintVisible, onToggleHint, coarsePointer, onOpenWorks, lightsOn, onToggleLights }: ViewerHudProps) {
   return (
     <>
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-4">
@@ -47,6 +49,11 @@ export function ViewerHud({ title, count, onExit, immersive, onToggleImmersive, 
           <Button variant="outline" size="icon" aria-label="Immersive" title="Immersive (capture the mouse)" aria-pressed={immersive} onClick={onToggleImmersive} className="pointer-events-auto bg-surface hover:bg-muted"><Maximize2 /></Button>
         )}
       </div>
+
+      {/* Stacked above the site's music button, whose slider opens to the left. */}
+      <Button variant="outline" size="icon" aria-label="Lights" title={lightsOn ? "Turn the lights off" : "Turn the lights on"} aria-pressed={lightsOn} onClick={onToggleLights} className="absolute bottom-[4.5rem] right-4 bg-surface hover:bg-muted">
+        {lightsOn ? <Lightbulb /> : <LightbulbOff />}
+      </Button>
     </>
   );
 }

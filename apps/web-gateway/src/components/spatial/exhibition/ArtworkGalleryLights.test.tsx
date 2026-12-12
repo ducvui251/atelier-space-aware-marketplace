@@ -24,16 +24,16 @@ const crowded = GALLERY_ARTWORK_SLOTS["hallwyl-museum-first-floor"].map((slot, i
   artwork: { id: `hallwyl-${index}` }, placement: { id: `hallwyl-${index}`, wallId: `premade-hallwyl-museum-first-floor-${index}`, positionX: slot.center[0], positionY: slot.center[1], positionZ: slot.center[2] },
 })) as PlacedArtwork[];
 
-it("lights every artwork with an invisible point light: no lamp meshes, no switches, no spot lights", () => {
+it("lights every artwork with an invisible downlight: no lamp meshes, no switches, no point lights", () => {
   const tree = elements(ArtworkGalleryLights({ artworks }));
   expect(tree.filter(element => element.type === "mesh")).toHaveLength(0);
-  expect(tree.filter(element => element.type === "spotLight")).toHaveLength(0);
-  expect(tree.filter(element => element.type === "pointLight")).toHaveLength(2);
+  expect(tree.filter(element => element.type === "spotLight")).toHaveLength(2);
+  expect(tree.filter(element => element.type === "pointLight")).toHaveLength(0);
   expect(tree.some(element => "onClick" in element.props)).toBe(false);
 });
 
-it("caps the point-light pool at 8 however many artworks a room has", () => {
-  expect(elements(ArtworkGalleryLights({ artworks: crowded })).filter(element => element.type === "pointLight")).toHaveLength(8);
+it("caps the downlight pool at 8 however many artworks a room has", () => {
+  expect(elements(ArtworkGalleryLights({ artworks: crowded })).filter(element => element.type === "spotLight")).toHaveLength(8);
 });
 
 it("renders nothing when no artwork sits on a premade slot", () => {

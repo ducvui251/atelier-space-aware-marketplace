@@ -12,7 +12,7 @@ describe("new premade gallery integration", () => {
   for (const model of NEW_PREMADE_GALLERY_MODELS) {
     it(`creates, saves and places artwork in ${model.name}`, () => {
       const option = getExhibitionRoomOption(model.id)!;
-      expect(EXHIBITION_ROOM_OPTIONS).toContain(option);
+      expect(EXHIBITION_ROOM_OPTIONS.includes(option)).toBe(!["abandoned-vr-gallery", "vr-gallery-04-underground"].includes(model.id));
       expect(existsSync(resolve("public/pre-made-models", option.thumbnailFile!))).toBe(true);
       const bytes = readFileSync(resolve("public/pre-made-models", option.modelFile!));
       expect(bytes.toString("ascii", 0, 4)).toBe("glTF");
