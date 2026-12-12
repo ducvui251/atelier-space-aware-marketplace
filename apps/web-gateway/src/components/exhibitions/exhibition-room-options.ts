@@ -331,8 +331,11 @@ const ALL_EXHIBITION_ROOM_OPTIONS: ExhibitionRoomOption[] = [
   },
 ] satisfies readonly ExhibitionRoomOption[];
 
-export const EXHIBITION_ROOM_OPTIONS = ALL_EXHIBITION_ROOM_OPTIONS.filter(({ id }) =>
-  NEW_GALLERY_OPTIONS.some((option) => option.id === id) || id === "covered-market-hall" || id === "aquarium-gallery" || id === "hotel-lobby-model" || id === "richards-art-gallery" || id === "vr-modern-gallery-decorated" || id === "wood-skylight-gallery",
+/** No longer offered for new rooms; exhibitions that already use one still resolve it by id. */
+const RETIRED_ROOM_IDS = new Set<string>(["abandoned-vr-gallery", "hotel-lobby-model", "vr-gallery-04-underground"]);
+
+export const EXHIBITION_ROOM_OPTIONS = ALL_EXHIBITION_ROOM_OPTIONS.filter(({ id }) => !RETIRED_ROOM_IDS.has(id) && (
+  NEW_GALLERY_OPTIONS.some((option) => option.id === id) || id === "covered-market-hall" || id === "aquarium-gallery" || id === "richards-art-gallery" || id === "vr-modern-gallery-decorated" || id === "wood-skylight-gallery"),
 );
 
 export function getExhibitionRoomName(templateId: string) {

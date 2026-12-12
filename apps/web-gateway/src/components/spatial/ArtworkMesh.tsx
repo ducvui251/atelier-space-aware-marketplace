@@ -5,7 +5,7 @@ import { GalleryPanelGeometry } from "./GalleryPanelGeometry";
 import { useEffect, useRef, useState } from "react";
 import { Html } from "@react-three/drei";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
-import { SRGBColorSpace, TextureLoader, type Texture } from "three";
+import { SRGBColorSpace, Texture, TextureLoader } from "three";
 import { textureImageUrl } from "@/lib/image-hosts";
 import { fitWithin, isClickDelta } from "./exhibition/viewer-input";
 
@@ -53,6 +53,11 @@ function ColorPanel({
   );
 }
 
+// Decoded photos, kept so a painting that is mounted again (the editor swaps its works between
+// steps) shows at once instead of downloading and flashing its placeholder.
+const loadedImages = new Map<string, unknown>();
+const MAX_LOADED_IMAGES = 100;
+
 function TexturedPanel({
   widthMeters,
   heightMeters,
@@ -80,7 +85,7 @@ function TexturedPanel({
   useEffect(() => {
     let active = true;
     let loadedTexture: Texture | null = null;
-    new TextureLoader().load(textureUrl, (loaded) => {
+    const show = (loaded: Texture) => {
       if (!active) {
         loaded.dispose();
         return;
@@ -102,6 +107,13 @@ function TexturedPanel({
       // before the loading manager reports this image as finished.
       renderer.initTexture(loaded);
       setTexture(loaded);
+    };
+    const cached = loadedImages.get(textureUrl);
+    if (cached) show(new Texture(cached as HTMLImageElement));
+    else new TextureLoader().load(textureUrl, (loaded) => {
+      loadedImages.set(textureUrl, loaded.image);
+      if (loadedImages.size > MAX_LOADED_IMAGES) loadedImages.delete(loadedImages.keys().next().value!);
+      show(loaded);
     }, undefined, () => {
       if (active) setTexture(null);
     });

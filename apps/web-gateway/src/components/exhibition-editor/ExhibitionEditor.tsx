@@ -242,10 +242,9 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
   const [guidedCameraMode, setGuidedCameraMode] = useState<"translate" | "rotate">("translate");
   const [guidedHeightPreview, setGuidedHeightPreview] = useState<{ pointId: string; height: number } | null>(null);
   const cameraPoseRef = useRef<EditorCameraPose | null>(null);
-  const sharedPlacementsResource = useApiResource<{ items: ExhibitionPlacement[]; total: number }>(
-    activeStep === 2 && !isGroupExhibition(exhibition?.type) ? null : `/api/exhibitions/${encodeURIComponent(id)}/placements`,
-  );
-  const sharedArtworksResource = useApiResource<{ items: Artwork[]; total: number }>(activeStep === 2 && !isGroupExhibition(exhibition?.type) ? null : exhibitionArtworksUrl(exhibition?.contentKind));
+  // Kept loaded on every step, so switching tabs never empties the room while the same data is fetched again.
+  const sharedPlacementsResource = useApiResource<{ items: ExhibitionPlacement[]; total: number }>(`/api/exhibitions/${encodeURIComponent(id)}/placements`);
+  const sharedArtworksResource = useApiResource<{ items: Artwork[]; total: number }>(exhibitionArtworksUrl(exhibition?.contentKind));
   const { snapshot: liveSnapshot } = useLiveExhibition(id, isGroupExhibition(exhibition?.type), {
     status: exhibition?.status ?? "draft", placements: sharedPlacementsResource.data?.items ?? [], placedArtworks: [],
   });
@@ -333,7 +332,9 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
     () => state.scene.walls.filter((wall) => wall.levelId === activeLevel?.id),
     [activeLevel?.id, state.scene.walls],
   );
-  const premadeModel = PREMADE_STRUCTURE_MODELS.find((model) => model.id === exhibition?.roomTemplateId);
+  // Looked up by id, not in the picker list, so a room that is no longer offered keeps its artwork walls.
+  const currentRoom = getExhibitionRoomOption(exhibition?.roomTemplateId);
+  const premadeModel = currentRoom?.modelFile ? currentRoom : undefined;
   const placementOnlyWalls = useMemo(
     () => premadeModel && activeLevel ? createPremadePlacementWalls(premadeModel, activeLevel.id) : [],
     [activeLevel, premadeModel],
@@ -589,6 +590,8 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
     if (step === activeStep || busy) return;
     if (isGroupExhibition(exhibition?.type) && exhibition.firstPublishedAt && step !== 2 && step !== 4) { setError("Group exhibition layout is locked after opening for artists. You can manage contributions and publishing."); return; }
     if (dirty && !(await saveScene())) return;
+    // Add Content changes placements on the server; pick them up while the old ones stay on screen.
+    if (activeStep === 2) { sharedPlacementsResource.refresh(); sharedArtworksResource.refresh(); }
     setSelectedStructure(null);
     setSpawnSelected(false);
     setPlacingSpawn(false);
@@ -1112,6 +1115,8 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
               workflowNavigation={<WorkflowNavigation activeStep={activeStep} busy={busy} onSelect={(step) => void selectWorkflowStep(step)} />}
               exhibitionId={id}
               contentKind={exhibition?.contentKind}
+              initialArtworks={sharedArtworksResource.data?.items}
+              initialPlacements={sharedPlacementsResource.data?.items}
               cameraPoseRef={cameraPoseRef}
               roomTemplateId={exhibition?.roomTemplateId ?? "white-cube"}
               level={activeLevel}
