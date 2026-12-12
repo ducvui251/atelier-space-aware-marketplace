@@ -228,7 +228,7 @@ export function ExhibitionLiveScene({
           <meshBasicMaterial color="#c9c5bc" />
         </mesh>;
       })}
-      <ArtworkGalleryLights artworks={placedArtworks} elevation={levelElevation} interactive={ready && !paused && !cameraTarget} />
+      <ArtworkGalleryLights artworks={placedArtworks} elevation={levelElevation} />
       <PlacedLights lights={scene?.lights} levels={scene?.levels} />
       <PlacedDecorations decorations={scene?.decorations} levels={scene?.levels} />
       <PerfProbe />
