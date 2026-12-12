@@ -1,0 +1,35 @@
+# Throwaway stack for the private group exhibition scenario (UC-A11, test cases 40-44).
+# No published ports and no named volumes, so it cannot collide with a running `datn-*` stack.
+#   docker compose -p atelier-uc-a11-test -f services/room-preview-service/test-integration/compose.yml up --build --abort-on-container-exit --exit-code-from tests
+#   docker compose -p atelier-uc-a11-test -f services/room-preview-service/test-integration/compose.yml down -v
+name: atelier-uc-a11-test
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: atelier_test
+      POSTGRES_USER: atelier_test
+      POSTGRES_PASSWORD: isolated_test_password
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ../../../supabase/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # TCP only: the server listens on TCP once every migration has run.
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U atelier_test -d atelier_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+  tests:
+    build:
+      context: ../../..
+      dockerfile: infra/Dockerfile.service
+      args:
+        SERVICE_NAME: room-preview-service
+    # The test file starts the artist-artwork stub and the real room-preview server itself.
+    command: [pnpm, --filter, "@atelier/room-preview-service", "test:integration"]
+    environment:
+      DATABASE_URL: postgresql://room_preview_service:room_preview_service_dev_pw@postgres:5432/atelier_test
+      ATELIER_INTERNAL_SERVICE_TOKEN: isolated-uc-a11-token
+    depends_on:
+      postgres: { condition: service_healthy }
