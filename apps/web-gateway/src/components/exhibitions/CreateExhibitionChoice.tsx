@@ -10,13 +10,12 @@ const CARD = "rounded-lg border border-border p-5 text-left transition hover:bor
  * group), then whether it hangs normal artworks or AI-generated ones. Hook-free so it can be tested; the caller owns the
  * step in `pendingType`.
  */
-export function CreateExhibitionChoice({ role, pendingType, creating, onPickType, onCreate, onBack }: {
+export function CreateExhibitionChoice({ role, pendingType, creating, onPickType, onCreate }: {
   role: "admin" | "artist";
   pendingType: NewExhibitionType | null;
   creating: boolean;
   onPickType: (type: NewExhibitionType) => void;
   onCreate: (type: NewExhibitionType, content: NewExhibitionContent) => void;
-  onBack: () => void;
 }) {
   const options = exhibitionTypeOptions(role);
   const chosen = options.find(option => option.type === pendingType);
@@ -48,7 +47,6 @@ export function CreateExhibitionChoice({ role, pendingType, creating, onPickType
           </span>
         </button>
       </div>
-      <button type="button" disabled={creating} onClick={onBack} className="mt-4 text-body-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">Back</button>
     </>
   );
 }

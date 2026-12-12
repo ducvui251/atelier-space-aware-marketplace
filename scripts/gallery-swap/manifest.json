@@ -1,0 +1,94 @@
+{
+  "retire": [
+    "hallwyl-museum-first-floor",
+    "the-picture-gallery"
+  ],
+  "exhibitions": [
+    {
+      "room": "vr-gallery-japanese-garden",
+      "slug": "garden-pavilion",
+      "title": "The Garden Pavilion",
+      "description": "East Asian paintings of nature and the seasons: mountains and water, bamboo, blossom and birds.",
+      "artworkIds": [
+        "59694157-4e9c-4298-ae0b-c1cbf8cc1460",
+        "d7bb5fb1-63e2-41a6-bb48-9e79d280c48e",
+        "48990ba7-7e2a-4c11-bf59-0f4cda49ab3b",
+        "fcfcbc5e-5022-434b-a096-31a1aef7ddb2",
+        "12c28244-8c42-4606-8018-48f5ae3cc0c5",
+        "4a3cd4ab-6ae6-45b3-930b-400261fce93e",
+        "abd323fb-6356-4e6b-ac2d-f04a90c6729d",
+        "cf44f098-f95b-4ec0-ad05-a4cd16632c3e",
+        "b3215002-635c-4c74-b401-5caaf2b78b85",
+        "22178fe2-fae6-4e48-8eed-1d389f29d12f",
+        "08d39592-caea-4ddc-be82-e763c965a701",
+        "d5e3749c-e43a-456d-ace6-095dfa98b6d4",
+        "40ca4e33-5de6-4cf8-879f-39058c740eec",
+        "42cbeacb-17a7-434d-81a8-d43b2f9be193",
+        "62e62990-5881-49ce-8c59-f66e0bb7dccf",
+        "f3fc4fa4-f73b-4da5-92c7-5491bfa0410e",
+        "c54f3056-05ae-4575-9471-95fe314b89df",
+        "0c98187f-0ad0-4f76-8db3-991542f9e734",
+        "07e97e52-b8d0-4cd9-842d-fb92a337011f",
+        "988ab56a-2172-4a2a-9e6d-655fb98d078c",
+        "42183736-dcc4-4b50-ab9e-d108b0bc9856",
+        "be355b6a-620a-442d-8875-2265ac2af243",
+        "fb5cee7f-6397-4666-abcb-4c815065484e",
+        "d04792d7-a0e6-43d7-8e1b-3bc59be72081",
+        "b03146df-dde8-4b72-86d9-dee86c52be9a",
+        "355df0a3-6787-4896-a0cf-40b8918e6254",
+        "8fbede67-eb30-4061-9fe7-7fbba42a535a",
+        "2be930d3-0588-4236-971f-c148cf1995c0",
+        "77bfe4ae-45ba-499b-b4b9-7ba16b91a162",
+        "d325b95f-395a-43b7-bfd3-c9e211c3b72d",
+        "13e5aa3a-9c97-4042-8864-0b1f4ab5b23f",
+        "4d9dd73f-3056-4dca-bbee-b0c84b43200e",
+        "199bd101-51c2-4025-9814-1f15e1111f25",
+        "de6c501c-6b40-4c28-887c-9e9a1b4635da",
+        "f05a54d8-aac3-4ad0-b6a2-93ba2cd4736a",
+        "19d66e0e-a1fc-4220-a935-2ff72bf6851e"
+      ]
+    },
+    {
+      "room": "vr-gallery-product-painting",
+      "slug": "open-country",
+      "title": "Open Country",
+      "description": "Twelve European landscapes, from classical views and forest paths to orchards.",
+      "artworkIds": [
+        "4ae593a7-1950-44fe-8dab-9323b0eebaa4",
+        "6639f889-114b-4e5b-90f2-92872ca205a3",
+        "f4806fbc-8cdf-4fe9-94a1-fde96497934d",
+        "033389f2-d9f5-47d5-8360-c8101c60153b",
+        "4dd46293-7b19-48b8-809e-38b4646fa583",
+        "da192d30-2174-4af4-9c22-4e265c49af10",
+        "55d011c5-9882-4eb3-9a1d-e087aa9f1473",
+        "2b67e319-9c7f-4ff4-8fac-4fbac88d2abb",
+        "9793e587-0e7e-4b30-98b7-d3ca46b697d6",
+        "b4c9e323-5f3a-41b2-8ecd-0eede25c4f45",
+        "9e11d2f2-05f3-4448-b01f-d783c0a96130",
+        "f62fa4be-c377-48b7-95a2-19ac7a98fe09"
+      ]
+    },
+    {
+      "room": "vr-gallery-house-baked",
+      "slug": "faces-at-home",
+      "title": "Faces at Home",
+      "description": "Portraits and family scenes: sitters alone, in pairs and gathered around a table.",
+      "artworkIds": [
+        "607463ab-493b-47f7-94c4-1025255bfd21",
+        "51782a56-3ecd-45ea-8916-4570b7ab65cb",
+        "3d037307-6f45-43ac-a460-eabf78c7848c",
+        "bd755914-fd83-4fc8-86ff-c694329a219f",
+        "d1d1b15a-e03e-4e3a-bb09-45b8469e2296",
+        "bb6c5ba3-c3dd-42d7-ab7b-4b467f2c8422",
+        "1f6296af-5341-4103-bf41-59e84119bad6",
+        "ac694904-59fe-4618-bc7f-88d56bc13e29",
+        "61d52ccd-c077-4702-873a-7ae5d854c30c",
+        "63f8116b-7391-4459-9310-15a8deb5adc8",
+        "8775d237-7927-4543-a2cf-a6d45b16839f",
+        "9d73954b-5cc4-41ea-841f-da21ac379e1d",
+        "fe306060-8da8-4b77-a4fe-3d59d991660e",
+        "eb6fdee2-2969-439b-a785-87bd3bff8785"
+      ]
+    }
+  ]
+}

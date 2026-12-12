@@ -23,6 +23,7 @@ import { ExhibitionMusicButton } from "@/components/admin/ExhibitionMusicButton"
 import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import { AdminListHeader, AdminScroll, LIST_PANEL } from "@/components/admin/AdminFit";
 import { ExhibitionThumb } from "@/components/exhibitions/ExhibitionThumb";
+import { InvitationList } from "@/components/exhibitions/InvitationList";
 import { aiFillModeFor, canSetMusic, exhibitionEditHref, exhibitionStatusLabel, exhibitionTypeLabel } from "@/lib/private-group-ui";
 import { CreateExhibitionChoice, type NewExhibitionContent, type NewExhibitionType } from "./CreateExhibitionChoice";
 
@@ -89,8 +90,11 @@ export function ExhibitionManager() {
     setFilters(current => ({ ...current, ...patch }));
     setPage(1);
   }
-  const invitationData = useApiResource<{ items: { exhibition: { id: string; title: string }; hostName: string }[] }>("/api/exhibitions/invitations").data;
-  const invitations = isArtist ? invitationData?.items ?? [] : [];
+  const [showInvitations, setShowInvitations] = useState(false);
+  const invitationResource = useApiResource<{ items: { exhibition: { id: string; title: string }; hostName: string }[] }>(isArtist ? "/api/exhibitions/invitations" : null);
+  const refreshInvitations = invitationResource.refresh;
+  const invitations = isArtist ? invitationResource.data?.items ?? [] : [];
+  const invitationCount = invitations.length; // red count on the Invitations button, like the bell's unread count
   const pending = tab === "group" ? invitations : [];
 
   async function deleteExhibition(exhibition: Exhibition) {
@@ -127,7 +131,16 @@ export function ExhibitionManager() {
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <p className="text-body-sm text-muted-foreground">{matching.length === listed.length ? "" : `${matching.length} of `}{listed.length} exhibition{listed.length === 1 ? "" : "s"} · open one to edit it</p>
         <div className="flex flex-wrap gap-2">
-          {currentUser?.role === "artist" ? <Button asChild variant="outline" className="min-h-11"><Link href="/exhibitions/invitations">Invitations</Link></Button> : null}
+          {currentUser?.role === "artist" ? (
+            <Button type="button" variant="outline" className="relative min-h-11" aria-haspopup="dialog" aria-label={invitationCount ? `Invitations, ${invitationCount} new` : "Invitations"} onClick={() => { refreshInvitations(); setShowInvitations(true); }}>
+              Invitations
+              {invitationCount ? (
+                <span data-testid="invitations-badge" className="absolute -right-1.5 -top-1.5 flex size-5 items-center justify-center rounded-full bg-primary text-[10px] font-semibold leading-none text-primary-foreground">
+                  {invitationCount > 9 ? "9+" : invitationCount}
+                </span>
+              ) : null}
+            </Button>
+          ) : null}
           <Button disabled={creating} onClick={() => setChoosingType(true)}><Plus className="size-4" /> {creating ? "Creating?" : "New exhibition"}</Button>
         </div>
       </div>
@@ -163,7 +176,7 @@ export function ExhibitionManager() {
             {pending.map(({ exhibition, hostName }) => (
               <li key={exhibition.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
                 <p className="min-w-0 truncate text-body-sm text-foreground"><span className="font-medium">{exhibition.title}</span> <span className="text-muted-foreground">· {hostName} invited you</span></p>
-                <Button asChild size="sm" variant="outline"><Link href="/exhibitions/invitations">Respond</Link></Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => setShowInvitations(true)}>Respond</Button>
               </li>
             ))}
           </ul>
@@ -238,6 +251,14 @@ export function ExhibitionManager() {
 
       {createError ? <p role="alert" className="mt-4 text-body-sm text-destructive">{createError}</p> : null}
       {deleteError ? <p role="alert" className="mt-4 text-body-sm text-destructive">{deleteError}</p> : null}
+      <Dialog.Root open={showInvitations} onOpenChange={setShowInvitations}>
+        <Dialog.Portal><Dialog.Overlay className="fixed inset-0 z-50 bg-black/40" /><Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[85vh] w-[calc(100%_-_2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-border bg-surface p-6 shadow-xl">
+          <Dialog.Title className="font-display text-h3">Exhibition invitations</Dialog.Title>
+          <Dialog.Description className="mt-2 text-body-sm text-muted-foreground">Artists who invited you. Accepting lets you add your own artworks when the host opens the exhibition.</Dialog.Description>
+          <div className="mt-5"><InvitationList onAnswered={() => { refreshInvitations(); refresh(); }} /></div>
+          <Dialog.Close asChild><Button variant="outline" className="mt-6">Close</Button></Dialog.Close>
+        </Dialog.Content></Dialog.Portal>
+      </Dialog.Root>
       <Dialog.Root open={choosingType} onOpenChange={open => { setChoosingType(open); if (!open) setPendingType(null); }}>
         <Dialog.Portal><Dialog.Overlay className="fixed inset-0 z-50 bg-black/40" /><Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%_-_2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-6 shadow-xl">
           <Dialog.Title className="font-display text-h3">Create an exhibition</Dialog.Title>
@@ -248,10 +269,12 @@ export function ExhibitionManager() {
             creating={creating}
             onPickType={setPendingType}
             onCreate={(type, content) => void createDraft(type, content)}
-            onBack={() => setPendingType(null)}
           />
           {createError && <p role="alert" className="mt-4 text-destructive">{createError}</p>}
-          <Dialog.Close asChild><Button variant="outline" disabled={creating} className="mt-6">Cancel</Button></Dialog.Close>
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+            {pendingType ? <Button type="button" variant="ghost" disabled={creating} onClick={() => setPendingType(null)}>Back</Button> : <span />}
+            <Dialog.Close asChild><Button variant="outline" disabled={creating}>Cancel</Button></Dialog.Close>
+          </div>
         </Dialog.Content></Dialog.Portal>
       </Dialog.Root>
     </>

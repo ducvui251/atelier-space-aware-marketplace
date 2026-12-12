@@ -14,12 +14,14 @@ export interface InvitationItem { exhibition: Pick<Exhibition, "id" | "title" | 
 export type Answered = Record<string, "accepted" | "declined">;
 
 /** Hook-free list of the private group exhibitions an artist has been invited to. */
-export function InvitationListView({ items, answered, busyId, error, onRespond }: {
+export function InvitationListView({ items, answered, busyId, error, onRespond, hideManageLink }: {
   items: InvitationItem[];
   answered: Answered;
   busyId: string | null;
   error: string | null;
   onRespond: (exhibitionId: string, accept: boolean) => void;
+  /** Set when the list already sits on the exhibitions page, so a link back to it would be pointless. */
+  hideManageLink?: boolean;
 }) {
   if (items.length === 0) {
     return <EmptyState icon={MailOpen} title="No invitations right now" description="When an artist invites you to a group exhibition, it will show up here and in your notifications." />;
@@ -50,12 +52,13 @@ export function InvitationListView({ items, answered, busyId, error, onRespond }
         })}
       </ul>
       {error ? <p role="alert" className="text-body-sm text-destructive-foreground">{error}</p> : null}
-      {Object.values(answered).includes("accepted") ? <Link href="/exhibitions/manage" className="focus-ring w-fit rounded text-body-sm underline underline-offset-2">Go to your exhibitions</Link> : null}
+      {!hideManageLink && Object.values(answered).includes("accepted") ? <Link href="/exhibitions/manage" className="focus-ring w-fit rounded text-body-sm underline underline-offset-2">Go to your exhibitions</Link> : null}
     </div>
   );
 }
 
-export function InvitationList() {
+/** `onAnswered` is called after an answer is saved, so a screen that shows a count of open invitations can refresh it. */
+export function InvitationList({ onAnswered }: { onAnswered?: () => void } = {}) {
   const { data, loading, error: loadError, refresh } = useApiResource<{ items: InvitationItem[] }>("/api/exhibitions/invitations");
   const [answered, setAnswered] = React.useState<Answered>({});
   const [kept, setKept] = React.useState<InvitationItem[]>([]);
@@ -73,6 +76,7 @@ export function InvitationList() {
       if (item) setKept(current => [...current.filter(entry => entry.exhibition.id !== exhibitionId), item]);
       setAnswered(current => ({ ...current, [exhibitionId]: recorded.status === "accepted" ? "accepted" : "declined" }));
       refresh();
+      onAnswered?.();
     } catch (cause) {
       setError(cause instanceof ApiError || cause instanceof Error ? cause.message : "Could not send your answer. Please try again.");
     } finally {
@@ -82,5 +86,5 @@ export function InvitationList() {
 
   if (loading) return <div className="grid gap-3">{[0, 1].map(key => <Skeleton key={key} className="h-32 rounded-lg" />)}</div>;
   if (loadError) return <p role="alert" className="text-body-sm text-destructive-foreground">Couldn&apos;t load your invitations: {loadError}</p>;
-  return <InvitationListView items={items} answered={answered} busyId={busyId} error={error} onRespond={(id, accept) => void respond(id, accept)} />;
+  return <InvitationListView items={items} answered={answered} busyId={busyId} error={error} onRespond={(id, accept) => void respond(id, accept)} hideManageLink={Boolean(onAnswered)} />;
 }

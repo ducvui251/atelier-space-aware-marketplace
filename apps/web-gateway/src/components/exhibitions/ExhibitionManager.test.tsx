@@ -14,7 +14,7 @@ vi.mock("react", async (original) => ({
   useState: (value: unknown) => [value === "own" ? mocks.tab : value, vi.fn()],
 }));
 vi.mock("@/lib/client/api", () => ({ apiFetch: mocks.apiFetch, ApiError: Error }));
-vi.mock("@/lib/client/hooks", () => ({ useAuth: () => ({ currentUser: mocks.user }), useApiResource: (url: string) => ({ data: { items: url.endsWith("/invitations") ? mocks.invites : mocks.items }, loading: false, refresh: vi.fn() }) }));
+vi.mock("@/lib/client/hooks", () => ({ useAuth: () => ({ currentUser: mocks.user }), useApiResource: (url: string) => ({ data: { items: url?.endsWith("/invitations") ? mocks.invites : mocks.items }, loading: false, refresh: vi.fn() }) }));
 
 import { ExhibitionMusicButton } from "@/components/admin/ExhibitionMusicButton";
 import { ExhibitionManager } from "./ExhibitionManager";
@@ -91,7 +91,7 @@ it("creates an AI group draft as an open call, and never an AI private group", a
 
 it("asks for the kind first, then normal or AI, with AI off for a private group", () => {
   const noop = () => undefined;
-  const props = { role: "artist" as const, creating: false, onPickType: noop, onCreate: noop, onBack: noop };
+  const props = { role: "artist" as const, creating: false, onPickType: noop, onCreate: noop };
   const labels = (node: unknown) => (elementsOf(node, "button") as { props: { disabled?: boolean; children: unknown } }[]);
   expect(labels(CreateExhibitionChoice({ ...props, pendingType: null }))).toHaveLength(2);
   const curated = labels(CreateExhibitionChoice({ ...props, pendingType: "individual" }));
@@ -185,4 +185,35 @@ it("gives an artist two tabs with their counts, and an admin none", () => {
   expect(tabs.props.options.map((option) => [option.label, option.badge])).toEqual([["Your exhibitions", 1], ["Group exhibitions", 2]]);
   mocks.user = { role: "admin" };
   expect(elementsOf(ExhibitionManager(), SegmentedSwitch)).toHaveLength(0);
+});
+
+/** The first element in a rendered tree whose props include `name` equal to `value`. */
+function elementWith(node: unknown, name: string, value: unknown): { props: { children?: unknown } } | undefined {
+  let found: { props: { children?: unknown } } | undefined;
+  const walk = (child: unknown) => {
+    if (found) return;
+    if (Array.isArray(child)) return child.forEach(walk);
+    if (!child || typeof child !== "object") return;
+    const element = child as { props?: Record<string, unknown> & { children?: unknown } };
+    if (element.props?.[name] === value) found = element as { props: { children?: unknown } };
+    else walk(element.props?.children);
+  };
+  walk(node);
+  return found;
+}
+
+it("shows a red count on the Invitations button when the artist has unanswered invitations", () => {
+  mocks.user = { role: "artist", artistId: "a" };
+  mocks.invites = [{ exhibition: { id: "i1", title: "One" }, hostName: "H" }, { exhibition: { id: "i2", title: "Two" }, hostName: "H" }];
+  const badge = elementWith(ExhibitionManager(), "data-testid", "invitations-badge");
+  expect(badge?.props.children).toBe(2);
+});
+
+it("shows no count when there are no invitations, and none to an admin", () => {
+  mocks.user = { role: "artist", artistId: "a" };
+  mocks.invites = [];
+  expect(elementWith(ExhibitionManager(), "data-testid", "invitations-badge")).toBeUndefined();
+  mocks.user = { role: "admin" };
+  mocks.invites = [{ exhibition: { id: "i1", title: "One" }, hostName: "H" }];
+  expect(elementWith(ExhibitionManager(), "data-testid", "invitations-badge")).toBeUndefined();
 });

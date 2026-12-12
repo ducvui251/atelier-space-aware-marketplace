@@ -38,3 +38,10 @@ describe("InvitationListView", () => {
     expect(view({ error: "This exhibition is archived" })).toContain("This exhibition is archived");
   });
 });
+
+describe("InvitationListView inside the exhibitions page", () => {
+  it("hides the link back to the exhibitions page once one is accepted, since the list already sits on it", () => {
+    const html = renderToStaticMarkup(<InvitationListView items={[{ exhibition: { id: "e1", title: "Room", description: "" }, hostName: "Host" }]} answered={{ e1: "accepted" }} busyId={null} error={null} onRespond={() => {}} hideManageLink />);
+    expect(html).not.toContain("Go to your exhibitions");
+  });
+});
