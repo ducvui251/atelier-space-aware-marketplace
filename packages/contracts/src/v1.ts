@@ -782,6 +782,11 @@ export const CreateBuyerRoomRequestSchema = z.object({
   imageUrl: z.string().trim().optional(),
 });
 
+export const RenameBuyerRoomRequestSchema = z.object({
+  buyerId: z.string().uuid(),
+  name: z.string().trim().min(1, "Give the layout a name").max(80, "Keep the name under 80 characters"),
+});
+
 export const CreatePlacementRequestSchema = z.object({
   buyerId: z.string().uuid(),
   artworkId: z.string().uuid(),
