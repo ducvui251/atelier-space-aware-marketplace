@@ -37,6 +37,7 @@ beforeEach(() => {
   vi.stubGlobal("React", React);
   mocks.tab = "own";
   mocks.invites = [];
+  mocks.user = { role: "artist", artistId: "a" };
 });
 
 it("creates one valid draft for repeated clicks and opens its editor", async () => {
@@ -80,24 +81,30 @@ it("creates an AI curated draft that is filled by hand", async () => {
   await vi.waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/exhibitions/manage/ai-draft"));
 });
 
-it("creates an AI group draft as an open call, and never an AI private group", async () => {
+it("creates a normal themed group draft for an artist and opens its editor", async () => {
+  mocks.apiFetch.mockResolvedValue({ id: "group-draft" });
+  await choiceProps(ExhibitionManager()).onCreate("public", "regular");
+  expect(JSON.parse(mocks.apiFetch.mock.calls[0][1].body)).toMatchObject({ type: "public", title: "Untitled group exhibition" });
+  expect(mocks.push).toHaveBeenCalledWith("/exhibitions/manage/group-draft");
+});
+
+it.each(["artist", "admin"])("creates an AI group draft as an open call for the %s role", async (role) => {
+  mocks.user = { ...mocks.user, role };
   mocks.apiFetch.mockResolvedValue({ id: "ai-group" });
   await choiceProps(ExhibitionManager()).onCreate("public", "ai");
   expect(JSON.parse(mocks.apiFetch.mock.calls[0][1].body)).toMatchObject({ type: "public", contentKind: "ai", fillMode: "open_call" });
-  mocks.apiFetch.mockClear();
-  await choiceProps(ExhibitionManager()).onCreate("private", "ai");
-  expect(mocks.apiFetch).not.toHaveBeenCalled();
+  expect(mocks.push).toHaveBeenCalledWith("/exhibitions/manage/ai-group");
 });
 
-it("asks for the kind first, then normal or AI, with AI off for a private group", () => {
+it("asks for the kind first and offers normal and AI group exhibitions", () => {
   const noop = () => undefined;
-  const props = { role: "artist" as const, creating: false, onPickType: noop, onCreate: noop };
+  const props = { creating: false, onPickType: noop, onCreate: noop };
   const labels = (node: unknown) => (elementsOf(node, "button") as { props: { disabled?: boolean; children: unknown } }[]);
   expect(labels(CreateExhibitionChoice({ ...props, pendingType: null }))).toHaveLength(2);
   const curated = labels(CreateExhibitionChoice({ ...props, pendingType: "individual" }));
   expect(curated.slice(0, 2).map(button => button.props.disabled)).toEqual([false, false]);
-  const priv = labels(CreateExhibitionChoice({ ...props, pendingType: "private" }));
-  expect(priv.slice(0, 2).map(button => button.props.disabled)).toEqual([false, true]);
+  const group = labels(CreateExhibitionChoice({ ...props, pendingType: "public" }));
+  expect(group.slice(0, 2).map(button => button.props.disabled)).toEqual([false, false]);
 });
 
 /** Every React element in a rendered tree whose type is `type`. */
@@ -114,15 +121,15 @@ function elementsOf(node: unknown, type: unknown): unknown[] {
   return found;
 }
 
-const room = (id: string, type: string, creatorId: string) => ({ id, title: id, slug: id, status: "draft", type, creatorId, artworkCount: 0 });
+const room = (id: string, type: string, creatorId: string) => ({ id, title: id, slug: id, status: "draft", type, creatorId, creatorType: creatorId === "admin" ? "admin" : "artist", artworkCount: 0 });
 
 it("puts a Music button on each exhibition the artist can set music for, outside the editor", () => {
   mocks.user = { role: "artist", artistId: "a" };
-  mocks.items = [room("mine", "individual", "a"), room("my-group", "private", "a"), room("admin-group", "public", "admin"), room("theirs", "private", "host")];
+  mocks.items = [room("mine", "individual", "a"), room("my-group", "private", "a"), room("my-themed-group", "public", "a"), room("admin-group", "public", "admin"), room("theirs", "private", "host")];
   const ids = () => (elementsOf(ExhibitionManager(), ExhibitionMusicButton) as { props: { exhibition: { id: string } } }[]).map((button) => button.props.exhibition.id);
   expect(ids()).toEqual(["mine"]);
   mocks.tab = "group";
-  expect(ids()).toEqual(["my-group"]);
+  expect(ids()).toEqual(["my-group", "my-themed-group"]);
 });
 
 it("gives an admin the Music button on every exhibition", () => {

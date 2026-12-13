@@ -16,11 +16,12 @@ export type Contribution = { action: "place"; slotId: string; artworkId: string;
 export async function mutateContribution(id: string, actor: Actor, input: Contribution, correlationId: string, dependencies = { query, transaction, requestInternalService }) {
   const { query: execute, transaction: atomic, requestInternalService: request } = dependencies;
   return atomic(async client => {
-    const [exhibition] = await execute<{ title: string; exhibition_type: "individual" | "public" | "private"; content_kind?: "regular" | "ai"; creator_id?: string; room_template_id: string; theme_style: string; status: string; total_slots: number; scene_document?: ExhibitionSceneDocument | string | null }>(
+    const [exhibition] = await execute<{ title: string; exhibition_type: "individual" | "public" | "private"; content_kind?: "regular" | "ai"; creator_type: "artist" | "admin"; creator_id: string; room_template_id: string; theme_style: string; status: string; total_slots: number; scene_document?: ExhibitionSceneDocument | string | null }>(
       `select * from room_preview.exhibitions where id::text = $1 for update`, [id], client);
     if (!exhibition) throw new ContributionError(404, "Exhibition not found");
     if (!isGroupExhibition(exhibition.exhibition_type)) throw new ContributionError(400, "Group exhibition required");
     const isPrivate = exhibition.exhibition_type === "private";
+    const artistHostId = exhibition.creator_type === "artist" ? exhibition.creator_id : undefined;
     const event = async (type: string, payload: unknown) => {
       await execute(`insert into room_preview.event_outbox(event_type, aggregate_id, correlation_id, payload) values ($1,$2::uuid,$3::uuid,$4::jsonb)`,
         [type, id, correlationId, JSON.stringify(payload)], client);
@@ -29,7 +30,7 @@ export async function mutateContribution(id: string, actor: Actor, input: Contri
       `select * from room_preview.exhibition_placements where exhibition_id::text=$1 and id::text=$2`, [id, input.placementId], client))[0] : undefined;
     if ("placementId" in input && input.placementId && !current) throw new ContributionError(404, "Placement not found");
     if (input.action === "remove") {
-      if (actor.role !== "admin" && !(isPrivate && actor.id === exhibition.creator_id)) throw new ContributionError(403, isPrivate ? "Only the host can remove artworks" : "Admin required");
+      if (actor.role !== "admin" && actor.id !== artistHostId) throw new ContributionError(403, "Only the host or an admin can remove artworks");
       if (!current?.contributor_id) throw new ContributionError(400, "Contribution required");
       const artwork = await request<Artwork>("artist-artwork", `/v1/artist-artwork/artworks/${current.artwork_id}`, { correlationId });
       await execute(`insert into room_preview.exhibition_removals(exhibition_id,slot_id,artwork_id,artist_id,admin_id,reason_code,note) values($1::uuid,$2,$3::uuid,$4::uuid,$5::uuid,$6,$7)`,
@@ -85,7 +86,7 @@ export async function mutateContribution(id: string, actor: Actor, input: Contri
     if (!free && slot!.wallId) t.scale = Math.min(1, slot!.width * 100 / artwork.widthCm, slot!.height * 100 / artwork.heightCm);
     const [placement] = await execute(`insert into room_preview.exhibition_placements(exhibition_id,artwork_id,contributor_id,wall_id,position_x,position_y,position_z,rotation_x,rotation_y,rotation_z,scale) values($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10,$11) returning id::text`,
       [id,input.artworkId,actor.id,input.slotId,t.positionX,t.positionY,t.positionZ,t.rotationX,t.rotationY,t.rotationZ,t.scale],client);
-    if (!current && before.count + 1 === exhibition.total_slots) await event("ExhibitionFilled", { exhibitionId: id, title: exhibition.title, ...(isPrivate ? { hostId: exhibition.creator_id } : {}) });
+    if (!current && before.count + 1 === exhibition.total_slots) await event("ExhibitionFilled", { exhibitionId: id, title: exhibition.title, ...(artistHostId ? { hostId: artistHostId } : {}) });
     return placement;
   });
 }

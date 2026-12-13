@@ -24,7 +24,7 @@ import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import { AdminListHeader, AdminScroll, LIST_PANEL } from "@/components/admin/AdminFit";
 import { ExhibitionThumb } from "@/components/exhibitions/ExhibitionThumb";
 import { InvitationList } from "@/components/exhibitions/InvitationList";
-import { aiFillModeFor, canSetMusic, exhibitionEditHref, exhibitionStatusLabel, exhibitionTypeLabel } from "@/lib/private-group-ui";
+import { aiFillModeFor, canManageRoom, exhibitionEditHref, exhibitionStatusLabel, exhibitionTypeLabel } from "@/lib/private-group-ui";
 import { CreateExhibitionChoice, type NewExhibitionContent, type NewExhibitionType } from "./CreateExhibitionChoice";
 
 /** One column template for the header and every row, so the columns line up. */
@@ -51,7 +51,7 @@ export function ExhibitionManager() {
   async function createDraft(type: NewExhibitionType = "individual", content: NewExhibitionContent = "regular") {
     if (creatingRef.current) return;
     const fillMode = content === "ai" ? aiFillModeFor(type) : null;
-    if (content === "ai" && !fillMode) return; // a private group can't be an AI exhibition
+    if (content === "ai" && !fillMode) return;
     creatingRef.current = true;
     setCreating(true);
     setCreateError(null);
@@ -214,9 +214,9 @@ export function ExhibitionManager() {
                         <Link href={`/exhibitions/${exhibition.slug}`} target="_blank"><ArrowUpRight className="size-3.5" /> View</Link>
                       </Button>
                     ) : null}
-                    {canSetMusic(exhibition, { role: currentUser?.role, artistId: currentUser?.artistId }) ? <ExhibitionMusicButton exhibition={exhibition} variant="outline" onChanged={refresh} /> : null}
+                    {canManageRoom(exhibition, { role: currentUser?.role, artistId: currentUser?.artistId }) ? <ExhibitionMusicButton exhibition={exhibition} variant="outline" onChanged={refresh} /> : null}
                     <Button asChild size="sm" variant="outline"><Link href={exhibitionEditHref(exhibition, { role: currentUser?.role, artistId: currentUser?.artistId })}>Edit</Link></Button>
-                    {currentUser?.role === "admin" || exhibition.creatorId === currentUser?.artistId ? (
+                    {canManageRoom(exhibition, { role: currentUser?.role, artistId: currentUser?.artistId }) ? (
                       <Button
                         size="sm"
                         variant="outline"
@@ -264,7 +264,6 @@ export function ExhibitionManager() {
           <Dialog.Title className="font-display text-h3">Create an exhibition</Dialog.Title>
           <Dialog.Description className="mt-2 text-body-sm text-muted-foreground">{pendingType ? "Choose what the exhibition will show." : "Choose how the exhibition will be filled."}</Dialog.Description>
           <CreateExhibitionChoice
-            role={currentUser?.role === "admin" ? "admin" : "artist"}
             pendingType={pendingType}
             creating={creating}
             onPickType={setPendingType}

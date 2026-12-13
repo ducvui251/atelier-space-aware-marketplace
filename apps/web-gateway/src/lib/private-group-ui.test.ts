@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canOpenRoom, canSetMusic, exhibitionEditHref, exhibitionStatusLabel, exhibitionTypeLabel, exhibitionTypeOptions, memberStatusView, publishOptions, seatLabel, seatsUsed } from "./private-group-ui";
+import { canOpenRoom, canManageRoom, exhibitionEditHref, exhibitionStatusLabel, exhibitionTypeLabel, exhibitionTypeOptions, memberStatusView, publishOptions, seatLabel, seatsUsed } from "./private-group-ui";
 
 describe("seats", () => {
   it("counts the host plus invited and joined artists", () => {
@@ -31,18 +31,17 @@ describe("canOpenRoom", () => {
 });
 
 describe("exhibitionTypeOptions", () => {
-  it("offers admins curated and group, and artists curated and group", () => {
-    expect(exhibitionTypeOptions("admin").map(option => option.type)).toEqual(["individual", "public"]);
-    expect(exhibitionTypeOptions("artist").map(option => option.type)).toEqual(["individual", "private"]);
-    expect(exhibitionTypeOptions("artist")[1].title).toBe("Group exhibition");
+  it("offers curated and themed group exhibitions", () => {
+    expect(exhibitionTypeOptions.map(({ type, title }) => [type, title])).toEqual([["individual", "Curated Exhibition"], ["public", "Group Exhibition"]]);
   });
 });
 
 describe("exhibitionEditHref", () => {
-  const room = (type: "individual" | "public" | "private", creatorId = "host") => ({ id: "e1", type, creatorId });
-  it("sends the host of a private room to the editor and its members to the contribution page", () => {
+  const room = (type: "individual" | "public" | "private", creatorId = "host") => ({ id: "e1", type, creatorId, creatorType: "artist" as const });
+  it("sends group hosts to the editor and other artists to the contribution page", () => {
     expect(exhibitionEditHref(room("private"), { role: "artist", artistId: "host" })).toBe("/exhibitions/manage/e1");
     expect(exhibitionEditHref(room("private"), { role: "artist", artistId: "member" })).toBe("/exhibitions/contribute/e1");
+    expect(exhibitionEditHref(room("public"), { role: "artist", artistId: "host" })).toBe("/exhibitions/manage/e1");
   });
   it("keeps the other rooms as they are", () => {
     expect(exhibitionEditHref(room("public"), { role: "artist", artistId: "a" })).toBe("/exhibitions/contribute/e1");
@@ -51,21 +50,14 @@ describe("exhibitionEditHref", () => {
   });
 });
 
-describe("canSetMusic", () => {
-  const room = (type: "individual" | "public" | "private", creatorId = "a") => ({ type, creatorId });
-  it("lets an admin choose the music of any exhibition", () => {
-    for (const type of ["individual", "public", "private"] as const) expect(canSetMusic(room(type, "someone"), { role: "admin" })).toBe(true);
-  });
-  it("lets an artist choose it for their own curated and private-group exhibitions", () => {
-    expect(canSetMusic(room("individual"), { role: "artist", artistId: "a" })).toBe(true);
-    expect(canSetMusic({ creatorId: "a" }, { role: "artist", artistId: "a" })).toBe(true);
-    expect(canSetMusic(room("private"), { role: "artist", artistId: "a" })).toBe(true);
-  });
-  it("does not let an artist choose it for a group exhibition (set up by the admin), for someone else's room, or for a visitor", () => {
-    expect(canSetMusic(room("public"), { role: "artist", artistId: "a" })).toBe(false);
-    expect(canSetMusic(room("private", "host"), { role: "artist", artistId: "member" })).toBe(false);
-    expect(canSetMusic(room("individual"), { role: "customer" })).toBe(false);
-    expect(canSetMusic(room("individual"), {})).toBe(false);
+describe("canManageRoom", () => {
+  const room = { creatorType: "artist" as const, creatorId: "host" };
+  it("allows admins and the room's artist owner to manage it", () => {
+    expect(canManageRoom(room, { role: "admin" })).toBe(true);
+    expect(canManageRoom(room, { role: "artist", artistId: "host" })).toBe(true);
+    expect(canManageRoom(room, { role: "artist", artistId: "guest" })).toBe(false);
+    expect(canManageRoom({ ...room, creatorType: "admin" }, { role: "artist", artistId: "host" })).toBe(false);
+    expect(canManageRoom(room, {})).toBe(false);
   });
 });
 

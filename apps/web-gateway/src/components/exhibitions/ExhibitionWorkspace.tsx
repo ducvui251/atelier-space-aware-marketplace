@@ -11,7 +11,7 @@ export function ExhibitionWorkspace({ id }: { id: string }) {
   const router = useRouter();
   const participant = currentUser?.role === "artist";
   const { data: exhibition, loading } = useApiResource<Exhibition>(participant ? `/api/exhibitions/${id}` : null);
-  // Artists adding to a group room use the contribution page; the host of a private room stays in the editor.
+  // Contributors use the contribution page while hosts manage the room in the editor.
   const contributing = !!(participant && exhibition && exhibitionEditHref(exhibition, { role: "artist", artistId: currentUser?.artistId }).startsWith("/exhibitions/contribute/"));
   useEffect(() => {
     if (contributing) router.replace(`/exhibitions/contribute/${encodeURIComponent(id)}`);

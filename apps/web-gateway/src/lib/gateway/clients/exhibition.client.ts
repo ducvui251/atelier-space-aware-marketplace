@@ -55,7 +55,7 @@ export async function listPublishedExhibitionsByCreator(creatorId: string): Prom
 
 export async function listArtistOpenExhibitions(): Promise<Exhibition[]> {
   const result = await requestService<ListResponse<Exhibition>>("room-preview", "/v1/room-preview/exhibitions?status=artists");
-  return result.items.filter(exhibition => exhibition.type === "public");
+  return withVisibleHosts(result.items.filter(exhibition => exhibition.type === "public"), hostId => findArtist(hostId).then(artist => artist?.suspended === true));
 }
 
 export async function listPublishedExhibitions(): Promise<Exhibition[]> {
@@ -63,7 +63,7 @@ export async function listPublishedExhibitions(): Promise<Exhibition[]> {
     "room-preview",
     "/v1/room-preview/exhibitions?status=published",
   );
-  // A suspended host's private room is not shown to the public.
+  // A suspended artist's group room is hidden from visitors.
   return withModelArtworkPreviews(await withVisibleHosts(result.items, hostId => findArtist(hostId).then(artist => artist?.suspended === true)));
 }
 
@@ -111,7 +111,7 @@ export async function listManageableExhibitions(actor: ExhibitionActor): Promise
   const [joined, member, open] = await Promise.all([
     requestService<ListResponse<Exhibition>>("room-preview", `/v1/room-preview/exhibitions?participantId=${encodeURIComponent(actor.id)}`),
     listMemberExhibitions(actor.id),
-    // Admin group rooms still taking artworks are listed before the artist joins, so they can be found.
+    // Group rooms still taking artworks are listed before the artist joins, so they can be found.
     listArtistOpenExhibitions(),
   ]);
   // A member sees the group once the host has opened it for members; a draft stays the host's.

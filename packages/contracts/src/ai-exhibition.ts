@@ -5,7 +5,7 @@ import { isAiLabelled } from "./ai-detection.ts";
  * AI exhibitions hang only AI-labelled works (declared AI, marked by the generator, or detected and not cleared);
  * every other exhibition hangs none. Who fills an AI exhibition is its `fillMode`:
  *   auto       the system hangs the AI pool (and creates new "AI Gallery #n" rooms as it fills)
- *   open_call  admin-made group room; artists place their own AI works through the contribution flow
+ *   open_call  a group room where artists place their own AI works through the contribution flow
  *   manual     an individual room the owner (artist or admin) curates by hand
  */
 export type ExhibitionContentKind = "regular" | "ai";
@@ -25,7 +25,7 @@ export function aiExhibitionCreateError(input: { type?: ExhibitionType; creatorT
   if (contentKind === "regular") return fillMode === "manual" ? null : "Only AI exhibitions can be filled automatically or by open call";
   if (type === "private") return "An AI exhibition cannot be an invite-only group";
   if (type === "individual") return fillMode === "manual" ? null : "An individual AI exhibition is curated by hand";
-  if (input.creatorType !== "admin") return "Only an admin can open a public AI exhibition";
+  if (fillMode === "auto" && input.creatorType !== "admin") return "Only an admin can enable automatic filling for an AI exhibition";
   return fillMode === "manual" ? "A public AI exhibition is filled automatically or by open call" : null;
 }
 

@@ -1,4 +1,4 @@
-import { PRIVATE_GROUP_MAX_MEMBERS, privateGroupOpenError, type Exhibition, type ExhibitionMember, type ExhibitionType } from "@atelier/contracts";
+import { isGroupExhibition, PRIVATE_GROUP_MAX_MEMBERS, privateGroupOpenError, type Exhibition, type ExhibitionMember, type ExhibitionType } from "@atelier/contracts";
 
 /** The host plus everyone invited or joined. */
 export const seatsUsed = (members: Pick<ExhibitionMember, "status">[]) => 1 + members.filter(member => member.status === "invited" || member.status === "accepted").length;
@@ -18,12 +18,10 @@ export const memberStatusView = (status: ExhibitionMember["status"]) => MEMBER_S
 /** The room opens once at least one artist besides the host has joined. */
 export const canOpenRoom = (acceptedMembers: number) => privateGroupOpenError({ acceptedMembers }) === null;
 
-export function exhibitionTypeOptions(role: "admin" | "artist"): { type: "individual" | "public" | "private"; title: string; description: string }[] {
-  const curated = { type: "individual" as const, title: "Curated Exhibition", description: "Choose your images and arrange the gallery yourself." };
-  return role === "admin"
-    ? [curated, { type: "public", title: "Group Exhibition", description: "Design a themed gallery where verified artists contribute their artworks." }]
-    : [curated, { type: "private", title: "Group exhibition", description: "Invite up to 5 artists. Each adds their own artworks; you run the room and decide when everyone can see it." }];
-}
+export const exhibitionTypeOptions = [
+  { type: "individual", title: "Curated Exhibition", description: "Choose your images and arrange the gallery yourself." },
+  { type: "public", title: "Group Exhibition", description: "Design a themed gallery where verified artists contribute their artworks." },
+] as const;
 
 /**
  * How an AI exhibition of this type is filled, or null when there is none: a curated room is hung by hand, a public group
@@ -33,18 +31,17 @@ export function aiFillModeFor(type: "individual" | "public" | "private"): "manua
   return type === "individual" ? "manual" : type === "public" ? "open_call" : null;
 }
 
-/** Where Edit goes: the host of a private room and everyone running a curated room use the editor; artists adding to a group room use the contribution page. */
-export function exhibitionEditHref(exhibition: Pick<Exhibition, "id" | "type" | "creatorId">, viewer: { role?: string; artistId?: string }): string {
+/** Hosts edit the room and other artists open the contribution editor. */
+export function exhibitionEditHref(exhibition: Pick<Exhibition, "id" | "type" | "creatorId" | "creatorType">, viewer: { role?: string; artistId?: string }): string {
   const id = encodeURIComponent(exhibition.id);
-  if (viewer.role === "artist" && exhibition.type === "public") return `/exhibitions/contribute/${id}`;
-  if (viewer.role === "artist" && exhibition.type === "private" && exhibition.creatorId !== viewer.artistId) return `/exhibitions/contribute/${id}`;
+  if (viewer.role === "artist" && isGroupExhibition(exhibition.type) && !canManageRoom(exhibition, viewer)) return `/exhibitions/contribute/${id}`;
   return `/exhibitions/manage/${id}`;
 }
 
-/** Who may pick an exhibition's music from the manager: an admin anywhere, an artist for their own curated or private-group rooms (a group exhibition is set up by the admin, so the gateway refuses artists there). */
-export function canSetMusic(exhibition: Pick<Exhibition, "type" | "creatorId">, viewer: { role?: string; artistId?: string }): boolean {
+/** Admins and the artist who owns the room can change its settings. */
+export function canManageRoom(exhibition: Pick<Exhibition, "creatorId" | "creatorType">, viewer: { role?: string; artistId?: string }): boolean {
   if (viewer.role === "admin") return true;
-  return viewer.role === "artist" && exhibition.type !== "public" && exhibition.creatorId === viewer.artistId;
+  return viewer.role === "artist" && exhibition.creatorType === "artist" && exhibition.creatorId === viewer.artistId;
 }
 
 export const exhibitionTypeLabel = (type?: ExhibitionType) => (type === "private" || type === "public" ? "Group Exhibition" : "Curated Exhibition");

@@ -10,9 +10,9 @@ import { inviteExhibitionMember, listManageableExhibitions, listPublishedExhibit
 beforeEach(() => requestService.mockReset());
 
 describe("exhibition client", () => {
-  it("open-for-artists lists only admin group rooms, never private ones", async () => {
-    requestService.mockResolvedValue({ items: [{ id: "a", type: "public" }, { id: "b", type: "private" }, { id: "c", type: "individual" }] });
-    expect((await listArtistOpenExhibitions()).map(item => item.id)).toEqual(["a"]);
+  it("lists themed groups run by admins and active artist hosts when open for artists", async () => {
+    requestService.mockResolvedValue({ items: [{ id: "a", type: "public", creatorType: "admin" }, { id: "b", type: "private" }, { id: "c", type: "individual" }, { id: "d", type: "public", creatorType: "artist", creatorId: "host" }, { id: "e", type: "public", creatorType: "artist", creatorId: "suspended" }] });
+    expect((await listArtistOpenExhibitions()).map(item => item.id)).toEqual(["a", "d"]);
   });
 
   it("member and invitation lists are asked for by artist id", async () => {

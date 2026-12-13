@@ -10,11 +10,12 @@ describe("aiExhibitionCreateError", () => {
     expect(aiExhibitionCreateError({ creatorType: "admin", fillMode: "auto" })).toMatch(/Only AI exhibitions/);
     expect(aiExhibitionCreateError({ type: "public", creatorType: "admin", contentKind: "ai", fillMode: "auto" })).toBeNull();
     expect(aiExhibitionCreateError({ type: "public", creatorType: "admin", contentKind: "ai", fillMode: "open_call" })).toBeNull();
+    expect(aiExhibitionCreateError({ type: "public", creatorType: "artist", contentKind: "ai", fillMode: "open_call" })).toBeNull();
+    expect(aiExhibitionCreateError({ type: "public", creatorType: "artist", contentKind: "ai", fillMode: "auto" })).toMatch(/Only an admin.*automatic/);
   });
-  it("keeps individual AI rooms hand-curated, public ones admin-made, and private ones out", () => {
+  it("enforces the fill modes for curated, themed group, and invite-only exhibitions", () => {
     expect(aiExhibitionCreateError({ type: "individual", creatorType: "artist", contentKind: "ai", fillMode: "manual" })).toBeNull();
     expect(aiExhibitionCreateError({ type: "individual", creatorType: "artist", contentKind: "ai", fillMode: "auto" })).toMatch(/by hand/);
-    expect(aiExhibitionCreateError({ type: "public", creatorType: "artist", contentKind: "ai", fillMode: "open_call" })).toMatch(/admin/);
     expect(aiExhibitionCreateError({ type: "public", creatorType: "admin", contentKind: "ai", fillMode: "manual" })).toMatch(/automatically or by open call/);
     expect(aiExhibitionCreateError({ type: "private", creatorType: "artist", contentKind: "ai" })).toMatch(/invite-only/);
   });

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Exhibition } from "@atelier/contracts";
 import { canViewForViewer, withVisibleHosts } from "./exhibition-visibility";
 
-const room = (status: Exhibition["status"], type: Exhibition["type"] = "private") => ({ type, status, creatorId: "host", id: "room" }) as Pick<Exhibition, "type" | "status" | "creatorId" | "id">;
+const room = (status: Exhibition["status"], type: Exhibition["type"] = "private", creatorType: Exhibition["creatorType"] = type === "private" ? "artist" : "admin") => ({ type, status, creatorType, creatorId: "host", id: "room" });
 const deps = (over: Partial<{ member: boolean; hostSuspended: boolean }> = {}) => ({
   isAcceptedMember: async () => over.member ?? false,
   isHostSuspended: async () => over.hostSuspended ?? false,
@@ -42,6 +42,15 @@ describe("canViewForViewer", () => {
     expect(await canViewForViewer(room("artists", "public"), { audience: "artist", artistId: "a" }, never)).toBe(true);
     expect(await canViewForViewer(room("artists", "public"), { audience: "public" }, never)).toBe(false);
     expect(await canViewForViewer(room("published", "individual"), { audience: "public" }, never)).toBe(true);
+  });
+
+  it("opens an artist's themed draft to its host and its open call to other verified artists", async () => {
+    const draft = room("draft", "public", "artist");
+    const open = room("artists", "public", "artist");
+    expect(await canViewForViewer(draft, { audience: "artist", artistId: "host" }, deps())).toBe(true);
+    expect(await canViewForViewer(draft, { audience: "artist", artistId: "guest" }, deps())).toBe(false);
+    expect(await canViewForViewer(open, { audience: "artist", artistId: "guest" }, deps())).toBe(true);
+    expect(await canViewForViewer(open, { audience: "artist", artistId: "guest" }, deps({ hostSuspended: true }))).toBe(false);
   });
 });
 

@@ -159,7 +159,7 @@ export function ExhibitionLandingClient({ exhibition: initialExhibition, placeme
             {currentUser?.role === "admin" && <details className="group mt-4 rounded-lg border border-border bg-surface p-4">
               <summary className="focus-ring cursor-pointer font-medium">{currentUser?.role === "admin" ? "Manage artist contributions" : "Participate in this exhibition"}</summary>
               <p className="mt-3 text-body-sm text-muted-foreground">Choose a verified artwork matching the theme and an available position. Enter the gallery to explore its layout first.</p>
-              <PublicContributions exhibition={exhibition} placements={placements ?? placedArtworks.map(work => work.placement)} />
+              <PublicContributions exhibition={exhibition} placements={placements ?? placedArtworks.map(work => work.placement)} artworkTitles={new Map(placedArtworks.map(({ artwork }) => [artwork.id, artwork.title]))} />
             </details>}
           </div>}
         </div>
