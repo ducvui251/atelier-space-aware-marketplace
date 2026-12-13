@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { artworkFitsExhibitionKind, type Artwork } from "@atelier/contracts";
-import { listAllArtworksForAdmin, listArtistArtworks } from "@/lib/gateway/clients/artwork.client";
+import { listAllArtworksForAdmin, listArtistArtworks, searchCatalogArtworks } from "@/lib/gateway/clients/artwork.client";
+import { loadArtworkFilterOptions } from "@/lib/artwork-filter-options";
 import { exhibitionServiceError, requireExhibitionActor } from "@/lib/server/exhibition-access";
 import { json } from "@/lib/server/respond";
 
@@ -18,9 +19,14 @@ export async function GET(request: NextRequest) {
   const access = await requireExhibitionActor(request);
   if (!access.ok) return access.response;
   try {
+    const params = new URL(request.url).searchParams;
+    if (params.get("styles") === "1") {
+      const { styleOptions } = await loadArtworkFilterOptions(async () => (await searchCatalogArtworks()).items);
+      return json({ items: styleOptions.map(({ value }) => value) });
+    }
     if (access.actor.role === "artist") {
-      const q = new URL(request.url).searchParams.get("q") ?? undefined;
-      if (new URL(request.url).searchParams.get("all") === "1") {
+      const q = params.get("q") ?? undefined;
+      if (params.get("all") === "1") {
         const items: Artwork[] = [];
         for (let page = 1; ; page++) {
           const batch = await listArtistArtworks(access.actor.id, { q, page, limit: 60 });

@@ -5,7 +5,7 @@ import { mutateContribution } from '../src/infrastructure/public-exhibition.ts';
 function fixture() {
   let state = { placements: [], removals: [], events: [] };
   const members = new Set();
-  const exhibition = { title: 'Shared', exhibition_type: 'public', room_template_id: 'the-picture-gallery', theme_style: 'Oil Painting', status: 'artists', total_slots: 2 };
+  const exhibition = { title: 'Shared', exhibition_type: 'public', creator_type: 'admin', creator_id: 'admin', room_template_id: 'the-picture-gallery', theme_style: 'Oil Painting', status: 'artists', total_slots: 2 };
   const artworks = { a: { title: 'A', artistId: 'artist', verificationStatus: 'verified', style: [' oil   painting '] }, b: { title: 'B', artistId: 'other', verificationStatus: 'verified', style: ['Oil Painting'] } };
   let next = 0;
   let failEvent = false;
@@ -139,10 +139,21 @@ test('ownership, verification and canonical slot membership apply to direct call
 
 function privateRoom() {
   const f = fixture();
-  Object.assign(f.exhibition, { exhibition_type: 'private', creator_id: 'host', theme_style: null });
+  Object.assign(f.exhibition, { exhibition_type: 'private', creator_type: 'artist', creator_id: 'host', theme_style: null });
   f.members.add('artist'); f.members.add('other');
   return f;
 }
+
+test('the artist hosting a themed group can moderate its open call, but a contributor cannot', async () => {
+  const f = fixture();
+  Object.assign(f.exhibition, { creator_type: 'artist', creator_id: 'host', total_slots: 1 });
+  const placed = await f.mutate(f.place());
+  assert.equal(f.state().events.at(-1).data.hostId, 'host');
+  const removal = { action: 'remove', placementId: placed.id, reasonCode: 'UNSUITABLE_ARTWORK' };
+  await assert.rejects(f.mutate(removal), { status: 403 });
+  await f.mutate(removal, { role: 'artist', id: 'host' });
+  assert.equal(f.state().placements.length, 0);
+});
 
 test('private room: an accepted member places and withdraws their own artwork', async () => {
   const f = privateRoom();

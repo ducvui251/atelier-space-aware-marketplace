@@ -109,8 +109,8 @@ const routes: Record<string, ServiceRouteHandler> = {
     const images = parsed.data.scene?.imagePlacements ?? [];
     const slotError = images.map((item) => gallerySlotPlacementError(parsed.data.roomTemplateId, item, images)).find(Boolean);
     if (slotError) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: slotError, correlationId, field: "scene.imagePlacements", retryable: false });
-    if (parsed.data.type === "public" && (parsed.data.creatorType !== "admin" || parsed.data.scene?.imagePlacements?.length)) {
-      return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "Group exhibitions require an admin and empty artwork scene", correlationId, retryable: false });
+    if (parsed.data.type === "public" && images.length) {
+      return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "Group exhibitions must start with an empty artwork scene", correlationId, retryable: false });
     }
     if (parsed.data.type === "private" && (parsed.data.creatorType !== "artist" || parsed.data.scene?.imagePlacements?.length)) {
       return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "Invite-only group exhibitions require an artist host and an empty artwork scene", correlationId, retryable: false });

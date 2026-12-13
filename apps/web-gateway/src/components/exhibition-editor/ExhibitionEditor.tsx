@@ -349,14 +349,19 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
     [activeLevel, state.scene],
   );
   const allRoofLoops = useMemo(() => deriveRoofLoops(state.scene), [state.scene]);
-  const sharedArtworkContent = useMemo(() => {
+  const sharedArtworksById = useMemo(() => {
     const artworks = new Map((sharedArtworksResource.data?.items ?? []).map((artwork) => [artwork.id, artwork]));
+    liveSnapshot.placedArtworks.forEach(({ artwork }) => artworks.set(artwork.id, artwork));
+    return artworks;
+  }, [sharedArtworksResource.data, liveSnapshot.placedArtworks]);
+  const sharedArtworkTitles = useMemo(() => new Map([...sharedArtworksById].map(([artworkId, artwork]) => [artworkId, artwork.title])), [sharedArtworksById]);
+  const sharedArtworkContent = useMemo(() => {
     const elevationByLevelId = new Map(state.scene.levels.map((level) => [level.id, level.elevation]));
     const elevationByWallId = new Map(state.scene.walls.map((wall) => [wall.id, elevationByLevelId.get(wall.levelId) ?? activeLevel?.elevation ?? 0]));
     return (
       <>
         {(sharedPlacementsResource.data?.items ?? []).flatMap((placement) => {
-          const artwork = artworks.get(placement.artworkId);
+          const artwork = sharedArtworksById.get(placement.artworkId);
           return artwork ? (
             <ArtworkMesh
               key={placement.id}
@@ -388,7 +393,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
         ))}
       </>
     );
-  }, [activeLevel?.elevation, sharedArtworksResource.data, sharedPlacementsResource.data, state.scene.imagePlacements, state.scene.levels, state.scene.walls]);
+  }, [activeLevel?.elevation, sharedArtworksById, sharedPlacementsResource.data, state.scene.imagePlacements, state.scene.levels, state.scene.walls]);
   const sharedArtworkCount = sharedPlacementsResource.data?.items.length ?? exhibition?.artworkCount ?? 0;
   const selectedWall = activeWalls.find((wall) => wall.id === state.selectedWallId) ?? null;
   const sceneStyle = useMemo(
@@ -1107,7 +1112,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
             />}>
             {exhibition.type === "private"
               ? <PrivateGroupSettings key={exhibition.id} exhibition={exhibition} />
-              : <GroupExhibitionSettings key={exhibition.id} exhibition={exhibition} onChanged={setExhibition} onContributionsChanged={sharedPlacementsResource.refresh} />}
+              : <GroupExhibitionSettings key={exhibition.id} exhibition={exhibition} artworkTitles={sharedArtworkTitles} onChanged={setExhibition} onContributionsChanged={sharedPlacementsResource.refresh} />}
           </ExhibitionEditorStepLayout>
         ) : activeLevel ? (
           <AddContentStep
