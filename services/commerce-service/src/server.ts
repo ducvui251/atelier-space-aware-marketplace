@@ -10,6 +10,7 @@ import { ping, transaction } from "@atelier/persistence";
 import { findInventoryReconciliationSessions, reconcileCheckoutInventory } from "./application/inventory-reconciliation.ts";
 import { artworkLookupPaths } from "./application/artwork-source.ts";
 import { resolveCartArtworks } from "./application/checkout-cart.ts";
+import { cartRefusal } from "./domain/cart-rules.ts";
 import { interpretReservationResponse, type ReservationResponseResult } from "./application/reservation-response.ts";
 import { sweepAbandonedCheckouts } from "./application/abandoned-checkouts.ts";
 import { health } from "./health.ts";
@@ -191,6 +192,15 @@ export const routes: Record<string, ServiceRouteHandler> = {
     const parsed = parseBody(CartAddRequestSchema, await readJson(request));
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
     if (!authorizeWrite({ request, response, correlationId }, "buyer", parsed.data.buyerId)) return;
+    let source: Artwork[];
+    try {
+      source = await sourceArtworks([parsed.data.artworkId], correlationId);
+    } catch (error) {
+      logger.error("artwork lookup failed while adding to cart", { correlationId, error });
+      return writeServiceError(response, 503, { code: "DEPENDENCY_UNAVAILABLE", message: "Artwork availability could not be confirmed. Please try again.", correlationId, retryable: true });
+    }
+    const refusal = cartRefusal(source.find((artwork) => artwork.id === parsed.data.artworkId));
+    if (refusal) return writeServiceError(response, 409, { code: "CONFLICT", message: refusal, correlationId, retryable: false });
     return writeServiceJson(response, 201, { artworkIds: await addCartItem(parsed.data.buyerId, parsed.data.artworkId) }, correlationId);
   },
   "DELETE /v1/commerce/cart/:artworkId": async ({ request, url, response, correlationId }) => {

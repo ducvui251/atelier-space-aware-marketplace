@@ -1,14 +1,15 @@
 "use client";
 
 import * as React from "react";
-import Image from "next/image";
 import Link from "next/link";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Download, Trash2, X } from "lucide-react";
-import { ArtworkImage } from "@/components/artwork/ArtworkImage";
+import { Download, Pencil, Trash2, X } from "lucide-react";
+import { LayoutScene } from "@/components/room/LayoutScene";
 import { Button } from "@/components/ui/button";
-import { artworkAspect, artworkAspectRatio, layoutWidthPct } from "@/lib/artwork-aspect";
-import type { Artwork, BuyerRoom, Placement } from "@/types";
+import { Input } from "@/components/ui/input";
+import { layoutLabels } from "@/lib/layout-labels";
+import { artworkAspectRatio, layoutWidthPct } from "@/lib/artwork-aspect";
+import type { Artwork, BuyerRoom, Placement, RoomPreset } from "@/types";
 
 export interface SavedRoomEntry {
   room: BuyerRoom;
@@ -68,10 +69,14 @@ async function renderPng(entry: SavedRoomEntry & { artwork: Artwork }, sceneWidt
 
 export function SavedLayoutDialog({
   entry,
+  rooms,
   onClose,
   onDelete,
+  onRename,
 }: {
   entry: SavedRoomEntry | null;
+  rooms: RoomPreset[];
+  onRename: (entry: SavedRoomEntry, name: string) => Promise<void>;
   onClose: () => void;
   onDelete: (entry: SavedRoomEntry) => Promise<void>;
 }) {
@@ -83,7 +88,12 @@ export function SavedLayoutDialog({
   // Kept so the visitor can open the file if their browser blocked the automatic download.
   const [image, setImage] = React.useState<{ url: string; name: string } | null>(null);
 
+  // null = not renaming; otherwise the text in the name box.
+  const [draft, setDraft] = React.useState<string | null>(null);
+  const [renaming, setRenaming] = React.useState(false);
+
   React.useEffect(() => {
+    setDraft(null);
     setConfirming(false);
     setError(null);
     setImage((current) => {
@@ -99,7 +109,8 @@ export function SavedLayoutDialog({
     try {
       const blob = await renderPng({ ...entry, artwork: entry.artwork }, sceneRef.current.clientWidth);
       const url = URL.createObjectURL(blob);
-      const name = `${entry.artwork.title} in ${entry.room.name}.png`.replace(/[\\/:*?"<>|]+/g, "");
+      const labels = layoutLabels(entry.room, entry.artwork.title, rooms);
+      const name = `${labels.title} in ${labels.roomName}.png`.replace(/[\\/:*?"<>|]+/g, "");
       setImage({ url, name });
       // The link has to be in the document for every browser to honour the download.
       const a = document.createElement("a");
@@ -112,6 +123,22 @@ export function SavedLayoutDialog({
       setError("Couldn't create the image. Please try again.");
     } finally {
       setExporting(false);
+    }
+  }
+
+  async function rename(event: React.FormEvent) {
+    event.preventDefault();
+    const name = draft?.trim();
+    if (!entry || !name) return;
+    setRenaming(true);
+    setError(null);
+    try {
+      await onRename(entry, name);
+      setDraft(null);
+    } catch {
+      setError("Couldn't rename this layout. Please try again.");
+    } finally {
+      setRenaming(false);
     }
   }
 
@@ -130,6 +157,7 @@ export function SavedLayoutDialog({
   }
 
   const artwork = entry?.artwork ?? null;
+  const labels = entry ? layoutLabels(entry.room, artwork?.title ?? "Saved layout", rooms) : null;
 
   return (
     <DialogPrimitive.Root open={entry !== null} onOpenChange={(open) => !open && onClose()}>
@@ -140,22 +168,32 @@ export function SavedLayoutDialog({
             <X className="size-4" />
             <span className="sr-only">Close</span>
           </DialogPrimitive.Close>
-          <DialogPrimitive.Title className="pr-8 text-h3 font-medium text-foreground">{artwork?.title ?? "Saved layout"}</DialogPrimitive.Title>
+          <div className="flex items-center gap-2 pr-10">
+            <DialogPrimitive.Title className={draft === null ? "min-w-0 truncate text-h3 font-medium text-foreground" : "sr-only"}>{labels?.title ?? "Saved layout"}</DialogPrimitive.Title>
+            {entry && draft === null ? (
+              <button type="button" aria-label="Edit layout name" onClick={() => setDraft(labels?.title ?? "")} className="focus-ring flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted">
+                <Pencil className="size-4" />
+              </button>
+            ) : null}
+            {draft !== null ? (
+              <form onSubmit={rename} className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                <Input autoFocus aria-label="Layout name" value={draft} maxLength={80} onChange={(event) => setDraft(event.target.value)} className="h-10 min-w-0 flex-1" />
+                <Button type="submit" disabled={renaming || !draft.trim()}>
+                  {renaming ? "Saving…" : "Save name"}
+                </Button>
+                <Button type="button" variant="outline" onClick={() => setDraft(null)} disabled={renaming}>
+                  Cancel
+                </Button>
+              </form>
+            ) : null}
+          </div>
           <DialogPrimitive.Description className="mt-0.5 text-caption text-muted-foreground">
-            {entry ? `In ${entry.room.name}` : ""}
+            {labels ? (artwork && labels.title !== artwork.title ? `${artwork.title} · In ${labels.roomName}` : `In ${labels.roomName}`) : ""}
           </DialogPrimitive.Description>
 
           {entry && artwork ? (
             <div ref={sceneRef} className="relative mt-4 aspect-[16/10] overflow-hidden rounded-lg bg-muted">
-              <Image src={entry.room.imageUrl ?? ""} alt={`${entry.room.name} preview`} fill sizes="(max-width: 840px) 94vw, 820px" className="object-cover" />
-              <div
-                className="absolute -translate-x-1/2"
-                style={{ width: `${layoutWidthPct(artwork.orientation, entry.placement.scale)}%`, left: `${entry.placement.positionX}%`, top: `${entry.placement.positionY}%` }}
-              >
-                <div className={`relative w-full overflow-hidden rounded-sm border-[10px] border-surface/80 bg-muted shadow-lg ${artworkAspect(artwork.orientation)}`}>
-                  <ArtworkImage src={artwork.imageUrl} alt={artwork.title} fill sizes="40vw" className="object-cover" />
-                </div>
-              </div>
+              <LayoutScene room={entry.room} placement={entry.placement} artwork={artwork} sizes="(max-width: 840px) 94vw, 820px" />
             </div>
           ) : (
             <p className="mt-4 rounded-lg border border-dashed border-border-strong p-6 text-center text-body-sm text-muted-foreground">

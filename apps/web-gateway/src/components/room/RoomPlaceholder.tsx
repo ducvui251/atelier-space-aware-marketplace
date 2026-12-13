@@ -10,6 +10,8 @@ import { FilterChip } from "@/components/discovery/FilterChip";
 import { Button } from "@/components/ui/button";
 import { cn, loginHref } from "@/lib/utils";
 import { artworkAspect, layoutWidthPct } from "@/lib/artwork-aspect";
+import { LayoutScene } from "@/components/room/LayoutScene";
+import { layoutLabels } from "@/lib/layout-labels";
 import { SavedLayoutDialog, type SavedRoomEntry } from "@/components/room/SavedLayoutDialog";
 import { useAuth, useApiResource } from "@/lib/client/hooks";
 import { apiFetch, ApiError } from "@/lib/client/api";
@@ -141,6 +143,12 @@ export function RoomPlaceholder({ artworks, rooms }: { artworks: Artwork[]; room
     } finally {
       setSaving(false);
     }
+  }
+
+  async function renameSaved(entry: SavedRoomEntry, name: string) {
+    await apiFetch(`/api/rooms/${encodeURIComponent(entry.room.id)}`, { method: "PATCH", body: JSON.stringify({ name }) });
+    setOpenEntry({ ...entry, room: { ...entry.room, name } });
+    refreshSaved();
   }
 
   async function removeSaved(entry: SavedRoomEntry) {
@@ -298,12 +306,12 @@ export function RoomPlaceholder({ artworks, rooms }: { artworks: Artwork[]; room
               <div key={entry.placement.id} className="group relative overflow-hidden rounded-lg border border-border bg-surface">
                 {entry.artwork ? (
                   <button type="button" onClick={() => setOpenEntry(entry)} className="focus-ring block w-full text-left" aria-label={`Open saved layout: ${entry.artwork.title} in ${entry.room.name}`}>
-                    <div className="relative aspect-square bg-muted">
-                      <ArtworkImage src={entry.artwork.imageUrl} alt={entry.artwork.title} fill sizes="200px" className="object-cover" />
+                    <div className="relative aspect-[16/10] overflow-hidden bg-muted">
+                      <LayoutScene room={entry.room} placement={entry.placement} artwork={entry.artwork} sizes="(max-width: 640px) 50vw, 320px" frameClassName="border-[3px]" />
                     </div>
                     <div className="p-2">
-                      <p className="truncate text-caption font-medium text-foreground">{entry.artwork.title}</p>
-                      <p className="truncate text-caption text-muted-foreground">{entry.room.name}</p>
+                      <p className="truncate text-caption font-medium text-foreground">{layoutLabels(entry.room, entry.artwork.title, rooms).title}</p>
+                      <p className="truncate text-caption text-muted-foreground">{layoutLabels(entry.room, entry.artwork.title, rooms).roomName}</p>
                     </div>
                   </button>
                 ) : (
@@ -325,7 +333,7 @@ export function RoomPlaceholder({ artworks, rooms }: { artworks: Artwork[]; room
         </div>
       ) : null}
 
-      <SavedLayoutDialog entry={openEntry} onClose={() => setOpenEntry(null)} onDelete={removeSaved} />
+      <SavedLayoutDialog entry={openEntry} rooms={rooms} onClose={() => setOpenEntry(null)} onDelete={removeSaved} onRename={renameSaved} />
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { decideAiDetection, DEFAULT_AI_DETECT_THRESHOLD, DEFAULT_AI_PROMPT_MATCH_THRESHOLD, isAiLabelled, type AiDetectionStatus, type Artist, type Artwork, type CreationMethod } from "@atelier/contracts";
 import { query, transaction, type PoolClient } from "@atelier/persistence";
 import { writeOutboxEvent } from "@atelier/events";
@@ -782,7 +783,7 @@ export async function commitReservation(reservationId: string, correlationId: st
 }
 
 /** Release an uncommitted reservation back to available. Idempotent: releasing an already-released/committed/expired reservation is a no-op, not an error. */
-export async function releaseReservation(reservationId: string): Promise<void> {
+export async function releaseReservation(reservationId: string, correlationId: string = randomUUID()): Promise<void> {
   await transaction(async (client) => {
     const reservation = await client.query<{ artwork_id: string }>(
       `update artist_artwork.inventory_reservations set status = 'released', updated_at = now()
@@ -795,6 +796,8 @@ export async function releaseReservation(reservationId: string): Promise<void> {
        where id::text = $1 and availability = 'reserved'`,
       [reservation.rows[0].artwork_id],
     );
+    // Without this the catalog keeps showing "reserved" until its next full sync.
+    await writeOutboxEvent(client, SCHEMA, { type: "ArtworkReleased", aggregateId: reservation.rows[0].artwork_id, correlationId, payload: { artworkId: reservation.rows[0].artwork_id, reservationId } });
   });
 }
 
@@ -816,6 +819,7 @@ export async function releaseExpiredReservations(): Promise<number> {
          where id::text = $1 and availability = 'reserved'`,
         [row.artwork_id],
       );
+      await writeOutboxEvent(client, SCHEMA, { type: "ArtworkReleased", aggregateId: row.artwork_id, correlationId: randomUUID(), payload: { artworkId: row.artwork_id, reservationId: row.id } });
     }
     return expired.rows.length;
   });

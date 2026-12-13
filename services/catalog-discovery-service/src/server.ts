@@ -3,7 +3,7 @@ import { refreshArtistProfile } from "./infrastructure/artist-profile-refresh.ts
 import { createServiceServer, getPort, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import { createLogger } from "@atelier/config/logger";
 import { applySale, ArtworkSearchQuerySchema, CollectionsListResponseSchema, isAiLabelled, parseBody, type Artwork } from "@atelier/contracts";
-import { ArtworkAiStatusChangedPayloadSchema, ArtworkPublishedPayloadSchema, ArtworkReservedPayloadSchema, ArtworkSoldPayloadSchema, ArtworkVerifiedPayloadSchema } from "@atelier/contracts/events";
+import { ArtworkAiStatusChangedPayloadSchema, ArtworkPublishedPayloadSchema, ArtworkReleasedPayloadSchema, ArtworkReservedPayloadSchema, ArtworkSoldPayloadSchema, ArtworkVerifiedPayloadSchema } from "@atelier/contracts/events";
 import { consumeEvents } from "@atelier/events";
 import { ping, type PoolClient } from "@atelier/persistence";
 import { health } from "./health.ts";
@@ -60,7 +60,7 @@ async function runSync(): Promise<void> {
   }
 }
 
-const artworkIdPayloadSchemas = [ArtworkPublishedPayloadSchema, ArtworkVerifiedPayloadSchema, ArtworkReservedPayloadSchema, ArtworkSoldPayloadSchema, ArtworkAiStatusChangedPayloadSchema];
+const artworkIdPayloadSchemas = [ArtworkPublishedPayloadSchema, ArtworkVerifiedPayloadSchema, ArtworkReservedPayloadSchema, ArtworkReleasedPayloadSchema, ArtworkSoldPayloadSchema, ArtworkAiStatusChangedPayloadSchema];
 
 /**
  * Event-driven fast path: refresh exactly the one artwork the event names,
@@ -184,7 +184,7 @@ if (process.env.EVENT_BROKER_URL) {
     brokerUrl: process.env.EVENT_BROKER_URL,
     exchange: process.env.EVENT_EXCHANGE ?? "atelier.events.v1",
     queue: "atelier.catalog-discovery.v1",
-    routingKeys: ["artwork.published", "artwork.verified", "artwork.reserved", "artwork.sold", "artwork.ai.status.changed", "artist.profile.updated"],
+    routingKeys: ["artwork.published", "artwork.resubmitted", "artwork.verified", "artwork.reserved", "artwork.released", "artwork.sold", "artwork.ai.status.changed", "artist.profile.updated"],
     dedupSchema: "catalog_discovery",
     handler: handleArtworkEvent,
   }).catch(() => undefined);

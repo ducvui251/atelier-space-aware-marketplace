@@ -35,6 +35,16 @@ export async function createBuyerRoom(input: { buyerId: string; name: string; ro
   return mapRoom(rows[0]);
 }
 
+/** Renames a saved layout; null when the room is not this buyer's. */
+export async function renameBuyerRoom(buyerId: string, roomId: string, name: string): Promise<BuyerRoom | null> {
+  const rows = await query<RoomRow>(
+    `update room_preview.rooms set name = $3 where id::text = $1 and buyer_id = $2::uuid
+     returning id::text, buyer_id::text, name, room_type, wall_color, image_url, created_at::text`,
+    [roomId, buyerId, name],
+  );
+  return rows[0] ? mapRoom(rows[0]) : null;
+}
+
 export async function listPlacements(roomId: string): Promise<Placement[]> {
   const rows = await query<PlacementRow>(
     `select id::text, room_id::text, artwork_id::text, scale::text, position_x::text, position_y::text, rotation::text, created_at::text

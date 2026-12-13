@@ -237,7 +237,7 @@ const routes: Record<string, ServiceRouteHandler> = {
   },
   "POST /v1/artist-artwork/reservations/:id/release": async ({ url, response, correlationId }) => {
     const id = url.pathname.split("/")[4] ?? "";
-    await releaseReservation(id);
+    await releaseReservation(id, correlationId);
     return writeServiceJson(response, 200, { released: true }, correlationId);
   },
 };

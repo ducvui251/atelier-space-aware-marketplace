@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ArtistVerifiedPayloadSchema, ArtworkVerifiedPayloadSchema, DomainEventTypeSchema, OrderCompletedPayloadSchema, OrderCreatedPayloadSchema, ReturnRequestedPayloadSchema, OrderShippedPayloadSchema, PaymentFailedPayloadSchema, PaymentSucceededPayloadSchema } from "./events.ts";
+import { ArtistVerifiedPayloadSchema, ArtworkReleasedPayloadSchema, ArtworkVerifiedPayloadSchema, DomainEventTypeSchema, OrderCompletedPayloadSchema, OrderCreatedPayloadSchema, ReturnRequestedPayloadSchema, OrderShippedPayloadSchema, PaymentFailedPayloadSchema, PaymentSucceededPayloadSchema } from "./events.ts";
 
 const uuid1 = "00000000-0000-4000-8000-000000000001";
 const uuid2 = "00000000-0000-4000-8000-000000000002";
@@ -93,5 +93,13 @@ describe("OrderCompleted and ReturnRequested", () => {
   it("ReturnRequested needs the order, the buyer and the reason", () => {
     expect(ReturnRequestedPayloadSchema.safeParse({ orderId: uuid1, buyerId: uuid2, reason: "cracked" }).success).toBe(true);
     expect(ReturnRequestedPayloadSchema.safeParse({ orderId: uuid1, buyerId: uuid2 }).success).toBe(false);
+  });
+});
+
+describe("ArtworkReleased", () => {
+  it("is a known event type whose payload names the artwork and the ended reservation", () => {
+    expect(DomainEventTypeSchema.safeParse("ArtworkReleased").success).toBe(true);
+    expect(ArtworkReleasedPayloadSchema.safeParse({ artworkId: uuid1, reservationId: uuid2 }).success).toBe(true);
+    expect(ArtworkReleasedPayloadSchema.safeParse({ artworkId: uuid1 }).success).toBe(false);
   });
 });
