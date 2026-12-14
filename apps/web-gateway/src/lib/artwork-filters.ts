@@ -1,3 +1,4 @@
+import { moodLabel } from "@atelier/contracts";
 /** style, color, orientation, edition, availability, size and price hold one value or several separated by commas. */
 export interface ArtworkFilterQuery {
   q?: string;
@@ -16,12 +17,14 @@ export interface ArtworkFilterQuery {
   exhibition?: string;
   /** The tab: "ai" = Made with AI; anything else (or nothing) = Original works. */
   kind?: string;
+  /** A mood slug (Calm, Warm…): only works with that mood, closest fit first. */
+  mood?: string;
   page?: string;
 }
 
 export const ARTWORKS_PAGE_SIZE = 18;
 
-const QUERY_KEYS = ["q", "style", "color", "orientation", "edition", "availability", "size", "price", "priceMin", "priceMax", "exhibition", "kind", "page"] as const;
+const QUERY_KEYS = ["q", "style", "color", "orientation", "edition", "availability", "size", "price", "priceMin", "priceMax", "exhibition", "kind", "mood", "page"] as const;
 
 /** The two tabs on /artworks. Original works is the default and has no `kind` in the URL. */
 export const ARTWORK_TABS = [
@@ -69,6 +72,7 @@ export function catalogSearchFor(query: ArtworkFilterQuery, page: number) {
     priceRanges: priceRangesParam(query),
     inExhibition: query.exhibition === "yes" ? ("true" as const) : undefined,
     kind: query.kind === "ai" ? ("ai" as const) : ("human" as const),
+    mood: query.mood,
     page,
     limit: ARTWORKS_PAGE_SIZE,
     exploreFirst: "true" as const,
@@ -213,5 +217,7 @@ export function activeFilterChips(query: ArtworkFilterQuery): FilterChipItem[] {
   group("edition", labelFrom(EDITION_OPTIONS));
   group("availability", labelFrom(AVAILABILITY_OPTIONS));
   if (query.exhibition === "yes") chips.push({ key: "exhibition", label: "In an exhibition", remove: { exhibition: undefined } });
+  const mood = query.mood ? moodLabel(query.mood.toLowerCase()) : undefined;
+  if (mood) chips.push({ key: "mood", label: `Mood: ${mood}`, remove: { mood: undefined } });
   return chips;
 }

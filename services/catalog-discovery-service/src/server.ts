@@ -13,6 +13,8 @@ import { findCollectionBySlug, listCollectionArtworkIds, listCollections } from 
 import { getActiveSale } from "./infrastructure/active-sale.ts";
 import { getFeaturedArtworkIds } from "./infrastructure/explore-featured.ts";
 import { listBrowseArtworkOrder, listReadModel, removeReadModelArtwork, upsertReadModelArtwork } from "./infrastructure/read-model-repository.ts";
+import { getMoodArtworkIds } from "./infrastructure/mood-artworks.ts";
+import { keepMoodOrder } from "./domain/mood-order.ts";
 import { createReconciler, lastSuccessfulSync, lockArtworkRefresh, parseAiSnapshot, parseSourceSnapshot } from "./infrastructure/reconciliation.ts";
 
 async function sourceArtworks(): Promise<Artwork[]> {
@@ -106,15 +108,17 @@ const routes: Record<string, ServiceRouteHandler> = {
     const { kind, exploreFirst, inExhibition, page, limit, ...filters } = parsed.data;
     const useBrowseOrder = kind === "human" && exploreFirst && !inExhibition &&
       Object.values(filters).every((value) => value === undefined);
-    const [artworks, featuredIds, browseOrder] = await Promise.all([
+    const [artworks, featuredIds, browseOrder, moodOrder] = await Promise.all([
       kind === "ai" ? sourceAiArtworks() : readModelWithSale(),
       exploreFirst || inExhibition ? getFeaturedArtworkIds() : undefined,
       useBrowseOrder ? listBrowseArtworkOrder() : [],
+      filters.mood ? getMoodArtworkIds(filters.mood) : undefined,
     ]);
     const found = searchArtworks(artworks, parsed.data);
     // inExhibition keeps only those works (an unreachable room-preview answers none, so the list is empty, not wrong).
     const featuredFirst = !featuredIds ? found : inExhibition ? found.filter((artwork) => featuredIds.has(artwork.id)) : pinFirst(found, featuredIds);
-    const matched = rankFirst(featuredFirst, browseOrder);
+    // A mood keeps only its works, closest fit first (it replaces the other orders; a name that is no mood is ignored).
+    const matched = moodOrder ? keepMoodOrder(featuredFirst, moodOrder) : rankFirst(featuredFirst, browseOrder);
     // page/limit are both optional with no default (see ArtworkSearchQuerySchema)
     // specifically so a caller that omits them still gets the full matched
     // list, unchanged from before pagination existed.

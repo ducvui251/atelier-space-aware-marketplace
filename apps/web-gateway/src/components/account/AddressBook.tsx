@@ -41,20 +41,27 @@ export function AddressListView({ addresses, busyId, error, onAdd, onEdit, onDel
   return (
     <div>
       {addresses.length === 0 ? (
-        <p className="rounded-md border border-border bg-muted/40 px-4 py-3 text-body-sm text-muted-foreground">No saved addresses yet. Save one here and pick it at checkout instead of typing it again.</p>
+        <p className="rounded-xl border border-dashed border-border bg-muted/30 px-5 py-6 text-center text-body-sm text-muted-foreground">No saved addresses yet. Save one here and pick it at checkout instead of typing it again.</p>
       ) : (
         <ul className="flex flex-col gap-3">
           {addresses.map((address) => (
-            <li key={address.id} className="rounded-lg border border-border bg-surface p-4">
+            <li
+              key={address.id}
+              className={`rounded-xl border bg-background/40 p-5 transition-colors ${address.isDefault ? "border-primary/60" : "border-border hover:border-foreground/30"}`}
+            >
               <div className="flex flex-wrap items-center gap-2">
-                <MapPin className="size-4 text-muted-foreground" aria-hidden />
-                <span className="text-body-sm font-medium text-foreground">{address.label || "Address"}</span>
+                <span className="grid size-8 place-items-center rounded-full bg-muted/60" aria-hidden>
+                  <MapPin className="size-4 text-foreground" />
+                </span>
+                <span className="text-body font-medium text-foreground">{address.label || "Address"}</span>
                 {address.isDefault ? <Badge variant="success">Default</Badge> : null}
               </div>
-              <p className="mt-2 text-body-sm text-foreground">{address.fullName} · {address.phone}</p>
-              {address.contactEmail ? <p className="text-caption text-muted-foreground">{address.contactEmail}</p> : null}
-              <p className="mt-0.5 text-body-sm text-muted-foreground">{describeAddress(address)}</p>
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="mt-3 space-y-1 pl-10">
+                <p className="text-body-sm text-foreground">{address.fullName} · {address.phone}</p>
+                {address.contactEmail ? <p className="text-caption text-muted-foreground">{address.contactEmail}</p> : null}
+                <p className="text-body-sm text-muted-foreground">{describeAddress(address)}</p>
+              </div>
+              <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-4 pl-10">
                 <Button size="sm" variant="outline" disabled={busyId === address.id} onClick={() => onEdit(address)}>Edit</Button>
                 {!address.isDefault ? <Button size="sm" variant="ghost" disabled={busyId === address.id} onClick={() => onMakeDefault(address)}>Set as default</Button> : null}
                 <Button size="sm" variant="ghost" className="text-destructive-foreground" disabled={busyId === address.id} onClick={() => onDelete(address)}>Delete</Button>
@@ -64,11 +71,11 @@ export function AddressListView({ addresses, busyId, error, onAdd, onEdit, onDel
         </ul>
       )}
       {error ? <p role="alert" className="mt-3 text-body-sm text-destructive-foreground">{error}</p> : null}
-      <div className="mt-4">
+      <div className="mt-5">
         {full ? (
           <p className="text-caption text-muted-foreground">You can save up to {MAX_ADDRESSES} addresses. Delete one to add another.</p>
         ) : (
-          <Button size="sm" onClick={onAdd}>Add an address</Button>
+          <Button variant="outline" onClick={onAdd} className="w-full border-dashed">Add an address</Button>
         )}
       </div>
     </div>
@@ -87,7 +94,7 @@ export function AddressFormView({ values, errors, busy, editing, onChange, onSub
   return (
     <form
       onSubmit={(event) => { event.preventDefault(); onSubmit(); }}
-      className="rounded-lg border border-border bg-surface p-4"
+      className="rounded-xl border border-border bg-background/40 p-5"
     >
       <p className="eyebrow">{editing ? "Edit address" : "New address"}</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -177,8 +184,9 @@ export function AddressBook() {
 
   return (
     <section aria-labelledby="addresses-title">
-      <h2 id="addresses-title" className="font-display text-h2 text-foreground">Delivery addresses</h2>
-      <p className="mt-1 mb-4 text-body-sm text-muted-foreground">Saved addresses are offered at checkout, so you do not retype them.</p>
+      <p className="eyebrow text-muted-foreground">Delivery</p>
+      <h2 id="addresses-title" className="mt-1 font-display text-h3 text-foreground">Delivery addresses</h2>
+      <p className="mt-2 mb-6 text-body-sm text-muted-foreground">Saved addresses are offered at checkout, so you do not retype them.</p>
       {loading ? (
         <p className="text-body-sm text-muted-foreground">Loading your addresses…</p>
       ) : error ? (

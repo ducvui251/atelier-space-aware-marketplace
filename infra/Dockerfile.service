@@ -7,7 +7,9 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages ./packages
 COPY services ./services
 
-RUN pnpm install --frozen-lockfile
+# The package store lives in a BuildKit cache that outlasts the image layers: a code change re-runs this step, but the
+# ~600 packages come from that cache instead of being downloaded again.
+RUN --mount=type=cache,id=atelier-pnpm-store,target=/pnpm-store pnpm install --frozen-lockfile --store-dir /pnpm-store
 
 ARG SERVICE_NAME
 ENV SERVICE_NAME=${SERVICE_NAME}

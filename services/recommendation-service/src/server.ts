@@ -2,6 +2,7 @@ import { createServiceServer, getPort, readJson, writeServiceError, writeService
 import { requestInternalService } from "@atelier/config/service-client";
 import { consumeEvents } from "@atelier/events";
 import { query } from "@atelier/persistence";
+import { MOODS, MoodArtworksQuerySchema, MoodArtworksResponseSchema, MoodSummaryResponseSchema, PickedForYouRequestSchema, PickedForYouResponseSchema, type TasteSignal } from "@atelier/contracts";
 import { SimilarArtworksQuerySchema, ArtistArtworkViewsQuerySchema, ArtistArtworkViewsResponseSchema, ArtworkViewLogQuerySchema, ArtworkViewLogResponseSchema, TopViewedQuerySchema, TopViewedResponseSchema, ArtistFollowersQuerySchema, ArtistFollowersResponseSchema, ArtworkPublishedNotifyRequestSchema, ComplaintResolvedNotifyRequestSchema, NotificationListResponseSchema, NotificationReadRequestSchema, NotificationRecipientSchema, ArtistAudienceQuerySchema, ArtworkViewRequestSchema, RecordArtworkViewResponseSchema, ToggleFollowRequestSchema, ToggleSavedRequestSchema, parseBody, type Artwork } from "@atelier/contracts";
 import { ping } from "@atelier/persistence";
 import { health } from "./health.ts";
@@ -11,6 +12,8 @@ import { getRecommendations } from "./application/recommendations.ts";
 import { startEmbeddingSync } from "./application/embedding-sync.ts";
 import { visualAffinity } from "./domain/similarity.ts";
 import { rankSameKind } from "./domain/same-kind.ts";
+import { rankByMood, tagMoods, type MoodTags } from "./domain/moods.ts";
+import { pickForYou } from "./domain/picked-for-you.ts";
 import { listEmbeddedImages, loadEmbeddings, saveEmbedding } from "./infrastructure/embedding-repository.ts";
 import { getArtistArtworkSaves, getRecentlyViewedArtworks, getArtworkViewTotals, getArtworkViewLog, getTopViewedArtworks, getArtistFollowers, listNotifications, markNotificationsRead, notifyFollowersOfArtwork, notifyComplaintResolved, getArtistAudience, getSignals, listFollowedArtistIds, listSavedArtworkIds, recordArtworkView, toggleFollow, toggleSaved } from "./infrastructure/recommendation-repository.ts";
 
@@ -23,7 +26,65 @@ async function sourceArtworks(): Promise<Artwork[]> {
   return ((await response.json()) as { items?: Artwork[] }).items ?? [];
 }
 
+// Moods are worked out from all the picture vectors (thousands of them), which takes seconds: too slow to do inside a
+// request (the home page gives up after 2.5 s). So they are built when the service starts and rebuilt in the background
+// every few minutes; requests always get the latest finished result and never wait, except before the very first one.
+const MOOD_REFRESH_MS = 4 * 60 * 1000;
+const forSale = (artwork: Artwork) => artwork.availability === "available" && artwork.verificationStatus === "verified";
+let moodState: { tags: Map<string, MoodTags>; summary: unknown } | undefined;
+let moodBuild: Promise<NonNullable<typeof moodState>> | undefined;
+
+function rebuildMoods(): Promise<NonNullable<typeof moodState>> {
+  moodBuild ??= (async () => {
+    const [vectors, artworks] = await Promise.all([loadEmbeddings(), sourceArtworks()]);
+    const tags = tagMoods(vectors);
+    const open = new Set(artworks.filter(forSale).map((artwork) => artwork.id));
+    const items = MOODS.map(({ slug }) => {
+      const ids = rankByMood(tags, slug, (id) => open.has(id));
+      return { mood: slug, count: ids.length, coverArtworkId: ids[0] ?? null };
+    });
+    moodState = { tags, summary: MoodSummaryResponseSchema.parse({ items }) };
+    return moodState;
+  })().finally(() => { moodBuild = undefined; });
+  return moodBuild;
+}
+
+/** The latest moods, built on first use if the start-up build has not finished (or failed). */
+async function currentMoods(): Promise<NonNullable<typeof moodState>> {
+  return moodState ?? rebuildMoods();
+}
+async function loadMoodTags(): Promise<Map<string, MoodTags>> {
+  return (await currentMoods()).tags;
+}
+
 const routes: Record<string, ServiceRouteHandler> = {
+  "GET /v1/recommendation/moods": async ({ response, correlationId }) => {
+    return writeServiceJson(response, 200, (await currentMoods()).summary, correlationId);
+  },
+  "GET /v1/recommendation/mood-artworks": async ({ url, response, correlationId }) => {
+    const parsed = parseBody(MoodArtworksQuerySchema, Object.fromEntries(url.searchParams.entries()));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    const artworkIds = rankByMood(await loadMoodTags(), parsed.data.mood);
+    return writeServiceJson(response, 200, MoodArtworksResponseSchema.parse({ artworkIds }), correlationId);
+  },
+  "POST /v1/recommendation/picked": async ({ request, response, correlationId }) => {
+    const parsed = parseBody(PickedForYouRequestSchema, await readJson(request));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    const { buyerId, signals, limit } = parsed.data;
+    // A signed-in buyer's saved works count as saves even when this browser never saw them being saved.
+    const saved = buyerId ? await listSavedArtworkIds(buyerId) : [];
+    const known = new Set(signals.flatMap((signal) => (signal.kind === "save" ? [signal.artworkId] : [])));
+    const all: TasteSignal[] = [...signals, ...saved.filter((id) => !known.has(id)).map((artworkId) => ({ kind: "save" as const, artworkId }))];
+    if (all.length === 0) return writeServiceJson(response, 200, { items: [], basis: null }, correlationId);
+    const [artworks, tags, top] = await Promise.all([
+      sourceArtworks(),
+      loadMoodTags().catch(() => new Map<string, MoodTags>()),
+      getTopViewedArtworks(30, 50).catch(() => []),
+    ]);
+    const popularity = new Map(top.map((item, index) => [item.artworkId, 1 - index / top.length]));
+    const result = pickForYou({ artworks, tags, signals: all, popularity, limit });
+    return writeServiceJson(response, 200, PickedForYouResponseSchema.parse(result), correlationId);
+  },
   "GET /v1/recommendation/recommendations": async ({ url, response, correlationId }) => {
     const buyerId = url.searchParams.get("buyerId");
     const signals = buyerId ? await getSignals(buyerId) : { savedArtworkIds: new Set<string>(), followedArtistIds: new Set<string>() };
@@ -155,6 +216,10 @@ async function ready() {
   return { status: database, dependencies: { database } };
 }
 
+// Build the moods now, then keep them fresh; a failed build (database or artwork service not up yet) is retried next time.
+const refreshMoods = () => void rebuildMoods().catch((error: unknown) => console.error("Mood build failed", error));
+refreshMoods();
+setInterval(refreshMoods, MOOD_REFRESH_MS).unref();
 createServiceServer({ name: "recommendation", version: "v1", port: getPort("RECOMMENDATION_PORT", 4105), health, ready, routes, internalToken: process.env.ATELIER_INTERNAL_SERVICE_TOKEN }).listen(getPort("RECOMMENDATION_PORT", 4105));
 // Look-alike vectors are optional: without these two settings the service ranks by tags alone.
 if (process.env.EMBEDDING_SERVICE_URL && process.env.IMAGE_BASE_URL) startEmbeddingSync(

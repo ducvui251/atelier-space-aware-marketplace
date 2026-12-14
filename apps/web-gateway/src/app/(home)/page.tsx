@@ -2,6 +2,8 @@ import Link from "next/link";
 import { ArrowRight, ImageOff } from "lucide-react";
 import { Hero } from "@/components/home/Hero";
 import { StyleTiles } from "@/components/home/StyleTiles";
+import { MoodTiles, type MoodTile } from "@/components/home/MoodTiles";
+import { PickedForYou } from "@/components/home/PickedForYou";
 import { SpaceTeaser } from "@/components/home/SpaceTeaser";
 import { Section } from "@/components/layout/Section";
 import { SectionHeader } from "@/components/layout/SectionHeader";
@@ -17,6 +19,8 @@ import { Button } from "@/components/ui/button";
 import { listCollections } from "@/lib/gateway/clients/catalog.client";
 import { listArtists, listArtworks, listArtworksByIds } from "@/lib/gateway/clients/artwork.client";
 import { readTopViewed, resolveTopViewed } from "@/lib/gateway/top-viewed";
+import { getMoodSummary } from "@/lib/gateway/clients/recommendation.client";
+import { MOODS } from "@atelier/contracts";
 import { cn } from "@/lib/utils";
 import type { Artist, Artwork, Collection } from "@/types";
 
@@ -24,14 +28,25 @@ export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   // four reads in parallel; only the 10 available works the Featured grid and the carousel fallback need (not the whole catalog)
-  const [pool, ranked, collections, artists] = await Promise.all([
+  const [pool, ranked, collections, artists, moods] = await Promise.all([
     listArtworks({ availability: "available", limit: 10 }).catch(() => [] as Artwork[]),
     readTopViewed(), // never rejects: null on any failure
     listCollections().catch(() => [] as Collection[]),
     listArtists().catch(() => [] as Artist[]),
+    getMoodSummary().catch(() => null), // optional: without it the mood tiles show without pictures or counts
   ]);
-  // the ranked ids are looked up by id (one small query) instead of searching a full catalog list
-  const rankedWorks = ranked?.length ? await listArtworksByIds(ranked.map((r) => r.artworkId)).catch(() => [] as Artwork[]) : [];
+  // the ranked ids and the mood covers are looked up by id (one small query) instead of searching a full catalog list
+  const coverIds = (moods?.items ?? []).flatMap((item) => (item.coverArtworkId ? [item.coverArtworkId] : []));
+  const lookupIds = [...new Set([...(ranked ?? []).map((r) => r.artworkId), ...coverIds])];
+  const lookedUp = lookupIds.length ? await listArtworksByIds(lookupIds).catch(() => [] as Artwork[]) : [];
+  const rankedIds = new Set((ranked ?? []).map((r) => r.artworkId));
+  const rankedWorks = lookedUp.filter((work) => rankedIds.has(work.id));
+  const byId = new Map(lookedUp.map((work) => [work.id, work]));
+  const moodTiles: MoodTile[] = MOODS.map(({ slug }) => {
+    const item = moods?.items.find((entry) => entry.mood === slug);
+    const cover = item?.coverArtworkId ? byId.get(item.coverArtworkId) : undefined;
+    return { mood: slug, count: item?.count ?? null, imageUrl: cover?.imageUrl ?? null, coverTitle: cover?.title ?? null };
+  });
   const top = resolveTopViewed(ranked, rankedWorks, 10, pool);
   const featured = pool.slice(0, 6);
   const live = top.some((i) => i.views !== null); // a real ranking, not the featured fallback
@@ -72,6 +87,23 @@ export default async function HomePage() {
         </PageContainer>
       </Section>
 
+      {/* Browse by mood: a feeling first, for visitors who do not know names of artists or movements */}
+      <Section spacing="compact">
+        <PageContainer>
+          <SectionHeader
+            eyebrow="Browse by mood"
+            title="How should your room feel?"
+            description="Start with a feeling, then refine by size, colour and budget."
+          />
+          <div className="mt-10">
+            <MoodTiles tiles={moodTiles} />
+          </div>
+        </PageContainer>
+      </Section>
+
+      {/* Picked for you: only once this visitor has done something to go on */}
+      <PickedForYou />
+
       {/* Featured artworks */}
       <Section spacing="generous">
         <PageContainer>
@@ -110,13 +142,13 @@ export default async function HomePage() {
         </PageContainer>
       </Section>
 
-      {/* Browse by mood */}
+      {/* Browse by style */}
       <Section spacing="compact">
         <PageContainer>
           <SectionHeader
             eyebrow="Browse"
-            title="Browse by mood"
-            description="Start with a feeling, refine by space and budget."
+            title="Browse by style"
+            description="How a work is made or what it shows."
           />
           <div className="mt-10">
             <StyleTiles />

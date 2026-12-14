@@ -8,4 +8,6 @@ export interface ArtworkSearchFilters {
   minPrice?: number; maxPrice?: number;
   /** "human" = Original works, "ai" = Made with AI; omitted = both. */
   kind?: "human" | "ai";
+  /** A mood slug: applied after these filters by the route (see getMoodArtworkIds), not by searchArtworks. */
+  mood?: string;
 }

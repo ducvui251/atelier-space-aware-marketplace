@@ -33,6 +33,16 @@ const accountSchema = z.object({
 
 type AccountFormValues = z.infer<typeof accountSchema>;
 
+/** A frosted card, so each column reads as one block over the page's blurred backdrop. */
+const PANEL = "rounded-2xl border border-border bg-surface p-6 shadow-lg backdrop-blur-xl sm:p-8";
+
+/** Up to two initials for the round badge beside the name ("Vu Duck vui" → "VV"). */
+function initials(name: string) {
+  const words = name.trim().split(/[\s@.]+/).filter(Boolean);
+  const picked = words.length > 1 ? [words[0], words[words.length - 1]] : words;
+  return picked.map((word) => word[0]!.toUpperCase()).join("") || "?";
+}
+
 /**
  * `passwordPanel` (the change-password form) is behind a "Change password" button next to Save changes and drops down under the
  * buttons; an admin does not get it. `aside` (the delivery addresses) goes in the right-hand column beside the profile for a buyer.
@@ -132,18 +142,33 @@ export function AccountForm({ aside, passwordPanel }: { aside?: React.ReactNode;
 
   return (
     <>
-    <div className={cn("grid gap-10", (avatar || aside) && "lg:grid-cols-2")}>
-      <div>
-        {/* in the artist workspace this goes up into the header; on the storefront's /account (no shell) it stays here */}
-        <AdminPageTitle inlineClassName="font-display text-h2 text-foreground">Your account</AdminPageTitle>
-        <div className="mt-3 flex items-center gap-2">
-          <Badge variant="outline" className="capitalize">
-            {currentUser.role}
-          </Badge>
-          <span className="text-body-sm text-muted-foreground">{currentUser.email}</span>
+    <div className={cn("grid items-start gap-8 lg:gap-10", (avatar || aside) && "lg:grid-cols-2")}>
+      <div className={PANEL}>
+        <div className="flex items-center gap-4">
+          {currentArtist ? null : (
+            <span
+              aria-hidden
+              className="grid size-16 shrink-0 place-items-center rounded-full border border-border bg-primary/80 font-display text-h3 text-primary-foreground shadow-md"
+            >
+              {initials(currentUser.fullName || currentUser.email)}
+            </span>
+          )}
+          <div className="min-w-0">
+            <p className="eyebrow text-muted-foreground">Profile</p>
+            {/* in the artist workspace this goes up into the header; on the storefront's /account (no shell) it stays here */}
+            <AdminPageTitle inlineClassName="mt-1 truncate font-display text-h3 text-foreground">Your account</AdminPageTitle>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Badge variant="outline" className="capitalize">
+                {currentUser.role}
+              </Badge>
+              <span className="truncate text-body-sm text-muted-foreground">{currentUser.email}</span>
+            </div>
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="mt-8 flex max-w-lg flex-col gap-4">
+        <div className="my-6 h-px bg-border" aria-hidden />
+
+        <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
           {formError ? (
             <p
               role="alert"
@@ -236,7 +261,7 @@ export function AccountForm({ aside, passwordPanel }: { aside?: React.ReactNode;
             </>
           ) : null}
 
-          <div className="mt-2 flex flex-wrap items-center gap-3">
+          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-6">
             <Button type="submit">Save changes</Button>
             {password ? (
               <Button type="button" variant="outline" aria-expanded={passwordOpen} aria-controls="change-password-panel" onClick={(event) => togglePassword(event.currentTarget)}>
@@ -261,9 +286,9 @@ export function AccountForm({ aside, passwordPanel }: { aside?: React.ReactNode;
       </div>
 
       {avatar}
-      {avatar ? null : aside}
+      {avatar || !aside ? null : <div className={PANEL}>{aside}</div>}
     </div>
-    {avatar && aside ? <div className="mt-12">{aside}</div> : null}
+    {avatar && aside ? <div className={cn(PANEL, "mt-10")}>{aside}</div> : null}
     </>
   );
 }

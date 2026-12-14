@@ -5,6 +5,7 @@ import type { AccountProfile, Artist, Artwork } from "@/types";
 import { usePathname, useRouter } from "next/navigation";
 import { apiFetch, ApiError } from "./api";
 import { createDeferredClear, signOut } from "./sign-out";
+import { rememberArtwork } from "./taste-signals";
 
 type ActionResult = { success: true; role?: string } | { error: string };
 
@@ -193,6 +194,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (artworkId: string): Promise<ActionResult> => {
       try {
         await apiFetch("/api/cart", { method: "POST", body: JSON.stringify({ artworkId }) });
+        rememberArtwork("cart", artworkId);
         await refreshCart();
         return { success: true };
       } catch (error) {
@@ -216,7 +218,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const toggleSaved = React.useCallback(
     async (artworkId: string) => {
       if (!currentUser) return;
-      await apiFetch(`/api/saved/${encodeURIComponent(artworkId)}`, { method: "POST" });
+      const result = await apiFetch<{ saved?: boolean }>(`/api/saved/${encodeURIComponent(artworkId)}`, { method: "POST" });
+      if (result?.saved) rememberArtwork("save", artworkId);
       await refreshSaved();
     },
     [currentUser, refreshSaved],
