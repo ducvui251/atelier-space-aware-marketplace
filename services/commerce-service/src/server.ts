@@ -1,3 +1,5 @@
+import type { Order } from "@atelier/contracts";
+import { MomoIpnRelaySchema, SepayWebhookRelaySchema } from "@atelier/contracts";
 import type { ServerResponse } from "node:http";
 import { traced } from "@atelier/config/telemetry";
 import { createHash } from "node:crypto";
@@ -6,7 +8,7 @@ import { createLogger } from "@atelier/config/logger";
 import { AccountUserIdsQuerySchema, OrderReturnRequestSchema, ReturnDecisionRequestSchema, AdminOrdersQuerySchema, OrderAddressUpdateRequestSchema, MAX_ANALYTICS_RANGE_DAYS, isRangeWithinDays, RevenueTrendQuerySchema, TopSellersQuerySchema, ArtistEarningsQuerySchema, ArtistTopArtworksQuerySchema, CartAddRequestSchema, CheckoutCancelRequestSchema, CheckoutConfirmRequestSchema, CheckoutRequestSchema, ConfirmReceivedRequestSchema, OrderReviewRequestSchema, ShipOrderRequestSchema, ShippingQuoteRequestSchema, StripeWebhookRelaySchema, parseBody, type Artwork } from "@atelier/contracts";
 import { runOutboxPublisher } from "@atelier/events";
 import { verifyActor, type Actor } from "@atelier/config/principal";
-import { ping, transaction } from "@atelier/persistence";
+import { ping, transaction, type PoolClient } from "@atelier/persistence";
 import { findInventoryReconciliationSessions, reconcileCheckoutInventory } from "./application/inventory-reconciliation.ts";
 import { artworkLookupPaths } from "./application/artwork-source.ts";
 import { resolveCartArtworks } from "./application/checkout-cart.ts";
@@ -24,6 +26,71 @@ import { parseAutoCompleteHours, type ReturnRefusal } from "./domain/order-compl
 import { closeCheckoutSession, createCheckoutSession, retrieveCheckoutSession, retrievePaymentIntent } from "./infrastructure/stripe-client.ts";
 import { getArtistOrigin } from "./infrastructure/shipping-repository.ts";
 import { resolveShippingRate } from "./domain/shipping-rate.ts";
+import { planPayment } from "./application/checkout-provider.ts";
+import { isStripeSession, newBankCode, toVnd } from "./domain/vnd.ts";
+import { createMomoPayment } from "./infrastructure/momo-client.ts";
+import { buildVietQrUrl } from "./infrastructure/sepay.ts";
+import { bankSessionView } from "./application/bank-session.ts";
+import { cancelDemoPayment, confirmDemoPayment, demoPayment } from "./application/demo-pay.ts";
+import { handleMomoIpn, handleSepayWebhook, type WebhookDeps, type WebhookResult } from "./application/payment-webhooks.ts";
+import { MomoUnavailableError, momoConfig, momoIpnUrl } from "./infrastructure/momo-client.ts";
+
+/**
+ * MoMo / bank transfer / COD checkout, after the orders exist. Records a provider-prefixed checkout session and returns where the buyer
+ * goes next. COD is confirmed right here (order paid, payment left pending until delivery); MoMo and bank are confirmed later by webhook.
+ */
+async function startNonStripePayment(input: {
+  plan: ReturnType<typeof planPayment>;
+  orders: Order[];
+  buyerId: string;
+  reservationIds: string[];
+  gatewayUrl: string;
+  correlationId: string;
+  client: PoolClient;
+}): Promise<{ key: string; checkoutUrl: string }> {
+  const { plan, orders, buyerId, reservationIds, gatewayUrl, correlationId, client } = input;
+  const orderIds = orders.map((order) => order.id);
+  const amountVnd = orders.reduce((sum, order) => sum + toVnd(order.totalAmount, order.currency), 0);
+  if (plan.provider === "momo") {
+    const key = `${plan.prefix}${orders[0].id}`;
+    const { payUrl } = await createMomoPayment({ orderId: key, amountVnd, orderInfo: "Atelier order", redirectUrl: `${gatewayUrl}/checkout/success?session_id=${key}`, ipnUrl: momoIpnUrl(gatewayUrl), expireMinutes: CHECKOUT_WINDOW_MINUTES });
+    await saveCheckoutSession({ stripeSessionId: key, buyerId, orderIds, reservationIds, provider: "momo", paymentUrl: payUrl, amountVnd }, client);
+    return { key, checkoutUrl: payUrl };
+  }
+  if (plan.provider === "sepay") {
+    const account = process.env.SEPAY_ACCOUNT_NUMBER;
+    const bank = process.env.SEPAY_BANK;
+    if (!account || !bank) throw new Error("Bank transfer is not configured (SEPAY_ACCOUNT_NUMBER, SEPAY_BANK)");
+    const code = newBankCode();
+    const key = `${plan.prefix}${code}`;
+    const paymentUrl = `${gatewayUrl}/checkout/bank?session_id=${key}`;
+    await saveCheckoutSession({ stripeSessionId: key, buyerId, orderIds, reservationIds, provider: "sepay", paymentUrl, amountVnd }, client);
+    return { key, checkoutUrl: paymentUrl };
+  }
+  const key = `${plan.prefix}${crypto.randomUUID()}`;
+  await saveCheckoutSession({ stripeSessionId: key, buyerId, orderIds, reservationIds, provider: "cod", amountVnd }, client);
+  await confirmCheckoutSession(key, correlationId, client, { codPending: true });
+  return { key, checkoutUrl: `${gatewayUrl}/orders?success=1` };
+}
+
+function webhookDeps(correlationId: string): WebhookDeps {
+  return {
+    tx: (fn) => transaction((client) => fn(client)),
+    recordEvent: (id, type, payload, client) => recordPaymentEvent(id, type, payload, client as PoolClient),
+    getSession: (key, client) => getCheckoutSession(key, client as PoolClient),
+    totalVnd: async (orderIds, client) => (await listOrdersByIds(orderIds, client as PoolClient)).reduce((sum, order) => sum + toVnd(order.totalAmount, order.currency), 0),
+    confirm: async (key, client) => Boolean(await confirmCheckoutSession(key, correlationId, client as PoolClient)),
+    fail: (orderIds, client) => handlePaymentFailed(orderIds, correlationId, client as PoolClient),
+    release: (ids) => releaseReservationsBestEffort(ids, correlationId),
+    syncInventory: (key) => synchronizeInventory(key, correlationId),
+    log: (level, message, meta) => logger[level](message, { correlationId, ...meta }),
+  };
+}
+
+function writeWebhookResult(response: ServerResponse, result: WebhookResult, correlationId: string) {
+  if (result.status === 200) return writeServiceJson(response, 200, result.body, correlationId);
+  return writeServiceError(response, result.status, { code: result.status === 401 ? "UNAUTHORIZED" : "VALIDATION_ERROR", message: String(result.body.error), correlationId, retryable: false });
+}
 
 function artistArtworkHeaders(): Record<string, string> {
   return process.env.ATELIER_INTERNAL_SERVICE_TOKEN ? { "x-service-token": process.env.ATELIER_INTERNAL_SERVICE_TOKEN } : {};
@@ -219,6 +286,7 @@ export const routes: Record<string, ServiceRouteHandler> = {
     const idempotencyKey = request.headers["idempotency-key"]?.toString() ?? correlationId;
     const reservations: { artworkId: string; reservationId: string }[] = [];
     let createdStripeSessionId: string | undefined;
+    let codSessionKey: string | undefined;
     const checkoutResult = await transaction(async (checkoutClient) => {
       await checkoutClient.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [`${buyerId}:${idempotencyKey}`]);
       const requestHash = hashCheckoutRequest(buyerId, parsed.data.shippingAddress, parsed.data.method);
@@ -229,7 +297,7 @@ export const routes: Record<string, ServiceRouteHandler> = {
         }
         // Same key, same request: return the original result instead of re-running checkout.
         const session = existing.orderIds[0] ? await findOpenCheckoutSessionByOrder(existing.orderIds[0], buyerId, checkoutClient) : null;
-        const checkoutUrl = session ? (await retrieveCheckoutSession(session.stripeSessionId)).url : undefined;
+        const checkoutUrl = session ? (isStripeSession(session.stripeSessionId) ? (await retrieveCheckoutSession(session.stripeSessionId)).url : session.paymentUrl ?? undefined) : undefined;
         return writeServiceJson(response, 200, { orders: await listOrdersByIds(existing.orderIds, checkoutClient), checkoutUrl }, correlationId);
       }
 
@@ -300,8 +368,15 @@ export const routes: Record<string, ServiceRouteHandler> = {
       });
       const totalAmountFor = (item: Artwork) => item.price + (shippingFees.get(item.id) ?? 0);
       const client = checkoutClient;
-      const orders = await persistPendingCheckout({ buyerId, items: items.map((item) => ({ artworkId: item.id, editionType: item.editionType, totalAmount: totalAmountFor(item), currency: item.currency, title: item.title, listPrice: item.originalPrice, discountPercent: item.discountPercent })), shippingAddress: parsed.data.shippingAddress, method: parsed.data.method, idempotencyKey }, correlationId, client);
+      const orders = await persistPendingCheckout({ buyerId, items: items.map((item) => ({ artworkId: item.id, editionType: item.editionType, totalAmount: totalAmountFor(item), currency: item.currency, title: item.title, listPrice: item.originalPrice, discountPercent: item.discountPercent })), shippingAddress: parsed.data.shippingAddress, method: parsed.data.method, idempotencyKey, provider: planPayment(parsed.data.method).provider }, correlationId, client);
       const gatewayUrl = (process.env.WEB_GATEWAY_URL ?? "http://localhost:3000").replace(/\/$/, "");
+      const plan = planPayment(parsed.data.method);
+      if (plan.provider !== "stripe") {
+        const sessionKey = await startNonStripePayment({ plan, orders, buyerId, reservationIds: reservations.map((r) => r.reservationId), gatewayUrl, correlationId, client });
+        await saveIdempotencyRecord(buyerId, idempotencyKey, requestHash, orders.map((order) => order.id), client);
+        if (plan.provider === "cod") codSessionKey = sessionKey.key;
+        return { orders, checkoutUrl: sessionKey.checkoutUrl };
+      }
       const session = await traced("stripe.checkout", () => createCheckoutSession({
         buyerId,
         orderIds: orders.map((order) => order.id),
@@ -316,9 +391,27 @@ export const routes: Record<string, ServiceRouteHandler> = {
     }).catch(async (error) => {
       await releaseReservationsBestEffort(reservations.map((r) => r.reservationId), correlationId);
       if (createdStripeSessionId) logger.error("checkout provider session requires reconciliation", { correlationId, buyerId, sessionId: createdStripeSessionId });
+      if (error instanceof MomoUnavailableError) {
+        logger.error("MoMo unavailable during checkout", { correlationId, error: error.message });
+        // 4xx on purpose: the gateway shows 4xx messages to the buyer but hides 5xx ones behind a generic line.
+        writeServiceError(response, 424, { code: "DEPENDENCY_UNAVAILABLE", message: "MoMo can't be reached right now. Please choose another payment method (bank transfer, COD or card).", correlationId, retryable: true });
+        return undefined;
+      }
       throw error;
     });
+    if (checkoutResult && codSessionKey) await synchronizeInventory(codSessionKey, correlationId);
     if (checkoutResult) return writeServiceJson(response, 201, checkoutResult, correlationId);
+  },
+  /** What the bank-transfer page shows. Everything comes from the stored session, never from the URL, and only its own buyer may read it. */
+  "GET /v1/commerce/checkout/bank-session": async ({ request, url, response, correlationId }) => {
+    const actor = authorizeWrite({ request, response, correlationId }, "buyer");
+    if (!actor) return;
+    const sessionId = url.searchParams.get("sessionId") ?? "";
+    const session = sessionId.startsWith("bank_") ? await getCheckoutSession(sessionId) : null;
+    if (!session || session.buyerId !== actor.id) return writeServiceError(response, 404, { code: "NOT_FOUND", message: "Unknown bank transfer session", correlationId, retryable: false });
+    const view = bankSessionView({ key: sessionId, status: session.status, amountVnd: session.amountVnd, createdAt: session.createdAt, windowMinutes: CHECKOUT_WINDOW_MINUTES, account: process.env.SEPAY_ACCOUNT_NUMBER, bank: process.env.SEPAY_BANK, demoBaseUrl: process.env.DEMO_PAY_BASE_URL });
+    if (!view) return writeServiceError(response, 503, { code: "DEPENDENCY_UNAVAILABLE", message: "Bank transfer is not configured", correlationId, retryable: false });
+    return writeServiceJson(response, 200, view, correlationId);
   },
   "POST /v1/commerce/checkout/confirm": async ({ request, response, correlationId }) => {
     const parsed = parseBody(CheckoutConfirmRequestSchema, await readJson(request));
@@ -335,6 +428,10 @@ export const routes: Record<string, ServiceRouteHandler> = {
       return writeServiceJson(response, 200, { orders: await listOrdersByIds(session.orderIds) }, correlationId);
     }
 
+    // MoMo / bank transfer sessions are confirmed by the provider's webhook, never by asking Stripe.
+    if (!isStripeSession(sessionId)) {
+      return writeServiceError(response, 409, { code: "PAYMENT_NOT_COMPLETE", message: "The payment provider has not confirmed this payment yet", correlationId, retryable: true });
+    }
     const stripeSession = await retrieveCheckoutSession(sessionId);
     if (stripeSession.payment_status !== "paid") {
       return writeServiceError(response, 409, { code: "PAYMENT_NOT_COMPLETE", message: "Stripe has not confirmed payment for this session yet", correlationId, retryable: true });
@@ -364,7 +461,7 @@ export const routes: Record<string, ServiceRouteHandler> = {
     if (!session) return writeServiceJson(response, 200, { cancelled: false }, correlationId);
     // End the Stripe session first, or a later payment on it would revive an order we already cancelled. If it turns out
     // to be paid (or Stripe cannot be asked) the orders stay and the sweeper settles them.
-    if ((await closeCheckoutSession(sessionId)) !== "closed") return writeServiceJson(response, 200, { cancelled: false }, correlationId);
+    if (isStripeSession(sessionId) && (await closeCheckoutSession(sessionId)) !== "closed") return writeServiceJson(response, 200, { cancelled: false }, correlationId);
 
     const result = await handlePaymentFailed(session.orderIds, correlationId);
     if (result) await releaseReservationsBestEffort(result.reservationIds, correlationId);
@@ -466,6 +563,30 @@ export const routes: Record<string, ServiceRouteHandler> = {
     await Promise.all(effects.map(effect => effect()));
     return writeServiceJson(response, 200, { received: true, ...(!isNew ? { duplicate: true } : {}) }, correlationId);
   },
+  "POST /v1/commerce/payments/momo-ipn": async ({ request, response, correlationId }) => {
+    const parsed = parseBody(MomoIpnRelaySchema, await readJson(request));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    const { secretKey, accessKey } = momoConfig();
+    return writeWebhookResult(response, await handleMomoIpn(parsed.data, webhookDeps(correlationId), { secretKey, accessKey }), correlationId);
+  },
+  // DEMO ONLY: both answer 404 unless DEMO_PAY_BASE_URL is set.
+  "GET /v1/commerce/payments/demo": async ({ url, response, correlationId }) => {
+    const payment = process.env.DEMO_PAY_BASE_URL ? await demoPayment(url.searchParams.get("code") ?? "", webhookDeps(correlationId)) : null;
+    if (!payment) return writeServiceError(response, 404, { code: "NOT_FOUND", message: "Unknown demo payment", correlationId, retryable: false });
+    return writeServiceJson(response, 200, payment, correlationId);
+  },
+  "POST /v1/commerce/payments/demo": async ({ request, response, correlationId }) => {
+    if (!process.env.DEMO_PAY_BASE_URL) return writeServiceError(response, 404, { code: "NOT_FOUND", message: "Unknown demo payment", correlationId, retryable: false });
+    const body = await readJson(request) as { code?: unknown; action?: unknown } | null;
+    const run = body?.action === "cancel" ? cancelDemoPayment : confirmDemoPayment;
+    return writeWebhookResult(response, await run(typeof body?.code === "string" ? body.code : "", webhookDeps(correlationId)), correlationId);
+  },
+  "POST /v1/commerce/payments/sepay-webhook": async ({ request, response, correlationId }) => {
+    const parsed = parseBody(SepayWebhookRelaySchema, await readJson(request));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    const apiKey = process.env.SEPAY_WEBHOOK_API_KEY ?? "";
+    return writeWebhookResult(response, await handleSepayWebhook(parsed.data, webhookDeps(correlationId), { apiKey }), correlationId);
+  },
   "GET /v1/commerce/stats": async ({ url, response, correlationId }) => writeServiceJson(response, 200, await getCommerceStats({ outcomes: url.searchParams.get("outcomes") === "1" }), correlationId),
   "GET /v1/commerce/orders": async ({ url, response, correlationId }) => {
     const buyerId = url.searchParams.get("buyerId");
@@ -564,6 +685,10 @@ export const routes: Record<string, ServiceRouteHandler> = {
     if (!buyerId) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "buyerId is required", correlationId, field: "buyerId", retryable: false });
     const session = await findOpenCheckoutSessionByOrder(orderId, buyerId);
     if (!session) return writeServiceError(response, 404, { code: "NOT_FOUND", message: "No resumable checkout for this order", correlationId, retryable: false });
+    if (!isStripeSession(session.stripeSessionId)) {
+      if (!session.paymentUrl) return writeServiceError(response, 409, { code: "CONFLICT", message: "This checkout link has expired. Please check out again.", correlationId, retryable: false });
+      return writeServiceJson(response, 200, { checkoutUrl: session.paymentUrl }, correlationId);
+    }
     const stripeSession = await retrieveCheckoutSession(session.stripeSessionId);
     if (stripeSession.status !== "open" || !stripeSession.url) {
       return writeServiceError(response, 409, { code: "CONFLICT", message: "This checkout link has expired. Please check out again.", correlationId, retryable: false });
@@ -653,13 +778,14 @@ export function startCommerceService() {
       const result = await sweepAbandonedCheckouts({
         findStale: findStaleOpenCheckoutSessions,
         stripeStatus: async (id) => {
+          if (!isStripeSession(id)) return "unpaid"; // MoMo / bank sessions cannot be asked: a late webhook reopens an expired one
           try {
             return (await retrieveCheckoutSession(id)).payment_status === "paid" ? "paid" : "unpaid";
           } catch {
             return "unknown";
           }
         },
-        closeAtStripe: closeCheckoutSession,
+        closeAtStripe: async (id) => (isStripeSession(id) ? closeCheckoutSession(id) : "closed"),
         confirmPaid: async (stripeSessionId, cid) => {
           if (await confirmCheckoutSession(stripeSessionId, cid)) await synchronizeInventory(stripeSessionId, cid);
         },

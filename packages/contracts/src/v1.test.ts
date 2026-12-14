@@ -350,6 +350,13 @@ describe("CheckoutClientRequestSchema", () => {
 describe("CheckoutRequestSchema", () => {
   const validAddress = { fullName: "A", address: "1 St", city: "Hanoi", postalCode: "100000", country: "VN", phone: "090" };
 
+  it("accepts cod, momo and bank_transfer and rejects unknown methods", () => {
+    for (const method of ["cod", "momo", "bank_transfer"]) {
+      expect(CheckoutRequestSchema.safeParse({ buyerId: uuid1, shippingAddress: validAddress, method }).success).toBe(true);
+    }
+    expect(CheckoutRequestSchema.safeParse({ buyerId: uuid1, shippingAddress: validAddress, method: "paypal" }).success).toBe(false);
+  });
+
   it("accepts a full valid internal checkout request with a buyerId", () => {
     const result = CheckoutRequestSchema.safeParse({ buyerId: uuid1, shippingAddress: validAddress, method: "card" });
     expect(result.success).toBe(true);

@@ -388,7 +388,7 @@ export interface Order {
   review?: { rating: number; comment?: string };
   shippingAddress: { fullName: string; address: string; city: string; phone: string; postalCode?: string; country?: string; state?: string };
 }
-export type PaymentMethod = "card" | "wallet";
+export type PaymentMethod = "card" | "wallet" | "cod" | "momo" | "bank_transfer";
 export type PaymentStatus = "pending" | "success" | "failed" | "refunded";
 export interface Payment { id: string; orderId: string; amount: number; method: PaymentMethod; status: PaymentStatus; }
 export type ShipmentStatus = "packing" | "in_transit" | "delivered" | "incident";

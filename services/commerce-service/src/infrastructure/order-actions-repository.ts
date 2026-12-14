@@ -1,5 +1,5 @@
 import type { Artwork, Order, Review, Shipment, ShipmentTracking } from "@atelier/contracts";
-import { query, transaction } from "@atelier/persistence";
+import { query, transaction, type PoolClient } from "@atelier/persistence";
 import { requestInternalService } from "@atelier/config/service-client";
 import { mapOrder, timelineColumns, type OrderRow } from "./order-row.ts";
 import { writeOutboxEvent } from "@atelier/events";
@@ -69,7 +69,7 @@ export async function shipOrder(orderId: string, artistId: string, correlationId
   const orders = await query<{ id: string; artwork_id: string; shipping_address: Order["shippingAddress"] }>(
     `select o.id::text, o.artwork_id::text, o.shipping_address from commerce.orders o
      where o.id::text = $1 and o.status in ('paid', 'shipped', 'completed')
-       and exists (select 1 from commerce.payments p where p.order_id=o.id and p.status='success')
+       and exists (select 1 from commerce.payments p where p.order_id=o.id and (p.status='success' or (p.method='cod' and p.status='pending')))
        and not exists (select 1 from commerce.checkout_sessions cs where cs.order_ids ? o.id::text
          and (cs.status <> 'completed' or cs.inventory_synced_at is null))`, [orderId],
   );
@@ -165,6 +165,12 @@ export async function getOrderTrackingStatus(orderId: string, requester: { buyer
 
 const ORDER_COLUMNS = `id::text, buyer_id::text, artwork_id::text, edition_type, total_amount::text, currency, status, created_at::text, shipping_address, ${timelineColumns()}`;
 
+/** Cash on delivery: the money is collected when the order completes, so its pending payment becomes a success then. */
+async function markCodCollected(client: PoolClient, orderIds: string[]): Promise<void> {
+  if (orderIds.length === 0) return;
+  await client.query(`update commerce.payments set status = 'success', updated_at = now() where order_id = any($1::uuid[]) and method = 'cod' and status = 'pending'`, [orderIds]);
+}
+
 /**
  * The buyer's "Mark as received": shipped -> completed. An order that is already completed (a double click, or the sweep got
  * there first) answers with itself and emits nothing; someone else's order, or one that is not shipped yet, answers null.
@@ -178,6 +184,7 @@ export async function confirmReceived(orderId: string, buyerId: string, correlat
       [orderId, buyerId],
     );
     if (done.rows[0]) {
+      await markCodCollected(client, [orderId]);
       await writeOutboxEvent(client, SCHEMA, { type: "OrderCompleted", aggregateId: orderId, correlationId, payload: { orderId, completedBy: "buyer" } });
       return mapOrder(done.rows[0]);
     }
@@ -198,6 +205,7 @@ export async function autoCompleteShippedOrders(cutoff: Date, correlationId: str
     const done = await client.query<{ id: string }>(
       `update commerce.orders set status = 'completed', completed_at = now(), updated_at = now()
        where status = 'shipped' and shipped_at <= $1 and (return_status is null or return_status = 'rejected')
+         and not exists (select 1 from commerce.payments p where p.order_id = commerce.orders.id and p.method = 'cod' and p.status = 'pending')
        returning id::text`,
       [cutoff],
     );
@@ -246,7 +254,10 @@ export async function applyReturnDecision(orderId: string, approved: boolean): P
      returning ${ORDER_COLUMNS}`,
     [orderId, approved],
   );
-  if (rows[0]) return { order: mapOrder(rows[0]) };
+  if (rows[0]) {
+    if (approved) await query(`update commerce.payments set status = 'refunded', updated_at = now() where order_id = $1::uuid and provider <> 'stripe' and status = 'success'`, [orderId]);
+    return { order: mapOrder(rows[0]) };
+  }
   const [current] = await query<OrderRow>(`select ${ORDER_COLUMNS} from commerce.orders where id::text = $1`, [orderId]);
   if (current?.return_status === (approved ? "approved" : "rejected")) return { order: mapOrder(current) };
   return { refusal: current?.return_status ? "DECIDED_DIFFERENTLY" : "NO_REQUEST" };

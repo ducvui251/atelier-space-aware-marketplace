@@ -107,7 +107,7 @@ export type GlassPhoto = "home" | "artworks" | "artists" | "exhibitions";
 const GLASS_PAGES: readonly [RegExp, GlassPhoto][] = [
   [/^\/(artworks|collections)\/[^/]+$/, "artworks"],
   [/^\/artists\/[^/]+$/, "artists"],
-  [/^\/(cart|checkout|checkout\/success|orders|saved)$/, "home"],
+  [/^\/(cart|checkout|checkout\/success|checkout\/bank|pay\/demo|orders|saved)$/, "home"],
   [/^\/(account|login|signup|forgot-password)$/, "exhibitions"],
 ];
 

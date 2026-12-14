@@ -23,11 +23,12 @@ import { buyerOrderActions, buyerOrderCounts, buyerStatusOf, filterBuyerOrders, 
 import { ShipmentLine } from "@/components/orders/ShipmentLine";
 import { OrderCompletion, OrderCompletionActions, OrderCompletionLines } from "@/components/orders/OrderCompletion";
 import { ReviewForm } from "@/components/orders/ReviewForm";
+import { OrderDetailDialog } from "@/components/orders/OrderDetailDialog";
 import { Pagination } from "@/components/ui/pagination";
 import { paginate } from "@/lib/paginate";
 import type { Artwork, Order, Shipment } from "@/types";
 
-type BuyerOrder = Order & { shipment: Shipment | null; paymentStatus?: string | null };
+type BuyerOrder = Order & { shipment: Shipment | null; paymentStatus?: string | null; paymentProvider?: string | null };
 type Report = { status: string; note?: string };
 type Complaints = { items: { id: string; orderId?: string | null; status: "open" | "resolved" | "rejected"; resolutionNote?: string | null }[] };
 
@@ -130,10 +131,11 @@ function OrderRow({ order, report, onReported, onChanged, onDone }: { order: Buy
 
   return (
     <div className="rounded-lg border border-border bg-surface p-5">
-      <div className="flex items-start gap-4">
-        <Link href={`/artworks/${encodeURIComponent(order.artworkId)}`} aria-label={artwork ? `Open ${artwork.title}` : "Open artwork"} className="focus-ring relative block size-20 shrink-0 overflow-hidden rounded-md bg-muted sm:size-24">
+      {/* The whole header opens the order's details; the artwork page is one click further, inside the popup. */}
+      <div className="relative flex items-start gap-4">
+        <div className="relative size-20 shrink-0 overflow-hidden rounded-md bg-muted sm:size-24">
           <ArtworkImage src={artwork?.imageUrl ?? ""} alt={artwork?.title ?? ""} fill sizes="96px" className="object-cover" />
-        </Link>
+        </div>
         <div className="min-w-0 flex-1">
           <p className="text-body font-medium text-foreground">{artwork?.title ?? order.artworkId}</p>
           <p className="text-caption text-muted-foreground">
@@ -141,7 +143,10 @@ function OrderRow({ order, report, onReported, onChanged, onDone }: { order: Buy
             {new Date(order.createdAt).toLocaleDateString("en-US")}
           </p>
         </div>
-        <Badge variant={buyerStatusOf(order).variant} className="shrink-0">{buyerStatusOf(order).label}</Badge>
+        <div className="flex shrink-0 flex-col items-end gap-2">
+          <Badge variant={buyerStatusOf(order).variant}>{buyerStatusOf(order).label}</Badge>
+          <OrderDetailDialog order={order} artwork={artwork} />
+        </div>
       </div>
 
       <ShipmentLine status={order.status} shipment={order.shipment} />
