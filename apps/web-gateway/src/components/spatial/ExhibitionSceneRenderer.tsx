@@ -4,7 +4,7 @@ import { stairConnection, stairFootprint, pointInPolygon } from "@atelier/contra
 import type { ExhibitionSceneDoor, ExhibitionSceneLevel, ExhibitionSceneStair, ExhibitionSceneStyle, ExhibitionSceneWindow, SceneWall } from "@atelier/contracts";
 import { useLoader, type ThreeEvent } from "@react-three/fiber";
 import { Billboard, Text } from "@react-three/drei";
-import { Box3, Color, TextureLoader, Vector3, type Object3D, type Texture } from "three";
+import { Box3, TextureLoader, Vector3, type Object3D, type Texture } from "three";
 import { Suspense, useContext, useEffect, useMemo } from "react";
 import { CeilingMesh } from "./CeilingMesh";
 import { DecorModel } from "./DecorModel";
@@ -29,7 +29,7 @@ import { neutralizeAtlasPaintings } from "./premade-neutral-paintings";
 import paintingMaskFiles from "./premade-painting-masks.json";
 import { preserveBakedModelMaterials } from "./premade-baked-materials";
 import { lightRoundGalleryMaterials } from "./gallery-lit-baked-materials";
-import { ROOM_OFF_LEVEL, ShowroomContext, useShowroomRoom } from "./showroom-lighting";
+import { useShowroomRoom } from "./showroom-lighting";
 import { PREMADE_FLOOR_NAME, disposePremadeFloor } from "./exhibition/premade-floor";
 
 const PREMADE_ROOM_NONSTRUCTURAL_NODES = /^(ambientlight.*|board|logo.*|sign|exit_sign|start|occupancy_.*|splash_.*|bench.*|fixtures_ovg_.*|lightfixtures|artistpanels.*|rails|inlay|props_ceiling|extinguisher|radiators|sun_.*|t_daylight_glow|daylight_ovg_glow|f_.*|cube)$/i;
@@ -141,8 +141,6 @@ export function ExhibitionSceneRenderer({
   doorInteractionsEnabled = false,
 }: ExhibitionSceneRendererProps) {
   const editorNeutralPaintings = useContext(FitzPaintingModeContext);
-  // The sky seen through a skylight goes dark with the lamps.
-  const lightsOff = useContext(ShowroomContext)?.on === false;
   const sceneStyle = useMemo(() => resolveSceneStyle(style, templateId), [style, templateId]);
   const roomOption = getExhibitionRoomOption(templateId);
   const modelFile = roomOption?.modelFile;
@@ -185,7 +183,7 @@ export function ExhibitionSceneRenderer({
 
   return (
     <>
-      <color attach="background" args={[lightsOff ? new Color(sceneStyle.environmentColor).multiplyScalar(ROOM_OFF_LEVEL) : sceneStyle.environmentColor]} />
+      <color attach="background" args={[sceneStyle.environmentColor]} />
       <Lighting templateId={templateId} style={sceneStyle} />
       {modelFile ? waitForAssets ? <PremadeRoomModel neutralPaintings={neutralPaintings || editorNeutralPaintings} templateId={templateId} path={`/pre-made-models/${modelFile}`} elevation={levels[0]?.elevation ?? level.elevation} /> : <Suspense fallback={null}><PremadeRoomModel neutralPaintings={neutralPaintings || editorNeutralPaintings} templateId={templateId} path={`/pre-made-models/${modelFile}`} elevation={levels[0]?.elevation ?? level.elevation} /></Suspense> : null}
       {roomOption?.decor ? waitForAssets ? <group position={[0, levels[0]?.elevation ?? level.elevation, 0]}>{roomOption.decor.map((item, index) => <DecorModel key={`${item.file}-${index}`} {...item} />)}</group> : <Suspense fallback={null}><group position={[0, levels[0]?.elevation ?? level.elevation, 0]}>{roomOption.decor.map((item, index) => <DecorModel key={`${item.file}-${index}`} {...item} />)}</group></Suspense> : null}

@@ -51,7 +51,7 @@ export function ViewerHud({ title, count, onExit, immersive, onToggleImmersive, 
       </div>
 
       {/* Stacked above the site's music button, whose slider opens to the left. */}
-      <Button variant="outline" size="icon" aria-label="Lights" title={lightsOn ? "Turn the lights off" : "Turn the lights on"} aria-pressed={lightsOn} onClick={onToggleLights} className="absolute bottom-[4.5rem] right-4 bg-surface hover:bg-muted">
+      <Button variant="outline" size="icon" aria-label="Point lights" title={lightsOn ? "Turn point lights off" : "Turn point lights on"} aria-pressed={lightsOn} onClick={onToggleLights} className="absolute bottom-[4.5rem] right-4 bg-surface hover:bg-muted">
         {lightsOn ? <Lightbulb /> : <LightbulbOff />}
       </Button>
     </>

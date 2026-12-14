@@ -16,16 +16,16 @@ type LightLayout = ReturnType<typeof artworkLightLayout> & { placementId: string
 /**
  * Every artwork on a premade slot gets an invisible, soft-edged downlight in front of and
  * above it, like a showroom. There are no lamp meshes, so the room model's own lamps are
- * the only fixtures a visitor sees; the viewer's light button switches them all together.
+ * the only fixtures a visitor sees.
  */
-export function ArtworkGalleryLights({ artworks, elevation = 0, on = true }: { artworks: PlacedArtwork[]; elevation?: number; on?: boolean }) {
+export function ArtworkGalleryLights({ artworks, elevation = 0 }: { artworks: PlacedArtwork[]; elevation?: number }) {
   const layouts = useMemo<LightLayout[]>(() => artworks.flatMap(({ placement }) => {
     const slot = getGalleryArtworkSlot(placement.wallId);
     return slot ? [{ ...artworkLightLayout({ ...slot, center: [placement.positionX, placement.positionY, placement.positionZ] }, elevation), placementId: placement.id }] : [];
   }), [artworks, elevation]);
   if (!layouts.length) return null;
   return <group name="Artwork gallery lighting">
-    <LightPool name="Artwork downlights" penumbra={0.9} size={Math.min(SOURCE_POOL_SIZE, layouts.length)} select={(camera, direction) => on ? fadedLights(layouts, camera, direction) : []} />
+    <LightPool name="Artwork downlights" penumbra={0.9} size={Math.min(SOURCE_POOL_SIZE, layouts.length)} select={(camera, direction) => fadedLights(layouts, camera, direction)} />
   </group>;
 }
 
