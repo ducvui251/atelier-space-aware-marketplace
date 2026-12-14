@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { UpdateExhibitionBuilderRequestSchema } from "@atelier/contracts";
 import { deleteManagedExhibition, updateManagedExhibition } from "@/lib/gateway/clients/exhibition.client";
 import { exhibitionServiceError, requireExhibitionAccess } from "@/lib/server/exhibition-access";
+import { canManageRoom } from "@/lib/private-group-ui";
 import { errorResponse, json } from "@/lib/server/respond";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -14,7 +15,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const { id } = await params;
   const access = await requireExhibitionAccess(request, id);
   if (!access.ok) return access.response;
-  if (access.actor.role === "artist" && access.exhibition.type === "public") return errorResponse("Only admins can change the group exhibition setup", 403);
+  if (!canManageRoom(access.exhibition, { role: access.actor.role, artistId: access.actor.id })) return errorResponse("You do not have permission to edit this exhibition", 403);
   const body = await request.json().catch(() => null);
   const parsed = UpdateExhibitionBuilderRequestSchema.safeParse(body);
   if (!parsed.success) {
@@ -34,7 +35,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   const { id } = await params;
   const access = await requireExhibitionAccess(request, id);
   if (!access.ok) return access.response;
-  if (access.actor.role === "artist" && access.exhibition.type === "public") return errorResponse("Only admins can delete a group exhibition", 403);
+  if (!canManageRoom(access.exhibition, { role: access.actor.role, artistId: access.actor.id })) return errorResponse("You do not have permission to delete this exhibition", 403);
   try {
     const result = await deleteManagedExhibition(id, access.actor);
     return result.removed ? json(result) : errorResponse("Exhibition not found", 404);

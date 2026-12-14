@@ -1,21 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { getGroupExhibitionSlots, type Artwork, type Exhibition, type ExhibitionPlacement } from "@atelier/contracts";
-import { useApiResource } from "@/lib/client/hooks";
+import Link from "next/link";
+import { getGroupExhibitionSlots, type Exhibition, type ExhibitionPlacement } from "@atelier/contracts";
+import { useApiResource, useAuth } from "@/lib/client/hooks";
 import { apiFetch } from "@/lib/client/api";
-import { exhibitionArtworksUrl } from "@/lib/exhibition-artworks";
 import { Button } from "@/components/ui/button";
 import { PublicContributions } from "./PublicContributions";
 
-export function GroupExhibitionSettings({ exhibition, onChanged, onContributionsChanged }: { exhibition: Exhibition; onChanged: (value: Exhibition) => void; onContributionsChanged?: () => void }) {
+export function GroupExhibitionSettings({ exhibition, artworkTitles, onChanged, onContributionsChanged }: { exhibition: Exhibition; artworkTitles: ReadonlyMap<string, string>; onChanged: (value: Exhibition) => void; onContributionsChanged?: () => void }) {
   const isAi = exhibition.contentKind === "ai";
-  const { data: artworks, error: artworkError } = useApiResource<{ items: Artwork[] }>(exhibitionArtworksUrl(exhibition.contentKind));
+  const { currentUser } = useAuth();
+  const { data: catalogStyles, error: styleError } = useApiResource<{ items: string[] }>(isAi || exhibition.firstPublishedAt ? null : "/api/exhibitions/artworks?styles=1");
   const { data: placements, refresh } = useApiResource<{ items: ExhibitionPlacement[] }>(`/api/exhibitions/${exhibition.id}/placements`);
   const [theme, setTheme] = useState(exhibition.themeStyle ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const styles = [...new Set([...(exhibition.themeStyle ? [exhibition.themeStyle] : []), ...(artworks?.items ?? []).flatMap(a => a.style)])].sort();
+  const styles = [...new Set([...(exhibition.themeStyle ? [exhibition.themeStyle] : []), ...(catalogStyles?.items ?? [])])].sort();
   const slotCount = getGroupExhibitionSlots(exhibition.roomTemplateId, exhibition.scene).length;
   return <div className="grid gap-5 p-4">
     <div><h2 className="font-medium text-foreground">Add Content</h2><p className="mt-1 text-caption text-muted-foreground">Group Exhibition</p></div>
@@ -31,8 +32,9 @@ export function GroupExhibitionSettings({ exhibition, onChanged, onContributions
       catch (cause) { setError(cause instanceof Error ? cause.message : "Could not save theme."); }
       finally { setBusy(false); }
     }}>{busy ? "Saving…" : "Save theme"}</Button>}
-    {(error || artworkError) && <p role="alert" className="text-destructive">{error || artworkError}</p>}
+    {(error || styleError) && <p role="alert" className="text-destructive">{error || styleError}</p>}
     <p className="text-caption text-muted-foreground">The gallery layout and theme lock when you open for artists.</p>
-    {exhibition.firstPublishedAt && <PublicContributions exhibition={exhibition} placements={placements?.items ?? []} onChanged={() => { refresh(); onContributionsChanged?.(); }} />}
+    {currentUser?.role === "artist" && exhibition.status === "artists" && <Button asChild variant="outline"><Link href={`/exhibitions/contribute/${encodeURIComponent(exhibition.id)}`}>Add my own artworks</Link></Button>}
+    {exhibition.firstPublishedAt && <PublicContributions exhibition={exhibition} placements={placements?.items ?? []} artworkTitles={artworkTitles} onChanged={() => { refresh(); onContributionsChanged?.(); }} />}
   </div>;
 }

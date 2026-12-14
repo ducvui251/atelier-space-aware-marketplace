@@ -9,6 +9,7 @@ export const DomainEventTypeSchema = z.enum([
   "ArtistVerified",
   "ArtistProfileUpdated",
   "ArtworkReserved",
+  "ArtworkReleased",
   "ArtworkSold",
   "ArtworkSaved",
   "ArtistFollowed",
@@ -109,6 +110,12 @@ export const ArtworkSoldPayloadSchema = z.object({
   artworkId: z.string().uuid(),
 });
 
+// A reservation ended without a sale (buyer cancelled, checkout expired): the artwork is available again, so read models must refresh it.
+export const ArtworkReleasedPayloadSchema = z.object({
+  artworkId: z.string().uuid(),
+  reservationId: z.string().uuid(),
+});
+
 export const ArtworkReservedPayloadSchema = z.object({
   artworkId: z.string().uuid(),
   reservationId: z.string().uuid(),
@@ -177,6 +184,7 @@ export type ArtworkVerifiedPayload = z.infer<typeof ArtworkVerifiedPayloadSchema
 export type ArtistVerifiedPayload = z.infer<typeof ArtistVerifiedPayloadSchema>;
 export type ArtworkSoldPayload = z.infer<typeof ArtworkSoldPayloadSchema>;
 export type ArtworkReservedPayload = z.infer<typeof ArtworkReservedPayloadSchema>;
+export type ArtworkReleasedPayload = z.infer<typeof ArtworkReleasedPayloadSchema>;
 export type OrderCreatedPayload = z.infer<typeof OrderCreatedPayloadSchema>;
 export type PaymentSucceededPayload = z.infer<typeof PaymentSucceededPayloadSchema>;
 export type OrderShippedPayload = z.infer<typeof OrderShippedPayloadSchema>;

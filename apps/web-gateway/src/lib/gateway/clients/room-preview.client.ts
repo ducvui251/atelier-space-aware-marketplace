@@ -13,6 +13,10 @@ export async function createBuyerRoom(input: { buyerId: string; name: string; ro
   return requestService<BuyerRoom>("room-preview", "/v1/room-preview/rooms", { method: "POST", body: input });
 }
 
+export async function renameBuyerRoom(roomId: string, buyerId: string, name: string): Promise<BuyerRoom> {
+  return requestService<BuyerRoom>("room-preview", `/v1/room-preview/rooms/${encodeURIComponent(roomId)}`, { method: "PATCH", body: { buyerId, name } });
+}
+
 export async function listPlacements(roomId: string): Promise<Placement[]> {
   return (await requestService<{ items: Placement[]; total: number }>("room-preview", `/v1/room-preview/rooms/${encodeURIComponent(roomId)}/placements`)).items;
 }

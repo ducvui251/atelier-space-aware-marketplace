@@ -163,7 +163,7 @@ export const CheckoutClientRequestSchema = z.object({
     // originState above.
     state: z.string().trim().optional(),
   }),
-  method: z.enum(["card", "wallet"]).default("card"),
+  method: z.enum(["card", "wallet", "cod", "momo", "bank_transfer"]).default("card"),
 });
 
 export const CheckoutRequestSchema = CheckoutClientRequestSchema.extend({
@@ -782,6 +782,11 @@ export const CreateBuyerRoomRequestSchema = z.object({
   imageUrl: z.string().trim().optional(),
 });
 
+export const RenameBuyerRoomRequestSchema = z.object({
+  buyerId: z.string().uuid(),
+  name: z.string().trim().min(1, "Give the layout a name").max(80, "Keep the name under 80 characters"),
+});
+
 export const CreatePlacementRequestSchema = z.object({
   buyerId: z.string().uuid(),
   artworkId: z.string().uuid(),
@@ -1286,6 +1291,21 @@ export const StripeWebhookRelaySchema = z.object({
   data: z.object({
     object: z.record(z.string(), z.unknown()),
   }),
+});
+
+// MoMo IPN: verified (HMAC) by Commerce, so the Gateway relays the body untouched.
+export const MomoIpnRelaySchema = z.record(z.string(), z.unknown());
+
+// SePay webhook: the Gateway forwards the Authorization header and the transaction body; Commerce checks the API key.
+export const SepayWebhookRelaySchema = z.object({
+  authorization: z.string().optional(),
+  payload: z.object({
+    id: z.union([z.number(), z.string()]),
+    transferType: z.string(),
+    transferAmount: z.number(),
+    content: z.string().nullish(),
+    code: z.string().nullish(),
+  }).passthrough(),
 });
 
 export type ArtworkSearchQuery = z.infer<typeof ArtworkSearchQuerySchema>;

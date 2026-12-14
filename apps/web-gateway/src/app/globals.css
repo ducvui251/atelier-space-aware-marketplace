@@ -602,6 +602,10 @@
   flex: 1;
   scroll-margin-top: 64px; /* the door button's scroll lands under the header, just past the hero observer's edge */
 }
+/* the footer (same z-index, later in the page) would paint over the floating Change password panel */
+.stage-sheet:has(#change-password-panel) {
+  z-index: 11;
+}
 /* a live stage's wrapper is dark ink under its photo layers: the frame before a tab page's photo mounts, or before a glass
    page's backdrop fades in, never shows the paper between two dark pages ("off" keeps the paper) */
 :is([data-stage="hero"], [data-stage="sheet"]) {

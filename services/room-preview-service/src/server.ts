@@ -1,7 +1,7 @@
 import { AI_EXHIBITION_THEME, AiGallerySettingsRequestSchema, AiGallerySyncRequestSchema, aiExhibitionCreateError, exhibitionTransitionError, getGroupExhibitionSlots, isGroupExhibition, ExhibitionContributionRequestSchema, gallerySlotPlacementError, GALLERY_ARTWORK_SLOTS } from "@atelier/contracts";
 import { createServiceServer, getPort, readJson, writeServiceError, writeServiceJson, type ServiceRouteHandler } from "@atelier/config/http";
 import {
-  CreateBuyerRoomRequestSchema,
+  CreateBuyerRoomRequestSchema, RenameBuyerRoomRequestSchema,
   CreateExhibitionPlacementRequestSchema,
   CreateExhibitionRequestSchema,
   CreatePlacementRequestSchema,
@@ -21,7 +21,7 @@ import { openPrivateRoom } from "./infrastructure/private-room-open.ts";
 import { streamExhibitionChanges } from "./infrastructure/exhibition-live.ts";
 import { health } from "./health.ts";
 import { rooms } from "./infrastructure/rooms.ts";
-import { createBuyerRoom, createPlacement, deletePlacement, listBuyerRooms, listPlacements } from "./infrastructure/room-repository.ts";
+import { createBuyerRoom, renameBuyerRoom, createPlacement, deletePlacement, listBuyerRooms, listPlacements } from "./infrastructure/room-repository.ts";
 import { buildExploreStatus } from "./application/explore.ts";
 import { findFeaturedArtworkIds, findPublishedExhibitionsFor } from "./infrastructure/explore-repository.ts";
 import {
@@ -67,6 +67,12 @@ const routes: Record<string, ServiceRouteHandler> = {
     const room = await createBuyerRoom(parsed.data);
     return writeServiceJson(response, 201, room, correlationId);
   },
+  "PATCH /v1/room-preview/rooms/:id": async ({ request, url, response, correlationId }) => {
+    const parsed = parseBody(RenameBuyerRoomRequestSchema, await readJson(request));
+    if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
+    const room = await renameBuyerRoom(parsed.data.buyerId, url.pathname.split("/")[4] ?? "", parsed.data.name);
+    return room ? writeServiceJson(response, 200, room, correlationId) : writeServiceError(response, 404, { code: "NOT_FOUND", message: "Layout not found", correlationId, retryable: false });
+  },
   "GET /v1/room-preview/rooms/:id/placements": async ({ url, response, correlationId }) => {
     const roomId = url.pathname.split("/")[4] ?? "";
     const items = await listPlacements(roomId);
@@ -109,8 +115,8 @@ const routes: Record<string, ServiceRouteHandler> = {
     const images = parsed.data.scene?.imagePlacements ?? [];
     const slotError = images.map((item) => gallerySlotPlacementError(parsed.data.roomTemplateId, item, images)).find(Boolean);
     if (slotError) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: slotError, correlationId, field: "scene.imagePlacements", retryable: false });
-    if (parsed.data.type === "public" && (parsed.data.creatorType !== "admin" || parsed.data.scene?.imagePlacements?.length)) {
-      return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "Group exhibitions require an admin and empty artwork scene", correlationId, retryable: false });
+    if (parsed.data.type === "public" && images.length) {
+      return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "Group exhibitions must start with an empty artwork scene", correlationId, retryable: false });
     }
     if (parsed.data.type === "private" && (parsed.data.creatorType !== "artist" || parsed.data.scene?.imagePlacements?.length)) {
       return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: "Invite-only group exhibitions require an artist host and an empty artwork scene", correlationId, retryable: false });

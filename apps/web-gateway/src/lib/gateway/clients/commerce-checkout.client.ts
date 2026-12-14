@@ -21,6 +21,23 @@ export async function confirmCheckoutSession(sessionId: string, actor: Actor) {
   });
 }
 
+/** DEMO ONLY (commerce answers 404 unless DEMO_PAY_BASE_URL is set). */
+export async function getDemoPayment(code: string) {
+  return requestService<{ code: string; amountVnd: number; status: "open" | "completed" | "expired" }>("commerce", `/v1/commerce/payments/demo?code=${encodeURIComponent(code)}`, { method: "GET", timeoutMs: 10_000 });
+}
+
+export async function settleDemoPayment(code: string, action: "confirm" | "cancel") {
+  return requestService<{ success: true; matched: boolean }>("commerce", "/v1/commerce/payments/demo", { method: "POST", body: { code, action }, timeoutMs: 10_000 });
+}
+
+export async function getBankSession(sessionId: string, actor: Actor) {
+  return requestService<{ bank: string; account: string; code: string; amountVnd: number; qrUrl: string; expiresAt: string; status: "open" | "completed" | "expired"; demoPayUrl?: string }>("commerce", `/v1/commerce/checkout/bank-session?sessionId=${encodeURIComponent(sessionId)}`, {
+    actor,
+    method: "GET",
+    timeoutMs: 10_000,
+  });
+}
+
 export async function cancelCheckoutSession(sessionId: string, buyerId: string, actor: Actor) {
   return requestService<{ cancelled: boolean }>("commerce", "/v1/commerce/checkout/cancel", {
     actor,
@@ -36,6 +53,16 @@ export async function getShippingQuote(artworkIds: string[], buyerPostalCode: st
     body: { artworkIds, buyerPostalCode, buyerCountry },
     timeoutMs: 8_000,
   });
+}
+
+/** MoMo IPN: relayed untouched, Commerce verifies the HMAC signature. */
+export async function relayMomoIpn(body: Record<string, unknown>) {
+  return requestService<{ received: true }>("commerce", "/v1/commerce/payments/momo-ipn", { method: "POST", body, timeoutMs: 10_000 });
+}
+
+/** SePay bank-transfer webhook: the Authorization header travels with it, Commerce checks the API key. */
+export async function relaySepayWebhook(payload: Record<string, unknown>, authorization: string | undefined) {
+  return requestService<{ success: true; matched: boolean }>("commerce", "/v1/commerce/payments/sepay-webhook", { method: "POST", body: { authorization, payload }, timeoutMs: 10_000 });
 }
 
 /** Phase 6, G-04 — relays an already signature-verified Stripe event. */

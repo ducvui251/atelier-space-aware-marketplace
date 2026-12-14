@@ -15,7 +15,8 @@ type ConfirmState = "confirming" | "confirmed" | "not-paid-yet" | "error";
 // Stripe confirms payment asynchronously relative to this redirect landing
 // — retry a few times with a short delay instead of failing on the first
 // 409 (see runbooks/stripe-integration.md).
-const RETRY_DELAYS_MS = [1000, 2000, 3000];
+// MoMo's webhook can land a few seconds after its redirect, so keep trying for about 20 seconds.
+const RETRY_DELAYS_MS = [1000, 2000, 3000, 4000, 5000, 5000];
 
 function CheckoutSuccessView() {
   const searchParams = useSearchParams();
@@ -93,7 +94,7 @@ function CheckoutSuccessView() {
   return (
     <div className="flex flex-col items-center gap-3 py-16 text-center">
       <Loader2 className="size-12 animate-spin text-muted-foreground" />
-      <p className="text-h3 text-foreground">Confirming your payment with Stripe…</p>
+      <p className="text-h3 text-foreground">Confirming your payment…</p>
       {state === "not-paid-yet" ? (
         <p className="text-body-sm text-muted-foreground">Please wait a moment.</p>
       ) : null}

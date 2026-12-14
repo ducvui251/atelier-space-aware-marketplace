@@ -88,8 +88,10 @@ export async function syncAuthUser(input: {
       values ($1::uuid, $3, $2, $4, coalesce($5, 'buyer'))
       on conflict (auth_user_id) do update set
         email = excluded.email,
-        full_name = case when excluded.full_name <> '' then excluded.full_name else account.users.full_name end,
-        phone = coalesce(excluded.phone, account.users.phone),
+        -- The sync runs on every request with Supabase's copy, which can be stale or empty: it only fills a profile that has
+        -- no name yet (or just the email as a stand-in) and never wipes an edited name or phone.
+        full_name = case when account.users.full_name in ('', account.users.email) and excluded.full_name <> '' then excluded.full_name else account.users.full_name end,
+        phone = coalesce(nullif(excluded.phone, ''), account.users.phone),
         updated_at = now()
       returning *
     )
