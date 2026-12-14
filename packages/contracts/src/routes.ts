@@ -86,6 +86,7 @@ import {
   UpdateExhibitionRequestSchema,
 } from "./v1.ts";
 import { ExploreFeaturedResponseSchema, ExploreQuerySchema } from "./explore.ts";
+import { MoodArtworksQuerySchema, MoodArtworksResponseSchema, MoodSummaryResponseSchema, PickedForYouRequestSchema, PickedForYouResponseSchema } from "./artwork-moods.ts";
 import { MusicTrackCreateSchema, MusicTrackSchema, MusicTracksResponseSchema, SiteMusicSchema } from "./music.ts";
 import type { ServiceName } from "./index.ts";
 
@@ -212,6 +213,9 @@ export const ROUTES: RouteDefinition[] = [
   { method: "GET", path: "/v1/recommendation/artist-saves", service: "recommendation", summary: "Per-artwork save counts for an artist's own artworks (§4.7)", auth: "internal", successStatus: 200, errorStatuses: [400, 401] },
   { method: "POST", path: "/v1/recommendation/artwork-views", service: "recommendation", summary: "Idempotently record one privacy-preserving artwork detail view per viewer and UTC day", auth: "internal", requestSchema: ArtworkViewRequestSchema, requestLocation: "body", responseSchema: RecordArtworkViewResponseSchema, successStatus: 200, errorStatuses: [400, 401, 500] },
   { method: "GET", path: "/v1/recommendation/artist-views", service: "recommendation", summary: "Per-artwork unique daily view counts for an artist and date range", auth: "internal", requestSchema: ArtistArtworkViewsQuerySchema, requestLocation: "query", responseSchema: ArtistArtworkViewsResponseSchema, successStatus: 200, errorStatuses: [400, 401, 500, 503] },
+  { method: "GET", path: "/v1/recommendation/moods", service: "recommendation", summary: "Works for sale per mood and the best-fitting one for the home tile", auth: "internal", responseSchema: MoodSummaryResponseSchema, successStatus: 200, errorStatuses: [401] },
+  { method: "GET", path: "/v1/recommendation/mood-artworks", service: "recommendation", summary: "Ids of the works with a mood, closest fit first", auth: "internal", requestSchema: MoodArtworksQuerySchema, requestLocation: "query", responseSchema: MoodArtworksResponseSchema, successStatus: 200, errorStatuses: [400, 401] },
+  { method: "POST", path: "/v1/recommendation/picked", service: "recommendation", summary: "Home \"Picked for you\" from a visitor's mood, view, save and cart actions", auth: "internal", requestSchema: PickedForYouRequestSchema, requestLocation: "body", responseSchema: PickedForYouResponseSchema, successStatus: 200, errorStatuses: [400, 401] },
   { method: "GET", path: "/v1/recommendation/top-viewed", service: "recommendation", summary: "Most-viewed artworks across the catalogue in the last N days", auth: "internal", requestSchema: TopViewedQuerySchema, requestLocation: "query", responseSchema: TopViewedResponseSchema, successStatus: 200, errorStatuses: [400, 401] },
   { method: "GET", path: "/v1/recommendation/artist-view-log", service: "recommendation", summary: "Timestamps of the recorded views of one of an artist's artworks in a date range", auth: "internal", requestSchema: ArtworkViewLogQuerySchema, requestLocation: "query", responseSchema: ArtworkViewLogResponseSchema, successStatus: 200, errorStatuses: [400, 401, 403, 500, 503] },
   { method: "GET", path: "/v1/recommendation/artist-followers", service: "recommendation", summary: "An artist's followers (newest first) with follow dates and the number gained in a date range", auth: "internal", requestSchema: ArtistFollowersQuerySchema, requestLocation: "query", responseSchema: ArtistFollowersResponseSchema, successStatus: 200, errorStatuses: [400, 401, 500, 503] },
