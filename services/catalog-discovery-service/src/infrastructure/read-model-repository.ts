@@ -13,6 +13,15 @@ export function listReadModel(): Promise<Artwork[]> {
   return readModel.get();
 }
 
+const browseArtworkOrder = cachedLoader(async () => {
+  const rows = await query<{ id: string }>(`select artwork_id::text as id from catalog_discovery.browse_artwork_order order by position`);
+  return rows.map((row) => row.id);
+}, 5_000);
+
+export function listBrowseArtworkOrder(): Promise<string[]> {
+  return browseArtworkOrder.get();
+}
+
 /**
  * Idempotent full replace: upserts every artwork from the current source
  * snapshot and removes read-model rows no longer present upstream. Safe to
