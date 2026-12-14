@@ -56,7 +56,7 @@ export function ExhibitionViewer({ publicExhibition, scene, viewerSpawn, title, 
   }, [sceneReady]);
   const [locked, setLocked] = useState(false);
   const [immersive, setImmersive] = useState(false);
-  const [lightsOn, setLightsOn] = useState(true);
+  const [lightsOn, setLightsOn] = useState(false);
   const [worksOpen, setWorksOpen] = useState(false);
   const [hintVisible, setHintVisible] = useState(false);
   const [coarsePointer, setCoarsePointer] = useState(false);
