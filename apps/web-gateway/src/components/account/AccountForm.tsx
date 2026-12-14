@@ -140,35 +140,50 @@ export function AccountForm({ aside, passwordPanel }: { aside?: React.ReactNode;
     </div>
   ) : null;
 
+  // The frosted card, initials and dividers belong to the buyer's and admin's page. An artist's profile sits in the
+  // workspace and keeps its plain layout there.
+  const card = !currentArtist;
+
   return (
     <>
-    <div className={cn("grid items-start gap-8 lg:gap-10", (avatar || aside) && "lg:grid-cols-2")}>
-      <div className={PANEL}>
-        <div className="flex items-center gap-4">
-          {currentArtist ? null : (
-            <span
-              aria-hidden
-              className="grid size-16 shrink-0 place-items-center rounded-full border border-border bg-primary/80 font-display text-h3 text-primary-foreground shadow-md"
-            >
-              {initials(currentUser.fullName || currentUser.email)}
-            </span>
-          )}
-          <div className="min-w-0">
-            <p className="eyebrow text-muted-foreground">Profile</p>
-            {/* in the artist workspace this goes up into the header; on the storefront's /account (no shell) it stays here */}
-            <AdminPageTitle inlineClassName="mt-1 truncate font-display text-h3 text-foreground">Your account</AdminPageTitle>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
+    <div className={cn("grid gap-10", card && "items-start gap-8 lg:gap-10", (avatar || aside) && "lg:grid-cols-2")}>
+      <div className={card ? PANEL : undefined}>
+        {card ? (
+          <>
+            <div className="flex items-center gap-4">
+              <span
+                aria-hidden
+                className="grid size-16 shrink-0 place-items-center rounded-full border border-border bg-primary/80 font-display text-h3 text-primary-foreground shadow-md"
+              >
+                {initials(currentUser.fullName || currentUser.email)}
+              </span>
+              <div className="min-w-0">
+                <p className="eyebrow text-muted-foreground">Profile</p>
+                <AdminPageTitle inlineClassName="mt-1 truncate font-display text-h3 text-foreground">Your account</AdminPageTitle>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <Badge variant="outline" className="capitalize">
+                    {currentUser.role}
+                  </Badge>
+                  <span className="truncate text-body-sm text-muted-foreground">{currentUser.email}</span>
+                </div>
+              </div>
+            </div>
+            <div className="my-6 h-px bg-border" aria-hidden />
+          </>
+        ) : (
+          <>
+            {/* in the artist workspace this goes up into the header */}
+            <AdminPageTitle inlineClassName="font-display text-h2 text-foreground">Your account</AdminPageTitle>
+            <div className="mt-3 flex items-center gap-2">
               <Badge variant="outline" className="capitalize">
                 {currentUser.role}
               </Badge>
-              <span className="truncate text-body-sm text-muted-foreground">{currentUser.email}</span>
+              <span className="text-body-sm text-muted-foreground">{currentUser.email}</span>
             </div>
-          </div>
-        </div>
+          </>
+        )}
 
-        <div className="my-6 h-px bg-border" aria-hidden />
-
-        <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
+        <form onSubmit={handleSubmit(onSubmit)} className={cn("flex flex-col gap-4", !card && "mt-8 max-w-lg")}>
           {formError ? (
             <p
               role="alert"
@@ -261,7 +276,7 @@ export function AccountForm({ aside, passwordPanel }: { aside?: React.ReactNode;
             </>
           ) : null}
 
-          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-6">
+          <div className={card ? "mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-6" : "mt-2 grid gap-4 sm:grid-cols-2"}>
             <Button type="submit">Save changes</Button>
             {password ? (
               <Button type="button" variant="outline" aria-expanded={passwordOpen} aria-controls="change-password-panel" onClick={(event) => togglePassword(event.currentTarget)}>
@@ -271,24 +286,24 @@ export function AccountForm({ aside, passwordPanel }: { aside?: React.ReactNode;
             ) : null}
           </div>
         </form>
-        {/* Fixed to the viewport, so it floats over what is below instead of pushing it: opening it never lengthens the page (no scrollbar appears, nothing jumps). */}
-        {password && passwordAt ? (
-          <div
-            id="change-password-panel"
-            role="dialog"
-            aria-label="Change password"
-            style={passwordAt}
-            className="fixed z-50 w-[min(32rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-border bg-surface p-5 shadow-lg backdrop-blur-xl animate-in fade-in-0 duration-200"
-          >
-            {password}
-          </div>
-        ) : null}
       </div>
 
       {avatar}
-      {avatar || !aside ? null : <div className={PANEL}>{aside}</div>}
+      {avatar || !aside ? null : <div className={cn(PANEL, "empty:hidden")}>{aside}</div>}
     </div>
-    {avatar && aside ? <div className={cn(PANEL, "mt-10")}>{aside}</div> : null}
+    {avatar && aside ? <div className={cn(PANEL, "mt-10 empty:hidden")}>{aside}</div> : null}
+    {/* Fixed to the viewport, so it floats over what is below instead of pushing it: opening it never lengthens the page (no scrollbar appears, nothing jumps). It sits outside the frosted card on purpose: a backdrop-filter ancestor would make "fixed" count from the card and drop the panel far below its button. */}
+    {password && passwordAt ? (
+      <div
+        id="change-password-panel"
+        role="dialog"
+        aria-label="Change password"
+        style={passwordAt}
+        className="fixed z-50 w-[min(32rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-border bg-surface p-5 shadow-lg backdrop-blur-xl animate-in fade-in-0 duration-200"
+      >
+        {password}
+      </div>
+    ) : null}
     </>
   );
 }

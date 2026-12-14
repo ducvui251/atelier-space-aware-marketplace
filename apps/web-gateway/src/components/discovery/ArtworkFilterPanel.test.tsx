@@ -56,6 +56,11 @@ describe("ArtworkFilterPanel", () => {
     expect(html).toContain("#2f6fd0");
   });
 
+  it("says why a price range with Min above Max cannot be applied", () => {
+    expect(panel({ priceMin: "500", priceMax: "100" })).toContain("Min must not be higher than Max.");
+    expect(panel({ priceMin: "100", priceMax: "500" })).not.toContain("Min must not");
+  });
+
   it("shows orientation as shapes with their names", () => {
     const html = panel();
     for (const name of ["Landscape", "Portrait", "Square"]) expect(html).toContain(name);

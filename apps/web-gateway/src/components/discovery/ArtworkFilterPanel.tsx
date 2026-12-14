@@ -11,6 +11,7 @@ import {
   activeFilterChips,
   colorSwatch,
   listOf,
+  priceRangeError,
   toggleListValue,
   type ArtworkFilterQuery,
   type FilterOption,
@@ -81,7 +82,7 @@ function LongList({ options, selected, label, disabled, onToggle }: { options: F
           onChange={(event) => setSearch(event.target.value)}
           aria-label={`Search ${label}`}
           placeholder={`Search ${label}`}
-          className="mb-1 min-h-11 w-full rounded-md border border-border bg-surface px-3 text-body-sm text-foreground placeholder:text-muted-foreground"
+          className="mb-1 min-h-11 w-full rounded-full border border-border bg-surface px-4 text-body-sm text-foreground placeholder:text-muted-foreground"
         />
       ) : null}
       <TickList options={shown} selected={selected} disabled={disabled} onToggle={onToggle} />
@@ -166,20 +167,22 @@ function PriceRange({ query, disabled, onChange }: { query: ArtworkFilterQuery; 
   const [min, setMin] = React.useState(query.priceMin ?? "");
   const [max, setMax] = React.useState(query.priceMax ?? "");
   const digits = (value: string) => value.replace(/[^\d]/g, "");
+  const error = priceRangeError(min, max);
   return (
     <form
       className="mt-2 flex flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault();
-        onChange({ priceMin: min || undefined, priceMax: max || undefined });
+        if (!error) onChange({ priceMin: min || undefined, priceMax: max || undefined });
       }}
     >
       <p className="text-body-sm text-muted-foreground">Or input a range ($)</p>
       <div className="flex items-center gap-2">
-        <input value={min} onChange={(event) => setMin(digits(event.target.value))} inputMode="numeric" aria-label="Minimum price" placeholder="Min" disabled={disabled} className="min-h-11 w-full min-w-0 rounded-md border border-border bg-surface px-3 text-body-sm tabular-nums" />
+        <input value={min} onChange={(event) => setMin(digits(event.target.value))} inputMode="numeric" maxLength={7} aria-invalid={Boolean(error)} aria-label="Minimum price" placeholder="Min" disabled={disabled} className="min-h-11 w-full min-w-0 rounded-full border border-border bg-surface px-4 text-body-sm tabular-nums aria-[invalid=true]:border-destructive" />
         <span aria-hidden className="text-muted-foreground">–</span>
-        <input value={max} onChange={(event) => setMax(digits(event.target.value))} inputMode="numeric" aria-label="Maximum price" placeholder="Max" disabled={disabled} className="min-h-11 w-full min-w-0 rounded-md border border-border bg-surface px-3 text-body-sm tabular-nums" />
+        <input value={max} onChange={(event) => setMax(digits(event.target.value))} inputMode="numeric" maxLength={7} aria-invalid={Boolean(error)} aria-label="Maximum price" placeholder="Max" disabled={disabled} className="min-h-11 w-full min-w-0 rounded-full border border-border bg-surface px-4 text-body-sm tabular-nums aria-[invalid=true]:border-destructive" />
       </div>
+      {error ? <p role="alert" className="text-body-sm text-destructive">{error}</p> : null}
       <button type="submit" disabled={disabled} className="focus-ring min-h-11 w-fit rounded-full border border-border-strong px-5 text-body-sm font-medium text-foreground transition-colors enabled:hover:bg-muted disabled:opacity-60">
         Apply
       </button>

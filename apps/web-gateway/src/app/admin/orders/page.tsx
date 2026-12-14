@@ -191,7 +191,7 @@ function OrderRow({ order, onOpen }: { order: AdminOrder; onOpen: (order: AdminO
       <button
         type="button"
         onClick={() => onOpen(order, artwork)}
-        className="focus-ring grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-4 py-2.5 text-left transition-colors hover:bg-muted/40 md:grid-cols-[44px_minmax(0,2.4fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,.9fr)_minmax(0,.9fr)_110px] md:gap-4"
+        className="focus-ring grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-4 py-2.5 text-left transition-colors hover:bg-muted/40 md:grid-cols-[44px_minmax(0,2.4fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(76px,.9fr)_minmax(72px,.9fr)_110px] md:gap-4"
       >
         <div className="relative size-10 overflow-hidden rounded bg-muted">
           <ArtworkImage src={artwork?.imageUrl ?? ""} alt={artwork?.title ?? ""} fill sizes="40px" className="object-cover" />
@@ -298,7 +298,7 @@ function AdminOrdersView() {
           <EmptyState icon={Package} title={search ? "No orders match this search" : from || to ? "No orders in this date range" : "No orders"} description={search ? "Try an order id, a buyer's name or an artwork title." : from || to ? "Try a wider date range, or clear the dates." : "Orders placed across the platform will show up here."} />
         ) : (
           <>
-            <AdminListHeader className="md:grid md:grid-cols-[44px_minmax(0,2.4fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,.9fr)_minmax(0,.9fr)_110px]" labels={[[""], ["Order"], ["Buyer"], ["Seller"], ["Date"], ["Total", "right"], ["Status"]]} />
+            <AdminListHeader className="md:grid md:grid-cols-[44px_minmax(0,2.4fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(76px,.9fr)_minmax(72px,.9fr)_110px]" labels={[[""], ["Order"], ["Buyer"], ["Seller"], ["Date"], ["Total", "right"], ["Status"]]} />
             <ul>
               {orders.map((order) => (
                 <OrderRow key={order.id} order={order} onOpen={(o, artwork) => setSelected({ order: o, artwork })} />

@@ -72,6 +72,7 @@ function ArtistDashboard() {
   if (statusQuery) query.set("status", statusQuery);
   const placementQuery = listingPlacementQuery(placement);
   if (placementQuery) query.set("placement", placementQuery);
+  if (status === "ai") query.set("ai", "yes");
   const { data, loading, error, refresh } = useApiResource<{ items: Artwork[]; total: number; page?: number; exhibitionsByArtwork?: Record<string, ExhibitionRef[]> }>(`/api/artist/artworks?${query.toString()}`);
   React.useEffect(() => {
     if (!loading && data?.page !== undefined) setPage(data.page);
@@ -161,7 +162,7 @@ function ArtistDashboard() {
         </div>
       ) : listings.length === 0 ? (
         <div>
-          {search || statusQuery || placementQuery ? (
+          {search || statusQuery || placementQuery || status === "ai" ? (
             <EmptyState
               icon={ImageOff}
               title="No listings match"

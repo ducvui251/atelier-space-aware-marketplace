@@ -3,6 +3,7 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { AccountForm } from "@/components/account/AccountForm";
 import { AddressBook } from "@/components/account/AddressBook";
+import { ArtistToWorkspace } from "@/components/account/ArtistToWorkspace";
 import { ChangePasswordForm } from "@/components/account/ChangePasswordForm";
 
 export const metadata: Metadata = {
@@ -14,7 +15,9 @@ export default function AccountPage() {
   return (
     <PageContainer className="py-16">
       <RequireRole role={["buyer", "artist", "admin"]}>
-        <AccountForm passwordPanel={<ChangePasswordForm />} aside={<AddressBook />} />
+        <ArtistToWorkspace>
+          <AccountForm passwordPanel={<ChangePasswordForm />} aside={<AddressBook />} />
+        </ArtistToWorkspace>
       </RequireRole>
     </PageContainer>
   );

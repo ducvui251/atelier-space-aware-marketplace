@@ -136,6 +136,7 @@ export const ArtistArtworkListQuerySchema =ArtworkSearchQuerySchema.pick({ page:
   // "in" = only works that hang in a published exhibition, "out" = only works that do not. The set of exhibited ids comes
   // from the gateway (exhibitions live in another service), never from the browser: it is at most MAX_PLACED_IDS long.
   placement: z.enum(["in", "out"]).optional(),
+  ai: z.enum(["yes"]).optional(),
   placedIds: z.string().transform((v) => v.split(",").filter(Boolean)).pipe(z.array(z.string().uuid()).max(MAX_PLACED_IDS)).optional(),
 });
 
@@ -536,6 +537,7 @@ export const OrderAddressUpdateRequestSchema = z.object({
 });
 
 export const AdminArtworksQuerySchema = z.object({
+  ai: z.enum(["yes"]).optional(),
   status: z.enum(["pending", "verified", "rejected"]).optional(),
   q: z.string().trim().min(1).optional(),
   page: z.coerce.number().int().positive().default(1),

@@ -152,6 +152,11 @@ function customPrice(query: Pick<ArtworkFilterQuery, "priceMin" | "priceMax">): 
   return `${min ?? ""}-${max ?? ""}`;
 }
 
+/** Why a typed price range cannot be applied; undefined when it can. */
+export function priceRangeError(min: string, max: string): string | undefined {
+  return min && max && Number(min) > Number(max) ? "Min must not be higher than Max." : undefined;
+}
+
 /** The `priceRanges` the catalog understands: the chosen buckets plus a custom range, as alternatives. Shared by the server page and the client. */
 export function priceRangesParam(query: Pick<ArtworkFilterQuery, "price" | "priceMin" | "priceMax">): string | undefined {
   const custom = customPrice(query);
