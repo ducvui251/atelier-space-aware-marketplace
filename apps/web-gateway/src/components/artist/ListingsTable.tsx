@@ -23,12 +23,27 @@ export function rowStatus(artwork: Pick<Artwork, "verificationStatus" | "availab
 
 const th = "p-3 text-left text-caption font-normal text-subdued";
 
+/** How many columns show at this width (the thead's sm: and lg: cells): a colSpan above it adds empty columns that squeeze the title. */
+export const columnsAt = (width: number): number => (width >= 1024 ? 6 : width >= 640 ? 5 : 3);
+
+function useVisibleColumns() {
+  return React.useSyncExternalStore(
+    (change) => {
+      window.addEventListener("resize", change);
+      return () => window.removeEventListener("resize", change);
+    },
+    () => columnsAt(window.innerWidth),
+    () => 6,
+  );
+}
+
 function Price({ artwork }: { artwork: Artwork }) {
   return <>{isAiLabelled(artwork) ? "For viewing only" : formatPrice(artwork.price, artwork.currency)}</>;
 }
 
 function ListingRow({ artwork, exhibitions, onChanged, index }: { artwork: Artwork; exhibitions: ExhibitionRef[] | undefined; onChanged: () => void; index: number }) {
   const status = rowStatus(artwork);
+  const columns = useVisibleColumns();
   const rejectedNote = artwork.verificationStatus === "rejected" && artwork.verificationNote;
   const needsDetail = Boolean(rejectedNote) || aiLabelNotice(artwork) !== null;
   return (
@@ -66,7 +81,7 @@ function ListingRow({ artwork, exhibitions, onChanged, index }: { artwork: Artwo
       </tr>
       {needsDetail ? (
         <tr className="border-b border-border last:border-b-0">
-          <td colSpan={6} className="px-3 pb-3 pt-0">
+          <td colSpan={columns} className="px-3 pb-3 pt-0">
             {rejectedNote ? (
               <div className="flex items-start gap-2 rounded-md border border-destructive bg-destructive-soft px-3 py-2 text-caption text-destructive-foreground">
                 <AlertCircle className="mt-0.5 size-3.5 shrink-0" />

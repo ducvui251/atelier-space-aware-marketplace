@@ -45,7 +45,7 @@ export function ArtworkCard({ artwork, priority, className, uniform, explore }: 
           src={displayableImageUrl(live.imageUrl)}
           alt={live.title}
           fill
-          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 50vw, 33vw"
           className={cn(
             "object-cover transition-transform duration-normal [transition-timing-function:var(--ease-out)] group-hover:scale-[1.02]",
             unavailable && "opacity-70 grayscale-[35%]",
@@ -62,7 +62,7 @@ export function ArtworkCard({ artwork, priority, className, uniform, explore }: 
 
       <div className="mt-4 flex flex-col gap-0.5">
         {/* uniform: the title always takes two lines of room (and no more), so a long title never makes its card taller */}
-        <h3 className={cn("font-display text-h3 text-foreground", uniform && "line-clamp-2 min-h-[2lh]")}>{live.title}</h3>
+        <h3 className={cn("font-display text-body font-medium text-foreground sm:text-h3 sm:font-normal", uniform && "line-clamp-2 min-h-[2lh]")}>{live.title}</h3>
         <p className={cn("text-body-sm text-muted-foreground", uniform && "truncate")}>{live.artist}</p>
         <div className="mt-1.5">
           <PriceDisplay price={live.price} currency={live.currency} originalPrice={live.originalPrice} discountPercent={live.discountPercent} />
@@ -70,7 +70,7 @@ export function ArtworkCard({ artwork, priority, className, uniform, explore }: 
         <p className="mt-1 text-caption text-subdued">
           {live.widthCm} × {live.heightCm} cm
         </p>
-        <div className={cn("mt-2 flex items-center gap-1.5 text-caption text-muted-foreground", explore && "pr-32")}>
+        <div className={cn("mt-2 flex flex-wrap items-center gap-1.5 text-caption text-muted-foreground", explore && "sm:pr-32")}>
           <span className="capitalize">
             {live.editionType === "original" ? "Original" : "Limited edition"}
           </span>
@@ -91,7 +91,7 @@ export function ArtworkCard({ artwork, priority, className, uniform, explore }: 
       <ExhibitionChooser
         artwork={live}
         exhibitions={explore.exhibitions ?? [{ slug: explore.slug, title: "View exhibition" }]}
-        className={cn(buttonVariants({ variant: "primary", size: "sm" }), "absolute -bottom-1.5 right-0 h-7 px-3")}
+        className={cn(buttonVariants({ variant: "primary", size: "sm" }), "absolute -bottom-1.5 right-0 h-7 px-3 max-sm:static max-sm:mt-2 max-sm:w-full")}
       />
     ) : null}
     </div>

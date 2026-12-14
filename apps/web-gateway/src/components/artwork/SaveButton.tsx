@@ -76,7 +76,7 @@ export function SaveButton({ saved, disabled = false, onToggle, className, hintO
           "disabled:pointer-events-none disabled:opacity-50",
           saved
             ? "text-danger-on-image opacity-100"
-            : "text-ink opacity-0 hover:bg-on-image focus-visible:opacity-100 group-hover:opacity-100",
+            : "text-ink opacity-0 hover:bg-on-image focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100",
           className,
         )}
       >

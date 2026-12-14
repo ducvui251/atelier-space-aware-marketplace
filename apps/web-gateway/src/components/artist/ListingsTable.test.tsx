@@ -2,7 +2,7 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ExhibitionChips } from "./ExhibitionChips";
-import { ListingsTable, rowStatus } from "./ListingsTable";
+import { ListingsTable, rowStatus, columnsAt } from "./ListingsTable";
 import type { Artwork } from "@/types";
 
 beforeEach(() => vi.stubGlobal("React", React));
@@ -104,5 +104,11 @@ describe("row entrance motion", () => {
     const out = table(Array.from({ length: 9 }, (_, i) => work({ id: `w${i}`, title: `Work ${i}` })));
     const steps = [...out.matchAll(/class="rise-in[^"]*" style="--i:([\d.]+)"/g)].map((m) => Number(m[1]));
     expect(steps).toEqual([0, 0.5, 1, 1.5, 2, 2.5, 2.5, 2.5, 2.5]); // x 50 ms: 125 ms at most
+  });
+});
+
+describe("columnsAt", () => {
+  it("matches the header cells shown at each width, so a detail row never adds columns", () => {
+    expect([columnsAt(375), columnsAt(640), columnsAt(1023), columnsAt(1024)]).toEqual([3, 5, 5, 6]);
   });
 });

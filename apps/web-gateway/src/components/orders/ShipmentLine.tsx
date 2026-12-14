@@ -22,7 +22,7 @@ export function ShipmentLine({ status, shipment }: { status: Order["status"]; sh
   }
   if (status === "paid") {
     return (
-      <div className="mt-3 flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-caption text-muted-foreground">
+      <div className="mt-3 flex items-center gap-2 max-sm:flex-col max-sm:items-start rounded-md border border-border bg-muted/40 px-3 py-2 text-caption text-muted-foreground">
         <Badge variant="outline">Preparing</Badge>
         <span>The artist is getting your order ready. The tracking id appears here once it ships.</span>
       </div>

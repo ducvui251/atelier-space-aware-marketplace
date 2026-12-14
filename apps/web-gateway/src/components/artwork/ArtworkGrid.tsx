@@ -2,6 +2,7 @@ import type { Artwork } from "@/types";
 import { Grid } from "@/components/layout/Grid";
 import { ArtworkCard } from "./ArtworkCard";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 
 interface ArtworkGridProps {
   artworks: Artwork[];
@@ -17,7 +18,7 @@ export function ArtworkGrid({
   explore,
 }: ArtworkGridProps) {
   return (
-    <Grid columns={columns} className={className}>
+    <Grid columns={columns} className={cn("grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-6 sm:gap-y-10", className)}>
       {artworks.map((artwork, idx) => (
         <ArtworkCard key={artwork.id} artwork={artwork} priority={idx < 3} explore={explore?.[artwork.id]} />
       ))}
@@ -27,7 +28,7 @@ export function ArtworkGrid({
 
 export function ArtworkGridSkeleton({ count = 6 }: { count?: number }) {
   return (
-    <Grid columns={3}>
+    <Grid columns={3} className="grid-cols-2 gap-x-3 sm:gap-x-6">
       {Array.from({ length: count }).map((_, i) => (
         <div key={i} className="flex flex-col gap-3">
           <Skeleton className="aspect-[9/11] w-full rounded-lg" />
