@@ -102,6 +102,8 @@ export const ArtworkSearchQuerySchema = z.object({
   inExhibition: z.enum(["true"]).optional(),
   // "human" = Original works, "ai" = Made with AI (see isMadeWithAi); omitted = both.
   kind: z.enum(["human", "ai"]).optional(),
+  // A mood slug (see artwork-moods.ts): only works with that mood, closest match first.
+  mood: z.string().trim().optional(),
 });
 
 // Checkout and shipping quote ask for just the cart's artworks instead of the whole

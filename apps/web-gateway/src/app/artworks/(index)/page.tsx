@@ -5,6 +5,10 @@ import { FilterableArtworks } from "@/components/discovery/FilterableArtworks";
 import { loadArtworkFilterOptions } from "@/lib/artwork-filter-options";
 import { searchCatalogArtworks } from "@/lib/gateway/clients/artwork.client";
 import { catalogSearchFor, queryFromParams, searchString, toPageNumber } from "@/lib/artwork-filters";
+import { MoodSwitchBar } from "@/components/discovery/MoodSwitchBar";
+import { MOODS } from "@atelier/contracts";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +32,7 @@ export default async function ArtworksPage({ searchParams }: ArtworksPageProps) 
   const params = await searchParams;
   const query = queryFromParams((name) => firstValue(params[name]));
   const page = toPageNumber(query.page);
+  const mood = MOODS.find((entry) => entry.slug === query.mood?.toLowerCase());
 
   let unavailable = false;
   const [allResult, filteredResult] = await Promise.allSettled([
@@ -55,13 +60,23 @@ export default async function ArtworksPage({ searchParams }: ArtworksPageProps) 
       <div data-reveal-stagger="" className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
         <div>
           <h1 className="font-display text-h1 text-foreground">
-            Artworks
+            {mood ? `${mood.label} artworks` : "Artworks"}
           </h1>
+          {mood ? <p className="mt-2 text-body-lg text-muted-foreground">{mood.description}. Narrow it down by size, colour or price.</p> : null}
         </div>
         <div data-reveal-stagger="" className="flex items-center gap-3">
           <DualViewToggle />
         </div>
       </div>
+
+      {mood ? (
+        <div className="mt-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <MoodSwitchBar query={query} current={mood.slug} />
+          <Button asChild variant="outline" size="sm" className="shrink-0 self-start md:self-auto">
+            <Link href="/rooms">See it in your room</Link>
+          </Button>
+        </div>
+      ) : null}
 
       <div className="mt-8">
         {/* a real navigation (link, reload, shared URL) remounts the grid with what the server just searched; filter clicks never get here */}

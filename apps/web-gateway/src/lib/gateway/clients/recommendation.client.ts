@@ -1,4 +1,4 @@
-import type { Artwork, ArtistFollowers, ArtistArtworkViews, ArtworkViewLog, ArtistAudience, ArtworkSaveCount, TopViewed } from "@atelier/contracts";
+import type { Artwork, MoodSummary, PickedForYou, TasteSignal, ArtistFollowers, ArtistArtworkViews, ArtworkViewLog, ArtistAudience, ArtworkSaveCount, TopViewed } from "@atelier/contracts";
 import { requestService } from "../http-client";
 
 export function getArtistAudience(artistId: string, periodDays: number, timeoutMs: number, correlationId?: string) {
@@ -79,4 +79,14 @@ export function listUserNotifications(who: NotificationRecipient, timeoutMs: num
 /** Omit `id` to mark everything read. */
 export function markUserNotificationsRead(who: NotificationRecipient, id: string | undefined, timeoutMs: number, correlationId?: string) {
   return requestService<{ ok: boolean }>("recommendation", "/v1/recommendation/notifications/read", { method: "POST", body: { ...who, ...(id ? { id } : {}) }, timeoutMs, correlationId });
+}
+
+/** Home "Browse by mood": works for sale per mood and the best-fitting one for the tile. Optional section, gives up quickly. */
+export function getMoodSummary() {
+  return requestService<MoodSummary>("recommendation", "/v1/recommendation/moods", { timeoutMs: 2500 });
+}
+
+/** Home "Picked for you" from what this browser did (and, signed in, the buyer's saved works). */
+export function getPickedForYou(body: { buyerId?: string; signals: TasteSignal[]; limit?: number }) {
+  return requestService<PickedForYou>("recommendation", "/v1/recommendation/picked", { method: "POST", body, timeoutMs: 4000 });
 }

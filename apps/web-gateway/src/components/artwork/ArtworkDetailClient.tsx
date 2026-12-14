@@ -36,6 +36,7 @@ import { apiFetch, requestError } from "@/lib/client/api";
 import { isAiLabelled } from "@atelier/contracts";
 import type { Artist, Artwork } from "@/types";
 import { FollowButton } from "@/components/artist/FollowButton";
+import { rememberArtwork } from "@/lib/client/taste-signals";
 
 /** Etsy-style "Report this item" — sits right under the artwork, open to
  * any visitor regardless of whether they've ever bought anything, unlike
@@ -141,6 +142,7 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
   useEffect(() => {
     if (lastViewedArtworkId.current === artwork.id) return;
     lastViewedArtworkId.current = artwork.id;
+    rememberArtwork("view", artwork.id);
     void fetch(`/api/artworks/${encodeURIComponent(artwork.id)}/view`, {
       method: "POST",
       credentials: "same-origin",

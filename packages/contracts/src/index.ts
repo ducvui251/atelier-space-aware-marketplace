@@ -533,6 +533,7 @@ export interface ApiError { code: string; message: string; correlationId: string
 export * from "./v1.ts";
 export * from "./ai-detection.ts";
 export * from "./artwork-styles.ts";
+export * from "./artwork-moods.ts";
 export * from "./ai-exhibition.ts";
 export * from "./pricing.ts";
 export * from "./music.ts";
