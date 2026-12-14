@@ -13,8 +13,11 @@ COPY apps ./apps
 # pnpm does not symlink optionalDependencies by default; sharp's native binding
 # (@img/sharp-linux-x64) lives in the pnpm store but is not linked under
 # sharp/node_modules/@img/. Hoist it manually so Next.js image optimiser works.
-RUN echo 'public-hoist-pattern[]=@img/*' > .npmrc && \
-    pnpm install --frozen-lockfile
+# The package store lives in a BuildKit cache that outlasts the image layers: a code change re-runs this step, but the
+# ~600 packages come from that cache instead of being downloaded again.
+RUN --mount=type=cache,id=atelier-pnpm-store,target=/pnpm-store \
+    echo 'public-hoist-pattern[]=@img/*' > .npmrc && \
+    pnpm install --frozen-lockfile --store-dir /pnpm-store
 
 # next build requires sharp for image optimisation. The hoist above makes it
 # findable, but the postinstall binary-copy step still needs to run.
