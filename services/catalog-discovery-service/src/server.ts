@@ -7,12 +7,12 @@ import { ArtworkAiStatusChangedPayloadSchema, ArtworkPublishedPayloadSchema, Art
 import { consumeEvents } from "@atelier/events";
 import { ping, type PoolClient } from "@atelier/persistence";
 import { health } from "./health.ts";
-import { pinFirst } from "./domain/pin-first.ts";
+import { pinFirst, rankFirst } from "./domain/pin-first.ts";
 import { searchArtworks } from "./domain/search-rules.ts";
 import { findCollectionBySlug, listCollectionArtworkIds, listCollections } from "./infrastructure/collections-repository.ts";
 import { getActiveSale } from "./infrastructure/active-sale.ts";
 import { getFeaturedArtworkIds } from "./infrastructure/explore-featured.ts";
-import { listReadModel, removeReadModelArtwork, upsertReadModelArtwork } from "./infrastructure/read-model-repository.ts";
+import { listBrowseArtworkOrder, listReadModel, removeReadModelArtwork, upsertReadModelArtwork } from "./infrastructure/read-model-repository.ts";
 import { createReconciler, lastSuccessfulSync, lockArtworkRefresh, parseAiSnapshot, parseSourceSnapshot } from "./infrastructure/reconciliation.ts";
 
 async function sourceArtworks(): Promise<Artwork[]> {
@@ -103,12 +103,18 @@ const routes: Record<string, ServiceRouteHandler> = {
     if (!parsed.success) return writeServiceError(response, 400, { code: parsed.code, message: parsed.message, correlationId, field: parsed.field, retryable: false });
     // Explore: exhibition artworks first (stable), applied before slicing so pages stay exact.
     // The featured lookup runs in parallel with the read model so a slow room-preview adds no extra wait.
-    const featured = parsed.data.exploreFirst || parsed.data.inExhibition ? getFeaturedArtworkIds() : undefined;
-    const found = searchArtworks(await (parsed.data.kind === "ai" ? sourceAiArtworks() : readModelWithSale()), parsed.data);
+    const { kind, exploreFirst, inExhibition, page, limit, ...filters } = parsed.data;
+    const useBrowseOrder = kind === "human" && exploreFirst && !inExhibition &&
+      Object.values(filters).every((value) => value === undefined);
+    const [artworks, featuredIds, browseOrder] = await Promise.all([
+      kind === "ai" ? sourceAiArtworks() : readModelWithSale(),
+      exploreFirst || inExhibition ? getFeaturedArtworkIds() : undefined,
+      useBrowseOrder ? listBrowseArtworkOrder() : [],
+    ]);
+    const found = searchArtworks(artworks, parsed.data);
     // inExhibition keeps only those works (an unreachable room-preview answers none, so the list is empty, not wrong).
-    const featuredIds = featured ? await featured : undefined;
-    const matched = !featuredIds ? found : parsed.data.inExhibition ? found.filter((artwork) => featuredIds.has(artwork.id)) : pinFirst(found, featuredIds);
-    const { page, limit } = parsed.data;
+    const featuredFirst = !featuredIds ? found : inExhibition ? found.filter((artwork) => featuredIds.has(artwork.id)) : pinFirst(found, featuredIds);
+    const matched = rankFirst(featuredFirst, browseOrder);
     // page/limit are both optional with no default (see ArtworkSearchQuerySchema)
     // specifically so a caller that omits them still gets the full matched
     // list, unchanged from before pagination existed.
