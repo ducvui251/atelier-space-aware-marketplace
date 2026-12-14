@@ -1,6 +1,8 @@
 "use client";
 
+import { useContext } from "react";
 import { ceilingRuns } from "./ceiling-layout";
+import { ShowroomContext } from "./showroom-lighting";
 
 interface GalleryCeilingStructureProps {
   width: number;
@@ -12,8 +14,10 @@ interface GalleryCeilingStructureProps {
 
 const BEAM_COLOR = "#85888b";
 const TRACK_COLOR = "#17191c";
+const POINT_LIGHT_INTENSITY = 2.4;
 
 export function GalleryCeilingStructure({ width, depth, elevation, centerX = 0, centerZ = 0 }: GalleryCeilingStructureProps) {
+  const pointLightsOn = useContext(ShowroomContext)?.pointLightsOn ?? true;
   const beamY = elevation - 0.12;
   const trackY = elevation - 0.3;
   const beamXs = [-width / 3, 0, width / 3];
@@ -54,7 +58,7 @@ export function GalleryCeilingStructure({ width, depth, elevation, centerX = 0, 
           key={`light:${x}:${z}`}
           position={[x, elevation - 0.5, z]}
           color="#fff2df"
-          intensity={2.4}
+          intensity={pointLightsOn ? POINT_LIGHT_INTENSITY : 0}
           distance={lampDistance}
           decay={2}
         />
@@ -66,6 +70,7 @@ export function GalleryCeilingStructure({ width, depth, elevation, centerX = 0, 
 
 /** Ceiling fixtures clipped to custom room shapes, including concave rooms. */
 export function CustomGalleryCeilingStructure({ points, elevation }: { points: [number, number][]; elevation: number }) {
+  const pointLightsOn = useContext(ShowroomContext)?.pointLightsOn ?? true;
   const beams = [0, 1].flatMap((axis) => [1 / 3, 1 / 2, 2 / 3].flatMap((fraction) => ceilingRuns(points, axis as 0 | 1, fraction)));
   const tracks = [0.28, 0.72].flatMap((fraction) => ceilingRuns(points, 0, fraction));
   const lamps = tracks.flatMap((run) => [0.22, 0.5, 0.78].map((fraction) => [run.start[0] + (run.end[0] - run.start[0]) * fraction, run.start[1]] as [number, number])).slice(0, 12);
@@ -86,7 +91,7 @@ export function CustomGalleryCeilingStructure({ points, elevation }: { points: [
       {lamps.map(([x, z], index) => (
         <group key={`lamp:${index}`} position={[x, elevation - 0.4, z]}>
           <mesh><cylinderGeometry args={[0.045, 0.075, 0.14, 12]} /><meshStandardMaterial color={TRACK_COLOR} metalness={0.35} roughness={0.5} /></mesh>
-          {index % 3 !== 1 ? <pointLight position={[0, -0.1, 0]} color="#fff2df" intensity={2.4} distance={12} decay={2} /> : null}
+          {index % 3 !== 1 ? <pointLight position={[0, -0.1, 0]} color="#fff2df" intensity={pointLightsOn ? POINT_LIGHT_INTENSITY : 0} distance={12} decay={2} /> : null}
         </group>
       ))}
     </group>

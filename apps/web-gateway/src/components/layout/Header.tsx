@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/sheet";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { AdminNotificationsMenu } from "@/components/layout/AdminNotificationsMenu";
+import { MobileAccount } from "@/components/layout/MobileAccount";
 import { useAuth, useCart, useSaved } from "@/lib/client/hooks";
 
 function isActive(href: string, pathname: string) {
@@ -26,14 +27,18 @@ export function Header() {
   const pathname = usePathname();
   const { cartArtworkIds } = useCart();
   const { savedArtworkIds } = useSaved();
-  const { currentUser } = useAuth();
+  const { currentUser, logout } = useAuth();
+  const [menuOpen, setMenuOpen] = React.useState(false);
+  React.useEffect(() => setMenuOpen(false), [pathname]); // a link in the menu closes it
+  // The menu is portalled out of the page; on the glass pages it mounts back inside them to keep their dark tokens.
+  const glass = menuOpen && typeof document !== "undefined" ? document.querySelector<HTMLElement>('[data-stage="sheet"], [data-stage="hero"]') : null;
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-sm">
       <div className="container-page flex h-16 items-center justify-between gap-4 md:h-[72px]">
-        {/* Mobile menu */}
-        <div className="flex items-center gap-1 md:hidden">
-          <Sheet>
+        {/* Menu for phones and tablets */}
+        <div className="flex items-center gap-1 lg:hidden">
+          <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
             <SheetTrigger asChild>
               <button
                 aria-label="Open menu"
@@ -42,7 +47,14 @@ export function Header() {
                 <Menu className="size-5" />
               </button>
             </SheetTrigger>
-            <SheetContent side="left" className="w-[320px] p-0">
+            <SheetContent
+              side="left"
+              container={glass ?? undefined}
+              // .stage-sheet carries the glass tokens; its own position rule needs overriding inline
+              className={cn("w-[320px] max-w-[85vw] overflow-y-auto p-0", glass && "stage-sheet bg-inverse")}
+              style={glass ? { position: "fixed", zIndex: 50 } : undefined}
+              aria-describedby={undefined}
+            >
               <div className="px-6 py-6">
                 <SheetTitle>
                   <Link
@@ -67,6 +79,7 @@ export function Header() {
                   </Link>
                 ))}
               </nav>
+              <MobileAccount user={currentUser} onSignOut={() => { setMenuOpen(false); logout(); }} />
             </SheetContent>
           </Sheet>
         </div>
@@ -81,7 +94,7 @@ export function Header() {
         </Link>
 
         {/* Desktop nav */}
-        <nav className="hidden items-center gap-1 md:flex">
+        <nav className="hidden items-center gap-1 lg:flex">
           {NAV_ITEMS.map((item) => (
             <Link
               key={item.label}

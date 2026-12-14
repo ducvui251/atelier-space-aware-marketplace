@@ -323,7 +323,7 @@ export function RoomPlaceholder({ artworks, rooms }: { artworks: Artwork[]; room
                   type="button"
                   aria-label="Remove saved layout"
                   onClick={() => removeSaved(entry)}
-                  className="focus-ring absolute right-2 top-2 flex size-7 items-center justify-center rounded-full bg-background/90 text-foreground opacity-0 transition-opacity hover:bg-destructive-soft hover:text-destructive group-hover:opacity-100"
+                  className="focus-ring absolute right-2 top-2 flex size-7 items-center justify-center rounded-full bg-background/90 text-foreground opacity-0 [@media(hover:none)]:opacity-100 transition-opacity hover:bg-destructive-soft hover:text-destructive group-hover:opacity-100"
                 >
                   <Trash2 className="size-3.5" />
                 </button>

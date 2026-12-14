@@ -2,9 +2,9 @@
 
 import { useMemo, useRef, type MutableRefObject } from "react";
 import { useFrame } from "@react-three/fiber";
-import { Object3D, Vector3, type Camera, type PointLight, type SpotLight } from "three";
+import { Object3D, Vector3, type Camera, type SpotLight } from "three";
 
-/** Where one pooled light goes; `target` and `angle` only apply to spot lights. */
+/** Position and settings for one pooled spotlight. */
 export interface PooledLight { position: Vector3; target: Vector3; angle?: number; distance: number; intensity: number; color?: string }
 
 const DEFAULT_COLOR = "#ffe0ae";
@@ -16,9 +16,9 @@ const UPDATE_SECONDS = 0.15;
  * one never makes three.js recompile every lit material. Unused slots sit at intensity 0.
  * Bumping `version` applies a change on the next frame instead of the next update tick.
  */
-export function LightPool({ size, select, kind = "spot", penumbra = 0.75, version, name }: { size: number; select: (camera: Camera, direction: Vector3) => PooledLight[]; kind?: "spot" | "point"; penumbra?: number; version?: MutableRefObject<number>; name: string }) {
+export function LightPool({ size, select, penumbra = 0.75, version, name }: { size: number; select: (camera: Camera, direction: Vector3) => PooledLight[]; penumbra?: number; version?: MutableRefObject<number>; name: string }) {
   const targets = useMemo(() => Array.from({ length: size }, () => new Object3D()), [size]);
-  const lights = useRef<(SpotLight | PointLight | null)[]>([]);
+  const lights = useRef<(SpotLight | null)[]>([]);
   const lastUpdate = useRef(-Infinity);
   const lastVersion = useRef(-1);
   const direction = useMemo(() => new Vector3(), []);
@@ -37,7 +37,7 @@ export function LightPool({ size, select, kind = "spot", penumbra = 0.75, versio
       light.position.copy(pooled.position);
       light.distance = pooled.distance;
       light.color.set(pooled.color ?? DEFAULT_COLOR);
-      if ("angle" in light && pooled.angle !== undefined) light.angle = pooled.angle;
+      if (pooled.angle !== undefined) light.angle = pooled.angle;
       targets[index].position.copy(pooled.target);
       targets[index].updateMatrixWorld();
     });
@@ -45,10 +45,8 @@ export function LightPool({ size, select, kind = "spot", penumbra = 0.75, versio
   if (!size) return null;
   return <group name={name}>
     {targets.map((target, index) => <group key={index}>
-      {kind === "spot" ? <>
-        <primitive object={target} />
-        <spotLight ref={(light) => { lights.current[index] = light; }} target={target} color={DEFAULT_COLOR} intensity={0} penumbra={penumbra} decay={2} castShadow={false} />
-      </> : <pointLight ref={(light) => { lights.current[index] = light; }} color={DEFAULT_COLOR} intensity={0} decay={2} castShadow={false} />}
+      <primitive object={target} />
+      <spotLight ref={(light) => { lights.current[index] = light; }} target={target} color={DEFAULT_COLOR} intensity={0} penumbra={penumbra} decay={2} castShadow={false} />
     </group>)}
   </group>;
 }

@@ -163,13 +163,11 @@ export function ExhibitionLiveScene({
     walls: [...(collisionWalls ?? []).map((wall) => ({ start: wall.start, end: wall.end, thickness: wall.thickness })), ...onModelLevel ? modelWalls : []],
   }), [collisionWalls, walkBounds, modelWalls, onModelLevel]);
 
-  const showroom = useMemo(() => lightsOn === undefined ? null : {
-    on: lightsOn,
-    cones: placedArtworks.flatMap(({ placement }) => {
-      const slot = getGalleryArtworkSlot(placement.wallId);
-      return slot ? [showroomCone({ ...slot, center: [placement.positionX, placement.positionY, placement.positionZ] }, levelElevation)] : [];
-    }),
-  }, [lightsOn, placedArtworks, levelElevation]);
+  const cones = useMemo(() => placedArtworks.flatMap(({ placement }) => {
+    const slot = getGalleryArtworkSlot(placement.wallId);
+    return slot ? [showroomCone({ ...slot, center: [placement.positionX, placement.positionY, placement.positionZ] }, levelElevation)] : [];
+  }), [placedArtworks, levelElevation]);
+  const showroom = useMemo(() => lightsOn === undefined ? null : { pointLightsOn: lightsOn, cones }, [lightsOn, cones]);
 
   const { camera: sceneCamera } = useThree();
   useEffect(() => {
@@ -242,7 +240,7 @@ export function ExhibitionLiveScene({
           <meshBasicMaterial color="#c9c5bc" />
         </mesh>;
       })}
-      <ArtworkGalleryLights artworks={placedArtworks} elevation={levelElevation} on={lightsOn} />
+      <ArtworkGalleryLights artworks={placedArtworks} elevation={levelElevation} />
       <PlacedLights lights={scene?.lights} levels={scene?.levels} on={lightsOn} />
       <PlacedDecorations decorations={scene?.decorations} levels={scene?.levels} />
       <PerfProbe />

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, ShaderLib } from "three";
 import { GALLERY_ARTWORK_SLOTS } from "@atelier/contracts";
-import { applyShowroomMaterials, createShowroomUniforms, setShowroom, showroomCone, ROOM_OFF_LEVEL } from "./showroom-lighting";
+import { applyShowroomMaterials, createShowroomUniforms, setShowroomCones, showroomCone } from "./showroom-lighting";
 
 const room = () => {
   const basic = new MeshBasicMaterial({ name: "wall" });
@@ -25,8 +25,9 @@ describe("showroom lighting", () => {
   it("works on copies of the room materials and puts the originals back", () => {
     const { root, basic, standard, materials } = room();
     const restore = applyShowroomMaterials(root, createShowroomUniforms());
-    const [first, , third] = materials();
+    const [first, second, third] = materials();
     expect(first).not.toBe(basic);
+    expect(second).toBe(standard);
     expect(third).toBe(first);
     restore();
     expect(materials()).toEqual([basic, standard, basic]);
@@ -40,22 +41,20 @@ describe("showroom lighting", () => {
     const shader = { uniforms: {} as Record<string, unknown>, vertexShader: ShaderLib.basic.vertexShader, fragmentShader: ShaderLib.basic.fragmentShader };
     (materials()[0] as MeshBasicMaterial).onBeforeCompile(shader as never, {} as never);
     expect(shader.fragmentShader).toContain("// earlier");
-    expect(shader.fragmentShader).toContain("outgoingLight *= showroomLevel");
+    expect(shader.fragmentShader).toContain("outgoingLight *= 1.0 +");
     expect(shader.vertexShader).toContain("vShowroomPosition = ");
-    expect(shader.uniforms.showroomLevel).toBe(uniforms.showroomLevel);
+    expect(shader.uniforms.showroomCount).toBe(uniforms.showroomCount);
   });
 
-  it("switches the wash off and darkens the room without recompiling", () => {
+  it("updates the downlight wash and preserves baked emissive lighting", () => {
     const { root, materials } = room();
     const uniforms = createShowroomUniforms();
     applyShowroomMaterials(root, uniforms);
     const cones = [showroomCone(GALLERY_ARTWORK_SLOTS["vr-gallery-product-painting"][0], 0)];
-    setShowroom(root, uniforms, false, cones);
-    expect(uniforms.showroomLevel.value).toBe(ROOM_OFF_LEVEL);
+    setShowroomCones(uniforms, []);
     expect(uniforms.showroomCount.value).toBe(0);
-    expect((materials()[1] as MeshStandardMaterial).emissiveIntensity).toBeCloseTo(2 * ROOM_OFF_LEVEL);
-    setShowroom(root, uniforms, true, cones);
-    expect(uniforms.showroomLevel.value).toBe(1);
+    expect((materials()[1] as MeshStandardMaterial).emissiveIntensity).toBe(2);
+    setShowroomCones(uniforms, cones);
     expect(uniforms.showroomCount.value).toBe(1);
     expect((materials()[1] as MeshStandardMaterial).emissiveIntensity).toBe(2);
   });
