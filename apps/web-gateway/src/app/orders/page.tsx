@@ -132,7 +132,7 @@ function OrderRow({ order, report, onReported, onChanged, onDone }: { order: Buy
   return (
     <div className="rounded-lg border border-border bg-surface p-5">
       {/* The whole header opens the order's details; the artwork page is one click further, inside the popup. */}
-      <div className="relative flex items-start gap-4">
+      <div className="relative flex items-start gap-4 max-sm:flex-wrap max-sm:gap-y-2">
         <div className="relative size-20 shrink-0 overflow-hidden rounded-md bg-muted sm:size-24">
           <ArtworkImage src={artwork?.imageUrl ?? ""} alt={artwork?.title ?? ""} fill sizes="96px" className="object-cover" />
         </div>
@@ -143,7 +143,7 @@ function OrderRow({ order, report, onReported, onChanged, onDone }: { order: Buy
             {new Date(order.createdAt).toLocaleDateString("en-US")}
           </p>
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-2">
+        <div className="flex shrink-0 flex-col items-end gap-2 max-sm:w-full max-sm:items-start max-sm:pl-24">
           <Badge variant={buyerStatusOf(order).variant}>{buyerStatusOf(order).label}</Badge>
           <OrderDetailDialog order={order} artwork={artwork} />
         </div>

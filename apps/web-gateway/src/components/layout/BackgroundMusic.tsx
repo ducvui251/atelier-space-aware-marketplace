@@ -49,7 +49,7 @@ function startWhenAllowed(el: HTMLAudioElement) {
 export function MusicControl({ silent, volume, onToggle, onVolume }: { silent: boolean; volume: number; onToggle: () => void; onVolume: (volume: number) => void }) {
   const reveal = "group-hover:opacity-100 group-focus-within:opacity-100";
   return (
-    <div className="group fixed bottom-4 right-4 z-[46] flex items-center rounded-full border border-transparent p-0.5 text-foreground transition-colors duration-150 hover:border-border hover:bg-background/85 hover:shadow-sm hover:backdrop-blur-sm focus-within:border-border focus-within:bg-background/85 focus-within:shadow-sm focus-within:backdrop-blur-sm">
+    <div className="group fixed bottom-2 right-2 z-[46] sm:bottom-4 sm:right-4 flex items-center rounded-full border border-transparent p-0.5 text-foreground transition-colors duration-150 hover:border-border hover:bg-background/85 hover:shadow-sm hover:backdrop-blur-sm focus-within:border-border focus-within:bg-background/85 focus-within:shadow-sm focus-within:backdrop-blur-sm">
       <input
         type="range"
         min={0}
@@ -65,7 +65,7 @@ export function MusicControl({ silent, volume, onToggle, onVolume }: { silent: b
         aria-label={silent ? "Unmute music" : "Mute music"}
         aria-pressed={silent}
         onClick={onToggle}
-        className={`focus-ring flex size-11 items-center justify-center rounded-full text-white mix-blend-difference opacity-50 transition-opacity duration-150 hover:bg-muted group-hover:text-foreground group-hover:mix-blend-normal group-focus-within:text-foreground group-focus-within:mix-blend-normal ${reveal}`}
+        className={`focus-ring flex size-9 items-center justify-center rounded-full sm:size-11 text-white mix-blend-difference opacity-50 transition-opacity duration-150 hover:bg-muted group-hover:text-foreground group-hover:mix-blend-normal group-focus-within:text-foreground group-focus-within:mix-blend-normal ${reveal}`}
       >
         {silent ? <VolumeX aria-hidden className="size-5" /> : <Volume2 aria-hidden className="size-5" />}
       </button>

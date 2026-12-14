@@ -85,7 +85,7 @@ function AdminOverview() {
         badge={
           <Link href="/admin/users" className="focus-ring inline-flex shrink-0 items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5 text-body-sm text-foreground transition-colors hover:bg-muted">
             <Users className="size-4" aria-hidden />
-            Manage users
+            <span className="max-sm:sr-only">Manage users</span>
           </Link>
         }
       >
