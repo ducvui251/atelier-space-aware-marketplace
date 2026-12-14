@@ -6,7 +6,7 @@ export type OrderRow = {
   id: string; buyer_id: string; artwork_id: string; edition_type: Order["editionType"]; total_amount: string; currency: string;
   status: Order["status"]; created_at: string; shipping_address: Order["shippingAddress"];
   shipped_at?: string | null; completed_at?: string | null; return_status?: ReturnStatus | null;
-  payment_status?: string | null; // only where the listing joins payments
+  payment_status?: string | null; payment_provider?: string | null; // only where the listing joins payments
   review_rating?: number | null; review_comment?: string | null; // only where the listing joins reviews (the buyer's own orders)
 };
 

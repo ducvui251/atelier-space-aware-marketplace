@@ -9,7 +9,7 @@ describe("glassPageBackdrop", () => {
   it("gives each customer page group its room photo", () => {
     for (const p of ["/artworks/674c", "/collections/mood"]) expect(glassPageBackdrop(p)).toBe("artworks");
     expect(glassPageBackdrop("/artists/9")).toBe("artists");
-    for (const p of ["/cart", "/checkout", "/checkout/success", "/orders", "/saved"]) expect(glassPageBackdrop(p)).toBe("home");
+    for (const p of ["/cart", "/checkout", "/checkout/success", "/checkout/bank", "/orders", "/saved"]) expect(glassPageBackdrop(p)).toBe("home");
     for (const p of ["/account", "/login", "/signup", "/forgot-password"]) expect(glassPageBackdrop(p)).toBe("exhibitions");
   });
 

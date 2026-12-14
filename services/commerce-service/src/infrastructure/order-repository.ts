@@ -9,12 +9,12 @@ import { mapOrder, timelineColumns, type OrderRow } from "./order-row.ts";
  * listArtistOrders — the buyer is the other side of the same shipment and
  * had no way to see their own tracking number before this.
  */
-export async function listOrders(buyerId: string): Promise<(Order & { shipment: Shipment | null; paymentStatus: string | null })[]> {
+export async function listOrders(buyerId: string): Promise<(Order & { shipment: Shipment | null; paymentStatus: string | null; paymentProvider: string | null })[]> {
   const rows = await query<
     OrderRow & { shipment_id: string | null; carrier: string | null; tracking_number: string | null; tracking_url: string | null; label_url: string | null; shipment_status: Shipment["status"] | null }
   >(
     `select o.id::text, o.buyer_id::text, o.artwork_id::text, o.edition_type, o.total_amount::text, o.currency, o.status, o.created_at::text, o.shipping_address, ${timelineColumns("o")},
-            s.id::text as shipment_id, s.carrier, s.tracking_number, s.tracking_url, s.label_url, s.status as shipment_status, p.status as payment_status,
+            s.id::text as shipment_id, s.carrier, s.tracking_number, s.tracking_url, s.label_url, s.status as shipment_status, p.status as payment_status, p.provider as payment_provider,
             r.rating as review_rating, r.comment as review_comment
      from commerce.orders o
      left join commerce.shipments s on s.order_id = o.id
@@ -25,6 +25,7 @@ export async function listOrders(buyerId: string): Promise<(Order & { shipment: 
   return rows.map((row) => ({
     ...mapOrder(row),
     paymentStatus: row.payment_status ?? null,
+    paymentProvider: row.payment_provider ?? null,
     shipment: row.shipment_id
       ? { id: row.shipment_id, orderId: row.id, carrier: row.carrier ?? undefined, trackingNumber: row.tracking_number ?? undefined, trackingUrl: row.tracking_url ?? undefined, labelUrl: row.label_url ?? undefined, status: row.shipment_status! }
       : null,

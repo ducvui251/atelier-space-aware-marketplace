@@ -12,6 +12,7 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
+import { FilterSelect } from "@/components/ui/filter-select";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,10 @@ import type { ShippingQuote } from "@/types";
 
 const QUOTE_DEBOUNCE_MS = 500;
 const ADDRESS_WAIT_MS = 6000;
+// MoMo, bank transfer and COD are charged in VND; prices stay in USD, converted at a fixed display rate.
+// How long an unpaid order is held (commerce CHECKOUT_WINDOW_MINUTES).
+const PAYMENT_WINDOW_MINUTES = 13;
+const USD_VND_RATE =Number(process.env.NEXT_PUBLIC_USD_VND_RATE ?? 25000);
 
 const checkoutSchema = z.object({
   fullName: z.string().trim().min(1, "Required"),
@@ -35,7 +40,7 @@ const checkoutSchema = z.object({
   country: z.string().trim().length(2, "Use a 2-letter code, e.g. US"),
   state: z.string().trim().optional(),
   phone: z.string().trim().min(1, "Required"),
-  method: z.enum(["card", "wallet"]),
+  method: z.enum(["card", "momo", "bank_transfer", "cod"]),
 });
 
 type CheckoutFormValues = z.infer<typeof checkoutSchema>;
@@ -65,7 +70,6 @@ function CheckoutView() {
   const [formError, setFormError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
   const [checkoutConflict, setCheckoutConflict] = React.useState(false);
-  const [cancelledNotice, setCancelledNotice] = React.useState(false);
   const [shippingQuote, setShippingQuote] = React.useState<ShippingQuote | null>(null);
   const [quoteLoading, setQuoteLoading] = React.useState(false);
   // Saved addresses (customers only): the default is preselected; "new address" shows the plain form.
@@ -83,18 +87,11 @@ function CheckoutView() {
   const [saveNew, setSaveNew] = React.useState(true);
   const savedThisVisit = React.useRef(false); // a retry after a failed payment attempt must not save the same address again
 
+  // Stripe's "Back" link lands here. It only pauses the checkout: the order waits under Awaiting payment (with Continue
+  // checkout) until it is paid or its window ends.
   React.useEffect(() => {
-    const sessionId = searchParams.get("session_id");
-    if (searchParams.get("cancelled") !== "1" || !sessionId) return;
-    apiFetch("/api/checkout/cancel", { method: "POST", body: JSON.stringify({ sessionId }) })
-      .then(() => setCancelledNotice(true))
-      .catch(() => undefined)
-      .finally(() => router.replace("/checkout"));
-    // Intentionally runs once on mount only — the query params that trigger
-    // this are a one-time landing signal from Stripe's cancel_url, not
-    // ongoing state to react to.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (searchParams.get("cancelled") === "1") router.replace("/orders");
+  }, [searchParams, router]);
 
   const {
     register,
@@ -149,6 +146,7 @@ function CheckoutView() {
 
   const usingSaved = addresses.length > 0 && selected !== null && selected !== NEW_ADDRESS;
   const deliverTo = !addressesPending && addresses.length > 0;
+  const paymentMethod = watch("method");
   const postalCode = watch("postalCode");
   const country = watch("country");
   const itemIds = React.useMemo(() => items.map((item) => item.id).join(","), [items]);
@@ -198,11 +196,6 @@ function CheckoutView() {
   if (cartView === "empty") {
     return (
       <>
-        {cancelledNotice ? (
-          <p role="status" className="mb-6 rounded-md border border-border bg-muted/50 px-3 py-2 text-body-sm text-muted-foreground">
-            Checkout cancelled — the artwork has been released.
-          </p>
-        ) : null}
         <EmptyState
           icon={ShoppingBag}
           title="Your cart is empty"
@@ -260,12 +253,6 @@ function CheckoutView() {
 
   return (
     <>
-      {cancelledNotice ? (
-        <p role="status" className="mb-8 rounded-md border border-border bg-muted/50 px-3 py-2 text-body-sm text-muted-foreground">
-          Checkout cancelled — the artwork has been released.
-        </p>
-      ) : null}
-
       {/* The heading row sits above both columns, so the form and "Your order" start on the same line: the first address option. */}
       <div className="grid gap-y-4 lg:grid-cols-2 lg:items-start lg:gap-x-14 lg:gap-y-0">
         <div className={cn("flex flex-col gap-4 lg:col-start-1 lg:row-start-1", !deliverTo && "lg:pb-4")}>
@@ -315,15 +302,31 @@ function CheckoutView() {
 
           <section aria-labelledby="checkout-payment" className="flex flex-col gap-4 border-t border-border pt-8">
             <h2 id="checkout-payment" className="font-display text-h3 text-foreground">Payment</h2>
-            <Field label="Method" error={errors.method?.message}>
-              <select
-                {...register("method")}
-                className="focus-ring h-11 w-full rounded-md border border-border bg-surface px-4 text-body text-foreground"
-              >
-                <option value="card">Credit / debit card</option>
-                <option value="wallet">E-wallet</option>
-              </select>
-            </Field>
+            <input type="hidden" {...register("method")} />
+            {/* A native <select>'s open list can't be rounded, so the rounded FilterSelect stands in for it. */}
+            <div className="[&_button]:w-full">
+              <FilterSelect
+                label="Method"
+                value={paymentMethod}
+                onChange={(method) => setValue("method", method)}
+                options={[
+                  { value: "card", label: "International card (Stripe)" },
+                  { value: "bank_transfer", label: "Bank transfer (QR)" },
+                  { value: "cod", label: "Cash on delivery (COD)" },
+                ]}
+              />
+            </div>
+            {paymentMethod !== "card" && (items[0]?.currency ?? "USD") === "USD" ? (
+              <p className="text-body-sm text-muted-foreground">
+                Charged in VND: about {new Intl.NumberFormat("vi-VN").format(Math.ceil(orderTotal * USD_VND_RATE))} ₫ (1 USD = {new Intl.NumberFormat("vi-VN").format(USD_VND_RATE)} ₫, estimate).
+                {paymentMethod === "cod" ? " You pay the courier when the order arrives." : ""}
+              </p>
+            ) : null}
+            {paymentMethod === "bank_transfer" ? (
+              <p role="note" className="text-body-sm text-foreground">
+                Please pay within {PAYMENT_WINDOW_MINUTES} minutes. After that the order is cancelled and the artwork is released; do not transfer after the deadline.
+              </p>
+            ) : null}
           </section>
 
           {/* next to the button: the form is taller than a screen, an alert at its top went unseen */}
