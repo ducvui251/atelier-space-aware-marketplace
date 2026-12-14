@@ -62,13 +62,11 @@ export function PickedForYou() {
   }, [currentUser?.id, currentUser?.role]);
 
   if (!picks || picks.items.length === 0) return null;
-  const fresh = new Set(picks.fresh);
   return (
     <Section spacing="compact">
       <PageContainer>
       <SectionHeader eyebrow={reasonFor(picks.basis)} title="Picked for you" description="Works close to what you like, with a couple of different moods mixed in." />
       <ArtworkGrid artworks={picks.items} columns={4} className="mt-10" />
-      {fresh.size ? <p className="mt-4 text-caption text-muted-foreground">{fresh.size} of these are a change of pace, from moods you have not explored yet.</p> : null}
       </PageContainer>
     </Section>
   );
