@@ -22,10 +22,11 @@ const orderPath = (id: string) => `/v1/admin/orders/${encodeURIComponent(id)}`;
 export function deleteAdminOrder(id: string) { return requestService<{ ok: boolean }>("admin", orderPath(id), { method: "DELETE", timeoutMs: 8000 }); }
 export function cancelAdminOrder(id: string) { return requestService<{ ok: boolean }>("admin", `${orderPath(id)}/cancel`, { method: "POST", timeoutMs: 8000 }); }
 export function updateAdminOrderAddress(id: string, input: { shippingAddress: Record<string, unknown> }) { return requestService<{ ok: boolean }>("admin", `${orderPath(id)}/shipping-address`, { method: "PATCH", body: input, timeoutMs: 8000 }); }
-export function getAdminArtworks(params: { status?: string; q?: string; page: number; limit: number }) {
+export function getAdminArtworks(params: { status?: string; q?: string; ai?: string; page: number; limit: number }) {
   const query = new URLSearchParams({ page: String(params.page), limit: String(params.limit) });
   if (params.status) query.set("status", params.status);
   if (params.q) query.set("q", params.q);
+  if (params.ai) query.set("ai", params.ai);
   return requestService<{ items: Artwork[]; total: number }>("admin", `/v1/admin/artworks?${query.toString()}`);
 }
 export function deleteAdminArtwork(id: string) { return requestService<{ deleted: boolean }>("admin", `/v1/admin/artworks/${encodeURIComponent(id)}`, { method: "DELETE", timeoutMs: 8000 }); }

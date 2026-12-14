@@ -48,12 +48,13 @@ export function SearchInput({
       <Input
         id={id}
         type="search"
+        maxLength={100}
         aria-label={ariaLabel}
         placeholder={placeholder}
         value={value}
         disabled={disabled}
         onChange={(event) => handleChange(event.target.value)}
-        className="pl-10 pr-10 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden [&::-webkit-search-results-button]:hidden [&::-webkit-search-results-decoration]:hidden"
+        className="rounded-full pl-10 pr-10 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden [&::-webkit-search-results-button]:hidden [&::-webkit-search-results-decoration]:hidden"
       />
       {hasValue ? (
         <button

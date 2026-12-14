@@ -109,7 +109,7 @@ function ComplaintRow({ complaint, onChanged, onOpen }: { complaint: Complaint; 
               </Badge>
             </div>
           </div>
-          <p className="mt-3 line-clamp-3 text-body-sm text-foreground">{complaint.reason}</p>
+          <p className="mt-3 line-clamp-3 break-words text-body-sm text-foreground">{complaint.reason}</p>
           {complaint.resolutionNote ? <p className="mt-2 text-caption text-muted-foreground">Resolution note: {complaint.resolutionNote}</p> : null}
         </div>
       </button>

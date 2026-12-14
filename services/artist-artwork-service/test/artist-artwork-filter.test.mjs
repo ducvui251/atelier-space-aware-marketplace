@@ -41,3 +41,9 @@ test("placement combines with search and status, and an empty exhibited list mea
 test("no placement means no id condition at all", () => {
   assert.equal(buildArtistArtworkWhere(artist, { placedIds: placed }).where, "a.artist_id = $1::uuid");
 });
+
+test("AI made keeps AI-labelled and AI-assisted works", () => {
+  const { where, params } = buildArtistArtworkWhere(artist, { ai: "yes" });
+  assert.match(where, /and \(\(ai_detection_status.*or a\.creation_method = 'ai_assisted'\)$/);
+  assert.equal(params.length, 1);
+});

@@ -28,7 +28,7 @@ import { aiFillModeFor, canManageRoom, exhibitionEditHref, exhibitionStatusLabel
 import { CreateExhibitionChoice, type NewExhibitionContent, type NewExhibitionType } from "./CreateExhibitionChoice";
 
 /** One column template for the header and every row, so the columns line up. */
-const COLS = "lg:grid-cols-[56px_minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,.7fr)_120px_390px]";
+const COLS = "xl:grid-cols-[56px_minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,.7fr)_120px_390px]";
 
 function statusClass(status: Exhibition["status"]) {
   if (status === "published") return "border-success/30 bg-success-soft text-success-foreground";
@@ -187,7 +187,7 @@ export function ExhibitionManager() {
           </div>
         ) : exhibitions.length ? (
           <>
-            <AdminListHeader className={`lg:grid ${COLS}`} labels={[[""], ["Exhibition"], ["Type"], ["Works"], ["Status"], ["Actions", "right"]]} />
+            <AdminListHeader className={`xl:grid ${COLS}`} labels={[[""], ["Exhibition"], ["Type"], ["Works"], ["Status"], ["Actions", "right"]]} />
             <ul>
               {exhibitions.map((exhibition) => (
                 <li key={exhibition.id} className={`grid grid-cols-[56px_minmax(0,1fr)] items-center gap-x-4 gap-y-2 border-b border-border px-4 py-3 last:border-b-0 ${COLS}`}>
@@ -197,16 +197,16 @@ export function ExhibitionManager() {
                       <span className="truncate">{exhibition.title}</span>
                       {exhibition.contentKind === "ai" ? <Badge variant="outline">AI</Badge> : null}
                     </p>
-                    <p className="truncate text-caption text-muted-foreground">/exhibitions/{exhibition.slug}<span className="lg:hidden"> · {exhibitionTypeLabel(exhibition.type)} · {exhibition.artworkCount} {exhibition.artworkCount === 1 ? "artwork" : "artworks"}</span></p>
+                    <p className="truncate text-caption text-muted-foreground">/exhibitions/{exhibition.slug}<span className="xl:hidden"> · {exhibitionTypeLabel(exhibition.type)} · {exhibition.artworkCount} {exhibition.artworkCount === 1 ? "artwork" : "artworks"}</span></p>
                     {exhibition.updatedAt ? <p className="text-caption text-muted-foreground">Edited {editedOn(exhibition.updatedAt)}</p> : null}
                   </div>
-                  <p className="hidden truncate text-body-sm text-muted-foreground lg:block">{exhibitionTypeLabel(exhibition.type)}</p>
-                  <p className="hidden text-body-sm text-muted-foreground lg:block">{exhibition.artworkCount} {exhibition.artworkCount === 1 ? "artwork" : "artworks"}</p>
-                  <span className={`hidden w-fit rounded-full border px-2.5 py-1 text-caption capitalize lg:inline-flex ${statusClass(exhibition.status)}`}>
+                  <p className="hidden truncate text-body-sm text-muted-foreground xl:block">{exhibitionTypeLabel(exhibition.type)}</p>
+                  <p className="hidden text-body-sm text-muted-foreground xl:block">{exhibition.artworkCount} {exhibition.artworkCount === 1 ? "artwork" : "artworks"}</p>
+                  <span className={`hidden w-fit rounded-full border px-2.5 py-1 text-caption capitalize xl:inline-flex ${statusClass(exhibition.status)}`}>
                     {exhibitionStatusLabel(exhibition)}
                   </span>
-                  <div className="col-span-2 flex flex-wrap items-center justify-end gap-2 lg:col-span-1">
-                    <span className={`mr-auto rounded-full border px-2.5 py-1 text-caption capitalize lg:hidden ${statusClass(exhibition.status)}`}>
+                  <div className="col-span-2 flex flex-wrap items-center justify-end gap-2 xl:col-span-1">
+                    <span className={`mr-auto rounded-full border px-2.5 py-1 text-caption capitalize xl:hidden ${statusClass(exhibition.status)}`}>
                       {exhibitionStatusLabel(exhibition)}
                     </span>
                     {["artists", "published"].includes(exhibition.status) ? (

@@ -14,5 +14,7 @@ export async function GET(request: NextRequest) {
   const page = Number(params.get("page") ?? "1") || 1;
   const limit = Number(params.get("limit") ?? "25") || 25;
 
-  return json(await getAdminArtworks({ status, q, page, limit }));
+  const ai = params.get("ai") ?? undefined;
+
+  return json(await getAdminArtworks({ status, q, ai, page, limit }));
 }
