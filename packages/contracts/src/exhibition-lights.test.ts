@@ -5,11 +5,11 @@ const base = { version: 1, activeLevelId: "ground", levels: [{ id: "ground", nam
 const light = { id: "lamp-1", levelId: "ground", type: "source", position: [1, 2.5, -1], color: "#fff2df", intensity: 5, distance: 10 };
 
 describe("exhibition lights", () => {
-  it("preserves point light sources in a saved scene", () => {
-    const scene = { ...base, lights: [light] };
+  it("preserves spotlight direction in a saved scene", () => {
+    const scene = { ...base, lights: [{ ...light, direction: [0, -0.45, -0.8] }] };
     expect(ExhibitionSceneDocumentSchema.parse(JSON.parse(JSON.stringify(scene))).lights).toEqual(scene.lights);
   });
-  it("loads older fixtures and aimed spots as point light sources", () => {
+  it("loads older fixtures as light sources", () => {
     const legacy = { ...light, type: "fixture", rotation: [0.4, 1.2, 0] };
     expect(ExhibitionSceneDocumentSchema.parse({ ...base, lights: [legacy] }).lights).toEqual([light]);
   });

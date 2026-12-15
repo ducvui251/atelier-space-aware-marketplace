@@ -2,6 +2,7 @@
 
 import { HelpCircle, Lightbulb, LightbulbOff, List, Maximize2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { RevealRangeControl } from "@/components/ui/reveal-range-control";
 import { hintText } from "./viewer-input";
 
 interface ViewerHudProps {
@@ -16,6 +17,8 @@ interface ViewerHudProps {
   onOpenWorks: () => void;
   lightsOn: boolean;
   onToggleLights: () => void;
+  lightIntensity: number;
+  onLightIntensityChange: (intensity: number) => void;
 }
 
 /**
@@ -23,7 +26,7 @@ interface ViewerHudProps {
  * one-line hint above them. Everything outside the controls ignores pointer events so the room
  * stays draggable underneath.
  */
-export function ViewerHud({ title, count, onExit, immersive, onToggleImmersive, hintVisible, onToggleHint, coarsePointer, onOpenWorks, lightsOn, onToggleLights }: ViewerHudProps) {
+export function ViewerHud({ title, count, onExit, immersive, onToggleImmersive, hintVisible, onToggleHint, coarsePointer, onOpenWorks, lightsOn, onToggleLights, lightIntensity, onLightIntensityChange }: ViewerHudProps) {
   return (
     <>
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-4">
@@ -37,7 +40,7 @@ export function ViewerHud({ title, count, onExit, immersive, onToggleImmersive, 
       </div>
 
       {hintVisible ? (
-        <p role="status" className="pointer-events-none absolute inset-x-4 bottom-20 mx-auto w-fit max-w-full rounded-md border border-border bg-surface/95 px-3 py-2 text-center text-caption text-foreground shadow-sm">
+        <p role="status" className="pointer-events-none absolute inset-x-4 bottom-36 mx-auto w-fit max-w-full rounded-md border border-border bg-surface/95 px-3 py-2 text-center text-caption text-foreground shadow-sm">
           {hintText(coarsePointer, immersive)}
         </p>
       ) : null}
@@ -51,9 +54,29 @@ export function ViewerHud({ title, count, onExit, immersive, onToggleImmersive, 
       </div>
 
       {/* Stacked above the site's music button, whose slider opens to the left. */}
-      <Button variant="outline" size="icon" aria-label="Point lights" title={lightsOn ? "Turn point lights off" : "Turn point lights on"} aria-pressed={lightsOn} onClick={onToggleLights} className="absolute bottom-[4.5rem] right-4 bg-surface hover:bg-muted">
-        {lightsOn ? <Lightbulb /> : <LightbulbOff />}
-      </Button>
+      <RevealRangeControl
+        className="absolute bottom-14 right-2 sm:bottom-[4.5rem] sm:right-4"
+        showRangeOnMobile
+        range={{
+          min: 0,
+          max: 100,
+          value: lightIntensity,
+          "aria-label": "Light intensity",
+          "aria-valuetext": `${lightIntensity}%`,
+          onKeyDown: (event) => event.stopPropagation(),
+          onChange: (event) => onLightIntensityChange(event.currentTarget.valueAsNumber),
+        }}
+        button={{
+          "aria-label": "Gallery lights",
+          title: lightsOn ? "Turn gallery lights off" : "Turn gallery lights on",
+          "aria-pressed": lightsOn,
+          onClick: (event) => {
+            event.currentTarget.focus();
+            onToggleLights();
+          },
+        }}
+        icon={lightsOn ? <Lightbulb aria-hidden className="size-5" /> : <LightbulbOff aria-hidden className="size-5" />}
+      />
     </>
   );
 }

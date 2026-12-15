@@ -41,7 +41,9 @@ describe("showroom lighting", () => {
     const shader = { uniforms: {} as Record<string, unknown>, vertexShader: ShaderLib.basic.vertexShader, fragmentShader: ShaderLib.basic.fragmentShader };
     (materials()[0] as MeshBasicMaterial).onBeforeCompile(shader as never, {} as never);
     expect(shader.fragmentShader).toContain("// earlier");
-    expect(shader.fragmentShader).toContain("outgoingLight *= 1.0 +");
+    expect(shader.fragmentShader).toContain("outgoingLight *= mix(0.25, 1.0, showroomIntensityScale)");
+    expect(shader.fragmentShader).toContain("showroomWash * showroomIntensityScale");
+    expect(shader.uniforms.showroomIntensityScale).toBe(uniforms.showroomIntensityScale);
     expect(shader.vertexShader).toContain("vShowroomPosition = ");
     expect(shader.uniforms.showroomCount).toBe(uniforms.showroomCount);
   });
