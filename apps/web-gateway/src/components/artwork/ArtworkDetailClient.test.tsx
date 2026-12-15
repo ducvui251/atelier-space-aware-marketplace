@@ -29,6 +29,11 @@ beforeEach(() => { vi.stubGlobal("React", React); });
 
 const html = (location: string) => renderToStaticMarkup(<ArtworkDetailClient artwork={artwork} artist={artist(location)} related={[]} />);
 
+it("Save has the same outlined box as Add to cart, so it does not vanish into the glass background", () => {
+  const buttonOf = (label: string) => html("Kyoto").match(new RegExp(`<button[^>]*class="([^"]*)"[^>]*>(?:(?!</button>).)*${label}`))?.[1];
+  expect(buttonOf("Save")).toBe(buttonOf("Add to cart"));
+});
+
 it("ships from the artist's location", () => {
   expect(html("Kyoto, Japan")).toContain("Ships in 3–5 business days from Kyoto, Japan.");
 });
