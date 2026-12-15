@@ -6,7 +6,7 @@ import type { GalleryArtworkSlot } from "@atelier/contracts";
 import { artworkLightLayout } from "./exhibition/artwork-light-layout";
 
 /** Viewer settings for the ceiling point lights and the artwork downlight wash. */
-export const ShowroomContext = createContext<{ pointLightsOn: boolean; cones: ShowroomCone[] } | null>(null);
+export const ShowroomContext = createContext<{ pointLightIntensityScale: number; lightIntensityScale: number; cones: ShowroomCone[] } | null>(null);
 
 export interface ShowroomCone { origin: Vector3; direction: Vector3; cosOuter: number; cosInner: number; range: number }
 
@@ -25,13 +25,20 @@ export function showroomCone(slot: GalleryArtworkSlot, elevation: number): Showr
 
 export function createShowroomUniforms() {
   const vectors = () => Array.from({ length: MAX_CONES }, () => new Vector4());
-  return { showroomCount: { value: 0 }, showroomOrigin: { value: vectors() }, showroomAim: { value: vectors() }, showroomInner: { value: new Array<number>(MAX_CONES).fill(1) } };
+  return {
+    showroomIntensityScale: { value: 1 },
+    showroomCount: { value: 0 },
+    showroomOrigin: { value: vectors() },
+    showroomAim: { value: vectors() },
+    showroomInner: { value: new Array<number>(MAX_CONES).fill(1) },
+  };
 }
 
 type ShowroomUniforms = ReturnType<typeof createShowroomUniforms>;
 
 /** Baked rooms are unlit, so real lights do nothing to their walls: the downlights are added in the shader instead. */
 const FRAGMENT_HEADER = `
+uniform float showroomIntensityScale;
 uniform int showroomCount;
 uniform vec4 showroomOrigin[${MAX_CONES}];
 uniform vec4 showroomAim[${MAX_CONES}];
@@ -51,7 +58,9 @@ const FRAGMENT_BODY = `
     float fade = 1.0 - smoothstep(showroomOrigin[i].w * 0.5, showroomOrigin[i].w, reach);
     showroomWash = max(showroomWash, cone * fade * clamp(abs(dot(showroomNormal, ray)) * 1.5, 0.0, 1.0));
   }
-  outgoingLight *= 1.0 + ${WASH_STRENGTH.toFixed(2)} * showroomWash * vec3(1.0, 0.92, 0.78);
+  // Retain enough of the baked texture to navigate the room at zero intensity.
+  outgoingLight *= mix(0.25, 1.0, showroomIntensityScale)
+    + ${WASH_STRENGTH.toFixed(2)} * showroomWash * showroomIntensityScale * vec3(1.0, 0.92, 0.78);
 }
 `;
 
@@ -101,11 +110,14 @@ export function setShowroomCones(uniforms: ShowroomUniforms, cones: ShowroomCone
   });
 }
 
-/** Adds the artwork downlight wash to a loaded room model in the viewer. */
+/** Controls baked room brightness and the artwork downlight wash in the viewer. */
 export function useShowroomRoom(root: Object3D) {
-  const cones = useContext(ShowroomContext)?.cones;
+  const showroom = useContext(ShowroomContext);
+  const cones = showroom?.cones;
+  const intensityScale = showroom?.lightIntensityScale ?? 1;
   const active = cones !== undefined;
   const uniforms = useMemo(createShowroomUniforms, []);
   useEffect(() => active ? applyShowroomMaterials(root, uniforms) : undefined, [active, root, uniforms]);
   useEffect(() => { if (cones) setShowroomCones(uniforms, cones); }, [cones, uniforms]);
+  useEffect(() => { uniforms.showroomIntensityScale.value = intensityScale; }, [intensityScale, uniforms]);
 }

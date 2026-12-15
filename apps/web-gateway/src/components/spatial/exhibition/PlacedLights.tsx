@@ -16,7 +16,7 @@ export function worldPlacedLights(lights: ExhibitionSceneLight[], levels: Exhibi
 }
 
 /** Placed lights are invisible point sources. The editor shows a selectable marker for each. */
-export function PlacedLights({ lights = [], levels = [], editor = false, onSelect, on = true }: { lights?: ExhibitionSceneLight[]; levels?: ExhibitionSceneLevel[]; editor?: boolean; onSelect?: (id: string) => void; on?: boolean }) {
+export function PlacedLights({ lights = [], levels = [], editor = false, onSelect, on = true, intensityScale = 1 }: { lights?: ExhibitionSceneLight[]; levels?: ExhibitionSceneLevel[]; editor?: boolean; onSelect?: (id: string) => void; on?: boolean; intensityScale?: number }) {
   const world = useMemo(() => worldPlacedLights(lights, levels), [lights, levels]);
   return <group name="Placed exhibition lights">
     {/* A selectable marker keeps the press, so the floor or wall behind it cannot place something on the same click. */}
@@ -26,7 +26,7 @@ export function PlacedLights({ lights = [], levels = [], editor = false, onSelec
       onSelect(light.id);
     }}><sphereGeometry args={[0.12, 12, 8]} /><meshBasicMaterial color="#38bdf8" /></mesh>) : null}
     {world.map(({ light, position }) => (
-      <pointLight key={light.id} position={position} color={light.color} intensity={on ? light.intensity : 0} distance={light.distance} decay={2} castShadow={false} />
+      <pointLight key={light.id} position={position} color={light.color} intensity={on ? light.intensity * intensityScale : 0} distance={light.distance} decay={2} castShadow={false} />
     ))}
   </group>;
 }

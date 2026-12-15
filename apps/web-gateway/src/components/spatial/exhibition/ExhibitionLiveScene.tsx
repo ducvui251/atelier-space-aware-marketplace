@@ -40,6 +40,7 @@ export interface GuidedTourTarget {
 interface ExhibitionLiveSceneProps {
   /** The viewer's light switch; also turns on the showroom downlights. Left out, the room is untouched. */
   lightsOn?: boolean;
+  lightIntensityScale?: number;
   publicExhibition?: boolean;
   scene?: ExhibitionSceneDocument;
   viewerSpawn?: ExhibitionViewerSpawn;
@@ -99,6 +100,7 @@ function FixedCamera({ position, target, near }: CameraOverride) {
  */
 export function ExhibitionLiveScene({
   lightsOn,
+  lightIntensityScale = 1,
   publicExhibition,
   scene,
   viewerSpawn,
@@ -167,7 +169,11 @@ export function ExhibitionLiveScene({
     const slot = getGalleryArtworkSlot(placement.wallId);
     return slot ? [showroomCone({ ...slot, center: [placement.positionX, placement.positionY, placement.positionZ] }, levelElevation)] : [];
   }), [placedArtworks, levelElevation]);
-  const showroom = useMemo(() => lightsOn === undefined ? null : { pointLightsOn: lightsOn, cones }, [lightsOn, cones]);
+  const showroom = useMemo(() => lightsOn === undefined ? null : {
+    pointLightIntensityScale: lightsOn ? lightIntensityScale : 0,
+    lightIntensityScale,
+    cones,
+  }, [lightsOn, lightIntensityScale, cones]);
 
   const { camera: sceneCamera } = useThree();
   useEffect(() => {
@@ -240,8 +246,8 @@ export function ExhibitionLiveScene({
           <meshBasicMaterial color="#c9c5bc" />
         </mesh>;
       })}
-      <ArtworkGalleryLights artworks={placedArtworks} elevation={levelElevation} />
-      <PlacedLights lights={scene?.lights} levels={scene?.levels} on={lightsOn} />
+      <ArtworkGalleryLights artworks={placedArtworks} elevation={levelElevation} intensityScale={lightIntensityScale} />
+      <PlacedLights lights={scene?.lights} levels={scene?.levels} on={lightsOn} intensityScale={lightIntensityScale} />
       <PlacedDecorations decorations={scene?.decorations} levels={scene?.levels} />
       <PerfProbe />
       {placedArtworks.map(({ placement, artwork, embedded }) => embedded ? (
