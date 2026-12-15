@@ -38,7 +38,7 @@ test("real checkout boundaries: caller authorization, idempotency, webhook retry
   for(let i=0;i<100;i++) { if(await fetch("http://127.0.0.1:4203/ready").then(r=>r.ok).catch(()=>false)) break; await new Promise(r=>setTimeout(r,100)); if(i===99) throw new Error("Artist service not ready"); }
   const call = (path, body, actor, key, token=true) => fetch(`http://127.0.0.1:${server.address().port}/v1/commerce${path}`, {method:"POST", headers:{"content-type":"application/json", ...(process.env.ATELIER_TEST_TELEMETRY === "true"?{"traceparent":"00-44444444444444444444444444444444-5555555555555555-01"}:{}), ...(token?{"x-service-token":process.env.ATELIER_INTERNAL_SERVICE_TOKEN}:{}), ...(actor?{"x-actor":signActor(actor)}:{}), ...(key?{"idempotency-key":key}:{})}, body:JSON.stringify(body)});
   const buyer = {id:randomUUID(),role:"buyer"}, other = {id:randomUUID(),role:"buyer"}, artist = {id:randomUUID(),role:"artist"};
-  const shippingAddress = {fullName:"Fixture", address:"1 Test", city:"Test", postalCode:"12345", country:"US", phone:"123"};
+  const shippingAddress = {fullName:"Fixture", address:"1 Test", city:"Test", postalCode:"12345", country:"US", phone:"0901234567"};
   const body = {buyerId:buyer.id, shippingAddress, method:"card"};
   assert.equal((await call("/checkout",body,null,null,false)).status,401);
   assert.equal((await call("/checkout",body)).status,401);
@@ -163,6 +163,45 @@ test("real checkout boundaries: caller authorization, idempotency, webhook retry
     const reimported = await importWork();
     assert.equal(reimported.status, 200);
     assert.equal((await reimported.json()).artwork.availability, "sold");
+  });
+  await t.test("cancelling an open payment puts its artworks back in the cart, once; a paid or expired one does not", async () => {
+    process.env.SEPAY_ACCOUNT_NUMBER = "0000000000";
+    process.env.SEPAY_BANK = "Fixture";
+    const canceller = { id: randomUUID(), role: "buyer" };
+    const artwork = await fixture();
+    // fixture() fills the main buyer's cart; this scenario needs its own.
+    await query("delete from commerce.cart_items where buyer_id=$1 and artwork_id=$2", [buyer.id, artwork]);
+    const cartRows = async () => (await query("select count(*)::int n from commerce.cart_items where buyer_id=$1 and artwork_id=$2", [canceller.id, artwork]))[0].n;
+    const addToCart = async () => assert.equal((await call("/cart", { buyerId: canceller.id, artworkId: artwork }, canceller)).status, 201);
+    const checkoutBank = async () => {
+      const response = await call("/checkout", { ...body, buyerId: canceller.id, method: "bank_transfer" }, canceller, randomUUID());
+      assert.equal(response.status, 201);
+      return new URL((await response.json()).checkoutUrl).searchParams.get("session_id");
+    };
+    const cancel = async (id) => (await (await call("/checkout/cancel", { sessionId: id, buyerId: canceller.id }, canceller)).json()).cancelled;
+
+    await addToCart();
+    const first = await checkoutBank();
+    assert.equal(await cartRows(), 0);
+    assert.equal(await cancel(first), true);
+    assert.equal(await cartRows(), 1);
+    assert.equal(await cancel(first), false);
+    assert.equal(await cartRows(), 1);
+    await query("delete from commerce.cart_items where buyer_id=$1", [canceller.id]);
+    assert.equal(await cancel(first), false); // already expired
+    assert.equal(await cartRows(), 0);
+
+    // Added again while the order was pending: still one row after cancelling.
+    await addToCart();
+    const second = await checkoutBank();
+    await addToCart();
+    assert.equal(await cancel(second), true);
+    assert.equal(await cartRows(), 1);
+
+    const third = await checkoutBank();
+    await query("update commerce.checkout_sessions set status='completed' where stripe_session_id=$1", [third]);
+    assert.equal(await cancel(third), false);
+    assert.equal(await cartRows(), 0);
   });
   // External inventory failure remains an explicit reconciliation alert; no exactly-once claim.
 });

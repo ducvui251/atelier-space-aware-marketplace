@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Field } from "@/components/ui/field";
-import { cn } from "@/lib/utils";
+import { cn, ROUND_FIELDS } from "@/lib/utils";
 
 const accountSchema = z.object({
   fullName: z.string().trim().min(1, "Full name is required"),
@@ -183,7 +183,7 @@ export function AccountForm({ aside, passwordPanel }: { aside?: React.ReactNode;
           </>
         )}
 
-        <form onSubmit={handleSubmit(onSubmit)} className={cn("flex flex-col gap-4", !card && "mt-8 max-w-lg")}>
+        <form onSubmit={handleSubmit(onSubmit)} className={cn("flex flex-col gap-4", card ? cn("[&_button]:rounded-full", ROUND_FIELDS) : "mt-8 max-w-lg")}>
           {formError ? (
             <p
               role="alert"

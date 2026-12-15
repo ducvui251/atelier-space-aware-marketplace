@@ -323,7 +323,7 @@ describe("ArtistAudienceQuerySchema", () => {
 });
 
 describe("CheckoutClientRequestSchema", () => {
-  const validAddress = { fullName: "A", address: "1 St", city: "Hanoi", postalCode: "100000", country: "VN", phone: "090" };
+  const validAddress = { fullName: "An", address: "1 Hue St", city: "Hanoi", postalCode: "100000", country: "VN", phone: "0901234567" };
 
   it("accepts a full valid checkout request with no buyerId", () => {
     const result = CheckoutClientRequestSchema.safeParse({ shippingAddress: validAddress, method: "card" });
@@ -348,7 +348,7 @@ describe("CheckoutClientRequestSchema", () => {
 });
 
 describe("CheckoutRequestSchema", () => {
-  const validAddress = { fullName: "A", address: "1 St", city: "Hanoi", postalCode: "100000", country: "VN", phone: "090" };
+  const validAddress = { fullName: "An", address: "1 Hue St", city: "Hanoi", postalCode: "100000", country: "VN", phone: "0901234567" };
 
   it("accepts cod, momo and bank_transfer and rejects unknown methods", () => {
     for (const method of ["cod", "momo", "bank_transfer"]) {

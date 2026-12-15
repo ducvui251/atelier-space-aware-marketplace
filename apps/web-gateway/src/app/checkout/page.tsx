@@ -4,7 +4,7 @@ import * as React from "react";
 import { Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useForm } from "react-hook-form";
+import { useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { ShoppingBag } from "lucide-react";
@@ -14,9 +14,11 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
 import { FilterSelect } from "@/components/ui/filter-select";
 import { Input } from "@/components/ui/input";
+import { RegionFields } from "@/components/checkout/RegionFields";
+import { ShippingAddressSchema } from "@atelier/contracts";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { cn, formatPrice } from "@/lib/utils";
+import { cn, ROUND_FIELDS, formatPrice } from "@/lib/utils";
 import { useApiResource, useAuth, useCart } from "@/lib/client/hooks";
 import { AddressPickerView } from "@/components/checkout/AddressPicker";
 import { OrderSummary } from "@/components/checkout/OrderSummary";
@@ -32,14 +34,8 @@ const ADDRESS_WAIT_MS = 6000;
 const PAYMENT_WINDOW_MINUTES = 13;
 const USD_VND_RATE =Number(process.env.NEXT_PUBLIC_USD_VND_RATE ?? 25000);
 
-const checkoutSchema = z.object({
-  fullName: z.string().trim().min(1, "Required"),
-  address: z.string().trim().min(1, "Required"),
-  city: z.string().trim().min(1, "Required"),
-  postalCode: z.string().trim().min(1, "Required"),
-  country: z.string().trim().length(2, "Use a 2-letter code, e.g. US"),
-  state: z.string().trim().optional(),
-  phone: z.string().trim().min(1, "Required"),
+// The same address rules the server applies, so the form says what it would.
+const checkoutSchema = ShippingAddressSchema.extend({
   method: z.enum(["card", "momo", "bank_transfer", "cod"]),
 });
 
@@ -210,6 +206,13 @@ function CheckoutView() {
     );
   }
 
+  // A saved address has no visible boxes: without this the Pay button would do nothing when one breaks a rule.
+  function onInvalid(invalid: FieldErrors<CheckoutFormValues>) {
+    if (!usingSaved) return;
+    const reasons = Object.values(invalid).map((error) => error?.message).filter(Boolean).join("; ");
+    setFormError(`This saved address can't be used: ${reasons}. Correct it on your account page, or choose a new address.`);
+  }
+
   async function onSubmit(values: CheckoutFormValues) {
     setFormError(null);
     setCheckoutConflict(false);
@@ -260,35 +263,32 @@ function CheckoutView() {
           {deliverTo ? <p className="eyebrow mb-1">Deliver to</p> : null}
         </div>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-10 lg:col-start-1 lg:row-start-2">
-          <section aria-labelledby="checkout-shipping" className="flex flex-col gap-4">
+        <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="flex flex-col gap-10 lg:col-start-1 lg:row-start-2">
+          <section aria-labelledby="checkout-shipping" className={cn("flex flex-col gap-4", ROUND_FIELDS)}>
             {addressesPending ? <AddressChoiceSkeleton /> : <AddressPickerView addresses={addresses} selected={selected ?? NEW_ADDRESS} onSelect={choose} />}
             {addressesPending || usingSaved ? null : (
               <>
                 <Field label="Full name" error={errors.fullName?.message}>
                   <Input {...register("fullName")} className={cn(errors.fullName && "border-destructive")} />
                 </Field>
-                <Field label="Address" error={errors.address?.message}>
-                  <Input {...register("address")} className={cn(errors.address && "border-destructive")} />
+                <Field label="Phone number" error={errors.phone?.message}>
+                  <Input {...register("phone")} className={cn(errors.phone && "border-destructive")} />
                 </Field>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="City" error={errors.city?.message}>
-                    <Input {...register("city")} className={cn(errors.city && "border-destructive")} />
-                  </Field>
+                  <RegionFields
+                    country={country}
+                    state={watch("state") ?? ""}
+                    city={watch("city")}
+                    errors={{ country: errors.country?.message, state: errors.state?.message, city: errors.city?.message }}
+                    onChange={(key, value) => setValue(key, value, { shouldValidate: Boolean(value) })}
+                    className="h-11"
+                  />
                   <Field label="Postal code" error={errors.postalCode?.message}>
                     <Input {...register("postalCode")} className={cn(errors.postalCode && "border-destructive")} />
                   </Field>
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Country (2-letter code, e.g. US)" error={errors.country?.message}>
-                    <Input {...register("country")} maxLength={2} placeholder="US" className={cn(errors.country && "border-destructive")} />
-                  </Field>
-                  <Field label="State/province (if applicable)" error={errors.state?.message}>
-                    <Input {...register("state")} placeholder="e.g. CA" className={cn(errors.state && "border-destructive")} />
-                  </Field>
-                </div>
-                <Field label="Phone number" error={errors.phone?.message}>
-                  <Input {...register("phone")} className={cn(errors.phone && "border-destructive")} />
+                <Field label="Address" error={errors.address?.message}>
+                  <Input {...register("address")} className={cn(errors.address && "border-destructive")} />
                 </Field>
                 {currentUser?.role === "buyer" ? (
                   <label className="flex items-center gap-2 text-body-sm text-foreground">

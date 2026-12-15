@@ -6,7 +6,9 @@ import { AddressInputSchema, MAX_ADDRESSES } from "@atelier/contracts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { RegionFields } from "@/components/checkout/RegionFields";
 import { apiFetch } from "@/lib/client/api";
+import { cn, ROUND_FIELDS } from "@/lib/utils";
 import { useApiResource, useAuth } from "@/lib/client/hooks";
 import { describeAddress, type SavedAddress } from "@/lib/address-book";
 
@@ -21,11 +23,8 @@ const FIELDS: { key: FieldKey; label: string; wide?: boolean; maxLength?: number
   { key: "fullName", label: "Full name" },
   { key: "phone", label: "Phone number" },
   { key: "contactEmail", label: "E-mail for delivery updates" },
-  { key: "address", label: "Address", wide: true },
-  { key: "city", label: "City" },
-  { key: "state", label: "State / province (if applicable)" },
   { key: "postalCode", label: "Postal code" },
-  { key: "country", label: "Country (2-letter code)", maxLength: 2, placeholder: "VN" },
+  { key: "address", label: "Address", wide: true },
 ];
 
 export function AddressListView({ addresses, busyId, error, onAdd, onEdit, onDelete, onMakeDefault }: {
@@ -94,16 +93,20 @@ export function AddressFormView({ values, errors, busy, editing, onChange, onSub
   return (
     <form
       onSubmit={(event) => { event.preventDefault(); onSubmit(); }}
-      className="rounded-xl border border-border bg-background/40 p-5"
+      className={cn("rounded-2xl border border-border bg-background/40 p-5 [&_button]:rounded-full", ROUND_FIELDS)}
     >
       <p className="eyebrow">{editing ? "Edit address" : "New address"}</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {FIELDS.map((field) => (
-          <label key={field.key} className={`flex flex-col gap-1 ${field.wide ? "sm:col-span-2" : ""}`}>
+          <React.Fragment key={field.key}>
+          {/* country, state and city come before the postal code */}
+          {field.key === "postalCode" ? <RegionFields country={values.country} state={values.state} city={values.city} errors={errors} onChange={onChange} className="h-10" /> : null}
+          <label className={`flex flex-col gap-1 ${field.wide ? "sm:col-span-2" : ""}`}>
             <span className="text-caption font-medium text-muted-foreground">{field.label}</span>
-            <Input value={values[field.key]} maxLength={field.maxLength} placeholder={field.placeholder} onChange={(event) => onChange(field.key, event.target.value)} className="h-10" />
+            <Input value={values[field.key]} maxLength={field.maxLength} placeholder={field.placeholder} aria-invalid={Boolean(errors[field.key])} onChange={(event) => onChange(field.key, event.target.value)} className="h-10" />
             {errors[field.key] ? <span className="text-caption text-destructive-foreground">{errors[field.key]}</span> : null}
           </label>
+          </React.Fragment>
         ))}
       </div>
       <label className="mt-3 flex items-center gap-2 text-body-sm text-foreground">
@@ -125,7 +128,7 @@ function validate(values: AddressFormValues): Partial<Record<FieldKey, string>> 
   const errors: Partial<Record<FieldKey, string>> = {};
   for (const issue of parsed.error.issues) {
     const key = issue.path[0] as FieldKey;
-    if (key && !errors[key]) errors[key] = key !== "country" && (issue.message.includes("received") || issue.code === "too_small") ? "Required" : issue.message;
+    if (key && !errors[key]) errors[key] = key !== "country" && !String(values[key] ?? "").trim() ? "Required" : issue.message;
   }
   return errors;
 }

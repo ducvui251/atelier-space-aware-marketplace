@@ -7,7 +7,7 @@ vi.mock("@/lib/gateway/clients/commerce-checkout.client", () => ({ checkout }));
 import { POST } from "./route";
 
 beforeEach(() => { vi.resetAllMocks(); });
-const address = { fullName: "Buyer", address: "1 Test", city: "Test", postalCode: "12345", country: "US", phone: "123" };
+const address = { fullName: "Buyer", address: "1 Test", city: "Test", postalCode: "12345", country: "US", phone: "0901234567" };
 const request = () => new NextRequest("http://localhost/api/checkout", { method: "POST", headers: { "idempotency-key": "fixture-key" }, body: JSON.stringify({ shippingAddress: address, method: "card", buyerId: "forged-owner" }) });
 
 it("rejects unauthenticated and wrong-role callers before invoking commerce", async () => {

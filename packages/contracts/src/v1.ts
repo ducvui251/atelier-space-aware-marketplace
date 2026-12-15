@@ -1,3 +1,4 @@
+import { COUNTRY_CODES } from "./countries.ts";
 import { z, type ZodType } from "zod";
 import { GALLERY_ARTWORK_SLOTS } from "./gallery-artwork-slots.ts";
 
@@ -140,6 +141,23 @@ export const ArtistArtworkListQuerySchema =ArtworkSearchQuerySchema.pick({ page:
   placedIds: z.string().transform((v) => v.split(",").filter(Boolean)).pipe(z.array(z.string().uuid()).max(MAX_PLACED_IDS)).optional(),
 });
 
+const hasLetter = /\p{L}/u;
+/** 8 to 15 digits, written with the usual +, spaces, dots, dashes or brackets. */
+const isPhone = (value: string) => /^\+?[\d\s().-]+$/.test(value) && /^\d{8,15}$/.test(value.replace(/\D/g, ""));
+
+/** What a delivery address must look like, wherever it is typed: the address book, checkout, an admin's correction. */
+export const ShippingAddressSchema = z.object({
+  fullName: z.string().trim().min(2, "Enter the recipient's full name").max(120).regex(hasLetter, "Enter the recipient's full name"),
+  address: z.string().trim().min(4, "Enter the street and house number").max(300),
+  city: z.string().trim().min(2, "Enter the city").max(120).regex(hasLetter, "Enter the city"),
+  phone: z.string().trim().min(1, "Required").max(40).refine(isPhone, "Use a phone number with 8 to 15 digits"),
+  // postalCode and country are what a real carrier-rate call (Shippo) needs, paired with the artist's origin.
+  postalCode: z.string().trim().min(1, "Required").max(30).regex(/^[A-Za-z0-9][A-Za-z0-9 -]{1,8}[A-Za-z0-9]$/, "Use 3 to 10 letters or digits"),
+  country: z.string().trim().toUpperCase().refine((code) => COUNTRY_CODES.includes(code), "Choose a country"),
+  // Optional (most countries don't use one), but Shippo refuses to purchase a real US label without it (see originState).
+  state: z.string().trim().max(120).optional(),
+});
+
 // The Gateway boundary (what the browser submits) and the internal-service
 // boundary (what commerce-service requires) are different contracts: the
 // browser never supplies buyerId — it's derived from the caller's validated
@@ -149,23 +167,7 @@ export const ArtistArtworkListQuerySchema =ArtworkSearchQuerySchema.pick({ page:
 // the client-facing shape is now its own schema and the internal one extends
 // it (MICROSERVICE_100_PLAN.md Phase 4 / G-19-adjacent boundary hygiene).
 export const CheckoutClientRequestSchema = z.object({
-  shippingAddress: z.object({
-    fullName: z.string().trim().min(1),
-    address: z.string().trim().min(1),
-    city: z.string().trim().min(1),
-    phone: z.string().trim().min(1),
-    // The buyer-side location identifiers calculated shipping needs (see
-    // shippingMethodEnum) -- paired with the artist's originPostalCode /
-    // originCountry. country is ISO 3166-1 alpha-2 (e.g. "US", "VN") --
-    // required for a real carrier-rate API call (Shippo), not just the
-    // placeholder formula.
-    postalCode: z.string().trim().min(1),
-    country: z.string().trim().length(2, "Use a 2-letter country code, e.g. US").toUpperCase(),
-    // Optional (most countries don't use one), but confirmed live that
-    // Shippo refuses to purchase a real US label without it -- see
-    // originState above.
-    state: z.string().trim().optional(),
-  }),
+  shippingAddress: ShippingAddressSchema,
   method: z.enum(["card", "wallet", "cod", "momo", "bank_transfer"]).default("card"),
 });
 
@@ -241,16 +243,9 @@ export const AccountUpdateRequestSchema = z.object({
 // A customer's saved delivery address (picked at checkout). Phone and the contact e-mail are the recipient's, not the login.
 export const MAX_ADDRESSES = 10;
 
-export const AddressInputSchema = z.object({
+export const AddressInputSchema = ShippingAddressSchema.extend({
   label: z.string().trim().max(40).optional(),
-  fullName: z.string().trim().min(1).max(120),
-  phone: z.string().trim().min(1).max(40),
-  contactEmail: z.string().trim().max(200).email().optional().or(z.literal("")),
-  address: z.string().trim().min(1).max(300),
-  city: z.string().trim().min(1).max(120),
-  state: z.string().trim().max(120).optional(),
-  postalCode: z.string().trim().min(1).max(30),
-  country: z.string().trim().length(2, "Use a 2-letter country code, e.g. US").toUpperCase(),
+  contactEmail: z.string().trim().max(200).email("Enter a valid e-mail address").optional().or(z.literal("")),
   isDefault: z.boolean().optional(),
 });
 
