@@ -16,7 +16,7 @@ import { cartRefusal } from "./domain/cart-rules.ts";
 import { interpretReservationResponse, type ReservationResponseResult } from "./application/reservation-response.ts";
 import { sweepAbandonedCheckouts } from "./application/abandoned-checkouts.ts";
 import { health } from "./health.ts";
-import { addCartItem, listCart, removeCartItem } from "./infrastructure/cart-repository.ts";
+import { addCartItem, listCart, removeCartItem, restoreCartFromOrders } from "./infrastructure/cart-repository.ts";
 import { findStaleOpenCheckoutSessions, confirmCheckoutSession, findOpenCheckoutSessionByOrder, findOpenCheckoutSessionForBuyer, findPendingOrderArtworkIds, getCheckoutSession, getIdempotencyRecord, handleChargeRefunded, handlePaymentFailed, persistPendingCheckout, recordPaymentEvent, saveCheckoutSession, saveIdempotencyRecord } from "./infrastructure/commerce-repository.ts";
 import { CHECKOUT_WINDOW_MINUTES, getBuyerStats, getArtistEarnings, getArtistTopSellingArtworks, getArtworkOrderUsage, getCommerceStats, getRevenueTrend, getTopSellingArtworks, listAllOrdersForAdmin, listOrders, listOrdersByIds } from "./infrastructure/order-repository.ts";
 import { cancelOrderAsAdmin, deleteOrderAsAdmin, updateOrderAddress, type AdminOrderResult } from "./infrastructure/order-admin-repository.ts";
@@ -444,12 +444,10 @@ export const routes: Record<string, ServiceRouteHandler> = {
     return writeServiceJson(response, 200, { orders: await listOrdersByIds(confirmed.orderIds) }, correlationId);
   },
   /**
-   * Fired from Stripe's own cancel_url (the buyer clicked "Back" on the
-   * hosted page instead of paying), so the reservation/order clear
-   * immediately instead of sitting "reserved"/"pending" for the rest of the
-   * 15-minute lease. This only catches an explicit exit through Stripe's
-   * UI - there's no signal at all if the buyer just closes the tab, so that
-   * case still relies on the lease timing out.
+   * The buyer chose to drop this payment and pick another method (the
+   * bank-transfer page): the order is cancelled, the artwork released at once
+   * and put back in the cart. Stripe's "Back" link does not come here, it only
+   * pauses the order (see the checkout page).
    */
   "POST /v1/commerce/checkout/cancel": async ({ request, response, correlationId }) => {
     const parsed = parseBody(CheckoutCancelRequestSchema, await readJson(request));
@@ -463,7 +461,12 @@ export const routes: Record<string, ServiceRouteHandler> = {
     // to be paid (or Stripe cannot be asked) the orders stay and the sweeper settles them.
     if (isStripeSession(sessionId) && (await closeCheckoutSession(sessionId)) !== "closed") return writeServiceJson(response, 200, { cancelled: false }, correlationId);
 
-    const result = await handlePaymentFailed(session.orderIds, correlationId);
+    // Only the call that actually closes the session restores the cart, so a paid or expired one brings nothing back.
+    const result = await transaction(async (client) => {
+      const cancelled = await handlePaymentFailed(session.orderIds, correlationId, client);
+      if (cancelled) await restoreCartFromOrders(session.orderIds, client);
+      return cancelled;
+    });
     if (result) await releaseReservationsBestEffort(result.reservationIds, correlationId);
     return writeServiceJson(response, 200, { cancelled: true }, correlationId);
   },
