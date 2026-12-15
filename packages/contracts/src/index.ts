@@ -538,6 +538,7 @@ export * from "./ai-exhibition.ts";
 export * from "./pricing.ts";
 export * from "./music.ts";
 export * from "./ranges.ts";
+export * from "./countries.ts";
 export * from "./exhibition-spawn.ts";
 export * from "./explore.ts";
 

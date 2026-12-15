@@ -46,10 +46,13 @@ describe("AddressFormView", () => {
   const form = (values = emptyAddressForm(), extra: Partial<React.ComponentProps<typeof AddressFormView>> = {}) =>
     renderToStaticMarkup(<AddressFormView values={values} errors={{}} busy={false} editing={false} onChange={noop} onSubmit={noop} onCancel={noop} {...extra} />);
 
-  it("asks for the recipient, phone, optional e-mail and the address, with a 2-letter country box", () => {
+  it("asks for the recipient, phone, optional e-mail and the address, with the country as a list of names", () => {
     const html = form();
-    for (const label of ["Label", "Full name", "Phone number", "E-mail for delivery updates", "Address", "City", "Postal code", "Country"]) expect(html).toContain(label);
-    expect(html).toMatch(/<input[^>]*maxLength="2"/);
+    for (const label of ["Label", "Full name", "Phone number", "E-mail for delivery updates", "Country", "State / province", "City", "Postal code", "Address"]) expect(html).toContain(label);
+    expect(html).toContain('aria-label="Country"');
+    expect(html).toContain("Select…");
+    expect(form({ ...emptyAddressForm(), country: "VN" })).toContain(">Vietnam<");
+    expect(html.indexOf(">Address<")).toBeGreaterThan(html.indexOf(">Postal code<")); // the street comes last
     expect(html).toContain("Make this my default address");
   });
 

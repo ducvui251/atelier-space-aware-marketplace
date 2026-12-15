@@ -10,6 +10,9 @@ const twMerge = extendTailwindMerge({
   },
 });
 
+/** Pill-shaped text boxes and lists for a whole form block; tick boxes and radios keep their own shape. */
+export const ROUND_FIELDS = "[&_input:not([type=checkbox]):not([type=radio])]:rounded-full [&_select]:rounded-full";
+
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }

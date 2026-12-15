@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   outputFileTracingRoot: path.resolve(process.cwd(), "../.."),
+  // reads its country/state/city JSON from disk at run time, so it must not be bundled
+  serverExternalPackages: ["@countrystatecity/countries"],
   transpilePackages: [
     "@atelier/config",
     "@atelier/contracts",

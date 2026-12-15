@@ -4,6 +4,18 @@ import { AddressInputSchema, AddressUpdateSchema, MAX_ADDRESSES } from "./v1.ts"
 const valid = { fullName: "Vu Duck", phone: "0901234567", address: "1 Main St", city: "Hue", postalCode: "49000", country: "vn" };
 
 describe("AddressInputSchema", () => {
+  it("refuses values that cannot be delivered to, each with its own reason", () => {
+    const reason = (patch: Record<string, string>) => AddressInputSchema.safeParse({ ...valid, ...patch }).error?.issues[0]?.message;
+    expect(reason({ fullName: "1" })).toBe("Enter the recipient's full name");
+    for (const phone of ["abc", "12345", "1".repeat(16), "09012x4567"]) expect(reason({ phone }), phone).toBe("Use a phone number with 8 to 15 digits");
+    for (const phone of ["+84 901 234 567", "(028) 3822-1234"]) expect(reason({ phone }), phone).toBeUndefined();
+    expect(reason({ address: "a" })).toBe("Enter the street and house number");
+    expect(reason({ city: "12" })).toBe("Enter the city");
+    for (const postalCode of ["1", "!!!!", "12345678901"]) expect(reason({ postalCode }), postalCode).toBe("Use 3 to 10 letters or digits");
+    for (const postalCode of ["700000", "SW1A 1AA", "100-0001"]) expect(reason({ postalCode }), postalCode).toBeUndefined();
+    expect(reason({ country: "ZZ" })).toBe("Choose a country");
+  });
+
   it("accepts a complete address, trims it, and upper-cases the country code", () => {
     const parsed = AddressInputSchema.parse({ ...valid, fullName: "  Vu Duck  ", country: "vn", contactEmail: "vu@example.org" });
     expect(parsed.fullName).toBe("Vu Duck");

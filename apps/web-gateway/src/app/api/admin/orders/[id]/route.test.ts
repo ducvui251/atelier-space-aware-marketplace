@@ -12,7 +12,7 @@ const params = { params: Promise.resolve({ id: "o1" }) };
 const del = () => DELETE(new NextRequest("http://localhost/api/admin/orders/o1", { method: "DELETE" }), params);
 const cancelCall = () => CANCEL(new NextRequest("http://localhost/api/admin/orders/o1/cancel", { method: "POST" }), params);
 const patch = (body: unknown) => PATCH(new NextRequest("http://localhost/api/admin/orders/o1", { method: "PATCH", body: JSON.stringify(body) }), params);
-const addr = { fullName: "Buyer", address: "1 Main St", city: "Hue", phone: "123", postalCode: "10000", country: "vn" };
+const addr = { fullName: "Buyer", address: "1 Main St", city: "Hue", phone: "0901234567", postalCode: "10000", country: "vn" };
 
 beforeEach(() => {
   vi.resetAllMocks();
