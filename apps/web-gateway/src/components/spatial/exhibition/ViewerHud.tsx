@@ -2,6 +2,7 @@
 
 import { HelpCircle, Lightbulb, LightbulbOff, List, Maximize2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { RevealRangeControl } from "@/components/ui/reveal-range-control";
 import { hintText } from "./viewer-input";
 
 interface ViewerHudProps {
@@ -53,26 +54,29 @@ export function ViewerHud({ title, count, onExit, immersive, onToggleImmersive, 
       </div>
 
       {/* Stacked above the site's music button, whose slider opens to the left. */}
-      <div className="group absolute bottom-[4.5rem] right-4 flex flex-row-reverse items-center rounded-md border border-transparent transition-colors hover:border-border hover:bg-surface focus-within:border-border focus-within:bg-surface">
-        <Button variant="outline" size="icon" aria-label="Point lights" title={lightsOn ? "Turn point lights off" : "Turn point lights on"} aria-pressed={lightsOn} onClick={(event) => { event.currentTarget.focus(); onToggleLights(); }} className="shrink-0 bg-surface hover:bg-muted">
-          {lightsOn ? <Lightbulb /> : <LightbulbOff />}
-        </Button>
-        <label className="invisible grid w-0 min-w-0 gap-1 overflow-hidden whitespace-nowrap text-caption text-foreground opacity-0 transition-[width,opacity] duration-150 group-hover:visible group-hover:w-36 group-hover:px-2 group-hover:opacity-100 group-focus-within:visible group-focus-within:w-36 group-focus-within:px-2 group-focus-within:opacity-100">
-          <span className="flex justify-between gap-3">
-            Light intensity <span aria-hidden="true">{lightIntensity}%</span>
-          </span>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={lightIntensity}
-            aria-valuetext={`${lightIntensity}%`}
-            onKeyDown={(event) => event.stopPropagation()}
-            onChange={(event) => onLightIntensityChange(event.currentTarget.valueAsNumber)}
-            className="w-full"
-          />
-        </label>
-      </div>
+      <RevealRangeControl
+        className="absolute bottom-14 right-2 sm:bottom-[4.5rem] sm:right-4"
+        showRangeOnMobile
+        range={{
+          min: 0,
+          max: 100,
+          value: lightIntensity,
+          "aria-label": "Light intensity",
+          "aria-valuetext": `${lightIntensity}%`,
+          onKeyDown: (event) => event.stopPropagation(),
+          onChange: (event) => onLightIntensityChange(event.currentTarget.valueAsNumber),
+        }}
+        button={{
+          "aria-label": "Gallery lights",
+          title: lightsOn ? "Turn gallery lights off" : "Turn gallery lights on",
+          "aria-pressed": lightsOn,
+          onClick: (event) => {
+            event.currentTarget.focus();
+            onToggleLights();
+          },
+        }}
+        icon={lightsOn ? <Lightbulb aria-hidden className="size-5" /> : <LightbulbOff aria-hidden className="size-5" />}
+      />
     </>
   );
 }

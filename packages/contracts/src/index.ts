@@ -145,9 +145,10 @@ export type ExhibitionSurfaceMaterial = "matte" | "satin" | "polished";
 export interface ExhibitionSceneLight {
   id: string;
   levelId: string;
-  /** Every placed light is an invisible, always-on point light. */
   type: "source";
   position: [number, number, number];
+  /** Offset from the source to the spotlight target. */
+  direction?: [number, number, number];
   color: string;
   intensity: number;
   distance: number;

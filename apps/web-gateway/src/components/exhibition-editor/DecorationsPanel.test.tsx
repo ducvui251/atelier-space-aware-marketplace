@@ -25,7 +25,7 @@ vi.mock("react", async (original) => {
 beforeEach(() => { vi.stubGlobal("React", React); hooks.cells.clear(); });
 
 type Props = React.ComponentProps<typeof DecorationsPanel>;
-const CARDS = ["Light source", ...EXHIBITION_DECORATION_KINDS.map((kind) => DECORATION_CATALOG[kind].name)];
+const CARDS = ["Spotlight", ...EXHIBITION_DECORATION_KINDS.map((kind) => DECORATION_CATALOG[kind].name)];
 /** One flag for the light card, then one for each object card. */
 const flags = (light: boolean, objects: boolean) => [light, ...EXHIBITION_DECORATION_KINDS.map(() => objects)];
 const bench: ExhibitionSceneDecoration = { id: "bench-1", levelId: "ground", kind: "bench", position: [1, 2], rotationY: Math.PI / 2 };
@@ -81,7 +81,7 @@ describe("DecorationsPanel", () => {
     const html = render();
     expect(cards(html).map(text)).toEqual(CARDS);
     for (const card of cards(html)) expect(card).toContain('aria-pressed="false"');
-    expect(cards(html)[0]).toContain('title="Invisible point light, always on"');
+    expect(cards(html)[0]).toContain('title="Invisible spotlight"');
     expect(text(html)).toContain("Choose an item, then click to place it: lights go on a wall, objects on the floor. Select a placed item to move it; objects can also be rotated.");
   });
 
@@ -116,8 +116,8 @@ describe("DecorationsPanel", () => {
     });
     expect(text(html)).toContain("Bench 1");
     expect(text(html)).not.toContain("Angel statue 1");
-    expect(text(html)).toContain("Light source 1");
-    expect(text(html)).not.toContain("Light source 2");
+    expect(text(html)).toContain("Spotlight 1");
+    expect(text(html)).not.toContain("Spotlight 2");
   });
 
   it("toggles object placement and drops light placement and both selections", () => {
@@ -135,7 +135,7 @@ describe("DecorationsPanel", () => {
 
   it("toggles light placement and drops object placement and both selections", () => {
     const panel = props({ placingDecoration: "bench" });
-    button(panel, "Light source").props.onClick();
+    button(panel, "Spotlight").props.onClick();
     expect(panel.onPlacingLightChange).toHaveBeenCalledWith(true);
     expect(panel.onPlacingDecorationChange).toHaveBeenCalledWith(null);
     expect(panel.onSelectedLightChange).toHaveBeenCalledWith(null);
@@ -148,7 +148,7 @@ describe("DecorationsPanel", () => {
     expect(panel.onSelectedDecorationChange).toHaveBeenLastCalledWith("bench-1");
     expect(panel.onSelectedLightChange).toHaveBeenLastCalledWith(null);
     expect(panel.onPlacingDecorationChange).toHaveBeenLastCalledWith(null);
-    button(panel, "Light source 1").props.onClick();
+    button(panel, "Spotlight 1").props.onClick();
     expect(panel.onSelectedLightChange).toHaveBeenLastCalledWith("light-1");
     expect(panel.onSelectedDecorationChange).toHaveBeenLastCalledWith(null);
     expect(panel.onPlacingLightChange).toHaveBeenLastCalledWith(false);

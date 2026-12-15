@@ -15,9 +15,10 @@ afterEach(() => vi.unstubAllGlobals());
 const levels = [{ id: "ground", elevation: 3 }] as ExhibitionSceneLevel[];
 const source = (id: string): ExhibitionSceneLight => ({ id, levelId: "ground", type: "source", position: [1, 2, 1], color: "#ffffff", intensity: 5, distance: 8 });
 
-it("keeps every placed point light at its configured position and switches their intensities together", () => {
+it("keeps placed spotlights at their configured positions and switches their intensities together", () => {
   const lights = Array.from({ length: 32 }, (_, index): ExhibitionSceneLight => ({
     ...source(`p${index}`), position: [index - 16, 2, 1], intensity: index + 1,
+    direction: index === 0 ? [0, -0.45, -0.8] : undefined,
   }));
   const render = (on: boolean) => React.Children.toArray(PlacedLights({ lights, levels, on }).props.children);
 
@@ -27,10 +28,15 @@ it("keeps every placed point light at its configured position and switches their
     expect(rendered).toHaveLength(lights.length);
     rendered.forEach((element, index) => {
       const light = lights[index];
-      expect(element).toMatchObject({
-        type: "pointLight",
+      const [target, spotlight] = (element as React.ReactElement<{ children: React.ReactElement[] }>).props.children;
+      const position = new Vector3(light.position[0], 5, 1);
+      const targetPosition = position.clone().add(new Vector3(...(light.direction ?? [0, -1, 0])));
+      expect(target).toMatchObject({ type: "primitive", props: { object: { position: targetPosition } } });
+      expect(spotlight).toMatchObject({
+        type: "spotLight",
         props: {
-          position: new Vector3(light.position[0], 5, 1),
+          position,
+          target: { position: targetPosition },
           color: light.color,
           distance: light.distance,
           intensity: on ? light.intensity : 0,

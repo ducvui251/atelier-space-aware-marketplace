@@ -94,9 +94,9 @@ export function DecorationsPanel({
       {/* Scrolls on its own so the list of placed items stays within reach. */}
       <div className="max-h-80 overflow-y-auto">
         <div className="grid grid-cols-5 gap-1.5">
-          <button type="button" title="Invisible point light, always on" disabled={lightsFull} aria-pressed={placingLight} onClick={() => startPlacing(!placingLight, null)} className={cardClass(placingLight)}>
+          <button type="button" title="Invisible spotlight" disabled={lightsFull} aria-pressed={placingLight} onClick={() => startPlacing(!placingLight, null)} className={cardClass(placingLight)}>
             <span className="grid aspect-square w-full place-items-center"><Sun className="size-7 text-muted-foreground" strokeWidth={1.6} /></span>
-            <span className={cardNameClass}>Light source</span>
+            <span className={cardNameClass}>Spotlight</span>
           </button>
           {EXHIBITION_DECORATION_KINDS.map((kind) => (
             <button key={kind} type="button" disabled={decorationsFull} aria-pressed={placingDecoration === kind} onClick={() => startPlacing(false, placingDecoration === kind ? null : kind)} className={cardClass(placingDecoration === kind)}>
@@ -113,7 +113,7 @@ export function DecorationsPanel({
       {lights.filter((light) => light.levelId === levelId).map((light, index) => (
         <div key={light.id} className="grid gap-3 rounded-lg border border-border bg-background p-3">
           <div className="flex items-center justify-between">
-            <button type="button" aria-pressed={selectedLightId === light.id} onClick={() => select(light.id, null)} className="text-left text-sm font-medium text-foreground">Light source {index + 1}{selectedLightId === light.id ? " (selected)" : ""}</button>
+            <button type="button" aria-pressed={selectedLightId === light.id} onClick={() => select(light.id, null)} className="text-left text-sm font-medium text-foreground">Spotlight {index + 1}{selectedLightId === light.id ? " (selected)" : ""}</button>
             <button type="button" onClick={() => { onLightsChange(lights.filter((item) => item.id !== light.id)); if (selectedLightId === light.id) onSelectedLightChange(null); }} className="text-xs text-destructive">Remove</button>
           </div>
           <div className="grid grid-cols-3 gap-2">{(["X", "Height", "Z"] as const).map((label, axis) => <label key={label} className="grid gap-1 text-xs text-muted-foreground">{label} (m)<DraftNumberInput key={`${light.id}-${label}`} aria-label={`${label} (m)`} step="0.1" min={axis === 1 ? 0 : -25} max={axis === 1 ? 20 : 25} value={light.position[axis]} onValue={(value) => { const position: [number, number, number] = [...light.position]; position[axis] = Math.max(axis === 1 ? 0 : -25, Math.min(axis === 1 ? 20 : 25, value)); changeLight(light.id, { position }); }} className="w-full rounded border border-border bg-background p-1 text-sm text-foreground" /></label>)}</div>

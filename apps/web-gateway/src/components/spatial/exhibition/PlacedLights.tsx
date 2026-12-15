@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { Vector3 } from "three";
+import { Object3D, Vector3 } from "three";
 import type { ExhibitionSceneLight, ExhibitionSceneLevel } from "@atelier/contracts";
 import type { ThreeEvent } from "@react-three/fiber";
 
@@ -11,11 +11,13 @@ export function worldPlacedLights(lights: ExhibitionSceneLight[], levels: Exhibi
     const level = levels.find((item) => item.id === light.levelId);
     if (!level) return [];
     const position = new Vector3(light.position[0], level.elevation + light.position[1], light.position[2]);
-    return [{ light, position }];
+    const target = new Object3D();
+    target.position.copy(position).add(new Vector3(...(light.direction ?? [0, -1, 0])));
+    return [{ light, position, target }];
   });
 }
 
-/** Placed lights are invisible point sources. The editor shows a selectable marker for each. */
+/** Placed spotlights have selectable markers in the editor. */
 export function PlacedLights({ lights = [], levels = [], editor = false, onSelect, on = true, intensityScale = 1 }: { lights?: ExhibitionSceneLight[]; levels?: ExhibitionSceneLevel[]; editor?: boolean; onSelect?: (id: string) => void; on?: boolean; intensityScale?: number }) {
   const world = useMemo(() => worldPlacedLights(lights, levels), [lights, levels]);
   return <group name="Placed exhibition lights">
@@ -25,8 +27,11 @@ export function PlacedLights({ lights = [], levels = [], editor = false, onSelec
       event.stopPropagation();
       onSelect(light.id);
     }}><sphereGeometry args={[0.12, 12, 8]} /><meshBasicMaterial color="#38bdf8" /></mesh>) : null}
-    {world.map(({ light, position }) => (
-      <pointLight key={light.id} position={position} color={light.color} intensity={on ? light.intensity * intensityScale : 0} distance={light.distance} decay={2} castShadow={false} />
+    {world.map(({ light, position, target }) => (
+      <group key={light.id}>
+        <primitive object={target} />
+        <spotLight position={position} target={target} angle={Math.PI / 6} penumbra={0.4} color={light.color} intensity={on ? light.intensity * intensityScale : 0} distance={light.distance} decay={2} castShadow={false} />
+      </group>
     ))}
   </group>;
 }
