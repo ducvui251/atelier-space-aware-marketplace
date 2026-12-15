@@ -123,6 +123,7 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
   const [showArQrModal, setShowArQrModal] = useState(false);
   const [buying, setBuying] = useState(false);
   const [buyError, setBuyError] = useState<string | null>(null);
+  const arPanel = useRef<HTMLDivElement>(null);
 
   // Scanning the AR QR code lands here with ?ar=1 (see ArtworkArViewer /
   // /api/artworks/[id]/ar-link) — open the panel immediately so the phone
@@ -132,6 +133,17 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("ar") === "1") setShowAr(true);
   }, []);
+
+  // The panel sits below the buttons: bring it into view so the tap visibly does something.
+  useEffect(() => {
+    if (showAr) arPanel.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [showAr]);
+
+  // A touch device is already the phone the QR code would send you to, so it opens the AR panel itself.
+  function openAr() {
+    if (window.matchMedia("(pointer: coarse)").matches) setShowAr(true);
+    else setShowArQrModal(true);
+  }
 
   // AI-labelled works are display-only: no price, no purchase, no cart.
   const forViewing = isAiLabelled(artwork);
@@ -313,7 +325,7 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
                       {inCart ? "In cart" : "Add to cart"}
                     </Button>
                     <Button
-                      variant="ghost"
+                      variant="outline"
                       onClick={() => requireAuth(() => toggleSaved(artwork.id))}
                     >
                       <Heart className={cn("size-4", saved && "fill-current text-destructive")} />
@@ -334,16 +346,16 @@ export function ArtworkDetailClient({ artwork, artist, related }: ArtworkDetailC
                     View in your room
                   </Link>
                 </Button>
-                <Button variant="outline" size="default" onClick={() => setShowArQrModal(true)}>
+                <Button variant="outline" size="default" onClick={openAr}>
                   <View className="size-4" />
                   View in AR
                 </Button>
               </div>
-              {/* Only reachable via the QR modal's link (?ar=1) — a real
-                  phone gets the actual camera-AR panel, not another QR. */}
-              {showAr ? (
-                <ArtworkArViewer artworkId={artwork.id} title={artwork.title} onClose={() => setShowAr(false)} />
-              ) : null}
+              {/* Opened by tapping View in AR on a touch device, or by the QR modal's link (?ar=1):
+                  a real phone gets the actual camera-AR panel, not another QR. */}
+              <div ref={arPanel}>
+                {showAr ? <ArtworkArViewer artworkId={artwork.id} title={artwork.title} onClose={() => setShowAr(false)} /> : null}
+              </div>
             </div>
 
             <ArtworkArQrModal artworkId={artwork.id} title={artwork.title} open={showArQrModal} onOpenChange={setShowArQrModal} />
