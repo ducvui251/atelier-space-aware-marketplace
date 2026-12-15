@@ -217,7 +217,10 @@ export async function countVerificationStatuses(): Promise<{ artists: Record<str
  * queue): every artwork, optionally narrowed to one verification status,
  * paginated — not to be confused with the counts-only helper above.
  */
-export async function listPersistedArtworksForAdmin(options: { status?: Artwork["verificationStatus"]; page: number; limit: number; q?: string }): Promise<{ items: Artwork[]; total: number }> {
+/** The "AI made" choice of the admin and artist lists: what the "Made with AI" tab holds, AI-labelled or declared AI-assisted. */
+const AI_MADE_SQL = () => `(${AI_LABELLED_SQL} or a.creation_method = 'ai_assisted')`;
+
+export async function listPersistedArtworksForAdmin(options: { status?: Artwork["verificationStatus"]; page: number; limit: number; q?: string; ai?: "yes" }): Promise<{ items: Artwork[]; total: number }> {
   const conditions: string[] = [];
   const params: unknown[] = [];
   if (options.status) {
@@ -229,6 +232,7 @@ export async function listPersistedArtworksForAdmin(options: { status?: Artwork[
     params.push(`%${q}%`);
     conditions.push(`a.title ilike $${params.length}`);
   }
+  if (options.ai) conditions.push(AI_MADE_SQL());
   const where = conditions.length ? `where ${conditions.join(" and ")}` : "";
 
   const countRows = await query<{ count: string }>(`select count(*)::text as count from artist_artwork.artworks a ${where}`, params);
@@ -258,7 +262,7 @@ export async function listPersistedArtistArtworkIds(artistId: string): Promise<s
 }
 
 /** The artist-scoped WHERE shared by the count and the rows; the artist scope is always `$1`. */
-export function buildArtistArtworkWhere(artistId: string, options: { q?: string; status?: "pending" | "verified" | "rejected"; placement?: "in" | "out"; placedIds?: string[] }): { where: string; params: unknown[] } {
+export function buildArtistArtworkWhere(artistId: string, options: { q?: string; status?: "pending" | "verified" | "rejected"; placement?: "in" | "out"; placedIds?: string[]; ai?: "yes" }): { where: string; params: unknown[] } {
   const q = options.q?.trim();
   const params: unknown[] = [artistId];
   let where = `a.artist_id = $1::uuid`;
@@ -275,10 +279,11 @@ export function buildArtistArtworkWhere(artistId: string, options: { q?: string;
     params.push(options.placedIds ?? []);
     where += ` and ${options.placement === "out" ? "not " : ""}(a.id = any($${params.length}::uuid[]))`;
   }
+  if (options.ai) where += ` and ${AI_MADE_SQL()}`;
   return { where, params };
 }
 
-export async function listPersistedArtistArtworks(artistId: string, options: { page?: number; limit?: number; q?: string; status?: "pending" | "verified" | "rejected"; placement?: "in" | "out"; placedIds?: string[] } = {}): Promise<{ items: Artwork[]; total: number } & Partial<ArtistArtworkPaginationMetadata>> {
+export async function listPersistedArtistArtworks(artistId: string, options: { page?: number; limit?: number; q?: string; status?: "pending" | "verified" | "rejected"; placement?: "in" | "out"; placedIds?: string[]; ai?: "yes" } = {}): Promise<{ items: Artwork[]; total: number } & Partial<ArtistArtworkPaginationMetadata>> {
   const { where, params } = buildArtistArtworkWhere(artistId, options);
 
   const countRows = await query<{ count: string }>(`select count(*)::text as count from artist_artwork.artworks a where ${where}`, params);

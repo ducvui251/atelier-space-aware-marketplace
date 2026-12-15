@@ -109,7 +109,8 @@ const routes: Record<string, ServiceRouteHandler> = {
     const useBrowseOrder = kind === "human" && exploreFirst && !inExhibition &&
       Object.values(filters).every((value) => value === undefined);
     const [artworks, featuredIds, browseOrder, moodOrder] = await Promise.all([
-      kind === "ai" ? sourceAiArtworks() : readModelWithSale(),
+      // AI-assisted works are for sale, so they sit in the read model, not in the AI-labelled source: the AI tab needs both.
+      kind === "ai" ? Promise.all([sourceAiArtworks(), readModelWithSale()]).then((lists) => lists.flat()) : readModelWithSale(),
       exploreFirst || inExhibition ? getFeaturedArtworkIds() : undefined,
       useBrowseOrder ? listBrowseArtworkOrder() : [],
       filters.mood ? getMoodArtworkIds(filters.mood) : undefined,

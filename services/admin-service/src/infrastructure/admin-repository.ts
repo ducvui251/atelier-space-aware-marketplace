@@ -267,10 +267,11 @@ export async function dropOrderFeedRow(orderId: string): Promise<void> {
 }
 
 /** Artwork verification browser, paginated — proxies to Artist & Artwork, same shape as getAdminOrders above. */
-export async function getAdminArtworks(query_: { status?: string; q?: string; page: number; limit: number }) {
+export async function getAdminArtworks(query_: { status?: string; q?: string; ai?: string; page: number; limit: number }) {
   const params = new URLSearchParams({ page: String(query_.page), limit: String(query_.limit) });
   if (query_.status) params.set("status", query_.status);
   if (query_.q) params.set("q", query_.q);
+  if (query_.ai) params.set("ai", query_.ai);
   return requestInternalService<{ items: unknown[]; total: number }>("artist-artwork", `/v1/artist-artwork/artworks/admin?${params.toString()}`);
 }
 

@@ -21,7 +21,7 @@ import { isAiLabelled } from "@atelier/contracts";
 import type { Artwork } from "@/types";
 import { FilterSelect } from "@/components/ui/filter-select";
 
-const STATUS_OPTIONS = ["all", "pending", "verified", "rejected"] as const;
+const STATUS_OPTIONS = ["all", "pending", "verified", "rejected", "ai"] as const;
 type StatusOption = (typeof STATUS_OPTIONS)[number];
 const PAGE_SIZE = 25;
 
@@ -64,7 +64,9 @@ function AdminArtworksView() {
   const [openId, setOpenId] = React.useState<string | null>(null);
 
   const query = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
-  if (status !== "all") query.set("status", status);
+  // "AI made" is not a review state: it goes as its own parameter.
+  if (status === "ai") query.set("ai", "yes");
+  else if (status !== "all") query.set("status", status);
   if (search.trim()) query.set("q", search.trim());
 
   const { data, loading, error, refresh } = useApiResource<{ items: Artwork[]; total: number }>(`/api/admin/artworks?${query.toString()}`);
@@ -89,7 +91,7 @@ function AdminArtworksView() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <AdminPageTitle>Artworks</AdminPageTitle>
-          <p className="text-body-sm text-muted-foreground">{total} artwork{total === 1 ? "" : "s"}{status !== "all" ? ` · ${status}` : ""} · select one for details</p>
+          <p className="text-body-sm text-muted-foreground">{total} artwork{total === 1 ? "" : "s"}{status !== "all" ? ` · ${status === "ai" ? "AI made" : status}` : ""} · select one for details</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Input
@@ -97,14 +99,14 @@ function AdminArtworksView() {
             onChange={(event) => { setSearch(event.target.value); setPage(1); }}
             placeholder="Search by title…"
             aria-label="Search artworks by title"
-            className="h-10 w-48"
+            className="h-10 w-48 rounded-full"
           />
           <FilterSelect
             compact
             capitalize
             ariaLabel="Filter by status"
             value={status}
-            options={STATUS_OPTIONS.map((option) => ({ value: option, label: option === "all" ? "All statuses" : option }))}
+            options={STATUS_OPTIONS.map((option) => ({ value: option, label: option === "all" ? "All statuses" : option === "ai" ? "AI made" : option }))}
             onChange={changeStatus}
           />
         </div>
