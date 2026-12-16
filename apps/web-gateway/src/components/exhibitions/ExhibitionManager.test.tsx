@@ -107,7 +107,7 @@ it("asks for the kind first and offers normal and AI group exhibitions", () => {
   expect(group.slice(0, 2).map(button => button.props.disabled)).toEqual([false, false]);
 });
 
-it("only offers artists an invite-only group with normal artworks", () => {
+it("offers artists an invite-only group with normal or AI artworks", () => {
   const onPickType = vi.fn();
   const onCreate = vi.fn();
   const props = { creating: false, artistOwned: true, onPickType, onCreate };
@@ -116,9 +116,11 @@ it("only offers artists an invite-only group with normal artworks", () => {
   expect(buttons(null)).toHaveLength(2);
   buttons(null)[1].props.onClick();
   expect(onPickType).toHaveBeenCalledWith("private");
-  expect(buttons("private")).toHaveLength(1);
+  expect(buttons("private")).toHaveLength(2);
   buttons("private")[0].props.onClick();
   expect(onCreate).toHaveBeenCalledWith("private", "regular");
+  buttons("private")[1].props.onClick();
+  expect(onCreate).toHaveBeenCalledWith("private", "ai");
 });
 
 /** Every React element in a rendered tree whose type is `type`. */

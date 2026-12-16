@@ -124,7 +124,7 @@ const routes: Record<string, ServiceRouteHandler> = {
     const kindError = aiExhibitionCreateError(parsed.data);
     if (kindError) return writeServiceError(response, 400, { code: "VALIDATION_ERROR", message: kindError, correlationId, field: "contentKind", retryable: false });
     // A public AI exhibition always carries the fixed theme, whatever the caller sent.
-    if (parsed.data.contentKind === "ai" && parsed.data.type === "public") parsed.data.themeStyle = AI_EXHIBITION_THEME;
+    if (parsed.data.contentKind === "ai" && isGroupExhibition(parsed.data.type)) parsed.data.themeStyle = AI_EXHIBITION_THEME;
     let exhibition;
     try {
       exhibition = await createExhibition({ ...parsed.data, totalSlots: isGroupExhibition(parsed.data.type) ? getGroupExhibitionSlots(parsed.data.roomTemplateId, parsed.data.scene).length : 0 });

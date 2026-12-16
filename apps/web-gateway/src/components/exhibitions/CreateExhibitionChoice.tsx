@@ -36,10 +36,10 @@ export function CreateExhibitionChoice({ pendingType, creating, artistOwned = fa
           <span className="block font-medium">Normal exhibition</span>
           <span className="mt-2 block text-body-sm text-muted-foreground">Original artworks, including works that are for sale.</span>
         </button>
-        {pendingType !== "private" && <button key="ai" type="button" disabled={creating} onClick={() => onCreate(pendingType, "ai")} className={CARD}>
+        <button key="ai" type="button" disabled={creating} onClick={() => onCreate(pendingType, "ai")} className={CARD}>
           <span className="block font-medium">AI exhibition</span>
           <span className="mt-2 block text-body-sm text-muted-foreground">AI-generated works, shown for viewing only and never sold.</span>
-        </button>}
+        </button>
       </div>
     </>
   );
