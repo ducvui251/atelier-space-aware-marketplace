@@ -1,20 +1,20 @@
 import { exhibitionTypeOptions } from "@/lib/private-group-ui";
 
-export type NewExhibitionType = typeof exhibitionTypeOptions[number]["type"];
-export type NewExhibitionContent = "regular" | "ai";
+import type { NewExhibitionContent, NewExhibitionType } from "@/lib/create-exhibition";
 
 const CARD = "rounded-lg border border-border p-5 text-left transition hover:border-primary hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 disabled:hover:border-border disabled:hover:bg-transparent";
 
 /**
  * The creation dialog chooses how the room is filled, then whether it hangs normal artworks or AI-generated ones.
  */
-export function CreateExhibitionChoice({ pendingType, creating, onPickType, onCreate }: {
+export function CreateExhibitionChoice({ pendingType, creating, artistOwned = false, onPickType, onCreate }: {
   pendingType: NewExhibitionType | null;
   creating: boolean;
+  artistOwned?: boolean;
   onPickType: (type: NewExhibitionType) => void;
   onCreate: (type: NewExhibitionType, content: NewExhibitionContent) => void;
 }) {
-  const options = exhibitionTypeOptions;
+  const options = exhibitionTypeOptions.filter(option => option.type === "individual" || option.type === (artistOwned ? "private" : "public"));
   const chosen = options.find(option => option.type === pendingType);
   if (!chosen || !pendingType) {
     return (
@@ -36,10 +36,10 @@ export function CreateExhibitionChoice({ pendingType, creating, onPickType, onCr
           <span className="block font-medium">Normal exhibition</span>
           <span className="mt-2 block text-body-sm text-muted-foreground">Original artworks, including works that are for sale.</span>
         </button>
-        <button key="ai" type="button" disabled={creating} onClick={() => onCreate(pendingType, "ai")} className={CARD}>
+        {pendingType !== "private" && <button key="ai" type="button" disabled={creating} onClick={() => onCreate(pendingType, "ai")} className={CARD}>
           <span className="block font-medium">AI exhibition</span>
           <span className="mt-2 block text-body-sm text-muted-foreground">AI-generated works, shown for viewing only and never sold.</span>
-        </button>
+        </button>}
       </div>
     </>
   );

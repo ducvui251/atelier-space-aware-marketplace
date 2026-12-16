@@ -83,13 +83,13 @@ it("creates an AI curated draft that is filled by hand", async () => {
 
 it("creates a normal themed group draft for an artist and opens its editor", async () => {
   mocks.apiFetch.mockResolvedValue({ id: "group-draft" });
-  await choiceProps(ExhibitionManager()).onCreate("public", "regular");
-  expect(JSON.parse(mocks.apiFetch.mock.calls[0][1].body)).toMatchObject({ type: "public", title: "Untitled group exhibition" });
+  await choiceProps(ExhibitionManager()).onCreate("private", "regular");
+  expect(JSON.parse(mocks.apiFetch.mock.calls[0][1].body)).toMatchObject({ type: "private", title: "Untitled group exhibition" });
   expect(mocks.push).toHaveBeenCalledWith("/exhibitions/manage/group-draft");
 });
 
-it.each(["artist", "admin"])("creates an AI group draft as an open call for the %s role", async (role) => {
-  mocks.user = { ...mocks.user, role };
+it("creates an AI group draft as an open call for an admin", async () => {
+  mocks.user = { ...mocks.user, role: "admin" };
   mocks.apiFetch.mockResolvedValue({ id: "ai-group" });
   await choiceProps(ExhibitionManager()).onCreate("public", "ai");
   expect(JSON.parse(mocks.apiFetch.mock.calls[0][1].body)).toMatchObject({ type: "public", contentKind: "ai", fillMode: "open_call" });
@@ -105,6 +105,20 @@ it("asks for the kind first and offers normal and AI group exhibitions", () => {
   expect(curated.slice(0, 2).map(button => button.props.disabled)).toEqual([false, false]);
   const group = labels(CreateExhibitionChoice({ ...props, pendingType: "public" }));
   expect(group.slice(0, 2).map(button => button.props.disabled)).toEqual([false, false]);
+});
+
+it("only offers artists an invite-only group with normal artworks", () => {
+  const onPickType = vi.fn();
+  const onCreate = vi.fn();
+  const props = { creating: false, artistOwned: true, onPickType, onCreate };
+  const buttons = (pendingType: null | "private") =>
+    elementsOf(CreateExhibitionChoice({ ...props, pendingType }), "button") as { props: { onClick: () => void } }[];
+  expect(buttons(null)).toHaveLength(2);
+  buttons(null)[1].props.onClick();
+  expect(onPickType).toHaveBeenCalledWith("private");
+  expect(buttons("private")).toHaveLength(1);
+  buttons("private")[0].props.onClick();
+  expect(onCreate).toHaveBeenCalledWith("private", "regular");
 });
 
 /** Every React element in a rendered tree whose type is `type`. */

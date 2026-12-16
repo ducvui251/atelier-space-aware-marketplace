@@ -20,7 +20,8 @@ export const canOpenRoom = (acceptedMembers: number) => privateGroupOpenError({ 
 
 export const exhibitionTypeOptions = [
   { type: "individual", title: "Curated Exhibition", description: "Choose your images and arrange the gallery yourself." },
-  { type: "public", title: "Group Exhibition", description: "Design a themed gallery where verified artists contribute their artworks." },
+  { type: "private", title: "Group Exhibition", description: "Design a themed gallery and invite verified artists to contribute their artworks." },
+  { type: "public", title: "Open-call Group Exhibition", description: "Design a themed gallery open to contributions from verified artists." },
 ] as const;
 
 /**

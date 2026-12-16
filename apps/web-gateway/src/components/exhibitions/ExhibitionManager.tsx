@@ -4,7 +4,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { EXHIBITION_BUILDER_ROOM_TEMPLATE_ID, isGroupExhibition, type Exhibition } from "@atelier/contracts";
+import { isGroupExhibition, type Exhibition } from "@atelier/contracts";
 import { ApiError, apiFetch } from "@/lib/client/api";
 import { useAuth, useApiResource } from "@/lib/client/hooks";
 import { Button } from "@/components/ui/button";
@@ -18,14 +18,14 @@ import { EXHIBITION_STATUS_FILTERS, exhibitionStatusLabel as statusFilterLabel }
 import { DEFAULT_MANAGE_FILTERS, filterManaged, pageOf, type ManagedExhibition, type ManageFilters } from "@/lib/manage-exhibitions";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRef, useState } from "react";
-import { createDefaultScene } from "../exhibition-editor/editor-state";
 import { ExhibitionMusicButton } from "@/components/admin/ExhibitionMusicButton";
 import { AdminPageTitle } from "@/components/admin/AdminPageTitle";
 import { AdminListHeader, AdminScroll, LIST_PANEL } from "@/components/admin/AdminFit";
 import { ExhibitionThumb } from "@/components/exhibitions/ExhibitionThumb";
 import { InvitationList } from "@/components/exhibitions/InvitationList";
-import { aiFillModeFor, canManageRoom, exhibitionEditHref, exhibitionStatusLabel, exhibitionTypeLabel } from "@/lib/private-group-ui";
-import { CreateExhibitionChoice, type NewExhibitionContent, type NewExhibitionType } from "./CreateExhibitionChoice";
+import { canManageRoom, exhibitionEditHref, exhibitionStatusLabel, exhibitionTypeLabel } from "@/lib/private-group-ui";
+import { createExhibitionDraft, type NewExhibitionContent, type NewExhibitionType } from "@/lib/create-exhibition";
+import { CreateExhibitionChoice } from "./CreateExhibitionChoice";
 
 /** One column template for the header and every row, so the columns line up. */
 const COLS = "xl:grid-cols-[56px_minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,.7fr)_120px_390px]";
@@ -50,18 +50,12 @@ export function ExhibitionManager() {
 
   async function createDraft(type: NewExhibitionType = "individual", content: NewExhibitionContent = "regular") {
     if (creatingRef.current) return;
-    const fillMode = content === "ai" ? aiFillModeFor(type) : null;
-    if (content === "ai" && !fillMode) return;
     creatingRef.current = true;
     setCreating(true);
     setCreateError(null);
     try {
-      const label = type === "individual" ? "exhibition" : "group exhibition";
-      const exhibition = await apiFetch<Exhibition>("/api/exhibitions", {
-        method: "POST",
-        body: JSON.stringify({ type, ...(fillMode ? { contentKind: "ai", fillMode } : {}), title: `Untitled ${fillMode ? "AI " : ""}${label}`, slug: `draft-${crypto.randomUUID()}`, roomTemplateId: EXHIBITION_BUILDER_ROOM_TEMPLATE_ID, scene: createDefaultScene() }),
-      });
-      router.push(`/exhibitions/manage/${encodeURIComponent(exhibition.id)}`);
+      const { editorPath } = await createExhibitionDraft(type, (url, body) => apiFetch<{ id: string }>(url, { method: "POST", body }), content);
+      router.push(editorPath);
     } catch (error) {
       setCreateError(error instanceof ApiError ? error.message : "Could not create exhibition. Please try again.");
       creatingRef.current = false;
@@ -264,10 +258,11 @@ export function ExhibitionManager() {
           <Dialog.Title className="font-display text-h3">Create an exhibition</Dialog.Title>
           <Dialog.Description className="mt-2 text-body-sm text-muted-foreground">{pendingType ? "Choose what the exhibition will show." : "Choose how the exhibition will be filled."}</Dialog.Description>
           <CreateExhibitionChoice
+            artistOwned={isArtist}
             pendingType={pendingType}
             creating={creating}
             onPickType={setPendingType}
-            onCreate={(type, content) => void createDraft(type, content)}
+            onCreate={createDraft}
           />
           {createError && <p role="alert" className="mt-4 text-destructive">{createError}</p>}
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
