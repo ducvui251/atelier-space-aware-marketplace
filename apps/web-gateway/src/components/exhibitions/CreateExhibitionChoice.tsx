@@ -1,7 +1,6 @@
 import { exhibitionTypeOptions } from "@/lib/private-group-ui";
 
-export type NewExhibitionType = typeof exhibitionTypeOptions[number]["type"];
-export type NewExhibitionContent = "regular" | "ai";
+import type { NewExhibitionContent, NewExhibitionType } from "@/lib/create-exhibition";
 
 const CARD = "rounded-lg border border-border p-5 text-left transition hover:border-primary hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 disabled:hover:border-border disabled:hover:bg-transparent";
 

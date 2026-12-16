@@ -1,32 +1,45 @@
 import * as React from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ExhibitionKindChoice } from "./NewExhibition";
+import { beforeEach, expect, it, vi } from "vitest";
+import { CreateExhibitionChoice } from "@/components/exhibitions/CreateExhibitionChoice";
+import { NewExhibitionButton } from "./NewExhibition";
 
-beforeEach(() => vi.stubGlobal("React", React));
+const mocks = vi.hoisted(() => ({ apiFetch: vi.fn(), push: vi.fn(), setPendingType: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock("@/components/ui/portal-container", () => ({ usePortalContainer: () => null }));
+vi.mock("@/lib/client/api", () => ({ apiFetch: mocks.apiFetch, ApiError: Error }));
+vi.mock("react", async (original) => ({
+  ...await original<typeof React>(),
+  useState: (value: unknown) => [value, value === null ? mocks.setPendingType : vi.fn()],
+  useRef: (value: unknown) => ({ current: value }),
+}));
 
-const view = (props: Partial<React.ComponentProps<typeof ExhibitionKindChoice>> = {}) => renderToStaticMarkup(<ExhibitionKindChoice creating={false} error={null} onChoose={() => {}} {...props} />);
+function findChoice(node: React.ReactNode): React.ReactElement<React.ComponentProps<typeof CreateExhibitionChoice>> | undefined {
+  if (!React.isValidElement<{ children?: React.ReactNode }>(node)) return;
+  if (node.type === CreateExhibitionChoice) return node as React.ReactElement<React.ComponentProps<typeof CreateExhibitionChoice>>;
+  return React.Children.toArray(node.props.children).map(findChoice).find(Boolean);
+}
 
-describe("ExhibitionKindChoice", () => {
-  it("offers a curated and a group exhibition, each with its explanation", () => {
-    const html = view();
-    for (const text of ["Curated Exhibition", "Choose your images and arrange the gallery yourself.", "Group Exhibition", "verified artists contribute"]) expect(html).toContain(text);
-    expect(html.match(/<button/g)).toHaveLength(2);
-  });
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.apiFetch.mockResolvedValue({ id: "draft-id" });
+});
 
-  it("offers the two AI exhibitions only when asked, with their own explanation", () => {
-    expect(view()).not.toContain("AI Curated Exhibition");
-    const html = view({ includeAi: true });
-    for (const text of ["AI exhibitions", "AI Curated Exhibition", "AI Group Exhibition", "AI-generated artworks"]) expect(html).toContain(text);
-    expect(html.match(/<button/g)).toHaveLength(4);
-  });
+it("uses the regular type chooser before making an admin draft", () => {
+  const choice = findChoice(NewExhibitionButton())!.props;
+  expect(choice.pendingType).toBeNull();
+  choice.onPickType("public");
+  expect(mocks.setPendingType).toHaveBeenCalledWith("public");
+  expect(mocks.apiFetch).not.toHaveBeenCalled();
+});
 
-  it("blocks both options while a draft is being made, so one click makes one exhibition", () => {
-    const html = view({ creating: true });
-    expect(html.match(/<button[^>]*\sdisabled=""/g)).toHaveLength(2);
-  });
+it("creates an AI group draft through the shared chooser and opens its editor", async () => {
+  const choice = findChoice(NewExhibitionButton())!.props;
+  choice.onCreate("public", "ai");
+  choice.onCreate("public", "ai");
 
-  it("shows why creating failed", () => {
-    expect(view({ error: "Could not create exhibition. Please try again." })).toContain("Could not create exhibition. Please try again.");
-  });
+  expect(mocks.apiFetch).toHaveBeenCalledOnce();
+  const [url, request] = mocks.apiFetch.mock.calls[0];
+  expect(url).toBe("/api/exhibitions");
+  expect(JSON.parse(request.body)).toMatchObject({ type: "public", contentKind: "ai", fillMode: "open_call" });
+  await vi.waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/exhibitions/manage/draft-id"));
 });

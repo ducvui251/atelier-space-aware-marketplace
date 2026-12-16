@@ -1,27 +1,28 @@
 import { EXHIBITION_BUILDER_ROOM_TEMPLATE_ID } from "@atelier/contracts";
 import { createDefaultScene } from "@/components/exhibition-editor/editor-state";
 
-export type ExhibitionKind = "individual" | "public";
+import { aiFillModeFor, type exhibitionTypeOptions } from "./private-group-ui";
 
-/** Makes the room an AI exhibition: it hangs only AI-labelled works. `open_call` lets artists add their own to a group room. */
-export interface AiExhibitionOptions { contentKind: "ai"; fillMode: "manual" | "open_call" }
+export type NewExhibitionType = typeof exhibitionTypeOptions[number]["type"];
+export type NewExhibitionContent = "regular" | "ai";
 
 /**
  * Makes an empty draft exhibition (a curated one, or a group one that verified artists fill) and says where its editor
  * lives. `post` is the browser's JSON poster; a failure is left for the caller to show.
  */
 export async function createExhibitionDraft(
-  type: ExhibitionKind,
+  type: NewExhibitionType,
   post: (url: string, body: string) => Promise<{ id: string }>,
-  ai?: AiExhibitionOptions,
+  content: NewExhibitionContent = "regular",
 ): Promise<{ id: string; editorPath: string }> {
+  const fillMode = content === "ai" ? aiFillModeFor(type) : null;
   const label = type === "public" ? "group exhibition" : "exhibition";
   const exhibition = await post(
     "/api/exhibitions",
     JSON.stringify({
       type,
-      ...(ai ? { contentKind: ai.contentKind, fillMode: ai.fillMode } : {}),
-      title: `Untitled ${ai ? "AI " : ""}${label}`,
+      ...(fillMode ? { contentKind: "ai", fillMode } : {}),
+      title: `Untitled ${fillMode ? "AI " : ""}${label}`,
       slug: `draft-${crypto.randomUUID()}`,
       roomTemplateId: EXHIBITION_BUILDER_ROOM_TEMPLATE_ID,
       scene: createDefaultScene(),
