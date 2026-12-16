@@ -169,6 +169,17 @@ test('private room: an artist who has not accepted, or is not in the group, cann
   await assert.rejects(f.mutate(f.place(0, 'a')), { status: 403, message: /members of this group/ });
 });
 
+test('invite-only AI room accepts verified AI artwork only from its members', async () => {
+  const f = privateRoom();
+  f.exhibition.content_kind = 'ai';
+  f.exhibition.theme_style = 'AI-generated';
+  await assert.rejects(f.mutate(f.place(0, 'a')), { status: 400, message: /Only AI-generated artworks/ });
+  f.artworks.a.creationMethod = 'ai_generated';
+  assert.equal((await f.mutate(f.place(0, 'a'))).artwork_id, 'a');
+  f.members.delete('artist');
+  await assert.rejects(f.mutate(f.place(1, 'a')), { status: 403, message: /members of this group/ });
+});
+
 test('private room: the host places without a member row', async () => {
   const f = privateRoom();
   f.artworks.a.artistId = 'host';

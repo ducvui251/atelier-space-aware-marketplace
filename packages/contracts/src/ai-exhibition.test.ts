@@ -17,7 +17,8 @@ describe("aiExhibitionCreateError", () => {
     expect(aiExhibitionCreateError({ type: "individual", creatorType: "artist", contentKind: "ai", fillMode: "manual" })).toBeNull();
     expect(aiExhibitionCreateError({ type: "individual", creatorType: "artist", contentKind: "ai", fillMode: "auto" })).toMatch(/by hand/);
     expect(aiExhibitionCreateError({ type: "public", creatorType: "admin", contentKind: "ai", fillMode: "manual" })).toMatch(/automatically or by open call/);
-    expect(aiExhibitionCreateError({ type: "private", creatorType: "artist", contentKind: "ai" })).toMatch(/invite-only/);
+    expect(aiExhibitionCreateError({ type: "private", creatorType: "artist", contentKind: "ai", fillMode: "manual" })).toBeNull();
+    expect(aiExhibitionCreateError({ type: "private", creatorType: "artist", contentKind: "ai", fillMode: "open_call" })).toMatch(/invite-only/);
   });
   it("has a fixed theme", () => {
     expect(AI_EXHIBITION_THEME).toBe("AI-generated");
