@@ -4,6 +4,7 @@ import { requestInternalService } from "@atelier/config/service-client";
 import { mapOrder, timelineColumns, type OrderRow } from "./order-row.ts";
 import { writeOutboxEvent } from "@atelier/events";
 import { getArtistOrigin } from "./shipping-repository.ts";
+import { PAID_ORDER_SQL } from "./order-repository.ts";
 import { resolveWaybill } from "../domain/waybill.ts";
 import { getTrackingStatus } from "./shippo-client.ts";
 import { returnRefusal, type ReturnRefusal } from "../domain/order-completion.ts";
@@ -30,7 +31,7 @@ export async function listArtistOrders(artistId: string, paymentFilter?: "receiv
   if (artworkIds.length === 0) return [];
 
   const paymentCondition =
-    paymentFilter === "received" ? "and p.status = 'success' and o.status not in ('pending', 'confirmed')"
+    paymentFilter === "received" ? `and ${PAID_ORDER_SQL}`
     : paymentFilter === "pendingPayment" ? "and p.status = 'success' and o.status in ('pending', 'confirmed')"
     : paymentFilter === "refunded" ? "and p.status = 'refunded'"
     : "";
