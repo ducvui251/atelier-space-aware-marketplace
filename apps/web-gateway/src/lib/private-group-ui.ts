@@ -20,15 +20,13 @@ export const canOpenRoom = (acceptedMembers: number) => privateGroupOpenError({ 
 
 export const exhibitionTypeOptions = [
   { type: "individual", title: "Curated Exhibition", description: "Choose your images and arrange the gallery yourself." },
-  { type: "public", title: "Group Exhibition", description: "Design a themed gallery where verified artists contribute their artworks." },
+  { type: "private", title: "Group Exhibition", description: "Design a themed gallery and invite verified artists to contribute their artworks." },
+  { type: "public", title: "Group Exhibition", description: "Design a themed gallery open to contributions from verified artists." },
 ] as const;
 
-/**
- * How an AI exhibition of this type is filled, or null when there is none: a curated room is hung by hand, a public group
- * room is an open call, and a private group room can never be AI (see `aiExhibitionCreateError`).
- */
-export function aiFillModeFor(type: "individual" | "public" | "private"): "manual" | "open_call" | null {
-  return type === "individual" ? "manual" : type === "public" ? "open_call" : null;
+/** Public AI groups use an open call. Curated and invite-only AI rooms are filled by hand. */
+export function aiFillModeFor(type: "individual" | "public" | "private"): "manual" | "open_call" {
+  return type === "public" ? "open_call" : "manual";
 }
 
 /** Hosts edit the room and other artists open the contribution editor. */

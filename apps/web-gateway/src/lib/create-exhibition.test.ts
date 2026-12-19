@@ -31,9 +31,11 @@ describe("createExhibitionDraft", () => {
     const post = async (_url: string, body: string) => { bodies.push(body); return { id: "x" }; };
     await createExhibitionDraft("individual", post, "ai");
     await createExhibitionDraft("public", post, "ai");
-    const [curated, group] = bodies.map((b) => CreateExhibitionBuilderRequestSchema.parse(JSON.parse(b)));
+    await createExhibitionDraft("private", post, "ai");
+    const [curated, group, inviteOnly] = bodies.map((b) => CreateExhibitionBuilderRequestSchema.parse(JSON.parse(b)));
     expect(curated).toMatchObject({ type: "individual", contentKind: "ai", fillMode: "manual", title: "Untitled AI exhibition" });
     expect(group).toMatchObject({ type: "public", contentKind: "ai", fillMode: "open_call", title: "Untitled AI group exhibition" });
+    expect(inviteOnly).toMatchObject({ type: "private", contentKind: "ai", fillMode: "manual", title: "Untitled AI group exhibition" });
   });
 
   it("sends nothing about AI for an ordinary draft", async () => {

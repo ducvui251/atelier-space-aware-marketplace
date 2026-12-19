@@ -258,6 +258,7 @@ export function ExhibitionManager() {
           <Dialog.Title className="font-display text-h3">Create an exhibition</Dialog.Title>
           <Dialog.Description className="mt-2 text-body-sm text-muted-foreground">{pendingType ? "Choose what the exhibition will show." : "Choose how the exhibition will be filled."}</Dialog.Description>
           <CreateExhibitionChoice
+            artistOwned={isArtist}
             pendingType={pendingType}
             creating={creating}
             onPickType={setPendingType}

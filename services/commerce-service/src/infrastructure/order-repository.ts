@@ -144,9 +144,12 @@ export async function listOrdersByIds(ids: string[], client?: PoolClient): Promi
 /**
  * The one definition of money collected, used by every revenue figure and chart
  * (admin card and trend, artist Received and trend): a successful, unrefunded
- * payment on an order that moved past pending/confirmed.
+ * payment on an order that moved past pending/confirmed, or a cash-on-delivery order
+ * that is placed and not cancelled (its payment stays pending until the parcel is
+ * handed over, but the sale already stands; a cancelled or refunded one drops out).
  */
-export const PAID_ORDER_SQL = `p.status = 'success' and o.status not in ('pending', 'confirmed')`;
+export const PAID_ORDER_SQL = `((p.status = 'success' and o.status not in ('pending', 'confirmed'))
+  or (p.method = 'cod' and p.status = 'pending' and o.status in ('paid', 'shipped')))`;
 
 /**
  * How long an unpaid order holds its artwork. The artwork is reserved for 15 minutes (RESERVATION_LEASE_MS), so the

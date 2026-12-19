@@ -16,7 +16,7 @@ export async function createExhibitionDraft(
   content: NewExhibitionContent = "regular",
 ): Promise<{ id: string; editorPath: string }> {
   const fillMode = content === "ai" ? aiFillModeFor(type) : null;
-  const label = type === "public" ? "group exhibition" : "exhibition";
+  const label = type === "individual" ? "exhibition" : "group exhibition";
   const exhibition = await post(
     "/api/exhibitions",
     JSON.stringify({

@@ -32,7 +32,7 @@ describe("canOpenRoom", () => {
 
 describe("exhibitionTypeOptions", () => {
   it("offers curated and themed group exhibitions", () => {
-    expect(exhibitionTypeOptions.map(({ type, title }) => [type, title])).toEqual([["individual", "Curated Exhibition"], ["public", "Group Exhibition"]]);
+    expect(exhibitionTypeOptions.map(({ type, title }) => [type, title])).toEqual([["individual", "Curated Exhibition"], ["private", "Group Exhibition"], ["public", "Group Exhibition"]]);
   });
 });
 

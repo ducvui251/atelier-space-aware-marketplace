@@ -7,13 +7,14 @@ const CARD = "rounded-lg border border-border p-5 text-left transition hover:bor
 /**
  * The creation dialog chooses how the room is filled, then whether it hangs normal artworks or AI-generated ones.
  */
-export function CreateExhibitionChoice({ pendingType, creating, onPickType, onCreate }: {
+export function CreateExhibitionChoice({ pendingType, creating, artistOwned = false, onPickType, onCreate }: {
   pendingType: NewExhibitionType | null;
   creating: boolean;
+  artistOwned?: boolean;
   onPickType: (type: NewExhibitionType) => void;
   onCreate: (type: NewExhibitionType, content: NewExhibitionContent) => void;
 }) {
-  const options = exhibitionTypeOptions;
+  const options = exhibitionTypeOptions.filter(option => option.type === "individual" || option.type === (artistOwned ? "private" : "public"));
   const chosen = options.find(option => option.type === pendingType);
   if (!chosen || !pendingType) {
     return (
