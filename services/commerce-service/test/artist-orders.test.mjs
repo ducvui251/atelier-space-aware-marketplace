@@ -24,6 +24,7 @@ test("artist orders preserve ownership, correlation, payment filters and shipmen
   assert.equal(calls[0].options.headers["x-correlation-id"], "trace-id");
   assert.deepEqual(queries[0].params, [artworkIds]);
   assert.match(queries[0].sql, /p.status = 'success' and o.status not in/);
+  assert.match(queries[0].sql, /p.method = 'cod' and p.status = 'pending' and o.status in \('paid', 'shipped'\)/, "a placed COD order counts as received, like the dashboard");
   assert.equal(items[0].paymentStatus, "success");
   assert.equal(items[0].shipment.trackingUrl, "https://example.com/track");
   assert.equal(items[0].shipment.labelUrl, "https://example.com/label");

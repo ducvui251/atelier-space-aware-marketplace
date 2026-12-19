@@ -51,3 +51,9 @@ test("top sellers query defaults to 100 and refuses 0 or more than 100", () => {
   assert.equal(TopSellersQuerySchema.safeParse({ from: "2026-09-28", to: "2026-10-27", limit: 101 }).success, false);
   assert.equal(TopSellersQuerySchema.safeParse({ from: "nope", to: "2026-10-27" }).success, false);
 });
+
+test("revenue counts a placed cash-on-delivery order before the cash is collected, but not a cancelled or refunded one", async (t) => {
+  const queries = mockPool(t, () => [{ total_orders: "3", revenue: "581", paid_orders: "2", awaiting_payment: "0" }]);
+  assert.equal((await getCommerceStats()).revenue, 581);
+  assert.match(queries[0].sql, /p\.method = 'cod' and p\.status = 'pending' and o\.status in \('paid', 'shipped'\)/);
+});
