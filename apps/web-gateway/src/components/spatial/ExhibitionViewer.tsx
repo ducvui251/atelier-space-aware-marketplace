@@ -181,10 +181,7 @@ export function ExhibitionViewer({ publicExhibition, scene, viewerSpawn, title, 
           setLightsOn((on) => !on);
         }}
         lightIntensity={lightIntensity}
-        onLightIntensityChange={(intensity) => {
-          setLightIntensity(intensity);
-          setLightsOn(intensity > 0);
-        }}
+        onLightIntensityChange={setLightIntensity}
         onOpenWorks={() => setWorksOpen(true)}
       />
 

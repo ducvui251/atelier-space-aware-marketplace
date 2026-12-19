@@ -170,7 +170,7 @@ export function ExhibitionLiveScene({
     return slot ? [showroomCone({ ...slot, center: [placement.positionX, placement.positionY, placement.positionZ] }, levelElevation)] : [];
   }), [placedArtworks, levelElevation]);
   const showroom = useMemo(() => lightsOn === undefined ? null : {
-    pointLightIntensityScale: lightsOn ? lightIntensityScale : 0,
+    pointLightIntensityScale: lightsOn ? 1 : 0,
     lightIntensityScale,
     cones,
   }, [lightsOn, lightIntensityScale, cones]);

@@ -58,8 +58,7 @@ const FRAGMENT_BODY = `
     float fade = 1.0 - smoothstep(showroomOrigin[i].w * 0.5, showroomOrigin[i].w, reach);
     showroomWash = max(showroomWash, cone * fade * clamp(abs(dot(showroomNormal, ray)) * 1.5, 0.0, 1.0));
   }
-  // Retain enough of the baked texture to navigate the room at zero intensity.
-  outgoingLight *= mix(0.25, 1.0, showroomIntensityScale)
+  outgoingLight *= vec3(1.0)
     + ${WASH_STRENGTH.toFixed(2)} * showroomWash * showroomIntensityScale * vec3(1.0, 0.92, 0.78);
 }
 `;
@@ -110,7 +109,7 @@ export function setShowroomCones(uniforms: ShowroomUniforms, cones: ShowroomCone
   });
 }
 
-/** Controls baked room brightness and the artwork downlight wash in the viewer. */
+/** Applies the artwork downlight wash to baked room materials in the viewer. */
 export function useShowroomRoom(root: Object3D) {
   const showroom = useContext(ShowroomContext);
   const cones = showroom?.cones;
