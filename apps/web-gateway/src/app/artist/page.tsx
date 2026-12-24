@@ -5,8 +5,9 @@ import * as React from "react";
 import Link from "next/link";
 import { ImageOff, Lock } from "lucide-react";
 import { RejectedPanel } from "@/components/artist/RejectedPanel";
-import { ListingsTable } from "@/components/artist/ListingsTable";
-import { AdminFitPage, AdminScroll } from "@/components/admin/AdminFit";
+import { ListingsTable, listingsPerPage } from "@/components/artist/ListingsTable";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { AdminFitPage } from "@/components/admin/AdminFit";
 import { RequireRole } from "@/components/auth/RequireRole";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -47,12 +48,26 @@ function ListingsTableSkeleton() {
   );
 }
 
-const PAGE_SIZE = 24;
 const SEARCH_DEBOUNCE_MS = 300;
 
 function ArtistDashboard() {
   const { currentArtist } = useAuth();
-  const [page, setPage] = React.useState(1);
+  const hasArtist = currentArtist !== null;
+  const listRef = React.useRef<HTMLDivElement>(null);
+  const [pageSize, setPageSize] = React.useState(0);
+  const [offset, setOffset] = React.useState(0);
+  const page = Math.floor(offset / Math.max(1, pageSize)) + 1;
+  const setPage = (next: number) => setOffset((next - 1) * pageSize);
+
+  React.useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const measure = () => setPageSize(listingsPerPage(list.clientHeight));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [hasArtist]);
   const [searchInput, setSearchInput] = React.useState("");
   const [search, setSearch] = React.useState("");
   const [status, setStatus] = React.useState<ListingStatusFilter>("all");
@@ -61,64 +76,32 @@ function ArtistDashboard() {
   React.useEffect(() => {
     const timeout = setTimeout(() => {
       setSearch(searchInput);
-      setPage(1);
+      setOffset(0);
     }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timeout);
   }, [searchInput]);
 
-  const query = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
+  const query = new URLSearchParams({ page: String(page), limit: String(pageSize) });
   if (search) query.set("q", search);
   const statusQuery = listingStatusQuery(status);
   if (statusQuery) query.set("status", statusQuery);
   const placementQuery = listingPlacementQuery(placement);
   if (placementQuery) query.set("placement", placementQuery);
   if (status === "ai") query.set("ai", "yes");
-  const { data, loading, error, refresh } = useApiResource<{ items: Artwork[]; total: number; page?: number; exhibitionsByArtwork?: Record<string, ExhibitionRef[]> }>(`/api/artist/artworks?${query.toString()}`);
-  React.useEffect(() => {
-    if (!loading && data?.page !== undefined) setPage(data.page);
-  }, [data, loading]);
-  const listings = data?.items ?? [];
+  const { data, loading, error, refresh } = useApiResource<{ items: Artwork[]; total: number; exhibitionsByArtwork?: Record<string, ExhibitionRef[]> }>(pageSize ? `/api/artist/artworks?${query.toString()}` : null);
+  const listings = data?.items.slice(0, pageSize) ?? [];
   const total = data?.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(total / Math.max(1, pageSize)));
+  const currentPage = Math.min(page, totalPages);
   if (!currentArtist) return null;
   const isVerified = currentArtist.verificationStatus === "verified";
 
-  return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="min-w-0">
-          <AdminPageTitle>Your listings</AdminPageTitle>
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-muted-foreground">
-            <span className="truncate">{currentArtist.displayName}</span>
-            <Badge variant={verificationVariant(currentArtist.verificationStatus)}>{verificationLabel(currentArtist.verificationStatus)}</Badge>
-            {isVerified && !loading && !error ? <span>{total} work{total === 1 ? "" : "s"}</span> : null}
-          </p>
-        </div>
-        {isVerified ? (
-          <Button asChild>
-            <Link href="/artist/artworks/new">+ New listing</Link>
-          </Button>
-        ) : (
-          <Button disabled title="Your artist profile must be verified first">
-            <Lock className="size-3.5" /> New listing
-          </Button>
-        )}
-      </div>
-
-      {currentArtist.verificationStatus === "rejected" ? <RejectedPanel artist={currentArtist} /> : null}
-
-      {!isVerified && currentArtist.verificationStatus !== "rejected" ? (
-        <p role="status" className="mt-6 rounded-md border border-border bg-muted px-4 py-3 text-body-sm text-muted-foreground">
-          Your artist profile is {verificationLabel(currentArtist.verificationStatus).toLowerCase()}. Until an admin verifies your
-          profile, you can only update your account info — exhibitions, analytics, orders, and listing artwork stay locked.
-        </p>
-      ) : null}
-
-      {isVerified ? (
-        <div className="mt-4 flex flex-wrap items-end gap-4">
-          <div className="min-w-[220px] max-w-xl flex-1">
+  function renderFilters(searchId: string) {
+    return (
+      <>
+          <div className="max-w-xl basis-full sm:min-w-[220px] sm:flex-1">
             <SearchInput
-              id="artist-artwork-search"
+              id={searchId}
               placeholder="Search your listings by title…"
               ariaLabel="Search your listings"
               defaultValue={searchInput}
@@ -145,10 +128,61 @@ function ArtistDashboard() {
               setPage(1);
             }}
           />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0">
+          <AdminPageTitle>Your listings</AdminPageTitle>
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-muted-foreground">
+            <span className="truncate">{currentArtist.displayName}</span>
+            <Badge variant={verificationVariant(currentArtist.verificationStatus)}>{verificationLabel(currentArtist.verificationStatus)}</Badge>
+            {isVerified && !loading && !error ? <span>{total} work{total === 1 ? "" : "s"}</span> : null}
+          </p>
+        </div>
+        {isVerified ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Sheet>
+              <SheetTrigger asChild>
+                <Button variant="outline" className="md:[@media(min-height:520px)]:hidden">Filters</Button>
+              </SheetTrigger>
+              <SheetContent side="bottom" className="max-h-dvh overflow-y-auto" aria-describedby={undefined}>
+                <SheetTitle>Listing filters</SheetTitle>
+                <div className="flex flex-wrap items-end gap-3">
+                  {renderFilters("artist-artwork-search-compact")}
+                </div>
+              </SheetContent>
+            </Sheet>
+            <Button asChild>
+              <Link href="/artist/artworks/new">+ New listing</Link>
+            </Button>
+          </div>
+        ) : (
+          <Button disabled title="Your artist profile must be verified first">
+            <Lock className="size-3.5" /> New listing
+          </Button>
+        )}
+      </div>
+
+      {currentArtist.verificationStatus === "rejected" ? <RejectedPanel artist={currentArtist} /> : null}
+
+      {!isVerified && currentArtist.verificationStatus !== "rejected" ? (
+        <p role="status" className="mt-6 rounded-md border border-border bg-muted px-4 py-3 text-body-sm text-muted-foreground">
+          Your artist profile is {verificationLabel(currentArtist.verificationStatus).toLowerCase()}. Until an admin verifies your
+          profile, you can only update your account info — exhibitions, analytics, orders, and listing artwork stay locked.
+        </p>
+      ) : null}
+
+      {isVerified ? (
+        <div className="mt-3 hidden shrink-0 flex-wrap items-end gap-4 md:[@media(min-height:520px)]:flex">
+          {renderFilters("artist-artwork-search")}
         </div>
       ) : null}
 
-      <AdminScroll resetKey={page} className="mt-4">
+      <div ref={listRef} className="mt-3 min-h-0 flex-1 overflow-clip">
       {loading ? (
         <div>
           <ListingsTableSkeleton />
@@ -186,22 +220,24 @@ function ArtistDashboard() {
       ) : (
         <ListingsTable items={listings} exhibitionsByArtwork={data?.exhibitionsByArtwork} onChanged={refresh} />
       )}
-      </AdminScroll>
-      {!loading && !error && listings.length > 0 ? (
-        <div className="mt-3 flex shrink-0 flex-col gap-2">
+      </div>
+      <div className="mt-2 flex h-16 shrink-0 flex-col justify-center gap-1">
+        {!loading && !error && listings.length > 0 ? (
+          <>
           <p className="text-center text-caption text-muted-foreground">
-            Page {page} of {totalPages} · {total} listing{total === 1 ? "" : "s"}
+            Page {currentPage} of {totalPages} · {total} listing{total === 1 ? "" : "s"}
           </p>
-          <Pagination currentPage={page} totalPages={totalPages} onPageChange={setPage} label="Your listings pages" />
-        </div>
-      ) : null}
+          <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={setPage} label="Your listings pages" compactOnMobile />
+          </>
+        ) : null}
+      </div>
     </>
   );
 }
 
 export default function ArtistPage() {
   return (
-    <AdminFitPage>
+    <AdminFitPage className="max-sm:py-2">
       <RequireRole role="artist">
         <ArtistDashboard />
       </RequireRole>

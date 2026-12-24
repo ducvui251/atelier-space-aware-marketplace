@@ -123,6 +123,7 @@ export function ArtistShell({ children, initialTheme = "dark" }: { children: Rea
   const [titleSlot, setTitleSlot] = React.useState<HTMLElement | null>(null);
   const [theme, toggleTheme] = useWorkTheme(initialTheme);
   const isArtist = currentUser?.role === "artist";
+  const isListingsPage = usePathname() === "/artist";
 
   return (
     <WorkSurface theme={theme}>
@@ -141,12 +142,18 @@ export function ArtistShell({ children, initialTheme = "dark" }: { children: Rea
             <main>{children}</main>
           </div>
         ) : (
-          <div className="min-h-screen lg:grid lg:h-dvh lg:grid-cols-[240px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
+          <div
+            data-artist-listings-workspace={isListingsPage ? "" : undefined}
+            className={cn(
+              "lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]",
+              isListingsPage ? "fixed inset-0 overflow-hidden bg-background" : "min-h-screen lg:h-dvh lg:overflow-hidden",
+            )}
+          >
             <aside className="sticky top-0 hidden h-dvh border-r border-border bg-surface-strong lg:block">
               <SidebarBody theme={theme} onToggleTheme={toggleTheme} />
             </aside>
-            <div className="flex min-w-0 flex-col lg:min-h-0">
-              <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border bg-background px-4 lg:px-8">
+            <div className={cn("flex min-w-0 flex-col lg:min-h-0", isListingsPage && "h-full min-h-0")}>
+              <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-4 lg:px-8">
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                   <Sheet open={open} onOpenChange={setOpen}>
                     <SheetTrigger asChild>
@@ -163,7 +170,9 @@ export function ArtistShell({ children, initialTheme = "dark" }: { children: Rea
                 </div>
                 <AdminNotificationsMenu basePath="/api/notifications" fallbackLink="/artist" />
               </header>
-              <main className="min-h-0 flex-1 lg:overflow-y-auto"><AdminTitleSlot.Provider value={titleSlot}>{children}</AdminTitleSlot.Provider></main>
+              <main className={cn("min-h-0 flex-1", isListingsPage ? "overflow-hidden" : "lg:overflow-y-auto")}>
+                <AdminTitleSlot.Provider value={titleSlot}>{children}</AdminTitleSlot.Provider>
+              </main>
             </div>
           </div>
         )}

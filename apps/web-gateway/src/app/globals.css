@@ -189,6 +189,10 @@
     min-height: 100vh;
   }
 
+  html:has([data-artist-listings-workspace]) {
+    overflow: hidden;
+  }
+
   ::selection {
     background-color: var(--selection);
     color: var(--foreground);

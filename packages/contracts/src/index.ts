@@ -152,6 +152,8 @@ export interface ExhibitionSceneLight {
   color: string;
   intensity: number;
   distance: number;
+  /** Full spotlight cone angle in degrees. Omitted for the default beam. */
+  beamWidth?: number;
 }
 
 /** A piece of furniture or ornament standing on a level's floor. */

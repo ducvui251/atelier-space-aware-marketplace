@@ -221,6 +221,8 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
   const [exhibition, setExhibition] = useState<Exhibition | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
   const [activeStep, setActiveStep] = useState(0);
+  const [objectToSelect, setObjectToSelect] = useState<{ id: string; kind: "catalog" | "upload" | "light" | "decoration" } | null>(null);
+  const workflowStorageKey = `exhibition-editor-step:${id}`;
   const [selectedStructure, setSelectedStructure] = useState<{ kind: "door" | "window" | "stair"; id: string } | null>(null);
   const [wallTransformMode, setWallTransformMode] = useState<"translate" | "rotate" | undefined>();
   const [defineSpaceMode, setDefineSpaceMode] = useState<"premade" | "custom">("custom");
@@ -271,7 +273,16 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
         setSavedScene(scene);
         setExhibitionTitle(loaded.title);
         setExhibition(loaded);
-        if (isGroupExhibition(loaded.type) && loaded.firstPublishedAt) setActiveStep(4);
+        let restoredStep = 0;
+        try {
+          const step = Number(window.sessionStorage.getItem(workflowStorageKey));
+          if (Number.isInteger(step) && step >= 0 && step < WORKFLOW_STEPS.length) restoredStep = step;
+        } catch {
+          // The editor still opens when browser storage is disabled.
+        }
+        if (isGroupExhibition(loaded.type) && loaded.firstPublishedAt && restoredStep !== 2) restoredStep = 4;
+        setObjectToSelect(null);
+        setActiveStep(restoredStep);
         setDefineSpaceMode(getExhibitionRoomOption(loaded.roomTemplateId)?.modelFile ? "premade" : "custom");
       })
       .catch((loadError: unknown) => {
@@ -283,7 +294,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
     return () => {
       cancelled = true;
     };
-  }, [id, reloadToken]);
+  }, [id, reloadToken, workflowStorageKey]);
 
   const deleteSelection = useCallback(() => {
     if (selectedStructure?.kind === "door") dispatch({ type: "delete-door", doorId: selectedStructure.id });
@@ -355,45 +366,6 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
     return artworks;
   }, [sharedArtworksResource.data, liveSnapshot.placedArtworks]);
   const sharedArtworkTitles = useMemo(() => new Map([...sharedArtworksById].map(([artworkId, artwork]) => [artworkId, artwork.title])), [sharedArtworksById]);
-  const sharedArtworkContent = useMemo(() => {
-    const elevationByLevelId = new Map(state.scene.levels.map((level) => [level.id, level.elevation]));
-    const elevationByWallId = new Map(state.scene.walls.map((wall) => [wall.id, elevationByLevelId.get(wall.levelId) ?? activeLevel?.elevation ?? 0]));
-    return (
-      <>
-        {(sharedPlacementsResource.data?.items ?? []).flatMap((placement) => {
-          const artwork = sharedArtworksById.get(placement.artworkId);
-          return artwork ? (
-            <ArtworkMesh
-              key={placement.id}
-              wallId={placement.wallId}
-              position={[placement.positionX, (elevationByWallId.get(groupSlotWallId(placement.wallId) ?? "") ?? activeLevel?.elevation ?? 0) + placement.positionY, placement.positionZ]}
-              rotation={[
-                (placement.rotationX * Math.PI) / 180,
-                (placement.rotationY * Math.PI) / 180,
-                (placement.rotationZ * Math.PI) / 180,
-              ]}
-              widthMeters={(artwork.widthCm / 100) * placement.scale}
-              heightMeters={(artwork.heightCm / 100) * placement.scale}
-              imageUrl={artwork.imageUrl}
-              frameColor={frameColorFor(placement.frameStyle)}
-            />
-          ) : [];
-        })}
-        {(state.scene.imagePlacements ?? []).map((image) => (
-          <ArtworkMesh
-            key={`uploaded-${image.id}`}
-            wallId={image.wallId}
-            position={[image.positionX, (elevationByWallId.get(image.wallId) ?? activeLevel?.elevation ?? 0) + image.positionY, image.positionZ]}
-            rotation={[(image.rotationX ?? 0) * Math.PI / 180, image.rotationY * Math.PI / 180, (image.rotationZ ?? 0) * Math.PI / 180]}
-            widthMeters={image.widthMeters}
-            heightMeters={image.heightMeters}
-            imageUrl={image.imageUrl}
-            frameColor="#2a2622"
-          />
-        ))}
-      </>
-    );
-  }, [activeLevel?.elevation, sharedArtworksById, sharedPlacementsResource.data, state.scene.imagePlacements, state.scene.levels, state.scene.walls]);
   const sharedArtworkCount = sharedPlacementsResource.data?.items.length ?? exhibition?.artworkCount ?? 0;
   const selectedWall = activeWalls.find((wall) => wall.id === state.selectedWallId) ?? null;
   const sceneStyle = useMemo(
@@ -591,7 +563,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
     setSavedMessage(null);
   }
 
-  async function selectWorkflowStep(step: number) {
+  async function selectWorkflowStep(step: number, object: typeof objectToSelect = null) {
     if (step === activeStep || busy) return;
     if (isGroupExhibition(exhibition?.type) && exhibition.firstPublishedAt && step !== 2 && step !== 4) { setError("Group exhibition layout is locked after opening for artists. You can manage contributions and publishing."); return; }
     if (dirty && !(await saveScene())) return;
@@ -600,7 +572,13 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
     setSelectedStructure(null);
     setSpawnSelected(false);
     setPlacingSpawn(false);
+    setObjectToSelect(object);
     setActiveStep(step);
+    try {
+      window.sessionStorage.setItem(workflowStorageKey, String(step));
+    } catch {
+      // The workflow is usable without browser storage.
+    }
   }
 
   async function leaveEditor() {
@@ -642,25 +620,6 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
     }
     setSavedMessage(null);
     return false;
-  }
-
-  async function updateRoomTemplate(roomTemplateId: ExhibitionRoomTemplateId) {
-    if (!exhibition || exhibition.roomTemplateId === roomTemplateId || busy) return;
-    setBusy(true);
-    setError(null);
-    setSavedMessage(null);
-    try {
-      const updated = await apiFetch<Exhibition>(`/api/exhibitions/${encodeURIComponent(id)}`, {
-        method: "PATCH",
-        body: JSON.stringify({ roomTemplateId }),
-      });
-      setExhibition(updated);
-      setSavedMessage("Room template saved");
-    } catch (saveError) {
-      setError(errorMessage(saveError));
-    } finally {
-      setBusy(false);
-    }
   }
 
   async function replaceRoom(roomTemplateId: ExhibitionRoomTemplateId, replacementScene: ExhibitionSceneDocument, nextMode: "premade" | "custom") {
@@ -769,6 +728,49 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
     setSavedMessage(null);
   }
 
+  const sharedArtworkContent = (() => {
+    const canSelectArtwork = activeStep === 0 && state.tool === "select" && !previewMode && !busy && exhibition && !isGroupExhibition(exhibition.type);
+    const elevationByLevelId = new Map(state.scene.levels.map((level) => [level.id, level.elevation]));
+    const elevationByWallId = new Map(state.scene.walls.map((wall) => [wall.id, elevationByLevelId.get(wall.levelId) ?? activeLevel?.elevation ?? 0]));
+    return (
+      <>
+        {(sharedPlacementsResource.data?.items ?? []).flatMap((placement) => {
+          const artwork = sharedArtworksById.get(placement.artworkId);
+          return artwork ? (
+            <ArtworkMesh
+              key={placement.id}
+              wallId={placement.wallId}
+              position={[placement.positionX, (elevationByWallId.get(groupSlotWallId(placement.wallId) ?? "") ?? activeLevel?.elevation ?? 0) + placement.positionY, placement.positionZ]}
+              rotation={[
+                (placement.rotationX * Math.PI) / 180,
+                (placement.rotationY * Math.PI) / 180,
+                (placement.rotationZ * Math.PI) / 180,
+              ]}
+              widthMeters={(artwork.widthCm / 100) * placement.scale}
+              heightMeters={(artwork.heightCm / 100) * placement.scale}
+              imageUrl={artwork.imageUrl}
+              frameColor={frameColorFor(placement.frameStyle)}
+              onSelect={canSelectArtwork ? () => void selectWorkflowStep(2, { id: placement.id, kind: "catalog" }) : undefined}
+            />
+          ) : [];
+        })}
+        {(state.scene.imagePlacements ?? []).map((image) => (
+          <ArtworkMesh
+            key={`uploaded-${image.id}`}
+            wallId={image.wallId}
+            position={[image.positionX, (elevationByWallId.get(image.wallId) ?? activeLevel?.elevation ?? 0) + image.positionY, image.positionZ]}
+            rotation={[(image.rotationX ?? 0) * Math.PI / 180, image.rotationY * Math.PI / 180, (image.rotationZ ?? 0) * Math.PI / 180]}
+            widthMeters={image.widthMeters}
+            heightMeters={image.heightMeters}
+            imageUrl={image.imageUrl}
+            frameColor="#2a2622"
+            onSelect={canSelectArtwork ? () => void selectWorkflowStep(2, { id: image.id, kind: "upload" }) : undefined}
+          />
+        ))}
+      </>
+    );
+  })();
+
   if (loading) {
     return <div className="rounded-xl border border-border bg-surface p-8 text-body-sm text-muted-foreground">Loading exhibition editor…</div>;
   }
@@ -846,7 +848,13 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
                 readOnly={previewMode}
                 onDeselect={() => { setSelectedStructure(null); dispatch({ type: "select-wall", wallId: null }); }}
                 selectedStructure={selectedStructure}
-                onSelectStructure={selectStructure}
+                onSelectStructure={state.tool === "select" && !previewMode ? selectStructure : undefined}
+                showLightMarkers={!previewMode}
+                onSelectLight={state.tool === "select" && !previewMode && !busy
+                  ? (id) => { if (state.scene.lights?.some((light) => light.id === id && light.levelId === activeLevel.id)) void selectWorkflowStep(1, { id, kind: "light" }); }
+                  : undefined}
+                onSelectDecoration={state.tool === "select" && !previewMode && !busy
+                  ? (id) => void selectWorkflowStep(1, { id, kind: "decoration" }) : undefined}
                 onOpeningMove={(kind, id, along) => dispatch({ type: "move-opening", kind, id, along })}
                 onStairTransform={(id, position, rotationY) => dispatch({ type: "transform-stair", id, position, rotationY })}
                 wallTransformMode={wallTransformMode}
@@ -858,6 +866,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
                 onGroundPointerDown={handleGroundPointerDown}
                 onGroundPointerUp={handleGroundPointerUp}
                 onGroundPointerCancel={handleGroundPointerCancel}
+                placementPreview={busy ? undefined : state.tool === "door" ? { kind: "door", type: doorType } : state.tool === "window" ? { kind: "window", type: windowType } : state.tool === "stair" ? { kind: "stair", type: stairType } : undefined}
                 onPlaceDoor={handlePlaceDoor}
                 onPlaceWindow={handlePlaceWindow}
                 onBeginWallEndpointDrag={handleBeginWallEndpointDrag}
@@ -887,12 +896,6 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
             {defineSpaceMode === "premade" ? (
               <div className="mt-4 grid gap-3">
                 <p className="text-caption text-muted-foreground">Choose a local room model to preview it in the editor and exhibition.</p>
-                {["gallery-3-fitz-favourites", "the-picture-gallery", "sbhs-art-gallery"].includes(exhibition?.roomTemplateId ?? "") && !isGroupExhibition(exhibition?.type) && (
-                  <label className="flex items-center gap-2 text-body-sm">
-                    <input type="checkbox" checked={Boolean(state.scene.builtinArtworks)} onChange={event => dispatch({ type: "set-builtin-artworks", enabled: event.target.checked })} />
-                    Include original gallery artworks
-                  </label>
-                )}
                 <div className="grid grid-cols-2 gap-2">
                   {PREMADE_STRUCTURE_MODELS.map((model) => {
                     const selected = exhibition?.roomTemplateId === model.id;
@@ -1057,6 +1060,8 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
       ) : activeStep === 1 ? (
         activeLevel ? (
           <ShapeStyleStep
+            initialSelection={objectToSelect?.kind === "light" || objectToSelect?.kind === "decoration"
+              ? { id: objectToSelect.id, kind: objectToSelect.kind } : null}
             scene={state.scene}
             sceneContent={sharedArtworkContent}
             level={activeLevel}
@@ -1070,7 +1075,6 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
             roomTemplateId={exhibition?.roomTemplateId ?? "white-cube"}
             style={sceneStyle}
             cameraPoseRef={cameraPoseRef}
-            onRoomTemplateChange={updateRoomTemplate}
             onChange={updateSceneStyle}
             onLightsChange={(lights) => dispatch({ type: "update-lights", lights })}
             onDecorationsChange={(decorations) => dispatch({ type: "update-decorations", decorations })}
@@ -1122,6 +1126,8 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
               contentKind={exhibition?.contentKind}
               initialArtworks={sharedArtworksResource.data?.items}
               initialPlacements={sharedPlacementsResource.data?.items}
+              initialSelection={objectToSelect?.kind === "catalog" || objectToSelect?.kind === "upload"
+                ? { id: objectToSelect.id, kind: objectToSelect.kind } : null}
               cameraPoseRef={cameraPoseRef}
               roomTemplateId={exhibition?.roomTemplateId ?? "white-cube"}
               level={activeLevel}
@@ -1324,6 +1330,7 @@ export function ExhibitionEditor({ id }: ExhibitionEditorProps) {
 }
 
 function ShapeStyleStep({
+  initialSelection,
   scene,
   sceneContent,
   level,
@@ -1336,7 +1343,6 @@ function ShapeStyleStep({
   roofLoops,
   roomTemplateId,
   style,
-  onRoomTemplateChange,
   onChange,
   onLightsChange,
   onDecorationsChange,
@@ -1348,6 +1354,7 @@ function ShapeStyleStep({
   cameraPoseRef,
   onExitPreview,
 }: {
+  initialSelection?: { id: string; kind: "light" | "decoration" } | null;
   scene: ExhibitionSceneDocument;
   sceneContent: ReactNode;
   level: ExhibitionSceneLevel;
@@ -1360,7 +1367,6 @@ function ShapeStyleStep({
   roofLoops: DerivedRoofLoop[];
   roomTemplateId: string;
   style: ExhibitionSceneStyle;
-  onRoomTemplateChange: (roomTemplateId: ExhibitionRoomTemplateId) => void;
   onChange: (patch: Partial<ExhibitionSceneStyle>) => void;
   onLightsChange: (lights: ExhibitionSceneLight[]) => void;
   onDecorationsChange: (decorations: ExhibitionSceneDecoration[]) => void;
@@ -1372,11 +1378,11 @@ function ShapeStyleStep({
   cameraPoseRef: { current: EditorCameraPose | null };
   onExitPreview: () => void;
 }) {
-  const [category, setCategory] = useState("Surfaces");
+  const [category, setCategory] = useState(initialSelection ? "Decorations" : "Surfaces");
   const [placingLight, setPlacingLight] = useState(false);
-  const [selectedLightId, setSelectedLightId] = useState<string | null>(null);
+  const [selectedLightId, setSelectedLightId] = useState<string | null>(initialSelection?.kind === "light" ? initialSelection.id : null);
   const [placingDecoration, setPlacingDecoration] = useState<ExhibitionDecorationKind | null>(null);
-  const [selectedDecorationId, setSelectedDecorationId] = useState<string | null>(null);
+  const [selectedDecorationId, setSelectedDecorationId] = useState<string | null>(initialSelection?.kind === "decoration" ? initialSelection.id : null);
   const [decorationTransformMode, setDecorationTransformMode] = useState<"translate" | "rotate">("translate");
   const lights = scene.lights ?? [];
   function changeLight(id: string, patch: Partial<ExhibitionSceneLight>) {
@@ -1420,6 +1426,8 @@ function ShapeStyleStep({
   const [wallpaperBusy, setWallpaperBusy] = useState(false);
   const [wallpaperError, setWallpaperError] = useState<string | null>(null);
   const [wallpaperBrush, setWallpaperBrush] = useState<string | null>(null);
+  const canSelectProps = !previewMode && !(wallpaperBrush && surfaceTarget === "wall")
+    && !(decorating && (placingLight || placingDecoration));
   const wallpaperInputRef = useRef<HTMLInputElement>(null);
   const [eraseProperties, setEraseProperties] = useState({ tint: true, wallpaper: false, material: true });
   const selectedSurface = ({
@@ -1525,13 +1533,27 @@ function ShapeStyleStep({
           roomTemplateId={roomTemplateId}
           style={style}
           readOnly
-          selectedLightId={category === "Decorations" && !previewMode ? selectedLightId : null}
-          onSelectLight={decorating ? (id) => { setPlacingLight(false); setPlacingDecoration(null); setSelectedDecorationId(null); setSelectedLightId(id); } : undefined}
+          showLightMarkers={!previewMode}
+          selectedLightId={decorating ? selectedLightId : null}
+          onSelectLight={canSelectProps ? (id) => {
+            setCategory("Decorations");
+            setPlacingLight(false);
+            setPlacingDecoration(null);
+            setSelectedDecorationId(null);
+            setSelectedLightId(id);
+          } : undefined}
           onLightTransform={(id, position) => changeLight(id, { position })}
           selectedDecorationId={decorating ? selectedDecorationId : null}
           decorationTransformMode={decorationTransformMode}
-          onSelectDecoration={decorating && !placingLight && !placingDecoration ? (id) => { setSelectedLightId(null); setSelectedDecorationId(id); } : undefined}
+          onSelectDecoration={canSelectProps ? (id) => {
+            setCategory("Decorations");
+            setPlacingLight(false);
+            setPlacingDecoration(null);
+            setSelectedLightId(null);
+            setSelectedDecorationId(id);
+          } : undefined}
           onDecorationTransform={(id, position, rotationY) => onDecorationsChange(decorations.map((decoration) => decoration.id === id ? { ...decoration, position, rotationY } : decoration))}
+          placementPreview={decorating && placingDecoration && decorations.length < MAX_EXHIBITION_DECORATIONS ? { kind: "decoration", type: placingDecoration } : decorating && placingLight && lights.length < 32 ? { kind: "light" } : undefined}
           groundPlacementEnabled={decorating && Boolean(placingDecoration)}
           onWallPointerDown={placingLight && category === "Decorations" && !previewMode ? addLight : undefined}
           cameraPoseRef={cameraPoseRef}
@@ -1546,8 +1568,8 @@ function ShapeStyleStep({
           onMoveWallEndpoint={() => undefined}
           onEndWallEndpointDrag={() => undefined}
         />}>
-        <nav aria-label="Style categories" className="grid grid-cols-4 gap-1 border-b border-border bg-muted p-2">
-          {["Environment", "Building blocks", "Decorations", "Surfaces"].map((item) => <button key={item} type="button" aria-pressed={category === item} onClick={() => setCategory(item)} className={`rounded-md px-1 py-2 text-[10px] leading-tight ${category === item ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:bg-white/60"}`}>{item}</button>)}
+        <nav aria-label="Style categories" className="grid grid-cols-3 gap-1 border-b border-border bg-muted p-2">
+          {["Environment", "Decorations", "Surfaces"].map((item) => <button key={item} type="button" aria-pressed={category === item} onClick={() => setCategory(item)} className={`rounded-md px-1 py-2 text-[10px] leading-tight ${category === item ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:bg-white/60"}`}>{item}</button>)}
         </nav>
         <div className="p-4 text-foreground">
           {category === "Environment" ? <div className="grid gap-4">
@@ -1556,7 +1578,6 @@ function ShapeStyleStep({
             <div className="grid gap-4 rounded-lg border border-border bg-background p-3"><ColorField label="Environment color" value={style.environmentColor} onChange={(environmentColor) => onChange({ environmentColor })} /><ColorField label="Light color" value={style.lightColor} onChange={(lightColor) => onChange({ lightColor })} /><IntensityField label="Ambient light" value={style.ambientLightIntensity} max={4} onChange={(ambientLightIntensity) => onChange({ ambientLightIntensity })} /><IntensityField label="Key light" value={style.directionalLightIntensity} max={8} onChange={(directionalLightIntensity) => onChange({ directionalLightIntensity })} /></div>
           </div> : null}
 
-          {category === "Building blocks" ? <div className="grid gap-4"><div><h2 className="text-base font-semibold text-foreground">Building blocks</h2><p className="mt-1 text-xs text-muted-foreground">Choose the gallery architecture and room finishes.</p></div><label className="grid gap-1 text-xs text-muted-foreground"><span>Gallery architecture</span><select className="h-10 rounded-md border border-border bg-background px-3 text-sm text-foreground" value={roomTemplateId} aria-label="Gallery architecture" onChange={(event) => onRoomTemplateChange(event.target.value as ExhibitionRoomTemplateId)}>{EXHIBITION_ROOM_OPTIONS.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label><div className="rounded-lg border border-border bg-background p-3"><ColorField label="Ceiling color" value={style.ceilingColor} onChange={(ceilingColor) => onChange({ ceilingColor })} /></div><p className="text-xs text-muted-foreground">{walls.length} walls · {doors.length} doors · {roofLoops.length} enclosed rooms</p></div> : null}
 
           {category === "Decorations" ? <DecorationsPanel
             lights={lights} levelId={level.id} onLightsChange={onLightsChange}

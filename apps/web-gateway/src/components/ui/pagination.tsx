@@ -27,10 +27,11 @@ interface PaginationProps {
   onPageChange: (page: number) => void;
   disabled?: boolean;
   label?: string;
+  compactOnMobile?: boolean;
 }
 
 /** Same numbered-page UI as the public /artworks catalog (FilterableArtworks). */
-export function Pagination({ currentPage, totalPages, onPageChange, disabled, label = "Pages" }: PaginationProps) {
+export function Pagination({ currentPage, totalPages, onPageChange, disabled, label = "Pages", compactOnMobile = false }: PaginationProps) {
   if (totalPages <= 1) return null;
 
   return (
@@ -47,7 +48,7 @@ export function Pagination({ currentPage, totalPages, onPageChange, disabled, la
       </Button>
       {getPageWindow(currentPage, totalPages).map((token, index) =>
         token === ELLIPSIS ? (
-          <span key={`ellipsis-${index}`} className="px-1 text-body-sm text-muted-foreground">
+          <span key={`ellipsis-${index}`} className={cn("px-1 text-body-sm text-muted-foreground", compactOnMobile && "hidden sm:inline")}>
             {ELLIPSIS}
           </span>
         ) : (
@@ -60,6 +61,7 @@ export function Pagination({ currentPage, totalPages, onPageChange, disabled, la
             onClick={() => onPageChange(token)}
             className={cn(
               "focus-ring flex size-10 shrink-0 items-center justify-center rounded-full text-body-sm font-medium transition-colors duration-normal disabled:pointer-events-none disabled:opacity-50",
+              compactOnMobile && "hidden sm:flex",
               token === currentPage ? "border border-foreground text-foreground" : "text-muted-foreground hover:bg-muted",
             )}
           >

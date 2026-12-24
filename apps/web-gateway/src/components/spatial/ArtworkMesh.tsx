@@ -23,6 +23,7 @@ interface ArtworkMeshProps {
   /** Badge under the work ("Reserved", "Sold"); when given (even as null) it replaces the `sold` flag. */
   statusLabel?: string | null;
   selected?: boolean;
+  placementConflict?: boolean;
   /** When provided, the artwork is hoverable/clickable and shows a highlight. */
   onSelect?: () => void;
   /** Used by the Add Content ghost image while it is being positioned. */
@@ -33,6 +34,7 @@ interface ArtworkMeshProps {
 const FRAME_DEPTH = 0.04;
 const FRAME_BORDER = 0.05;
 const HOVER_COLOR = "#c9a227";
+const CONFLICT_COLOR = "#cf303c";
 
 function ColorPanel({
   widthMeters,
@@ -148,6 +150,7 @@ export function ArtworkMesh({
   sold = false,
   statusLabel,
   selected = false,
+  placementConflict = false,
   onSelect,
   onPointerMove,
   onPlace,
@@ -157,6 +160,7 @@ export function ArtworkMesh({
   const [hovered, setHovered] = useState(false);
   const interactive = Boolean(onSelect);
   const highlighted = hovered || selected;
+  const highlightColor = placementConflict ? CONFLICT_COLOR : highlighted ? HOVER_COLOR : undefined;
   const textureUrl = textureImageUrl(imageUrl);
   const [measured, setMeasured] = useState<{ url: string; aspect: number } | null>(null);
   // The photo's own shape wins over the catalog size (cm), which often includes mounts and would stretch it.
@@ -194,9 +198,9 @@ export function ArtworkMesh({
       <mesh>
         {slot?.outline ? <GalleryPanelGeometry width={shown.w} height={shown.h} outline={slot.outline} /> : <boxGeometry args={[shown.w + (slot ? 0 : FRAME_BORDER), shown.h + (slot ? 0 : FRAME_BORDER), FRAME_DEPTH]} />}
         <meshStandardMaterial
-          color={highlighted ? HOVER_COLOR : frameColor}
-          emissive={highlighted ? HOVER_COLOR : "#000000"}
-          emissiveIntensity={highlighted ? 0.4 : 0}
+          color={highlightColor ?? frameColor}
+          emissive={highlightColor ?? "#000000"}
+          emissiveIntensity={highlightColor ? 0.4 : 0}
         />
       </mesh>
       {textureUrl ? (
@@ -204,6 +208,12 @@ export function ArtworkMesh({
       ) : (
         placeholder
       )}
+      {placementConflict ? (
+        <mesh position={[0, 0, FRAME_DEPTH / 2 + 0.003]}>
+          <planeGeometry args={[shown.w, shown.h]} />
+          <meshBasicMaterial color={CONFLICT_COLOR} transparent opacity={0.22} depthWrite={false} />
+        </mesh>
+      ) : null}
       {badge ? (
         <Html position={[0, -shown.h / 2 - 0.12, FRAME_DEPTH / 2 + 0.01]} center distanceFactor={8}>
           <span className="rounded bg-black/80 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
