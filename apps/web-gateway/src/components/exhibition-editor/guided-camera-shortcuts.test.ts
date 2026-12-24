@@ -85,17 +85,20 @@ it("switches selected artwork and uploaded image controls with W/E", () => {
 });
 
 
-it("shares one canvas with the point preview and stops on context loss", () => {
+it("keeps the point preview on a separate canvas and stops when the main canvas loses context", () => {
   const source = ts.createSourceFile("viewport.tsx", readFileSync("src/components/exhibition-editor/ExhibitionEditorViewport.tsx", "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  let canvases = 0;
+  const canvases: string[] = [];
   let handler = "";
   function visit(node: ts.Node) {
-    if (ts.isJsxOpeningElement(node) && node.tagName.getText(source) === "Canvas") canvases++;
+    if (ts.isJsxElement(node) && node.openingElement.tagName.getText(source) === "Canvas") canvases.push(node.getText(source));
     if (ts.isVariableDeclaration(node) && node.name.getText(source) === "handleContextLost") handler = node.initializer!.getText(source);
     ts.forEachChild(node, visit);
   }
   visit(source);
-  expect(canvases).toBe(1);
+  expect(canvases).toHaveLength(2);
+  expect(canvases[0]).toContain("<ExhibitionEditorScene");
+  expect(canvases[0]).not.toContain("<GuidedCameraPreview");
+  expect(canvases[1]).toContain("<GuidedCameraPreview");
   const compiled = ts.transpileModule(`const handler = ${handler}`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   const setContextLost = vi.fn();
   const preventDefault = vi.fn();

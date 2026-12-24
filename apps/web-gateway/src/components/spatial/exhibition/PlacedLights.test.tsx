@@ -51,9 +51,11 @@ it("shows a selectable marker for each light in the editor", () => {
   const tree = PlacedLights({ lights: [source("a"), source("b")], levels, editor: true, onSelect })!;
   expect(tree.props.children[0]).toHaveLength(2);
   const marker = (tree.props.children[0] as React.ReactElement<{ onClick: (event: unknown) => void }>[])[1];
-  marker.props.onClick({ delta: 0, stopPropagation: vi.fn() });
+  marker.props.onClick({ button: 0, altKey: false, delta: 0, stopPropagation: vi.fn() });
   expect(onSelect).toHaveBeenCalledWith("b");
-  marker.props.onClick({ delta: 10, stopPropagation: vi.fn() });
+  marker.props.onClick({ button: 0, altKey: false, delta: 10, stopPropagation: vi.fn() });
+  marker.props.onClick({ button: 2, altKey: false, delta: 0, stopPropagation: vi.fn() });
+  marker.props.onClick({ button: 0, altKey: true, delta: 0, stopPropagation: vi.fn() });
   expect(onSelect).toHaveBeenCalledTimes(1);
 });
 
