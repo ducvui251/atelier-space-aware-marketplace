@@ -10,7 +10,13 @@ const FLOOR_MATERIALS: Record<string, readonly string[]> = {
   "vr-gallery-product-painting": ["floor", "floormat1", "floormat2"],
   "vr-gallery-japanese-garden": ["floor"],
   "sbhs-art-gallery": ["Material_32287"],
-  "gallery-3-fitz-favourites": ["12_light_parquet_texture-seamless"],
+  "gallery-3-fitz-favourites": [
+    "12_light_parquet_texture-seamless",
+    "49-226106-381x300-01",
+    "98_walnut_wood_medium_color_DIFF",
+    "67_slab_marble_ivory_cream_texture-seamless",
+    "14_slab_marble_still_grey_texture-seamless_hr",
+  ],
   "wood-skylight-gallery": ["MATCAP_piece"],
 };
 
@@ -25,6 +31,7 @@ export function buildPremadeFloor(root: Object3D) {
   const material = new MeshBasicMaterial({ side: DoubleSide, transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
   const allowed = FLOOR_MATERIALS[root.userData.roomTemplateId];
   const hallwyl = root.userData.roomTemplateId === "hallwyl-museum-first-floor";
+  const fitz = root.userData.roomTemplateId === "gallery-3-fitz-favourites";
   const elevation = root.parent?.getWorldPosition(new Vector3()).y ?? 0;
   let triangleCount = 0;
   const a = new Vector3(), b = new Vector3(), c = new Vector3(), normal = new Vector3(), edge = new Vector3();
@@ -45,6 +52,8 @@ export function buildPremadeFloor(root: Object3D) {
       // This scan combines floors and furniture in the same room materials.
       // Its first-floor surfaces are below +0.25 m; keep lower staircase treads too.
       if (hallwyl && Math.max(a.y, b.y, c.y) > elevation + 0.25) continue;
+      // Fitz reuses the floor trim materials on raised furniture and wall details.
+      if (fitz && Math.max(a.y, b.y, c.y) > elevation + 0.03) continue;
       normal.subVectors(b, a).cross(edge.subVectors(c, a));
       // Floor treads and gentle ramps; omit walls, frames and tiny scan fragments.
       if (normal.lengthSq() < 0.000004 || Math.abs(normal.normalize().y) < 0.7) continue;
