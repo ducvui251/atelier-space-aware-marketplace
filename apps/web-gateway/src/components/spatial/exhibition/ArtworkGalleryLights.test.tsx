@@ -28,13 +28,16 @@ it("lights every artwork with an invisible downlight: no lamp meshes, no switche
   expect(tree.some(element => "onClick" in element.props)).toBe(false);
 });
 
-it.each(["gallery-3-fitz-favourites", "hallwyl-museum-first-floor"])("caps the downlight pool at 8 in %s", (room) => {
+it.each([
+  { room: "gallery-3-fitz-favourites", maxActiveLights: 4, expected: 4 },
+  { room: "hallwyl-museum-first-floor", maxActiveLights: undefined, expected: 8 },
+])("caps the downlight pool at $expected in $room", ({ room, maxActiveLights, expected }) => {
   const crowded = GALLERY_ARTWORK_SLOTS[room].map((slot, index) => ({
     artwork: { id: `art-${index}` },
     placement: { id: `placement-${index}`, wallId: `premade-${room}-${index}`, positionX: slot.center[0], positionY: slot.center[1], positionZ: slot.center[2] },
   })) as PlacedArtwork[];
   expect(crowded.length).toBeGreaterThan(8);
-  expect(elements(ArtworkGalleryLights({ artworks: crowded })).filter(element => element.type === "spotLight")).toHaveLength(8);
+  expect(elements(ArtworkGalleryLights({ artworks: crowded, maxActiveLights })).filter(element => element.type === "spotLight")).toHaveLength(expected);
 });
 
 it("renders nothing when no artwork sits on a premade slot", () => {

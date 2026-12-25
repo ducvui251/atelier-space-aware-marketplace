@@ -246,7 +246,12 @@ export function ExhibitionLiveScene({
           <meshBasicMaterial color="#c9c5bc" />
         </mesh>;
       })}
-      <ArtworkGalleryLights artworks={placedArtworks} elevation={levelElevation} intensityScale={lightIntensityScale} />
+      <ArtworkGalleryLights
+        artworks={placedArtworks}
+        elevation={levelElevation}
+        intensityScale={lightIntensityScale}
+        maxActiveLights={roomTemplateId === "gallery-3-fitz-favourites" ? 4 : undefined}
+      />
       <PlacedLights lights={scene?.lights} levels={scene?.levels} on={lightsOn} intensityScale={lightIntensityScale} />
       <PlacedDecorations decorations={scene?.decorations} levels={scene?.levels} />
       <PerfProbe />

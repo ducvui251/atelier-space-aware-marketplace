@@ -23,6 +23,21 @@ it("does not treat scanned Hallwyl chairs as walkable floor", () => {
   floor.dispose();
 });
 
+it("only uses Fitz parquet as the walking surface", () => {
+  const root = new Group();
+  root.userData.roomTemplateId = "gallery-3-fitz-favourites";
+  const parquet = new MeshBasicMaterial();
+  parquet.name = "12_light_parquet_texture-seamless";
+  const ground = new Mesh(new BoxGeometry(4, 0.1, 4), parquet);
+  ground.position.y = -0.05;
+  const furniture = new Mesh(new BoxGeometry(1, 0.1, 1), new MeshBasicMaterial());
+  furniture.position.y = 0.25;
+  root.add(ground, furniture);
+  const floor = buildPremadeFloor(root);
+  expect(floor.height(0, 0, 0)).toBeCloseTo(0);
+  floor.dispose();
+});
+
 it("walks up and back down model stairs, including a long click across multiple treads", () => {
   const root = new Group();
   for (let index = 0; index < 7; index++) {
