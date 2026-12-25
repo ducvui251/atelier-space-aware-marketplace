@@ -23,18 +23,27 @@ it("does not treat scanned Hallwyl chairs as walkable floor", () => {
   floor.dispose();
 });
 
-it("only uses Fitz parquet as the walking surface", () => {
+it("walks across Fitz parquet, rug and trim while ignoring raised furniture", () => {
   const root = new Group();
   root.userData.roomTemplateId = "gallery-3-fitz-favourites";
   const parquet = new MeshBasicMaterial();
   parquet.name = "12_light_parquet_texture-seamless";
   const ground = new Mesh(new BoxGeometry(4, 0.1, 4), parquet);
   ground.position.y = -0.05;
-  const furniture = new Mesh(new BoxGeometry(1, 0.1, 1), new MeshBasicMaterial());
+  const rug = new MeshBasicMaterial({ name: "49-226106-381x300-01" });
+  const rugFloor = new Mesh(new BoxGeometry(2, 0.1, 4), rug);
+  rugFloor.position.set(3, -0.05, 0);
+  const trim = new MeshBasicMaterial({ name: "98_walnut_wood_medium_color_DIFF" });
+  const trimFloor = new Mesh(new BoxGeometry(1, 0.1, 4), trim);
+  trimFloor.position.set(4.5, -0.05, 0);
+  const furniture = new Mesh(new BoxGeometry(1, 0.1, 1), trim);
   furniture.position.y = 0.25;
-  root.add(ground, furniture);
+  root.add(ground, rugFloor, trimFloor, furniture);
   const floor = buildPremadeFloor(root);
   expect(floor.height(0, 0, 0)).toBeCloseTo(0);
+  expect(walkPremadeFloor(floor, { x: 0, z: 0, elevation: 0 }, { x: 4.8, z: 0 }).x).toBeCloseTo(4.8);
+  expect(floor.height(-5, 0, 0)).toBeCloseTo(0);
+  expect(floor.height(-5, 3.5, 0)).toBeNull();
   floor.dispose();
 });
 

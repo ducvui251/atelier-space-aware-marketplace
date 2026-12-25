@@ -152,7 +152,8 @@ export function ExhibitionLiveScene({
   // A pre-made model's wall faces bound the visitor; its outer box (roomWidth/Depth) is wider than the walls.
   const walkBounds = useMemo(() => walkBoundsFromSurfaces(getExhibitionRoomOption(roomTemplateId)?.placementSurfaces, VIEWER_RADIUS) ?? {
     minX: -(resolvedRoomWidth / 2 - VIEWER_RADIUS),
-    maxX: resolvedRoomWidth / 2 - VIEWER_RADIUS,
+    // The baked house's positive-X terrace extends beyond the centered interior dimensions.
+    maxX: (roomTemplateId === "vr-gallery-house-baked" ? 9.25 : resolvedRoomWidth / 2) - VIEWER_RADIUS,
     minZ: -(resolvedRoomDepth / 2 - VIEWER_RADIUS),
     maxZ: resolvedRoomDepth / 2 - VIEWER_RADIUS,
   }, [resolvedRoomDepth, resolvedRoomWidth, roomTemplateId]);
