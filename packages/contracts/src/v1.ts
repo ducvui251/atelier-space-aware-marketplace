@@ -965,6 +965,10 @@ const exhibitionSceneGuidedPathSchema = z.object({
   points: z.array(exhibitionSceneGuidedPointSchema).max(100),
 }).strict();
 
+export const DEFAULT_SPOTLIGHT_BEAM_WIDTH = 60;
+export const MIN_SPOTLIGHT_BEAM_WIDTH = 10;
+export const MAX_SPOTLIGHT_BEAM_WIDTH = 150;
+
 export const ExhibitionSceneDocumentSchema = z.object({
   version: z.literal(1),
   /** Preserve original model paintings only for explicitly curated exhibitions. */
@@ -977,7 +981,7 @@ export const ExhibitionSceneDocumentSchema = z.object({
   stairs: z.array(exhibitionSceneStairSchema).max(100).optional(),
   style: exhibitionSceneStyleSchema.optional(),
   imagePlacements: z.array(exhibitionSceneImagePlacementSchema).max(200).optional(),
-  lights: z.array(z.object({ id: z.string().trim().min(1).max(64), levelId: z.string().trim().min(1).max(64), type: z.enum(["fixture", "source"]), position: z.tuple([z.number().finite().min(-25).max(25), z.number().finite().min(0).max(20), z.number().finite().min(-25).max(25)]), rotation: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]).optional(), direction: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]).optional(), color: exhibitionSceneColorSchema, intensity: z.number().finite().min(0).max(50), distance: z.number().finite().min(0.1).max(30) }).strict()
+  lights: z.array(z.object({ id: z.string().trim().min(1).max(64), levelId: z.string().trim().min(1).max(64), type: z.enum(["fixture", "source"]), position: z.tuple([z.number().finite().min(-25).max(25), z.number().finite().min(0).max(20), z.number().finite().min(-25).max(25)]), rotation: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]).optional(), direction: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]).optional(), color: exhibitionSceneColorSchema, intensity: z.number().finite().min(0).max(50), distance: z.number().finite().min(0.1).max(30), beamWidth: z.number().finite().min(MIN_SPOTLIGHT_BEAM_WIDTH).max(MAX_SPOTLIGHT_BEAM_WIDTH).optional() }).strict()
     // Normalize older fixture records to placed light sources.
     .transform(({ rotation: _rotation, ...light }) => ({ ...light, type: "source" as const }))).max(32).optional(),
   decorations: z.array(exhibitionSceneDecorationSchema).max(MAX_EXHIBITION_DECORATIONS).optional(),

@@ -20,6 +20,7 @@ interface WallMeshProps {
   onSelect?: () => void;
   onSelectWindow?: (id: string) => void;
   onWallPointerMove?: (event: ThreeEvent<PointerEvent>, wall: SceneWall) => void;
+  onWallPointerOut?: (wall: SceneWall) => void;
   onWallPointerDown?: (event: ThreeEvent<PointerEvent>, wall: SceneWall) => void;
   allowPointerThrough?: boolean;
   onBeginEndpointDrag?: (endpoint: "start" | "end") => void;
@@ -113,11 +114,12 @@ function EndpointHandle({
   );
 }
 
-export function WallMesh({ wall, placementOnly = false, wallColor, wallpaperMap, onPaintWallpaper, selected = false, onSelect, onSelectWindow, onWallPointerMove, onWallPointerDown, allowPointerThrough = false, onBeginEndpointDrag, doors = [], windows = [], baseY = 0, roughness = 0.9, metalness = 0 }: WallMeshProps) {
+export function WallMesh({ wall, placementOnly = false, wallColor, wallpaperMap, onPaintWallpaper, selected = false, onSelect, onSelectWindow, onWallPointerMove, onWallPointerOut, onWallPointerDown, allowPointerThrough = false, onBeginEndpointDrag, doors = [], windows = [], baseY = 0, roughness = 0.9, metalness = 0 }: WallMeshProps) {
   const slot = placementOnly ? getGalleryArtworkSlot(wall.id) : undefined;
   if (slot) {
     const transform = gallerySlotTransform(slot);
     return <mesh position={[transform.positionX, baseY + transform.positionY, transform.positionZ]} rotation={[transform.rotationX * Math.PI / 180, transform.rotationY * Math.PI / 180, transform.rotationZ * Math.PI / 180]}
+      onPointerOut={onWallPointerOut ? () => onWallPointerOut(wall) : undefined}
       onPointerMove={onWallPointerMove ? (event) => { event.stopPropagation(); onWallPointerMove(event, wall); } : undefined}
       onPointerDown={onWallPointerDown ? (event) => { event.stopPropagation(); onWallPointerDown(event, wall); } : undefined}>
       <GalleryPanelGeometry width={slot.width} height={slot.height} outline={slot.outline} />
@@ -170,12 +172,13 @@ export function WallMesh({ wall, placementOnly = false, wallColor, wallpaperMap,
           event.stopPropagation();
           onSelect();
         } : undefined}
-        onPointerDown={allowPointerThrough ? undefined : (event) => {
+        onPointerDown={allowPointerThrough || !(onSelect || onWallPointerDown || onPaintWallpaper) ? undefined : (event) => {
           if (event.button !== 0 || event.altKey) return;
           event.stopPropagation();
           onWallPointerDown?.(event, wall);
           onPaintWallpaper?.(wall);
         }}
+        onPointerOut={onWallPointerOut ? () => onWallPointerOut(wall) : undefined}
         onPointerMove={onWallPointerMove ? (event) => {
           event.stopPropagation();
           onWallPointerMove(event, wall);

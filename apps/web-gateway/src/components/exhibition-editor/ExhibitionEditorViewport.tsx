@@ -2,18 +2,20 @@
 
 import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Billboard, Grid, Line, OrbitControls, Text, TransformControls, View, PerspectiveCamera } from "@react-three/drei";
+import { Billboard, Grid, Line, OrbitControls, Text, TransformControls, PerspectiveCamera } from "@react-three/drei";
 import * as THREE from "three";
 import { DEFAULT_GUIDED_CAMERA_HEIGHT, MIN_GUIDED_CAMERA_HEIGHT, MAX_GUIDED_CAMERA_HEIGHT, type ExhibitionSceneDecoration, type ExhibitionSceneDocument, type ExhibitionSceneDoor, type ExhibitionSceneLevel, type ExhibitionSceneLight, type ExhibitionSceneStair, type ExhibitionSceneStyle, type ExhibitionSceneWall, type ExhibitionSceneWindow, type SceneWall } from "@atelier/contracts";
 import type { ThreeEvent } from "@react-three/fiber";
 import { ExhibitionSceneRenderer } from "@/components/spatial/ExhibitionSceneRenderer";
-import { PlacedLights } from "@/components/spatial/exhibition/PlacedLights";
+import { PlacedLights, spotlightHalfAngle } from "@/components/spatial/exhibition/PlacedLights";
 import { PlacedDecorations } from "@/components/spatial/exhibition/PlacedDecorations";
 import type { DerivedRoofLoop } from "@/components/spatial/roof-geometry";
 import type { EditorCameraPose, EditorTool, WallEndpoint } from "./editor-state";
 import { clampPointToWorkspace, EDITOR_WORKSPACE_SIZE, snapPoint } from "./editor-state";
 import { getWallMeshTransform } from "@/components/spatial/wall-geometry";
 import { KeyboardCameraControls, type OrbitControlsHandle } from "./KeyboardCameraControls";
+
+import { PlacementPreview, type PlacementTarget, type PlacementTool } from "./PlacementPreview";
 
 interface ExhibitionEditorViewportProps {
   showWorkspaceGrid?: boolean;
@@ -39,6 +41,7 @@ interface ExhibitionEditorViewportProps {
   rotationPivotPlanePoint?: [number, number, number];
   onRotationPivotPick?: (point: [number, number, number]) => void;
   groundPlacementEnabled?: boolean;
+  placementPreview?: PlacementTool;
   showLightMarkers?: boolean;
   selectedLightId?: string | null;
   onSelectLight?: (id: string) => void;
@@ -91,6 +94,31 @@ function releaseGizmoPress(press: GizmoPress) {
   window.setTimeout(() => { press.current = false; });
 }
 
+function SpotlightRangeGuide({ direction, distance, beamWidth }: Pick<ExhibitionSceneLight, "direction" | "distance" | "beamWidth">) {
+  const aim = new THREE.Vector3(...(direction ?? [0, -1, 0]));
+  if (aim.lengthSq() === 0 || distance <= 0) return null;
+  const rotation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), aim.normalize());
+  const angle = spotlightHalfAngle(beamWidth);
+  const radius = distance * Math.sin(angle);
+  const depth = distance * Math.cos(angle);
+  const origin: [number, number, number] = [0, 0, 0];
+  const ring = Array.from({ length: 33 }, (_, index) => {
+    const angle = index * Math.PI / 16;
+    return [radius * Math.cos(angle), radius * Math.sin(angle), depth] as [number, number, number];
+  });
+  const guideStyle = { color: "#fbbf24", transparent: true, depthTest: false, depthWrite: false };
+
+  return <group quaternion={rotation} name="Spotlight range guide">
+    <Line points={[origin, [0, 0, distance]]} {...guideStyle} opacity={0.85} dashed dashSize={0.24} gapSize={0.14} raycast={() => undefined} />
+    <Line points={ring} {...guideStyle} opacity={0.55} raycast={() => undefined} />
+    {[0, 8, 16, 24].map((index) => <Line key={index} points={[origin, ring[index]]} {...guideStyle} opacity={0.42} raycast={() => undefined} />)}
+    <mesh position={[0, 0, distance]} raycast={() => undefined}>
+      <sphereGeometry args={[0.085, 8, 6]} />
+      <meshBasicMaterial {...guideStyle} />
+    </mesh>
+  </group>;
+}
+
 function LightTransformGizmo({ light, level, press, onCommit }: { light: ExhibitionSceneLight; level: ExhibitionSceneLevel; press: GizmoPress; onCommit: NonNullable<ExhibitionEditorViewportProps["onLightTransform"]> }) {
   const group = useRef<THREE.Group>(null!);
   const changed = useRef(false);
@@ -107,6 +135,7 @@ function LightTransformGizmo({ light, level, press, onCommit }: { light: Exhibit
     }}>
     <group ref={group} position={[light.position[0], level.elevation + light.position[1], light.position[2]]}>
       <PlacedLights lights={[shown]} levels={[{ ...level, elevation: 0 }]} editor />
+      <SpotlightRangeGuide direction={light.direction} distance={light.distance} beamWidth={light.beamWidth} />
     </group>
   </TransformControls>;
 }
@@ -170,6 +199,8 @@ function getPointerCaptureTarget(target: EventTarget | null) {
 export function Ground({
   elevation,
   onPlace,
+  onHover,
+  onHoverEnd,
   onPointerDown,
   onPointerUp,
   onPointerCancel,
@@ -179,6 +210,8 @@ export function Ground({
   elevation: number;
   /** A click, reported on release with the pressed point, so that dragging to orbit places nothing. */
   onPlace?: (point: [number, number]) => void;
+  onHover?: (point: [number, number]) => void;
+  onHoverEnd?: () => void;
   onPointerDown: (point: [number, number], clientX: number, clientY: number) => void;
   onPointerUp: (point: [number, number], clientX: number, clientY: number) => void;
   onPointerCancel: () => void;
@@ -198,6 +231,11 @@ export function Ground({
       onClick={onDeselect ? (event) => { if (event.button === 0 && !event.altKey && event.delta <= 2) onDeselect(); } : undefined}
       position={[0, elevation - 0.02, 0]}
       rotation={[-Math.PI / 2, 0, 0]}
+      onPointerMove={onHover ? (event) => {
+        if (event.altKey || event.buttons) onHoverEnd?.();
+        else onHover([event.point.x, event.point.z]);
+      } : undefined}
+      onPointerOut={onHoverEnd}
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         if (event.altKey) {
@@ -732,6 +770,7 @@ function ExhibitionEditorScene({
   rotationPivotPlanePoint,
   onRotationPivotPick,
   groundPlacementEnabled = false,
+  placementPreview,
   showLightMarkers = true,
   selectedLightId,
   onSelectLight,
@@ -779,6 +818,22 @@ function ExhibitionEditorScene({
   const [groundDragging, setGroundDragging] = useState(false);
   const [groundDrawPreview, setGroundDrawPreview] = useState<{ start: [number, number]; end: [number, number] } | null>(null);
   const [wallSnapPreview, setWallSnapPreview] = useState<[number, number] | null>(null);
+  const [placementTarget, setPlacementTarget] = useState<PlacementTarget | null>(null);
+  const previewKind = placementPreview?.kind;
+  const floorPreview = previewKind === "stair" || previewKind === "decoration";
+  const wallPreview = previewKind === "door" || previewKind === "window" || previewKind === "light";
+
+  useEffect(() => {
+    const clearPreview = () => setPlacementTarget(null);
+    clearPreview();
+    const canvas = gl.domElement;
+    canvas.addEventListener("pointerleave", clearPreview);
+    canvas.addEventListener("pointercancel", clearPreview);
+    return () => {
+      canvas.removeEventListener("pointerleave", clearPreview);
+      canvas.removeEventListener("pointercancel", clearPreview);
+    };
+  }, [gl, level.id, previewKind]);
   const groundDrawingRef = useRef(false);
   const dragTargetRef = useRef<DragTarget | null>(null);
   const orbitControlsRef = useRef<OrbitControlsHandle | null>(null);
@@ -1009,7 +1064,10 @@ function ExhibitionEditorScene({
         onSelectStructure={!readOnly && !rotationPivotPicking ? onSelectStructure : undefined}
         onSelectWall={readOnly || tool === "door" || tool === "window" || rotationPivotPicking ? undefined : onSelectWall}
         onPaintWallpaper={onPaintWallpaper}
-        onWallPointerMove={onWallPointerMove}
+        onWallPointerMove={wallPreview ? (event, wall) => {
+          setPlacementTarget(event.altKey || event.buttons ? null : { kind: "wall", wallId: wall.id, point: [event.point.x, event.point.y, event.point.z] });
+        } : onWallPointerMove}
+        onWallPointerOut={wallPreview ? (wall) => setPlacementTarget((target) => target?.kind === "wall" && target.wallId === wall.id ? null : target) : undefined}
         onWallPointerDown={onWallPointerDown ?? (readOnly ? undefined : tool === "door" ? onPlaceDoor : tool === "window" ? onPlaceWindow : undefined)}
         onBeginWallEndpointDrag={readOnly ? undefined : beginEndpointDrag}
       />
@@ -1032,7 +1090,12 @@ function ExhibitionEditorScene({
         fadeStrength={0.7}
       />
       <WorkspaceBoundary elevation={level.elevation} /></> : null}
+      {placementPreview && placementTarget && scene ? <PropBoundary><Suspense fallback={null}>
+        <PlacementPreview tool={placementPreview} target={placementTarget} scene={scene} level={level} walls={walls} />
+      </Suspense></PropBoundary> : null}
       <Ground
+        onHover={floorPreview ? (point) => setPlacementTarget({ kind: "floor", point }) : undefined}
+        onHoverEnd={floorPreview ? () => setPlacementTarget(null) : undefined}
         onDeselect={!groundPlacementEnabled && !rotationPivotPicking ? onDeselect : undefined}
         onPlace={groundPlacementEnabled ? onGroundClick : undefined}
         elevation={level.elevation}
@@ -1072,10 +1135,7 @@ function ExhibitionEditorScene({
   );
 }
 
-/**
- * drei's <View> sets the renderer's viewport to its own rectangle and never puts it back, so after
- * the guided camera inset closes the main view would still be drawn into that small box.
- */
+/** Keep the editing renderer sized to its full canvas. */
 export function FullViewport() {
   const gl = useThree((state) => state.gl);
   const size = useThree((state) => state.size);
@@ -1088,9 +1148,7 @@ export function FullViewport() {
 }
 
 export function ExhibitionEditorViewport({ sceneContent, guidedCameraPoint, ...props }: ExhibitionEditorViewportProps) {
-  const canvasRef = useRef<HTMLCanvasElement>(null!);
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
-  const pointPreviewRef = useRef<HTMLDivElement>(null!);
   const [contextLost, setContextLost] = useState(false);
   useEffect(() => {
     if (!canvas) return;
@@ -1146,34 +1204,14 @@ export function ExhibitionEditorViewport({ sceneContent, guidedCameraPoint, ...p
           onPointerMissed={(event) => {
             if (event.button === 0 && !event.altKey && !props.groundPlacementEnabled && !props.rotationPivotPicking) props.onDeselect?.();
           }}
-          onCreated={({ gl }) => { canvasRef.current = gl.domElement; setCanvas(gl.domElement); }}
+          onCreated={({ gl }) => setCanvas(gl.domElement)}
           dpr={1}
           gl={{ antialias: false, powerPreference: "low-power" }}
           camera={{ position: [56, 40, 56], fov: 48, near: 0.1, far: 240 }}
         >
           <ExhibitionEditorScene {...props} guidedCameraPoint={guidedCameraPoint} guidedCameraRotationRef={cameraRotationRef} guidedCameraMode={cameraMode} />
           {sceneContent}
-          {/* Only take over the render loop when the guided camera inset needs
-              multiple views. Artwork updates use Canvas's normal render loop. */}
-          {/* Mounts only once the views are gone, so it runs after their own cleanup. */}
-          {guidedCameraPoint ? <View track={canvasRef} index={1} /> : <FullViewport />}
-          {guidedCameraPoint ? <View track={pointPreviewRef} index={2}>
-            <GuidedCameraPreview
-              point={guidedCameraPoint}
-              level={props.level}
-              scene={props.scene}
-              walls={props.walls}
-              placementOnlyWallIds={props.placementOnlyWallIds}
-              doors={props.doors}
-              windows={props.windows}
-              stairs={props.stairs}
-              roomTemplateId={props.roomTemplateId}
-              style={props.style}
-              roofLoops={props.roofLoops}
-              rotationRef={cameraRotationRef}
-              sceneContent={sceneContent}
-            />
-          </View> : null}
+          <FullViewport />
         </Canvas>
         {guidedCameraPoint ? (
           <div className="pointer-events-none absolute left-4 top-4 z-30 w-[300px] overflow-hidden rounded-xl border border-slate-300 text-slate-800 shadow-xl">
@@ -1181,8 +1219,28 @@ export function ExhibitionEditorViewport({ sceneContent, guidedCameraPoint, ...p
               <span>Point view</span>
               <span className="max-w-44 truncate text-xs font-normal text-slate-500">{guidedCameraPoint.title}</span>
             </div>
-            <div ref={pointPreviewRef} className="h-40" />
-            <div className="pointer-events-auto flex gap-2 bg-white/95 px-3 py-2">
+            <div className="h-40 bg-slate-900">
+              <EditorWebGLBoundary>
+                <Canvas dpr={1} gl={{ antialias: false, powerPreference: "low-power" }}>
+                  <GuidedCameraPreview
+                    point={guidedCameraPoint}
+                    level={props.level}
+                    scene={props.scene}
+                    walls={props.walls}
+                    placementOnlyWallIds={props.placementOnlyWallIds}
+                    doors={props.doors}
+                    windows={props.windows}
+                    stairs={props.stairs}
+                    roomTemplateId={props.roomTemplateId}
+                    style={props.style}
+                    roofLoops={props.roofLoops}
+                    rotationRef={cameraRotationRef}
+                    sceneContent={sceneContent}
+                  />
+                </Canvas>
+              </EditorWebGLBoundary>
+            </div>
+            <div className="pointer-events-auto flex items-center bg-white/95 px-3 py-2">
               <label className="flex items-center gap-2 text-xs">
                 <input type="checkbox" checked={cameraMode === "rotate"} onChange={(event) => props.onGuidedCameraModeChange?.(event.target.checked ? "rotate" : "translate")} />
                 Rotate camera

@@ -105,6 +105,7 @@ interface ExhibitionSceneRendererProps {
   onPaintWallpaper?: (wallId: string) => void;
   wallDrawingEnabled?: boolean;
   onWallPointerMove?: (event: ThreeEvent<PointerEvent>, wall: SceneWall) => void;
+  onWallPointerOut?: (wall: SceneWall) => void;
   onWallPointerDown?: (event: ThreeEvent<PointerEvent>, wall: SceneWall) => void;
   onBeginWallEndpointDrag?: (wallId: string, endpoint: "start" | "end") => void;
   openDoorIds?: ReadonlySet<string>;
@@ -134,6 +135,7 @@ export function ExhibitionSceneRenderer({
   onPaintWallpaper,
   wallDrawingEnabled = false,
   onWallPointerMove,
+  onWallPointerOut,
   onWallPointerDown,
   onBeginWallEndpointDrag,
   openDoorIds = new Set<string>(),
@@ -237,6 +239,7 @@ export function ExhibitionSceneRenderer({
                   selected={isEditingLevel && wall.id === selectedWallId}
                   onSelectWindow={isEditingLevel && onSelectStructure ? (id) => onSelectStructure("window", id) : undefined}
                   onSelect={isEditingLevel && onSelectWall ? () => onSelectWall(wall.id) : undefined}
+                  onWallPointerOut={isEditingLevel ? onWallPointerOut : undefined}
                   onWallPointerMove={isEditingLevel ? onWallPointerMove : undefined}
                   onWallPointerDown={isEditingLevel ? onWallPointerDown : undefined}
                   onBeginEndpointDrag={isEditingLevel && onBeginWallEndpointDrag ? (endpoint) => onBeginWallEndpointDrag(wall.id, endpoint) : undefined}

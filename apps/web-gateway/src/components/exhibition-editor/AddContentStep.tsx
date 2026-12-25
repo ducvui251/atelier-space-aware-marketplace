@@ -101,6 +101,53 @@ export function artworkPlacementRequest(artworkId: string, placement: PendingIma
   };
 }
 
+const OVERLAP_ERROR = "This artwork overlaps another work on the wall. Choose a clear spot.";
+
+interface ArtworkFootprint extends WallPlacementTransform {
+  id?: string;
+  wallId?: string | null;
+  rotationX?: number;
+  rotationZ?: number;
+  width: number;
+  height: number;
+}
+
+/** Project the framed artwork onto the wall, preserving its rotation and scale. */
+function projectArtwork(wall: SceneWall, artwork: ArtworkFootprint) {
+  const length = wallLength(wall);
+  const dx = (wall.end[0] - wall.start[0]) / length;
+  const dz = (wall.end[1] - wall.start[1]) / length;
+  const rotation = new THREE.Euler(
+    THREE.MathUtils.degToRad(artwork.rotationX ?? 0),
+    THREE.MathUtils.degToRad(artwork.rotationY),
+    THREE.MathUtils.degToRad(artwork.rotationZ ?? 0),
+  );
+  const frameBorder = 0.05;
+  const halfSizes = [(artwork.width + frameBorder) / 2, (artwork.height + frameBorder) / 2, 0.02];
+  const edges = halfSizes.map((halfSize, axis) => {
+    const vector = new THREE.Vector3().setComponent(axis, halfSize).applyEuler(rotation);
+    return new THREE.Vector2(vector.x * dx + vector.z * dz, vector.y);
+  });
+  const center = new THREE.Vector2(
+    (artwork.positionX - wall.start[0]) * dx + (artwork.positionZ - wall.start[1]) * dz,
+    artwork.positionY,
+  );
+  return { center, edges };
+}
+
+export function artworkFootprintsOverlap(wall: SceneWall, first: ArtworkFootprint, second: ArtworkFootprint) {
+  if (wallLength(wall) <= 0) return false;
+  const a = projectArtwork(wall, first);
+  const b = projectArtwork(wall, second);
+  const distance = a.center.clone().sub(b.center);
+  // A projected box's edge normals are its possible separating axes.
+  return [...a.edges, ...b.edges].filter((edge) => edge.lengthSq() > 1e-12).every((edge) => {
+    const normal = new THREE.Vector2(-edge.y, edge.x).normalize();
+    const radius = [...a.edges, ...b.edges].reduce((sum, vector) => sum + Math.abs(vector.dot(normal)), 0);
+    return Math.abs(distance.dot(normal)) < radius - 1e-6;
+  });
+}
+
 interface PendingImagePlacement extends WallPlacementTransform {
   wallId: string;
   rotationX?: number;
@@ -116,6 +163,19 @@ const TRANSFORM_FIELDS: Array<{ name: TransformField; label: string; min: number
   { name: "scale", label: "Scale", min: 0.1, max: 5, step: 0.05 },
 ];
 
+type TransformPoint = [number, number, number];
+
+function artworkTransformAt(position: TransformPoint, rotation: TransformPoint, elevation: number) {
+  return {
+    positionX: position[0],
+    positionY: position[1] - elevation,
+    positionZ: position[2],
+    rotationX: THREE.MathUtils.radToDeg(rotation[0]),
+    rotationY: THREE.MathUtils.radToDeg(rotation[1]),
+    rotationZ: THREE.MathUtils.radToDeg(rotation[2]),
+  };
+}
+
 function ArtworkTransformGizmo({
   position,
   rotation,
@@ -125,7 +185,10 @@ function ArtworkTransformGizmo({
   heightMeters,
   imageUrl,
   frameColor,
+  placementConflict,
   onSelect,
+  onTransformPreview,
+  onPreviewEnd,
   onTransformChange,
 }: {
   position: [number, number, number];
@@ -136,12 +199,25 @@ function ArtworkTransformGizmo({
   heightMeters: number;
   imageUrl: string;
   frameColor: string;
+  placementConflict: boolean;
   onSelect: () => void;
-  onTransformChange: (position: [number, number, number], rotation: [number, number, number]) => void;
+  onTransformPreview: (position: TransformPoint, rotation: TransformPoint) => void;
+  onPreviewEnd: () => void;
+  onTransformChange: (position: [number, number, number], rotation: [number, number, number]) => boolean;
 }) {
   const pivotRef = useRef<THREE.Group>(null!);
   const artworkRef = useRef<THREE.Group>(null);
   const changed = useRef(false);
+  const dragging = useRef(false);
+
+  function previewTransform() {
+    const artwork = artworkRef.current;
+    if (!dragging.current || !artwork) return;
+    changed.current = true;
+    const position = artwork.getWorldPosition(new THREE.Vector3());
+    const rotation = new THREE.Euler().setFromQuaternion(artwork.getWorldQuaternion(new THREE.Quaternion()), "XYZ");
+    onTransformPreview([position.x, position.y, position.z], [rotation.x, rotation.y, rotation.z]);
+  }
 
   function commitRotation() {
     const pivot = pivotRef.current;
@@ -159,10 +235,15 @@ function ArtworkTransformGizmo({
     artwork.updateMatrixWorld(true);
 
     const euler = new THREE.Euler().setFromQuaternion(artwork.quaternion, "XYZ");
-    onTransformChange(
+    const accepted = onTransformChange(
       [worldPosition.x, worldPosition.y, worldPosition.z],
       [euler.x, euler.y, euler.z],
     );
+    if (!accepted) {
+      pivot.position.set(...pivotPosition);
+      artwork.position.set(position[0] - pivotPosition[0], position[1] - pivotPosition[1], position[2] - pivotPosition[2]);
+      artwork.rotation.set(...rotation);
+    }
   }
 
   return (
@@ -175,9 +256,13 @@ function ArtworkTransformGizmo({
       showZ
       rotationSnap={Math.PI / 180}
       size={0.8}
-      onMouseDown={() => { changed.current = false; }}
-      onObjectChange={() => { changed.current = true; }}
-      onMouseUp={commitRotation}
+      onMouseDown={() => { changed.current = false; dragging.current = true; }}
+      onObjectChange={previewTransform}
+      onMouseUp={() => {
+        dragging.current = false;
+        commitRotation();
+        onPreviewEnd();
+      }}
     >
       <group ref={pivotRef} position={pivotPosition}>
         <group ref={artworkRef} position={[
@@ -192,6 +277,7 @@ function ArtworkTransformGizmo({
             heightMeters={heightMeters}
             imageUrl={imageUrl}
             frameColor={frameColor}
+            placementConflict={placementConflict}
             selected
             onSelect={onSelect}
           />
@@ -247,6 +333,7 @@ export function AddContentStep({
   contentKind,
   initialArtworks,
   initialPlacements,
+  initialSelection,
 }: {
   previewMode?: boolean;
   workflowNavigation: ReactNode;
@@ -255,6 +342,7 @@ export function AddContentStep({
   /** What the editor already loaded: shown at once, then replaced by this step's own fetch. */
   initialArtworks?: Artwork[];
   initialPlacements?: ExhibitionPlacement[];
+  initialSelection?: { id: string; kind: "catalog" | "upload" } | null;
   exhibitionId: string;
   cameraPoseRef?: { current: EditorCameraPose | null };
   roomTemplateId: string;
@@ -292,7 +380,7 @@ export function AddContentStep({
   }, [placementsResource.data]);
 
   const [dirtyIds, setDirtyIds] = useState<Set<string>>(new Set());
-  const [selectedPlacementId, setSelectedPlacementId] = useState<string | null>(null);
+  const [selectedPlacementId, setSelectedPlacementId] = useState<string | null>(initialSelection?.kind === "catalog" ? initialSelection.id : null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
@@ -303,11 +391,12 @@ export function AddContentStep({
   });
   const [placedUploadedImages, setPlacedUploadedImages] = useState<UploadedImagePlacement[]>(initialUploadedPlacements);
   const [uploadedImagesDirty, setUploadedImagesDirty] = useState(false);
-  const [selectedUploadedImageId, setSelectedUploadedImageId] = useState<string | null>(null);
+  const [selectedUploadedImageId, setSelectedUploadedImageId] = useState<string | null>(initialSelection?.kind === "upload" ? initialSelection.id : null);
   const [movingUploadedPlacement, setMovingUploadedPlacement] = useState<UploadedImagePlacement | null>(null);
   const [pendingArtwork, setPendingArtwork] = useState<Artwork | null>(null);
   const placingArtworkRef = useRef(false);
   const [pendingImage, setPendingImage] = useState<UploadedImage | null>(null);
+  const [dragConflicts, setDragConflicts] = useState<{ id: string; others: string[] } | null>(null);
   const [pendingPlacement, setPendingPlacement] = useState<PendingImagePlacement | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -396,6 +485,47 @@ export function AddContentStep({
     return fixedSlots && [...placements, ...placedUploadedImages].some((item) => item.wallId === wallId && item.id !== exceptId);
   }
 
+  const wallArtworks: (ArtworkFootprint & { id: string })[] = [
+      ...placedArtworks.map(({ placement, artwork }) => ({
+        ...placement,
+        width: artwork.widthCm * placement.scale / 100,
+        height: artwork.heightCm * placement.scale / 100,
+      })),
+      ...placedUploadedImages.map(({ id, wallId, image, transform }) => ({
+        ...transform, id, wallId, width: image.widthMeters, height: image.heightMeters,
+      })),
+  ];
+
+  function conflictingArtworkIds(candidate: ArtworkFootprint) {
+    if (fixedSlots) return [];
+    const wall = walls.find((item) => item.id === candidate.wallId);
+    if (!wall) return [];
+    return wallArtworks.filter((other) => other.wallId === wall.id && other.id !== candidate.id
+      && artworkFootprintsOverlap(wall, candidate, other)).map(({ id }) => id);
+  }
+
+  function overlapsArtwork(candidate: ArtworkFootprint) {
+    return conflictingArtworkIds(candidate).length > 0;
+  }
+
+  function previewArtworkTransform(id: string, candidate: ArtworkFootprint) {
+    const others = conflictingArtworkIds(candidate);
+    setDragConflicts((current) => {
+      if (!others.length) return null;
+      if (current?.id === id && current.others.length === others.length && current.others.every((other, index) => other === others[index])) return current;
+      return { id, others };
+    });
+  }
+
+  const pendingConflictIds = pendingPlacement && pendingImage
+    ? conflictingArtworkIds({ ...pendingPlacement, width: pendingImage.widthMeters, height: pendingImage.heightMeters })
+    : [];
+  const visibleDragConflicts = !isPickingRotationPivot && (dragConflicts?.id === selectedPlacementId || dragConflicts?.id === selectedUploadedImageId)
+    ? dragConflicts : null;
+  function hasPlacementConflict(id: string) {
+    return !previewMode && (pendingConflictIds.includes(id) || visibleDragConflicts?.id === id || Boolean(visibleDragConflicts?.others.includes(id)));
+  }
+
   function startImagePlacement(image: UploadedImage) {
     setPendingArtwork(null);
     const wall = walls.find((candidate) => !slotOccupied(candidate.id));
@@ -432,6 +562,11 @@ export function AddContentStep({
   async function placePendingImage(placement = pendingPlacement) {
     if (!pendingImage || !placement || placingArtworkRef.current) return;
     if (slotOccupied(placement.wallId)) { setError("This artwork slot is already occupied."); return; }
+    if (overlapsArtwork({ ...placement, width: pendingImage.widthMeters, height: pendingImage.heightMeters })) {
+      setError(OVERLAP_ERROR);
+      return;
+    }
+    setError(null);
     if (pendingArtwork) {
       placingArtworkRef.current = true;
       setBusy(true);
@@ -563,13 +698,26 @@ export function AddContentStep({
   }
 
   function updateSelected(patch: Partial<ExhibitionPlacement>) {
-    if (!selectedPlacement) return;
+    if (!selectedPlacement) return false;
     const nextWallId = patch.wallId ?? selectedPlacement.wallId;
     const slot = getGalleryArtworkSlot(nextWallId);
-    if (fixedSlots && (!slot || !nextWallId || slotOccupied(nextWallId, selectedPlacement.id))) { setError("Choose an empty artwork slot."); return; }
+    if (fixedSlots && (!slot || !nextWallId || slotOccupied(nextWallId, selectedPlacement.id))) { setError("Choose an empty artwork slot."); return false; }
     if (slot) patch = { ...patch, ...gallerySlotTransform(slot) };
-    setPlacements((current) => current.map((placement) => (placement.id === selectedPlacement.id ? { ...placement, ...patch } : placement)));
-    markDirty(selectedPlacement.id);
+    const updated = { ...selectedPlacement, ...patch };
+    const geometryChanged = updated.wallId !== selectedPlacement.wallId || TRANSFORM_FIELDS.some(({ name }) => updated[name] !== selectedPlacement[name])
+      || updated.rotationX !== selectedPlacement.rotationX || updated.rotationY !== selectedPlacement.rotationY || updated.rotationZ !== selectedPlacement.rotationZ;
+    if (geometryChanged && selectedArtwork && overlapsArtwork({
+      ...updated,
+      width: selectedArtwork.widthCm * updated.scale / 100,
+      height: selectedArtwork.heightCm * updated.scale / 100,
+    })) {
+      setError(OVERLAP_ERROR);
+      return false;
+    }
+    setError(null);
+    setPlacements((current) => current.map((placement) => placement.id === updated.id ? updated : placement));
+    markDirty(updated.id);
+    return true;
   }
 
   function addArtwork(artwork: Artwork) {
@@ -826,8 +974,8 @@ export function AddContentStep({
             rotationPivotPicking={isPickingRotationPivot}
             rotationPivotPlanePoint={rotationPivotPlanePoint}
             onRotationPivotPick={handleRotationPivotPick}
-            onWallPointerMove={handleWallPointerMove}
-            onWallPointerDown={handleWallPointerDown}
+            onWallPointerMove={pendingImage ? handleWallPointerMove : undefined}
+            onWallPointerDown={pendingImage ? handleWallPointerDown : undefined}
             onDeselect={() => {
               if (pendingArtwork || pendingImage || isPickingRotationPivot) return;
               setSelectedPlacementId(null);
@@ -847,14 +995,16 @@ export function AddContentStep({
                   const position: [number, number, number] = [placement.positionX, (levelElevationByWallId.get(placement.wallId ?? "") ?? level.elevation) + placement.positionY, placement.positionZ];
                   const rotation: [number, number, number] = [placement.rotationX, placement.rotationY, placement.rotationZ].map(THREE.MathUtils.degToRad) as [number, number, number];
                   const onSelect = () => { setSelectedPlacementId(placement.id); setSelectedUploadedImageId(null); };
-                  const onTransformChange = (nextPosition: [number, number, number], nextRotation: [number, number, number]) => updateSelected({
-                    positionX: nextPosition[0],
-                    positionY: nextPosition[1] - (levelElevationByWallId.get(placement.wallId ?? "") ?? level.elevation),
-                    positionZ: nextPosition[2],
-                    rotationX: THREE.MathUtils.radToDeg(nextRotation[0]),
-                    rotationY: THREE.MathUtils.radToDeg(nextRotation[1]),
-                    rotationZ: THREE.MathUtils.radToDeg(nextRotation[2]),
-                  });
+                  const elevation = levelElevationByWallId.get(placement.wallId ?? "") ?? level.elevation;
+                  const onTransformChange = (nextPosition: TransformPoint, nextRotation: TransformPoint) =>
+                    updateSelected(artworkTransformAt(nextPosition, nextRotation, elevation));
+                  const onTransformPreview = (nextPosition: TransformPoint, nextRotation: TransformPoint) =>
+                    previewArtworkTransform(placement.id, {
+                      ...placement,
+                      ...artworkTransformAt(nextPosition, nextRotation, elevation),
+                      width: artwork.widthCm * placement.scale / 100,
+                      height: artwork.heightCm * placement.scale / 100,
+                    });
                   return !fixedSlots && !previewMode && placement.id === selectedPlacementId && !isPickingRotationPivot ? (
                     <ArtworkTransformGizmo
                       key={placement.id}
@@ -866,7 +1016,10 @@ export function AddContentStep({
                       heightMeters={(artwork.heightCm / 100) * placement.scale}
                       imageUrl={artwork.imageUrl}
                       frameColor={frameColorFor(placement.frameStyle)}
+                      placementConflict={hasPlacementConflict(placement.id)}
                       onSelect={onSelect}
+                      onTransformPreview={onTransformPreview}
+                      onPreviewEnd={() => setDragConflicts(null)}
                       onTransformChange={onTransformChange}
                     />
                   ) : (
@@ -879,6 +1032,7 @@ export function AddContentStep({
                       heightMeters={(artwork.heightCm / 100) * placement.scale}
                       imageUrl={artwork.imageUrl}
                       frameColor={frameColorFor(placement.frameStyle)}
+                      placementConflict={hasPlacementConflict(placement.id)}
                       selected={!previewMode && placement.id === selectedPlacementId}
                       onSelect={previewMode || isPickingRotationPivot ? undefined : onSelect}
                     />
@@ -887,18 +1041,23 @@ export function AddContentStep({
                 {placedUploadedImages.map(({ id, image, wallId, transform }) => {
                   const position: [number, number, number] = [transform.positionX, (levelElevationByWallId.get(wallId) ?? level.elevation) + transform.positionY, transform.positionZ];
                   const rotation: [number, number, number] = [transform.rotationX, transform.rotationY, transform.rotationZ].map(THREE.MathUtils.degToRad) as [number, number, number];
-                  const onTransformChange = (nextPosition: [number, number, number], nextRotation: [number, number, number]) => {
+                  const elevation = levelElevationByWallId.get(wallId) ?? level.elevation;
+                  const onTransformPreview = (nextPosition: TransformPoint, nextRotation: TransformPoint) =>
+                    previewArtworkTransform(id, {
+                      ...artworkTransformAt(nextPosition, nextRotation, elevation),
+                      id, wallId, width: image.widthMeters, height: image.heightMeters,
+                    });
+                  const onTransformChange = (nextPosition: TransformPoint, nextRotation: TransformPoint) => {
+                    const nextTransform = artworkTransformAt(nextPosition, nextRotation, elevation);
+                    if (overlapsArtwork({ ...nextTransform, id, wallId, width: image.widthMeters, height: image.heightMeters })) {
+                      setError(OVERLAP_ERROR);
+                      return false;
+                    }
+                    setError(null);
                     updateUploadedPlacements(placedUploadedImages.map((placement) => placement.id === id
-                      ? { ...placement, transform: {
-                        ...placement.transform,
-                        positionX: nextPosition[0],
-                        positionY: nextPosition[1] - (levelElevationByWallId.get(placement.wallId) ?? level.elevation),
-                        positionZ: nextPosition[2],
-                        rotationX: THREE.MathUtils.radToDeg(nextRotation[0]),
-                        rotationY: THREE.MathUtils.radToDeg(nextRotation[1]),
-                        rotationZ: THREE.MathUtils.radToDeg(nextRotation[2]),
-                      } }
+                      ? { ...placement, transform: nextTransform }
                       : placement));
+                    return true;
                   };
                   return !fixedSlots && !previewMode && id === selectedUploadedImageId && !isPickingRotationPivot ? (
                     <ArtworkTransformGizmo
@@ -911,7 +1070,10 @@ export function AddContentStep({
                       heightMeters={image.heightMeters}
                       imageUrl={image.imageUrl}
                       frameColor="#2a2622"
+                      placementConflict={hasPlacementConflict(id)}
                       onSelect={() => selectUploadedImage(id)}
+                      onTransformPreview={onTransformPreview}
+                      onPreviewEnd={() => setDragConflicts(null)}
                       onTransformChange={onTransformChange}
                     />
                   ) : (
@@ -924,6 +1086,7 @@ export function AddContentStep({
                       heightMeters={image.heightMeters}
                       imageUrl={image.imageUrl}
                       frameColor="#2a2622"
+                      placementConflict={hasPlacementConflict(id)}
                       selected={!previewMode && id === selectedUploadedImageId}
                       onSelect={previewMode || isPickingRotationPivot ? undefined : () => selectUploadedImage(id)}
                     />
@@ -939,6 +1102,7 @@ export function AddContentStep({
                     heightMeters={pendingImage.heightMeters}
                     imageUrl={pendingImage.imageUrl}
                     frameColor="#c9a227"
+                    placementConflict={pendingConflictIds.length > 0}
                     onPointerMove={handlePendingPointerMove}
                     onPlace={() => { if (!busy) void placePendingImage(); }}
                   />

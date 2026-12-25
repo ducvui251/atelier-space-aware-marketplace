@@ -1,3 +1,5 @@
+
+import { DEFAULT_SPOTLIGHT_BEAM_WIDTH, MAX_SPOTLIGHT_BEAM_WIDTH, MIN_SPOTLIGHT_BEAM_WIDTH } from "@atelier/contracts";
 import { useState, type ComponentProps } from "react";
 import { Sun } from "lucide-react";
 import { EXHIBITION_DECORATION_KINDS, MAX_EXHIBITION_DECORATIONS, type ExhibitionDecorationKind, type ExhibitionSceneDecoration, type ExhibitionSceneLight } from "@atelier/contracts";
@@ -120,6 +122,17 @@ export function DecorationsPanel({
           <ColorField label="Light color" value={light.color} onChange={(color) => changeLight(light.id, { color })} />
           <label className="grid gap-1 text-xs text-muted-foreground">Intensity<input type="range" min="0" max="50" step="0.5" value={light.intensity} onChange={(event) => changeLight(light.id, { intensity: Number(event.target.value) })} /></label>
           <label className="grid gap-1 text-xs text-muted-foreground">Range: {light.distance} m<input type="range" min="0.5" max="30" step="0.5" value={light.distance} onChange={(event) => changeLight(light.id, { distance: Number(event.target.value) })} /></label>
+          <label className="grid gap-1 text-xs text-muted-foreground">
+            Beam width: {light.beamWidth ?? DEFAULT_SPOTLIGHT_BEAM_WIDTH}?
+            <input
+              type="range"
+              min={MIN_SPOTLIGHT_BEAM_WIDTH}
+              max={MAX_SPOTLIGHT_BEAM_WIDTH}
+              value={light.beamWidth ?? DEFAULT_SPOTLIGHT_BEAM_WIDTH}
+              onChange={(event) => changeLight(light.id, { beamWidth: Number(event.target.value) })}
+            />
+          </label>
+          <p className="text-xs text-muted-foreground">Beam width changes the illuminated area. The yellow guide shows the beam and its range.</p>
         </div>
       ))}
 

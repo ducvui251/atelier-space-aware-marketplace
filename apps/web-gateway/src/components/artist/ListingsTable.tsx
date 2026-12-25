@@ -1,12 +1,13 @@
 import Link from "next/link";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, Sparkles } from "lucide-react";
 import { isAiLabelled } from "@atelier/contracts";
 import { AiLabelPanel, aiLabelNotice } from "@/components/artist/AiLabelPanel";
 import { ExhibitionChips } from "@/components/artist/ExhibitionChips";
 import { ArtworkImage } from "@/components/artwork/ArtworkImage";
 import { Badge } from "@/components/ui/badge";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import * as React from "react";
-import { cn, formatPrice } from "@/lib/utils";
+import { formatPrice } from "@/lib/utils";
 import type { ExhibitionRef } from "@/lib/server/artwork-exhibitions";
 import type { Artwork } from "@/types";
 
@@ -23,18 +24,11 @@ export function rowStatus(artwork: Pick<Artwork, "verificationStatus" | "availab
 
 const th = "p-3 text-left text-caption font-normal text-subdued";
 
-/** How many columns show at this width (the thead's sm: and lg: cells): a colSpan above it adds empty columns that squeeze the title. */
-export const columnsAt = (width: number): number => (width >= 1024 ? 6 : width >= 640 ? 5 : 3);
+export const LISTING_ROW_HEIGHT = 84;
+export const LISTING_HEADER_HEIGHT = 40;
 
-function useVisibleColumns() {
-  return React.useSyncExternalStore(
-    (change) => {
-      window.addEventListener("resize", change);
-      return () => window.removeEventListener("resize", change);
-    },
-    () => columnsAt(window.innerWidth),
-    () => 6,
-  );
+export function listingsPerPage(height: number) {
+  return Math.min(60, Math.max(1, Math.floor((height - LISTING_HEADER_HEIGHT - 2) / LISTING_ROW_HEIGHT)));
 }
 
 function Price({ artwork }: { artwork: Artwork }) {
@@ -43,33 +37,51 @@ function Price({ artwork }: { artwork: Artwork }) {
 
 function ListingRow({ artwork, exhibitions, onChanged, index }: { artwork: Artwork; exhibitions: ExhibitionRef[] | undefined; onChanged: () => void; index: number }) {
   const status = rowStatus(artwork);
-  const columns = useVisibleColumns();
-  const rejectedNote = artwork.verificationStatus === "rejected" && artwork.verificationNote;
-  const needsDetail = Boolean(rejectedNote) || aiLabelNotice(artwork) !== null;
+  const rejectedNote = artwork.verificationStatus === "rejected" ? artwork.verificationNote : undefined;
+  const aiNotice = aiLabelNotice(artwork);
+  const detailLabel = rejectedNote ? "Rejection reason" : aiNotice?.title;
   return (
-    <>
-      {/* a new page of rows rises in with a short stagger (25 ms a row, capped at 125 ms); rows already on screen keep their key and stay still */}
       <tr
-        className={cn("rise-in", !needsDetail && "border-b border-border last:border-b-0")}
-        style={{ "--i": Math.min(index, 5) * 0.5 } as React.CSSProperties}
+        className="rise-in border-b border-border last:border-b-0"
+        style={{ height: LISTING_ROW_HEIGHT, "--i": Math.min(index, 5) * 0.5 } as React.CSSProperties}
       >
-        <td className="p-3 align-middle">
+        <td className="px-3 py-1 align-middle">
           <div className="relative size-10 overflow-hidden rounded-md bg-muted">
             <ArtworkImage src={artwork.imageUrl} alt="" fill sizes="40px" className="object-cover" />
           </div>
         </td>
-        <td className="min-w-0 p-3 align-middle">
-          <p className="truncate font-medium text-foreground" title={artwork.title}>{artwork.title}</p>
-          {/* narrow screens: the hidden columns fold under the title */}
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 sm:hidden">
-            <Badge variant={status.variant} className="whitespace-nowrap">{status.label}</Badge>
-            <span className="text-caption text-muted-foreground"><Price artwork={artwork} /></span>
+        <td className="min-w-0 px-3 py-1 align-middle">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <p className="min-w-0 truncate font-medium text-foreground" title={artwork.title}>{artwork.title}</p>
+            {detailLabel ? (
+              <Sheet>
+                <SheetTrigger asChild>
+                  <button type="button" aria-label={`${detailLabel} for ${artwork.title}`} title={detailLabel} className="focus-ring inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground">
+                    {rejectedNote ? <AlertCircle className="size-4" /> : <Sparkles className="size-4" />}
+                  </button>
+                </SheetTrigger>
+                <SheetContent className="w-full overflow-y-auto sm:max-w-md" aria-describedby={undefined}>
+                  <SheetTitle>{artwork.title}</SheetTitle>
+                  {rejectedNote ? (
+                    <div className="rounded-md border border-destructive bg-destructive-soft px-3 py-2 text-caption text-destructive-foreground">
+                      <p className="font-medium">Rejection reason</p>
+                      <p>{rejectedNote}</p>
+                    </div>
+                  ) : null}
+                  <AiLabelPanel artwork={artwork} onChanged={onChanged} />
+                </SheetContent>
+              </Sheet>
+            ) : null}
           </div>
-          <div className="mt-1 lg:hidden"><ExhibitionChips exhibitions={exhibitions} /></div>
+          <div className="flex min-w-0 items-center gap-1 overflow-hidden sm:hidden">
+            <Badge variant={status.variant} className="whitespace-nowrap">{status.label}</Badge>
+            <span className="min-w-0 truncate text-caption text-muted-foreground"><Price artwork={artwork} /></span>
+          </div>
+          <div className="mt-0.5 lg:hidden"><ExhibitionChips exhibitions={exhibitions} /></div>
         </td>
-        <td className="hidden p-3 align-middle sm:table-cell"><Badge variant={status.variant} className="whitespace-nowrap">{status.label}</Badge></td>
-        <td className="hidden p-3 align-middle text-foreground sm:table-cell"><Price artwork={artwork} /></td>
-        <td className="hidden min-w-0 p-3 align-middle lg:table-cell"><ExhibitionChips exhibitions={exhibitions} /></td>
+        <td className="hidden px-3 py-1 align-middle sm:table-cell"><Badge variant={status.variant} className="whitespace-nowrap">{status.label}</Badge></td>
+        <td className="hidden px-3 py-1 align-middle text-foreground sm:table-cell"><Price artwork={artwork} /></td>
+        <td className="hidden min-w-0 px-3 py-1 align-middle lg:table-cell"><ExhibitionChips exhibitions={exhibitions} /></td>
         <td className="p-1 text-right align-middle">
           <Link
             href={`/artist/artworks/${artwork.id}/edit`}
@@ -79,34 +91,18 @@ function ListingRow({ artwork, exhibitions, onChanged, index }: { artwork: Artwo
           </Link>
         </td>
       </tr>
-      {needsDetail ? (
-        <tr className="border-b border-border last:border-b-0">
-          <td colSpan={columns} className="px-3 pb-3 pt-0">
-            {rejectedNote ? (
-              <div className="flex items-start gap-2 rounded-md border border-destructive bg-destructive-soft px-3 py-2 text-caption text-destructive-foreground">
-                <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
-                <div>
-                  <p className="font-medium">Rejection reason</p>
-                  <p>{artwork.verificationNote}</p>
-                </div>
-              </div>
-            ) : null}
-            <AiLabelPanel artwork={artwork} onChanged={onChanged} />
-          </td>
-        </tr>
-      ) : null}
-    </>
+
   );
 }
 
-/** The artist's listings as a compact table: one line per work, what is wrong with it spelled out underneath. */
+/** The artist's listings as a compact table: one row per work, with listing details available on demand. */
 export function ListingsTable({ items, exhibitionsByArtwork, onChanged }: { items: Artwork[]; exhibitionsByArtwork?: Record<string, ExhibitionRef[]>; onChanged: () => void }) {
   return (
     <div className="overflow-clip rounded-lg border border-border bg-surface">
       <table className="w-full table-fixed text-body-sm">
         <caption className="sr-only">Your listings</caption>
         <thead className="sticky top-0 z-10 bg-surface-strong">
-          <tr className="border-b border-border">
+          <tr className="border-b border-border" style={{ height: LISTING_HEADER_HEIGHT }}>
             <th scope="col" className={`${th} w-16`}><span className="sr-only">Image</span></th>
             <th scope="col" className={th}>Title</th>
             <th scope="col" className={`${th} hidden w-36 sm:table-cell`}>Status</th>
