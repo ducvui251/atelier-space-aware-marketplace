@@ -10,6 +10,7 @@ const FLOOR_MATERIALS: Record<string, readonly string[]> = {
   "vr-gallery-product-painting": ["floor", "floormat1", "floormat2"],
   "vr-gallery-japanese-garden": ["floor"],
   "sbhs-art-gallery": ["Material_32287"],
+  "gallery-3-fitz-favourites": ["12_light_parquet_texture-seamless"],
   "wood-skylight-gallery": ["MATCAP_piece"],
 };
 

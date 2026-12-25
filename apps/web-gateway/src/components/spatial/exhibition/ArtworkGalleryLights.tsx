@@ -1,32 +1,51 @@
 "use client";
 
 import { useMemo } from "react";
-import { Object3D } from "three";
+import { Object3D, Vector3, type Camera } from "three";
 import { getGalleryArtworkSlot } from "@atelier/contracts";
 import type { PlacedArtwork } from "./ExhibitionLiveScene";
 import { artworkLightLayout } from "./artwork-light-layout";
+import { rankNearestLights } from "./light-pool";
+import { LightPool, type PooledLight } from "./LightPool";
+
+/** Real GPU spot lights shared by every artwork's downlight; the nearest ones are lit. */
+const SOURCE_POOL_SIZE = 8;
+
+type LightLayout = ReturnType<typeof artworkLightLayout> & { placementId: string };
 
 /**
- * Every artwork on a premade slot gets an invisible, soft-edged downlight in front of and
- * above it, like a showroom. There are no lamp meshes, so the room model's own lamps are
- * the only fixtures a visitor sees.
+ * Small galleries light every occupied slot. Busy galleries share a fixed number of
+ * downlights so adding artworks does not keep increasing the renderer's light count.
  */
 export function ArtworkGalleryLights({ artworks, elevation = 0, intensityScale = 1 }: { artworks: PlacedArtwork[]; elevation?: number; intensityScale?: number }) {
-  const layouts = useMemo(() => artworks.flatMap(({ placement }) => {
+  const layouts = useMemo<LightLayout[]>(() => artworks.flatMap(({ placement }) => {
     const slot = getGalleryArtworkSlot(placement.wallId);
-    if (!slot) return [];
-    const layout = artworkLightLayout({ ...slot, center: [placement.positionX, placement.positionY, placement.positionZ] }, elevation);
-    const target = new Object3D();
-    target.position.copy(layout.target);
-    return [{ ...layout, target, placementId: placement.id }];
+    return slot ? [{ ...artworkLightLayout({ ...slot, center: [placement.positionX, placement.positionY, placement.positionZ] }, elevation), placementId: placement.id }] : [];
   }), [artworks, elevation]);
   if (!layouts.length) return null;
+  if (layouts.length <= SOURCE_POOL_SIZE) {
+    return <group name="Artwork gallery lighting">
+      {layouts.map((layout) => <ArtworkDownlight key={layout.placementId} layout={layout} intensityScale={intensityScale} />)}
+    </group>;
+  }
   return <group name="Artwork gallery lighting">
-    {layouts.map(({ placementId, position, target, angle, distance, intensity }) => (
-      <group key={placementId}>
-        <primitive object={target} />
-        <spotLight position={position} target={target} angle={angle} distance={distance} intensity={intensity * intensityScale} color="#ffe0ae" penumbra={0.9} decay={2} castShadow={false} />
-      </group>
-    ))}
+    <LightPool name="Artwork downlights" penumbra={0.9} size={Math.min(SOURCE_POOL_SIZE, layouts.length)} select={(camera, direction) => fadedLights(layouts, camera, direction, intensityScale)} />
   </group>;
+}
+
+function ArtworkDownlight({ layout, intensityScale }: { layout: LightLayout; intensityScale: number }) {
+  const target = useMemo(() => {
+    const object = new Object3D();
+    object.position.copy(layout.target);
+    return object;
+  }, [layout.target]);
+  return <group>
+    <primitive object={target} />
+    <spotLight position={layout.position} target={target} angle={layout.angle} distance={layout.distance} intensity={layout.intensity * intensityScale} color="#ffe0ae" penumbra={0.9} decay={2} castShadow={false} />
+  </group>;
+}
+
+/** Softens the cutoff near the pool's maximum camera distance. */
+export function fadedLights(layouts: LightLayout[], camera: Camera, direction: Vector3, intensityScale = 1): PooledLight[] {
+  return rankNearestLights(layouts, camera.position, direction, { limit: SOURCE_POOL_SIZE }).map(({ item, distanceSq }) => ({ ...item, intensity: item.intensity * intensityScale * Math.min(1, (225 - distanceSq) / 56) }));
 }
