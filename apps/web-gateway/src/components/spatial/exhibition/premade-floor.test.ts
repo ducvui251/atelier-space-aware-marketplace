@@ -42,7 +42,8 @@ it("walks across Fitz parquet, rug and trim while ignoring raised furniture", ()
   const floor = buildPremadeFloor(root);
   expect(floor.height(0, 0, 0)).toBeCloseTo(0);
   expect(walkPremadeFloor(floor, { x: 0, z: 0, elevation: 0 }, { x: 4.8, z: 0 }).x).toBeCloseTo(4.8);
-  expect(floor.height(5.2, 0, 0)).toBeNull();
+  expect(floor.height(-5, 0, 0)).toBeCloseTo(0);
+  expect(floor.height(-5, 3.5, 0)).toBeNull();
   floor.dispose();
 });
 

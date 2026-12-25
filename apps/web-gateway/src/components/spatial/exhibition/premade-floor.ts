@@ -66,6 +66,18 @@ export function buildPremadeFloor(root: Object3D) {
     mesh.add(new Mesh(geometry, material));
     triangleCount += positions.length / 9;
   });
+  if (fitz) {
+    // The mesh has cutouts beneath decorative props in the central gallery.
+    // Support that flat interior without extending the floor past its perimeter.
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new Float32BufferAttribute([
+      -8, elevation, -3, 8, elevation, -3, 8, elevation, 3,
+      -8, elevation, -3, 8, elevation, 3, -8, elevation, 3,
+    ], 3));
+    geometry.computeBoundingSphere();
+    mesh.add(new Mesh(geometry, material));
+    triangleCount += 2;
+  }
   if (hallwyl) {
     const p = HALLWYL_DOORWAY;
     const geometry = new BufferGeometry();
